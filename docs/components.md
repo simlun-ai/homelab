@@ -28,7 +28,7 @@ Trust ran ZFS extension `2.4.4-v1.14.5` and loaded the kernel module on
 | Garage | v2.4.1 |  | v2.4.1 |  |  |
 | PostgreSQL | v18.6 |  |  |  |  |
 | Headlamp | v0.45.0 | v0.45.0 | v0.45.0 | v0.45.0 | v0.45.0 |
-| Metrics Server | v0.9.0 | v0.9.0 | — | — | — |
+| Metrics Server | v0.9.1 | v0.9.1 | — | — | — |
 
 ## Workloads
 
