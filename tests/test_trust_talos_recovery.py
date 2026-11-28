@@ -2,7 +2,6 @@
 
 import base64
 import contextlib
-import importlib.util
 import io
 import unittest
 from pathlib import Path
@@ -10,11 +9,7 @@ from unittest.mock import patch
 
 import yaml
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts/trust_talos_recovery.py"
-spec = importlib.util.spec_from_file_location("trust_talos_recovery", SCRIPT)
-assert spec is not None and spec.loader is not None
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
+import trust_talos_native as module
 
 
 def encoded(value: bytes) -> str:

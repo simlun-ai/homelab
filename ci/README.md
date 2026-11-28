@@ -24,9 +24,7 @@ Python dependencies, and pinned Trust CLI downloads during preparation.
 | `ups` | Pinned Ansible environment, exact tool-version checks, inventory parsing, and all playbook syntax checks through the UPS Makefile. |
 | `trust-render` | Reproduces the committed public Trust node YAML from native patches and fails on drift, duplicate document identities, or obvious secret fields; does not validate a complete Talos machine configuration. |
 | `trust-validate` | Acquires checksum-verified scoped clients, then runs `make -C clusters/trust validate` offline with native strict Talos validation after applying the public patches to a disposable control-plane configuration. |
-| `trust-config-rehearsal` | Offline native generation/strict validation with disposable secrets and the public patches, then Talos administration credential issuance/reissuance using sealed memory descriptors and pipes; no YubiKey or node operations. |
-| `trust-credentials-rehearsal` | Native 24-hour client signing and certificate verification using a disposable CA on a dedicated 16 MiB tmpfs mount, with networking disabled. |
-| `trust-recovery-rehearsal` | Disposable native bundle wrapping/recovery, machine validation, 24-hour client reissuance, and administration-wrapper inspection with explicit endpoint/node and public metadata checks; real HSM record cryptography with the public fake responder, dedicated 16 MiB tmpfs, networking disabled. |
+| `trust-native` | Offline native validation of the public and full install configurations, 24-hour credential issuance and reissuance, and inspection after recovery of a disposable wrapped identity. Uses the HSM library’s public fake responder and a dedicated tmpfs mount. |
 | `syntax` | Parent Python compilation and `bash -n`, including standalone support scripts. Checked scripts are not executed. |
 
 Run one target with `docker buildx bake --file docker-bake.hcl --progress=plain helpers`

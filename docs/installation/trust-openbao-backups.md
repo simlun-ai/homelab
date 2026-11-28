@@ -2,7 +2,7 @@
 
 Status on 2026-11-22. The [operator runbook](trust-openbao-backup-operations.md)
 covers separate backup and restore schedules. A manual backup and restore
-passed. Scheduled verification is tracked in the [Trust installation roadmap](02-trust.md#current-position).
+passed. Scheduled verification is tracked in the [Trust installation roadmap](02-trust.md#clean-reinstall-and-openbao-recovery).
 
 The backup CronJob in `openbao` takes an online native Raft snapshot and
 uploads it directly to R2 with restic. The separate restore CronJob runs at

@@ -62,7 +62,7 @@ Use `https://kms-backup.k8s-aux.simlun.se:443` for both Talos KMS volume
 keys. Configure the registered static address and early-boot DNS and time
 as part of the Backup install. After the first encrypted start, verify
 `STATE` and `EPHEMERAL` unlock through the adapter and record the result in
-the [Trust roadmap](02-trust.md#next-milestone-first-backup-kms-boot).
+the [Trust roadmap](../experiments/trust/bootstrap-notes.md#next-milestone-first-backup-kms-boot).
 If boot fails, inspect the Backup console and the `talos-backup` pod logs,
 then use the Trust early-boot rehearsal in the roadmap to isolate the issue.
 

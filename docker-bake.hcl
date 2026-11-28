@@ -1,9 +1,9 @@
 group "default" {
-  targets = ["lint", "typecheck", "ansible-lint", "helpers", "ups", "syntax", "trust-render", "trust-validate", "trust-config-rehearsal", "trust-credentials-rehearsal", "trust-recovery-rehearsal"]
+  targets = ["lint", "typecheck", "ansible-lint", "helpers", "ups", "syntax", "trust-render", "trust-validate", "trust-native"]
 }
 
 group "ci" {
-  targets = ["lint", "typecheck", "ansible-lint", "helpers", "ups", "syntax", "trust-render", "trust-validate", "trust-config-rehearsal", "trust-credentials-rehearsal", "trust-recovery-rehearsal"]
+  targets = ["lint", "typecheck", "ansible-lint", "helpers", "ups", "syntax", "trust-render", "trust-validate", "trust-native"]
 }
 
 target "_common" {
@@ -65,23 +65,11 @@ target "trust-render" {
 target "trust-validate" {
   inherits = ["_common"]
   target = "trust-validate"
-  no-cache-filter = ["trust-validate", "trust-config-rehearsal", "trust-credentials-rehearsal", "trust-recovery-rehearsal"]
+  no-cache-filter = ["trust-validate"]
 }
 
-target "trust-config-rehearsal" {
+target "trust-native" {
   inherits = ["_common"]
-  target = "trust-config-rehearsal"
-  no-cache-filter = ["trust-config-rehearsal", "trust-credentials-rehearsal", "trust-recovery-rehearsal"]
-}
-
-target "trust-credentials-rehearsal" {
-  inherits = ["_common"]
-  target = "trust-credentials-rehearsal"
-  no-cache-filter = ["trust-credentials-rehearsal", "trust-recovery-rehearsal"]
-}
-
-target "trust-recovery-rehearsal" {
-  inherits = ["_common"]
-  target = "trust-recovery-rehearsal"
-  no-cache-filter = ["trust-recovery-rehearsal"]
+  target = "trust-native"
+  no-cache-filter = ["trust-native"]
 }

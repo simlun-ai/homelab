@@ -109,21 +109,15 @@ RUN make -C clusters/trust tools
 FROM trust-tools AS trust-validate
 RUN --network=none make -C clusters/trust validate
 
-FROM helper-tools AS trust-config-rehearsal
+FROM helper-tools AS trust-native
 COPY --link scripts/trust_talos_secrets.py scripts/trust_talos_config.py scripts/trust_talos_credentials.py scripts/trust_talos_recovery.py scripts/trust_talos_admin.py ./scripts/
 COPY --link scripts/homelab/talos/ ./scripts/homelab/talos/
 COPY --link scripts/homelab/trust_kms/registration.py ./scripts/homelab/trust_kms/
 COPY --link clusters/ ./clusters/
 COPY --from=trust-tools /project/clusters/trust/bin/ ./clusters/trust/bin/
+COPY --link tests/trust_talos_native.py ./tests/
 RUN python3 -I -B clusters/trust/tooling.py install --tool htpasswd
-RUN --network=none make -C clusters/trust config-rehearse
-
-FROM trust-config-rehearsal AS trust-credentials-rehearsal
-RUN --mount=type=tmpfs,target=/run/trust-credentials,size=16777216 \
-    --network=none make -C clusters/trust credentials-rehearse RAM_ROOT=/run/trust-credentials
-
-FROM trust-credentials-rehearsal AS trust-recovery-rehearsal
-COPY --link tests/trust_recovery_native.py ./tests/
-RUN --mount=type=tmpfs,target=/run/trust-recovery,size=16777216 \
-    --network=none /opt/homelab-hsm/bin/python -I -B tests/trust_recovery_native.py \
-    --talosctl /project/clusters/trust/bin/talosctl --ram-root /run/trust-recovery
+RUN --mount=type=tmpfs,target=/run/trust-native,size=16777216 \
+    --network=none sh -ec 'make -C clusters/trust check-tools check-rendered; \
+    /opt/homelab-hsm/bin/python -I -B tests/trust_talos_native.py \
+      --talosctl /project/clusters/trust/bin/talosctl --ram-root /run/trust-native'

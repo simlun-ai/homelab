@@ -94,7 +94,7 @@ sudo /usr/bin/python3 -I -B /usr/local/lib/trust-kms/trust_kms_service.py status
 
 Expect `state: locked`, a daemon instance ID, and `listener: disabled`.
 On 2026-11-09 the operator ran the staging play successfully on `ups-aux`.
-See the [Trust experiment record](02-trust.md#experiment-record-and-acceptance-checks). The
+See the [Trust experiment record](../experiments/trust/pi-uefi.md#experiment-record-and-acceptance-checks). The
 original staging run verified the locked local socket. The later TLS
 verification is recorded below.
 
@@ -103,7 +103,7 @@ verification is recorded below.
 
 Verified on `ups-aux` on 2026-11-11, including restart, the expected failed
 network check while TLS was disabled, and successful reauthorization. See the
-[validation record](02-trust.md#locked-production-tls-verification-2026-11-11).
+[validation record](../experiments/trust/bootstrap-notes.md#locked-production-tls-verification-2026-11-11).
 The TLS authorization leaves the node-key window locked.
 A service restart starts locked with TLS disabled and requires fresh workstation
 YubiKey authorization before accepting TCP connections.
@@ -194,70 +194,13 @@ NUT and Prometheus exporter setup will extend the shared base runbook later.
 References: [hardware](../inventory.md#shared-infrastructure), [coordinator layout](../layout.md#ups-shutdown-coordinators), [helper design](../security/helper-implementation.md), [wrapped-record deployment](../security/encrypted-record-storage.md#coordinator-deployment).
 
 
-## Enable the disposable QEMU KMS policy
-
-Use this only for the disposable Talos VM with system UUID
-`5c73da99-dfe7-48b3-8687-5d0b46dbe647`. The UUID scopes the key policy;
-it is a caller-supplied identifier, so the existing trusted-network boundary
-still applies. The VM must use a virtual disk dedicated to the rehearsal.
-
-Stage the updated service first with `make -C support/ups kms-stage HOST=ups-aux`.
-On `ups-aux`, install a runtime-only systemd drop-in and restart:
-
-```sh
-sudo install -d -m 0755 /run/systemd/system/trust-kms.service.d
-sudo tee /run/systemd/system/trust-kms.service.d/90-vm-rehearsal.conf >/dev/null <<'UNIT'
-[Service]
-ExecStart=
-ExecStart=/usr/bin/python3 -I -B /usr/local/lib/trust-kms/trust_kms_service.py serve-locked --vm-rehearsal
-UNIT
-sudo systemctl daemon-reload
-sudo systemctl restart trust-kms.service
-```
-
-From the workstation, run `kms-tls-authorize` as above to recover the
-production TLS identity for the restarted service. Verify locked TLS with
-`kms-tls-check`. When ready to create and reopen the VM's encrypted volume,
-open the key window on `ups-aux`:
-
-```sh
-sudo /usr/bin/python3 -I -B /usr/local/lib/trust-kms/trust_kms_service.py vm-open
-```
-
-This generates one random key in memory and admits only the rehearsal UUID and
-key ID. The supervisor limits the window to ten minutes. Complete both Seal and
-the first reboot/Unseal during the same window. Locking, expiry or a service
-restart discards the key. A later `vm-open` creates a different key, so start
-over with a fresh virtual disk if the positive test needs to be repeated.
-
-After the positive check, lock KMS on `ups-aux` and confirm a fresh VM boot
-cannot unlock the encrypted volume while TLS still responds:
-
-```sh
-sudo /usr/bin/python3 -I -B /usr/local/lib/trust-kms/trust_kms_service.py vm-lock
-```
-
-The [QEMU rehearsal record](02-trust.md#native-talos-kms-rehearsal-in-qemu-2026-11-11)
-captures the successful native unlock and the locked Unseal rejection.
-
-Finish by removing the rehearsal override and restoring the normal locked unit:
-
-```sh
-sudo rm -f /run/systemd/system/trust-kms.service.d/90-vm-rehearsal.conf
-sudo systemctl daemon-reload
-sudo systemctl restart trust-kms.service
-```
-
-Reauthorize production TLS and rerun `kms-tls-check` if leaving the listener active.
-
 ## Enroll and authorize the Trust Pi KMS key
 
 The public registration binds the observed `trust-cp1` UUID
 `00d03115-0000-0000-1000-000089261f6e` to generation
-`homelab/v1/trust/kms/trust-cp1/r1`. The VM override selects its separate
-disposable policy. Pi enrollment, independent key recovery, coordinator staging, and the locked
+`homelab/v1/trust/kms/trust-cp1/r1`. Pi enrollment, independent key recovery, coordinator staging, and the locked
 TLS check passed on 2026-11-12. Authorization, explicit lock, and key reuse across two windows passed on
-2026-11-14. See the [Trust validation record](02-trust.md#persistent-node-key-enrollment-2026-11-12).
+2026-11-14. See the [Trust validation record](../experiments/trust/bootstrap-notes.md#persistent-node-key-enrollment-2026-11-12).
 
 With the Pi in maintenance mode at `10.10.0.246`, the private wrapped-record
 submodule initialized, and the YubiKey connected, run from the workstation:

@@ -80,7 +80,7 @@ Recheck these sources when the Trust Talos pin changes.
 Register `trust-cp1` with an independently recorded hardware UUID observed through
 pinned Talos on the actual Pi. Live discovery on 2026-11-09 reported
 `00d03115-0000-0000-1000-000089261f6e`; see the
-[inventory](../inventory.md#trust) and [baseline record](../installation/02-trust.md#read-only-live-baseline-2026-11-09).
+[inventory](../inventory.md#trust) and [baseline record](../experiments/trust/pi-uefi.md#read-only-live-baseline-2026-11-09).
 This is the selected registration. Operator enrollment and independent recovery passed on 2026-11-12. The UUID remained
 unchanged across the recorded cold boot after disabling the UEFI RAM cap on
 2026-11-09. Stability across other firmware changes, reinstall and the intended
@@ -282,7 +282,7 @@ public disposable keys and controlled clocks. There are no real-hour sleeps.
 
 The operator also verified `make -C support/hsm test` on `simlun-x1` on
 2026-11-08; the complete target passed, including the final 74-test HSM suite.
-See the [workstation verification record](../installation/02-trust.md#kms-software-core).
+See the [workstation verification record](../experiments/trust/bootstrap-notes.md#kms-software-core).
 This is software-test evidence; the integration limits below still apply.
 
 Session limits: 16 registered nodes, 8 configured generations per node, 64 grants
@@ -338,7 +338,7 @@ the encoded response to gRPC.
 
 The operator ran `make -C support/hsm kms-tls-rehearse` successfully on
 `simlun-x1` with Python 3.13.18 at `b2ca4e6` on 2026-11-09. See the
-[Trust runbook](../installation/02-trust.md#experiment-record-and-acceptance-checks).
+[Trust runbook](../experiments/trust/pi-uefi.md#experiment-record-and-acceptance-checks).
 
 The same target now also rehearses a supervised key worker. The supervisor
 passes the grant over a private process pipe and retains public window metadata.
@@ -358,7 +358,7 @@ Retrying it cannot open another window.
 
 The test uses a disposable certificate, public fixture keys, and a controlled
 clock. The operator ran the expanded rehearsal on `simlun-x1` on 2026-11-09.
-All three tests passed. See the [Trust runbook](../installation/02-trust.md#experiment-record-and-acceptance-checks). The [locked staging play](../installation/01-main-coordinator.md#stage-the-locked-service)
+All three tests passed. See the [Trust runbook](../experiments/trust/pi-uefi.md#experiment-record-and-acceptance-checks). The [locked staging play](../installation/01-main-coordinator.md#stage-the-locked-service)
 originally installed a unit with an empty key policy and Unix sockets only. Its runtime socket accepts the service UID and root.
 Locked startup was verified on `ups-aux` on 2026-11-09. SSH/YubiKey delivery, production TLS,
 and paging and dump protections for the coordinator process remain pending.
