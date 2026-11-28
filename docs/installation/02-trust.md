@@ -393,6 +393,18 @@ window. Pool creation and key installation are separate steps.
 
 ### Console and boot verification
 
+Open the Trust KMS window before rebooting. With the UEFI microSD and both
+OS SSDs attached and the USB installer removed, run from the workstation:
+
+```sh
+make -C clusters/trust reboot
+```
+
+Touch the YubiKey to issue the Talos client in memory. The command requests a
+power-cycle reboot and returns when Talos accepts it. Watch the console and
+press **Esc** at the Raspberry Pi logo to enter UEFI setup. If the request
+loses its connection, check the console before retrying.
+
 Configure and test the Pi's UEFI boot order with both OS SSDs ahead of PXE.
 Investigate why a same-version extension upgrade reported a successful post-check
 while the Pi booted the old schematic, and verify systemd-boot selects the intended

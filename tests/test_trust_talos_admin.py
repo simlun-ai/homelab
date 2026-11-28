@@ -75,6 +75,58 @@ class AdminTests(unittest.TestCase):
                 issue.call_args.kwargs, {"context": "trust", "node": "10.10.0.10"}
             )
 
+    def test_reboot_dispatches_to_trust_with_memory_only_credentials(self) -> None:
+        args = [
+            str(SCRIPT),
+            "reboot",
+            "--talosctl",
+            "/talosctl",
+            "--unwrap",
+            "/unwrap",
+            "--ram-root",
+            "/ram",
+        ]
+        with (
+            patch.object(module.sys, "argv", args),
+            patch.object(module.secrets, "harden"),
+            patch.object(module.signal, "signal"),
+            patch.object(
+                module.secrets, "executable", side_effect=["/talosctl", "/unwrap"]
+            ),
+            patch.object(module.secrets, "require_private_repository"),
+            patch.object(module.secrets, "hsm_progress_terminal"),
+            patch.object(
+                module.secrets, "recover_bundle", return_value=b"PUBLIC bundle"
+            ),
+            patch.object(
+                module.recovery, "talos_ca", return_value=(b"PUBLIC CA", b"PUBLIC key")
+            ),
+            patch.object(module.credentials, "issue", return_value=b"PUBLIC client"),
+            patch.object(module.config, "memory_file") as memory_file,
+            patch.object(module.subprocess, "run") as run,
+            redirect_stdout(io.StringIO()),
+        ):
+            memory_file.return_value.__enter__.return_value = 17
+            self.assertEqual(module.main(), 0)
+        memory_file.assert_called_once_with(b"PUBLIC client")
+        run.assert_called_once_with(
+            [
+                "/talosctl",
+                "reboot",
+                "--mode=powercycle",
+                "--wait=false",
+                "--talosconfig",
+                "/proc/self/fd/17",
+                "--endpoints",
+                "10.10.0.10",
+                "--nodes",
+                "10.10.0.10",
+            ],
+            pass_fds=(17,),
+            check=True,
+            timeout=60,
+        )
+
     def test_ambiguous_node_address_fails(self) -> None:
         with patch.object(module.yaml, "safe_load_all", return_value=[]):
             with self.assertRaises(ValueError):
