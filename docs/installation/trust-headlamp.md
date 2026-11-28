@@ -51,3 +51,21 @@ Headlamp v0.45.0 loads its TLS key pair at startup. After cert-manager renews
 the Secret, restart `deployment/headlamp` in the `headlamp` namespace and
 verify that the LAN endpoint serves the renewed certificate. Record the first
 renewal check after deployment.
+
+## CPU and memory metrics
+
+Trust's Metrics Server serves the in-cluster `metrics.k8s.io` API. Review the
+Trust infrastructure plan (`make -C clusters/trust tofu-plan`) for one new
+Helm release, `helm_release.metrics_server`, then apply it with
+`make -C clusters/trust tofu-apply`. After verification, check the plan again
+and [publish the encrypted infrastructure state](../../runbooks/trust-opentofu-bootstrap.md#3-validate-plan-and-install). Metrics Server connects to the kubelet over HTTPS with
+certificate verification disabled on that connection. The Kubernetes API
+server verifies Metrics Server using cert-manager's CA bundle.
+
+```sh
+make -C clusters/trust trust-kubectl KUBECTL_ARGS='top nodes'
+```
+
+Expect CPU and memory usage for `trust-cp1`, then refresh Headlamp's Nodes page.
+If metrics are missing, check the `v1beta1.metrics.k8s.io` APIService and the
+Metrics Server Deployment in `kube-system`.
