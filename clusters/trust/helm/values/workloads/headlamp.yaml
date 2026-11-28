@@ -29,7 +29,7 @@ extraManifests:
     spec:
       secretName: headlamp-tls
       dnsNames:
-        - headlamp.k8s-aux.simlun.se
+        - headlamp-trust.k8s-aux.simlun.se
       issuerRef:
         kind: ClusterIssuer
         name: letsencrypt-production
