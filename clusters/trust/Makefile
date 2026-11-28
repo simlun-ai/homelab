@@ -16,6 +16,7 @@ help:
 	  'install-config-apply: install Talos on the assigned trust-cp1 OS mirror' \
 	  'install-config-validate: recover the existing Trust identity and validate the full install config' \
 	  'admin-inspect: recover existing production authority and inspect a fresh client locally' \
+	  'reboot: reboot trust-cp1 through UEFI (open the KMS window first)' \
 	  'scheduling-preview / scheduling-apply: preview or apply the Trust node taint patch' \
 	  'zfs-key-enroll / zfs-key-verify: enroll or verify the wrapped Trust ZFS key' \
 	  'zfs-key-install: deliver the enrolled key to encrypted EPHEMERAL' \
@@ -150,8 +151,8 @@ tofu-workload-state-recover: tofu-check
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_tofu.py" \
 	  state-recover --scope workload --ram-root "$(RAM_ROOT)" --recovery-file "$$TOFU_RECOVERY_FILE"
 
-.PHONY: scheduling-preview scheduling-apply
-scheduling-preview scheduling-apply: check-tools check-rendered
+.PHONY: reboot scheduling-preview scheduling-apply
+reboot scheduling-preview scheduling-apply: check-tools check-rendered
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_admin.py" \
 	  $@ --talosctl "$(SCOPE)/bin/talosctl" --ram-root "$(RAM_ROOT)" \
 	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"

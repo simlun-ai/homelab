@@ -94,12 +94,11 @@ def inspect(
     return public
 
 
-def configure_workload_scheduling(
-    talosctl: str, unwrap_cli: str, root: Path, *, dry_run: bool
+def run_on_node(
+    talosctl: str, unwrap_cli: str, root: Path, arguments: list[str]
 ) -> None:
     secrets.require_private_repository()
     node = node_address()
-    patch = config.SCOPE / "talos/patches/nodes/trust-cp1/workload-scheduling.yaml"
     with secrets.hsm_progress_terminal() as terminal:
         bundle = secrets.recover_bundle(
             unwrap_cli, record=secrets.RECORD, key_id=secrets.KEY_ID, stderr=terminal
@@ -110,18 +109,13 @@ def configure_workload_scheduling(
         subprocess.run(
             [
                 talosctl,
-                "patch",
-                "machineconfig",
+                *arguments,
                 "--talosconfig",
                 f"/proc/self/fd/{fd}",
                 "--endpoints",
                 node,
                 "--nodes",
                 node,
-                "--mode=no-reboot",
-                "--patch",
-                f"@{patch}",
-                *(["--dry-run"] if dry_run else []),
             ],
             pass_fds=(fd,),
             check=True,
@@ -129,11 +123,21 @@ def configure_workload_scheduling(
         )
 
 
+def configure_workload_scheduling(
+    talosctl: str, unwrap_cli: str, root: Path, *, dry_run: bool
+) -> None:
+    patch = config.SCOPE / "talos/patches/nodes/trust-cp1/workload-scheduling.yaml"
+    arguments = ["patch", "machineconfig", "--mode=no-reboot", "--patch", f"@{patch}"]
+    if dry_run:
+        arguments.append("--dry-run")
+    run_on_node(talosctl, unwrap_cli, root, arguments)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=("inspect", "scheduling-preview", "scheduling-apply"),
+        choices=("inspect", "reboot", "scheduling-preview", "scheduling-apply"),
     )
     parser.add_argument("--talosctl", type=Path, required=True)
     parser.add_argument("--unwrap", type=Path, required=True)
@@ -147,6 +151,14 @@ def main() -> int:
         unwrap = secrets.executable(args.unwrap, "homelab-unwrap")
         if args.action == "inspect":
             inspect(talosctl, unwrap, args.ram_root)
+        elif args.action == "reboot":
+            run_on_node(
+                talosctl,
+                unwrap,
+                args.ram_root,
+                ["reboot", "--mode=powercycle", "--wait=false"],
+            )
+            print("PASS: Talos accepted the reboot request for trust-cp1.")
         else:
             configure_workload_scheduling(
                 talosctl,
