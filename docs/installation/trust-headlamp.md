@@ -1,6 +1,6 @@
 # Deploy Headlamp on Trust
 
-Headlamp serves the Trust cluster at `https://headlamp.k8s-aux.simlun.se/`.
+Headlamp serves the Trust cluster at `https://headlamp-trust.k8s-aux.simlun.se/`.
 It terminates TLS using a certificate from Trust's production DNS-01 issuer.
 The deployment uses the existing Trust MetalLB pool and requests
 `10.10.0.203` on TCP 443. Add a local UniFi A record pointing to that address
@@ -31,6 +31,19 @@ or change workloads. The Headlamp pod uses a separate service account.
 
 Verify a clean workload plan and
 [publish the encrypted workload state](trust-openbao.md#publish-encrypted-workload-state).
+
+## Move an existing installation to the cluster-specific hostname
+
+Add the new UniFi A record before applying. On an existing installation the
+workload plan should update only `helm_release.headlamp` in place. After
+applying, wait for cert-manager to issue a certificate for the new name.
+Confirm the certificate in `headlamp-tls` includes
+`headlamp-trust.k8s-aux.simlun.se` before restarting Headlamp. The running
+process uses the certificate it loaded at startup.
+
+Verify HTTPS at the new hostname after the rollout and open the
+[Trust Nodes view](https://headlamp-trust.k8s-aux.simlun.se/c/trust/nodes).
+Remove the old UniFi record after verifying the new URL.
 
 ## Certificate renewal
 
