@@ -1,0 +1,7 @@
+{
+  "version": "1.2.16",
+  "app_version": "1.2.16",
+  "image_digest": "sha256:3a09df2f9e1e628863fccbe5479e63b11bbc1f411c82134ee975778e1a25b5e6",
+  "repository": "https://postfinance.github.io/kubelet-csr-approver",
+  "sha256": "2058b0f8e78ae1b8bee4a48fb39152bb6be4986486d73592ad2649c6f72cb268"
+}

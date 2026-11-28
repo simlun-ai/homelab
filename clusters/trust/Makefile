@@ -21,6 +21,7 @@ help:
 	  'credentials-rehearse: native 24-hour client issuance on verified tmpfs (RAM_ROOT=/dev/shm)' \
 	  'recovery-rehearse: disposable YubiKey recovery, configuration and 24-hour client reissuance' \
 	  'admin-inspect: recover existing production authority and inspect a fresh client locally' \
+	  'kubelet-serving-certs-preview / kubelet-serving-certs-apply: enable Trust kubelet serving certificates' \
 	  'scheduling-preview / scheduling-apply: preview or apply the Trust node taint patch' \
 	  'admin-rehearse: test administration inspection with a disposable wrapped authority' \
 	  'zfs-key-enroll / zfs-key-verify: enroll or verify the wrapped Trust ZFS key' \
@@ -185,8 +186,8 @@ tofu-workload-state-recover: tofu-check
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_tofu.py" \
 	  state-recover --scope workload --ram-root "$(RAM_ROOT)" --recovery-file "$$TOFU_RECOVERY_FILE"
 
-.PHONY: scheduling-preview scheduling-apply
-scheduling-preview scheduling-apply: check-tools check-rendered
+.PHONY: scheduling-preview scheduling-apply kubelet-serving-certs-preview kubelet-serving-certs-apply
+scheduling-preview scheduling-apply kubelet-serving-certs-preview kubelet-serving-certs-apply: check-tools check-rendered
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_admin.py" \
 	  $@ --talosctl "$(SCOPE)/bin/talosctl" --ram-root "$(RAM_ROOT)" \
 	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"

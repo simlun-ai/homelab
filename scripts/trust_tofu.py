@@ -341,7 +341,15 @@ def run(
     charts = (
         ("zfs-localpv", "cert-manager", "metallb")
         if infrastructure
-        else ("openbao", "openbao-restore", "external-secrets", "zot", "headlamp")
+        else (
+            "openbao",
+            "openbao-restore",
+            "external-secrets",
+            "zot",
+            "headlamp",
+            "kubelet-csr-approver",
+            "metrics-server",
+        )
     )
     local_charts = (
         ("trust-acme-issuers", "trust-metallb-config")

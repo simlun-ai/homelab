@@ -1,0 +1,14 @@
+replicas: 1
+leaderElection: false
+providerRegex: '^trust-cp1(\.k8s-aux\.lundmark\.internal)?$'
+providerIpPrefixes: ["10.10.0.10/32"]
+ignoreNonSystemNode: true
+skipDenyStep: true
+# The kubelet requests the short hostname. Check the exact allowed SANs
+# without requiring the short hostname to resolve from a pod.
+bypassDnsResolution: true
+metrics:
+  enable: false
+resources:
+  requests: null
+  limits: null
