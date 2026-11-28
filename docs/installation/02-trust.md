@@ -56,6 +56,14 @@ make -C support/hsm tools
 make -C clusters/trust tools tofu-tools
 ```
 
+Before using the coordinator or opening the Trust KMS window, load the
+[coordinator SSH key](../../runbooks/coordinator-ssh-key.md#load-before-management-operations)
+into the workstation's local SSH agent if it is missing or expired.
+
+```sh
+make -C support/ups ssh-key-load
+```
+
 Restore `ups-aux` using the [coordinator runbook](01-main-coordinator.md).
 After a coordinator service restart, reauthorize the listener with
 `kms-tls-authorize`. Check the locked TLS listener and the existing node key.
