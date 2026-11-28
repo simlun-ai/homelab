@@ -94,12 +94,12 @@ def inspect(
     return public
 
 
-def apply_node_patch(
-    talosctl: str, unwrap_cli: str, root: Path, patch_name: str, *, dry_run: bool
+def configure_workload_scheduling(
+    talosctl: str, unwrap_cli: str, root: Path, *, dry_run: bool
 ) -> None:
     secrets.require_private_repository()
     node = node_address()
-    patch = config.SCOPE / "talos/patches/nodes/trust-cp1" / patch_name
+    patch = config.SCOPE / "talos/patches/nodes/trust-cp1/workload-scheduling.yaml"
     with secrets.hsm_progress_terminal() as terminal:
         bundle = secrets.recover_bundle(
             unwrap_cli, record=secrets.RECORD, key_id=secrets.KEY_ID, stderr=terminal
@@ -164,14 +164,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=(
-            "inspect",
-            "rehearse",
-            "scheduling-preview",
-            "scheduling-apply",
-            "kubelet-serving-certs-preview",
-            "kubelet-serving-certs-apply",
-        ),
+        choices=("inspect", "rehearse", "scheduling-preview", "scheduling-apply"),
     )
     parser.add_argument("--talosctl", type=Path, required=True)
     parser.add_argument("--unwrap", type=Path, required=True)
@@ -199,17 +192,11 @@ def main() -> int:
             if args.action == "inspect":
                 inspect(talosctl, unwrap, args.ram_root)
             else:
-                patch = (
-                    "workload-scheduling.yaml"
-                    if args.action.startswith("scheduling-")
-                    else "kubelet-serving-certs.yaml"
-                )
-                apply_node_patch(
+                configure_workload_scheduling(
                     talosctl,
                     unwrap,
                     args.ram_root,
-                    patch,
-                    dry_run=args.action.endswith("-preview"),
+                    dry_run=args.action == "scheduling-preview",
                 )
     except secrets.PreflightError as exc:
         print(f"Administration preflight failed: {exc}", file=sys.stderr)

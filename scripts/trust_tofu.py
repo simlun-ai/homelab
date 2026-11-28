@@ -347,7 +347,6 @@ def run(
             "external-secrets",
             "zot",
             "headlamp",
-            "kubelet-csr-approver",
             "metrics-server",
         )
     )

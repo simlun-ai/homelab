@@ -54,29 +54,16 @@ renewal check after deployment.
 
 ## CPU and memory metrics
 
-Trust's Metrics Server serves the in-cluster `metrics.k8s.io` API. Enable
-the [Talos kubelet serving certificate setting](https://docs.siderolabs.com/kubernetes-guides/monitoring-and-observability/deploy-metrics-server)
-on the installed node before applying the Metrics Server workload:
-
-```sh
-make -C clusters/trust kubelet-serving-certs-preview
-make -C clusters/trust kubelet-serving-certs-apply
-```
-
-The preview should show only the kubelet serving certificate rotation setting.
-The live patch uses Talos's no-reboot mode. Review the workload plan for two
-new Helm releases, `kubelet-csr-approver` and `metrics-server`, then apply
-through the Trust workload root. The approver checks node identity and
-restricts requested names and addresses to the Trust node. Metrics Server
-verifies the kubelet certificate, and cert-manager supplies the APIService
-trust bundle.
+Trust's Metrics Server serves the in-cluster `metrics.k8s.io` API. Review the
+Trust workload plan for one new Helm release, `helm_release.metrics_server`,
+then apply it. Metrics Server connects to the kubelet over HTTPS with
+certificate verification disabled on that connection. The Kubernetes API
+server verifies Metrics Server using cert-manager's CA bundle.
 
 ```sh
 make -C clusters/trust trust-kubectl KUBECTL_ARGS='top nodes'
 ```
 
-Expect CPU and memory usage for `trust-cp1`, then refresh Headlamp's Nodes
-page. If metrics are missing, check the `kubernetes.io/kubelet-serving`
-CSRs and the `v1beta1.metrics.k8s.io` APIService. If a CSR remains pending,
-inspect its signer, requesting node, DNS names, and IP addresses before
-changing the approver configuration.
+Expect CPU and memory usage for `trust-cp1`, then refresh Headlamp's Nodes page.
+If metrics are missing, check the `v1beta1.metrics.k8s.io` APIService and the
+Metrics Server Deployment in `kube-system`.

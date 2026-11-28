@@ -10,11 +10,6 @@ kind: HostnameConfig
 auto: off
 hostname: trust-cp1
 ---
-apiVersion: v1alpha1
-kind: KubeletConfig
-extraArgs:
-  rotate-server-certificates: "true"
----
 # Physical Ethernet observed on trust-cp1 (permanent MAC d8:3a:dd:37:d6:39).
 apiVersion: v1alpha1
 kind: LinkConfig
