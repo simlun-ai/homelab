@@ -55,8 +55,10 @@ renewal check after deployment.
 ## CPU and memory metrics
 
 Trust's Metrics Server serves the in-cluster `metrics.k8s.io` API. Review the
-Trust workload plan for one new Helm release, `helm_release.metrics_server`,
-then apply it. Metrics Server connects to the kubelet over HTTPS with
+Trust infrastructure plan (`make -C clusters/trust tofu-plan`) for one new
+Helm release, `helm_release.metrics_server`, then apply it with
+`make -C clusters/trust tofu-apply`. After verification, check the plan again
+and [publish the encrypted infrastructure state](../../runbooks/trust-opentofu-bootstrap.md#3-validate-plan-and-install). Metrics Server connects to the kubelet over HTTPS with
 certificate verification disabled on that connection. The Kubernetes API
 server verifies Metrics Server using cert-manager's CA bundle.
 

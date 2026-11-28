@@ -339,7 +339,7 @@ def run(
         SCOPE / "helm/values" / ("infrastructure" if infrastructure else "workloads")
     )
     charts = (
-        ("zfs-localpv", "cert-manager", "metallb")
+        ("zfs-localpv", "cert-manager", "metallb", "metrics-server")
         if infrastructure
         else (
             "openbao",
@@ -347,7 +347,6 @@ def run(
             "external-secrets",
             "zot",
             "headlamp",
-            "metrics-server",
         )
     )
     local_charts = (

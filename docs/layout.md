@@ -77,7 +77,7 @@ Keep machine-readable node assignments synchronized with the inventory. A declar
 Plaintext secret-bearing kubeconfigs, talosconfigs, machine secrets, **complete secret-bearing rendered configurations**, tokens, and keys have no workstation-disk location. Public committed per-node patch bundles under `talos/rendered/` contain non-secret configuration only and must never include credentials. Wrapped credential records are permitted in `/secrets/wrapped/`. Trust uses sealed anonymous memory descriptors for offline configuration generation and verified tmpfs directories for native client signing; other runtime storage remains TBD under [security.md](security/security.md#secret-handling-boundary).
 
 Trust uses `clusters/trust/tofu/` for LocalPV, StorageClasses, cert-manager,
-the shared ACME issuers, and MetalLB. Cluster-specific chart values and
+the shared ACME issuers, MetalLB, and Metrics Server. Cluster-specific chart values and
 upstream chart pins are kept with the Trust scope. Its encrypted state is
 held in the separate single-writer checkout `../homelab-opentofu-state`.
 The [OpenBao workload](installation/trust-openbao.md) uses
