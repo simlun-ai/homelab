@@ -14,31 +14,49 @@ export DNS_RECORD
 .PHONY: help system-dependencies tools check-tools inventory syntax bootstrap verify harden verify-hardening diff apply
 help:
 	@printf '%s\n' \
-	  'Setup: runbooks/ups-coordinator-base-setup.md' \
-	  'make -C support/ups system-dependencies' \
-	  'make -C support/ups tools' \
-	  'make -C support/ups inventory' \
-	  'make -C support/ups syntax' \
-	  'make -C support/ups ssh-key-create (once, with YubiKey)' \
-	  'make -C support/ups ssh-key-load (before remote operations)' \
-	  'make -C support/ups ssh-key-unload' \
-	  'make -C support/ups bootstrap HOST=ups-aux' \
-	  'make -C support/ups verify HOST=ups-aux' \
-	  'make -C support/ups harden HOST=ups-aux' \
-	  'make -C support/ups verify-hardening HOST=ups-aux' \
-  'make -C support/ups diff HOST=ups-aux (preview bootstrap and hardening)' \
-  'make -C support/ups apply HOST=ups-aux (apply bootstrap and hardening with diffs)' \
-	  'Password workflow: runbooks/coordinator-passwords.md (password-create/reveal/apply)' \
-	  'HOST must be exactly ups-aux, ups-pi, or ups-metal.' \
-	  'make -C support/ups kms-stage HOST=ups-aux (install and verify locked local service)' \
-	  'make -C support/ups kms-tls-authorize HOST=ups-aux ACME_EMAIL=...' \
-	  'make -C support/ups kms-tls-status HOST=ups-aux' \
-	  'make -C support/ups kms-tls-check HOST=ups-aux' \
-	  'make -C support/ups kms-restart HOST=ups-aux (drops all in-memory authorization)' \
-	  'make -C support/ups kms-acme-tools HOST=ups-aux' \
-	  'make -C support/ups kms-acme-rehearse HOST=ups-aux ACME_EMAIL=...' \
-	  'make -C support/ups kms-acme-state HOST=ups-aux ACME_EMAIL=... [ACME_ENVIRONMENT=staging|production] [ACME_STATE_MODE=init|recover|recreate|import]' \
-	  'For initial sudo setup only: bootstrap HOST=... ASK_BECOME_PASS=1'
+	  'Usage: make -C support/ups TARGET [HOST=ups-aux]' \
+	  '' \
+	  'Workstation setup' \
+	  '  system-dependencies     Install OS packages' \
+	  '  tools                   Install and verify the coordinator tools' \
+	  '  check-tools             Verify the installed coordinator tools' \
+	  '  inventory               Show the Ansible inventory' \
+	  '  syntax                  Syntax-check the playbooks' \
+	  '' \
+	  'Coordinator SSH key' \
+	  '  ssh-key-load            Load the wrapped key into the local SSH agent for one hour' \
+	  '  ssh-key-check           Check that the local agent can use the coordinator key' \
+	  '  ssh-key-unload          Remove the coordinator key from the local agent' \
+	  '  ssh-key-create          Generate and wrap the shared key once' \
+	  '  ssh-key-public          Recover the public key from the wrapped record' \
+	  '  Load the key before managing a coordinator or opening the Trust KMS window.' \
+	  '' \
+	  'Coordinator management' \
+	  '  bootstrap / verify      Configure or verify the base setup' \
+	  '  harden / verify-hardening' \
+	  '                          Apply or verify hardening' \
+	  '  diff / apply            Preview or apply bootstrap and hardening with diffs' \
+	  '  password-create / password-reveal / password-apply' \
+	  '                          Manage wrapped console passwords' \
+	  '  HOST must be ups-aux, ups-pi, or ups-metal for host operations.' \
+	  '  ASK_BECOME_PASS=1 is for initial bootstrap only.' \
+	  '' \
+	  'Trust KMS and ACME on ups-aux' \
+	  '  kms-stage               Install and verify the locked local service' \
+	  '  kms-tls-authorize       Authorize TLS (set ACME_EMAIL)' \
+	  '  kms-tls-status          Show TLS authorization status' \
+	  '  kms-tls-check           Check TLS and locked RPCs from the workstation' \
+	  '  kms-restart             Restart the service and clear in-memory authorization' \
+	  '  kms-acme-tools          Install the ACME tools' \
+	  '  kms-acme-rehearse       Run the staging ACME check (set ACME_EMAIL)' \
+	  '  kms-acme-state          Manage wrapped ACME state (set ACME_EMAIL)' \
+	  '                          ACME_ENVIRONMENT=staging|production' \
+	  '                          ACME_STATE_MODE=init|recover|recreate|import' \
+	  '' \
+	  'Runbooks' \
+	  '  runbooks/ups-coordinator-base-setup.md' \
+	  '  runbooks/coordinator-ssh-key.md' \
+	  '  runbooks/coordinator-passwords.md'
 
 system-dependencies:
 	@bash "$(SCOPE)/install-system-dependencies.sh"
