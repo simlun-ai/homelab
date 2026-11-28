@@ -103,7 +103,7 @@ config in memory. Expect native strict metal validation to pass.
 | Check | Status |
 | --- | --- |
 | Hardware discovery | [Verified in maintenance mode](../inventory.md#backup). |
-| Trust KMS deployment | [Rolled out with workload state published](02-trust.md#next-milestone-first-backup-kms-boot). |
+| Trust KMS deployment | [Rolled out with workload state published](../experiments/trust/bootstrap-notes.md#next-milestone-first-backup-kms-boot). |
 | Public Talos config | Strict metal-mode validation passed and Talos accepted the configuration. |
 | Factory ISO and installer | ISO downloaded and checksum recorded. Installer pinned by amd64 manifest digest. |
 | Wrapped Talos identity and production config | Identity wrapped and recovered with the YubiKey. Strict validation passed. Ciphertext published at private commit `ccaa18e` and [pinned in homelab](https://github.com/simlun-ai/homelab/commit/4a52fe8). |

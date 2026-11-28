@@ -2,7 +2,6 @@
 
 import importlib.util
 import io
-import json
 import subprocess
 import sys
 import unittest
@@ -187,116 +186,56 @@ class TrustSecretsTests(unittest.TestCase):
             with self.assertRaisesRegex(module.PreflightError, "Unverified swap"):
                 module.harden()
 
-    def test_main_reports_missing_executable_without_starting_rehearsal(self) -> None:
+    def test_main_reports_missing_executable_without_initializing(self) -> None:
         output = io.StringIO()
         with (
             patch.object(module, "harden"),
+            patch.object(module, "require_private_repository"),
             patch.object(
                 module.sys,
                 "argv",
                 [
                     "trust_talos_secrets.py",
-                    "rehearse",
+                    "init",
                     "--talosctl",
                     "/definitely-missing/talosctl",
                     "--wrap",
                     "/definitely-missing/wrap",
-                    "--unwrap",
-                    "/definitely-missing/unwrap",
                 ],
             ),
             patch.object(module.sys, "stderr", output),
-            patch.object(module, "rehearse") as rehearse,
+            patch.object(module, "initialize") as initialize,
         ):
             self.assertEqual(module.main(), 1)
-            rehearse.assert_not_called()
+            initialize.assert_not_called()
         self.assertIn("talosctl: an existing absolute executable", output.getvalue())
 
     def test_main_reports_stage_without_exception_details(self) -> None:
         output = io.StringIO()
         with (
             patch.object(module, "harden"),
+            patch.object(module, "require_private_repository"),
             patch.object(module, "executable", return_value="/abs/tool"),
             patch.object(
-                module, "rehearse", side_effect=RuntimeError("sensitive-marker")
+                module, "initialize", side_effect=RuntimeError("sensitive-marker")
             ),
             patch.object(
                 module.sys,
                 "argv",
                 [
                     "trust_talos_secrets.py",
-                    "rehearse",
+                    "init",
                     "--talosctl",
                     "/abs/tool",
                     "--wrap",
-                    "/abs/tool",
-                    "--unwrap",
                     "/abs/tool",
                 ],
             ),
             patch.object(module.sys, "stderr", output),
         ):
             self.assertEqual(module.main(), 1)
-        self.assertIn("during rehearsal", output.getvalue())
+        self.assertIn("during initialization", output.getvalue())
         self.assertNotIn("sensitive-marker", output.getvalue())
-
-    def test_rehearsal_is_isolated_and_prints_no_bundle(self) -> None:
-        plaintext = b"disposable-test-bundle-do-not-print"
-        encoded = b'{"ciphertext": "AQID"}'
-        created: list[Path] = []
-
-        def wrap_bundle(data: bytes, _cli: str, *, record: Path, key_id: str) -> None:
-            self.assertEqual(data, plaintext)
-            self.assertEqual(key_id, "homelab/v1/trust/talos/rehearsal/r1")
-            self.assertNotEqual(record, module.RECORD)
-            if record.exists():
-                raise FileExistsError
-            record.write_bytes(encoded)
-            created.append(record)
-
-        def recover_bundle(_cli: str, *, record: Path, key_id: str) -> bytes:
-            self.assertEqual(key_id, "homelab/v1/trust/talos/rehearsal/r1")
-            data = record.read_bytes()
-            if data != encoded:
-                # The corruption fixture remains parseable JSON/Base64.
-                self.assertIsInstance(json.loads(data)["ciphertext"], str)
-                raise RuntimeError
-            return plaintext
-
-        output = io.StringIO()
-        with (
-            patch.object(module, "generate", return_value=plaintext),
-            patch.object(module, "wrap_bundle", side_effect=wrap_bundle) as wrap,
-            patch.object(
-                module, "recover_bundle", side_effect=recover_bundle
-            ) as unwrap,
-            patch.object(module.sys, "stdout", output),
-        ):
-            module.rehearse("/abs/talosctl", "/abs/wrap", "/abs/unwrap")
-        self.assertEqual(wrap.call_count, 2)
-        self.assertEqual(unwrap.call_count, 3)
-        self.assertNotIn(plaintext.decode(), output.getvalue())
-        self.assertIn("PASS: rehearsal complete", output.getvalue())
-        self.assertEqual(len(created), 1)
-        self.assertFalse(created[0].parents[2].exists())
-
-    def test_rehearsal_mismatch_fails_and_cleans_up(self) -> None:
-        records: list[Path] = []
-
-        def wrap_bundle(_data: bytes, _cli: str, *, record: Path, key_id: str) -> None:
-            self.assertIn("rehearsal", key_id)
-            record.write_bytes(b"ciphertext-only")
-            records.append(record)
-
-        with (
-            patch.object(module, "generate", return_value=b"disposable"),
-            patch.object(module, "wrap_bundle", side_effect=wrap_bundle),
-            patch.object(module, "recover_bundle", return_value=b"mismatch"),
-            patch.object(module.sys, "stdout", io.StringIO()),
-        ):
-            with self.assertRaisesRegex(ValueError, "did not match"):
-                module.rehearse("/abs/talosctl", "/abs/wrap", "/abs/unwrap")
-        self.assertFalse(records[0].parents[2].exists())
 
 
 if __name__ == "__main__":

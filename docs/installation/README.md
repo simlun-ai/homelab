@@ -8,7 +8,7 @@ Main TODO list for installing the homelab and implementing its helpers and repos
 | --- | --- | --- | --- |
 | [00 - YubiKey setup](00-yubikey-setup.md) | Verified procedure | Offline setup helpers, shared wrapping library/CLI and external virtualenv | PASS 2026-11-04: all four tokens, cross-token/software unwrap and independent replica retrieval |
 | [01 - Main coordinator](01-main-coordinator.md) | Shared base setup linked; additional KMS TODO | Base inventory, scoped tools, bootstrap/hardening/verification, wrapped administrator password and shared SSH key workflows; KMS TODO | `ups-aux` base setup verified on 2026-11-06. Locked production TLS verified on 2026-11-11; live-node authorization pending. |
-| [02 - Trust](02-trust.md) | Living encrypted Talos/Kubernetes bootstrap roadmap and draft Pi 4 UEFI experiment | Encrypted Talos, Kubernetes, ZFS LocalPV, [cert-manager](trust-cert-manager.md), and [MetalLB](trust-metallb.md) installed. [OpenBao workload](trust-openbao.md) initialized and unsealed. The [HTTPS listener](trust-openbao-network.md) is active. | Encrypted boot, Kubernetes, retained LocalPV, and staging DNS-01 issuance verified. OpenBao local DNS and HTTPS verified from the operator workstation. Pi and Metal client checks are deferred. Encrypted state published for both roots. |
+| [02 - Trust](02-trust.md) | Encrypted Talos/Kubernetes install and rebuild runbook | Encrypted Talos, Kubernetes, ZFS LocalPV, [cert-manager](trust-cert-manager.md), and [MetalLB](trust-metallb.md) installed. [OpenBao workload](trust-openbao.md) initialized and unsealed. The [HTTPS listener](trust-openbao-network.md) is active. | Encrypted boot, Kubernetes, retained LocalPV, and staging DNS-01 issuance verified. OpenBao local DNS and HTTPS verified from the operator workstation. Pi and Metal client checks are deferred. Encrypted state published for both roots. |
 
 Keep detailed TODOs and verification results in the owning runbook. Update this table as work progresses; written instructions or configuration alone do not establish a verified installation.
 
@@ -16,7 +16,7 @@ Later milestones; split and number their runbooks when the next step is concrete
 
 - [x] [Boot the first Backup Talos node](03-backup.md#first-encrypted-boot) through the Trust-hosted KMS adapter. Verified 2026-11-28. Return to finishing Trust.
 - [x] Verify [Trust certificate publication to OpenBao](trust-cert-manager.md#cross-cluster-certificate-delivery) through External Secrets Operator, including an update after reissuance.
-- [ ] [Clean up Trust rehearsals and reinstall Trust from `main`](02-trust.md#clean-reinstall-and-openbao-recovery) after the cleanup and refactors merge, verifying OpenBao recovery from a scheduled R2 backup.
+- [ ] [Reinstall Trust from `main`](02-trust.md#clean-reinstall-and-openbao-recovery) after cleanup and refactors merge, verifying OpenBao recovery from a scheduled R2 backup. The [experiment archive](../experiments/trust/README.md) holds the original notes.
 - [ ] Install Backup and its services. Verify Garage serves the certificate delivered by the factory and picks up a renewal.
 - [ ] Install Pi, its coordinator, and home automation workloads.
 - [ ] Deploy [central monitoring on Pi](../clusters.md#central-monitoring), then install lightweight collectors on Trust and Backup and verify that Pi receives metrics from both.

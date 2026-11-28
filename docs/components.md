@@ -5,7 +5,7 @@ Cluster entries are **planned** placements at the catalog version, not deployed 
 ## Infrastructure
 
 Trust ran ZFS extension `2.4.4-v1.14.5` and loaded the kernel module on
-2026-11-17. See the [verification record](installation/02-trust.md#zfs-extension-and-module-verification-2026-11-17).
+2026-11-17. See the [verification record](experiments/trust/bootstrap-notes.md#zfs-extension-and-module-verification-2026-11-17).
 
 | Component | Latest version | Trust | Backup | Pi | Metal |
 | --- | --- | --- | --- | --- | --- |
@@ -55,7 +55,7 @@ Trust ran ZFS extension `2.4.4-v1.14.5` and loaded the kernel module on
 | YubiKey Manager Python SDK | Selected for [step 00](installation/00-yubikey-setup.md); version pinned in [the code project’s pyproject.toml](../tools/homelab-hsm/homelab_secrets/pyproject.toml), physical-device verification passed on all four tokens on 2026-11-04. |
 | kubectl, talosctl, Helm, OpenBao CLI (`bao`) | [Trust client pins](../clusters/trust/versions.yaml) and [scoped acquisition](../clusters/trust/README.md#scoped-tools-and-validation) implemented for Linux; other tools/scopes TBD. |
 | OpenTofu CLI (`tofu`) | Independently pinned per scope; Trust uses [v1.13.9](../clusters/trust/versions.yaml). |
-| [pftf/RPi4 EDK2 UEFI firmware](https://github.com/pftf/RPi4) | v1.53 selected only for the [Trust Pi 4 installation experiment](installation/02-trust.md#first-installation-experiment-pi-4-uefi); unverified. |
+| [pftf/RPi4 EDK2 UEFI firmware](https://github.com/pftf/RPi4) | v1.53 verified on the [Trust Pi 4](installation/02-trust.md#prepare-boot-media). |
 | Raspberry Pi OS Lite | 64-bit; exact image release TBD. Selected for all UPS coordinators on microSD; [base setup](../runbooks/ups-coordinator-base-setup.md). |
 | Ansible | ansible-core and dependencies pinned in [requirements.txt](../support/ups/requirements.txt); base bootstrap implemented, hardware verification pending. |
 | nftables, unattended-upgrades | Raspberry Pi OS repository versions; [shared hardening](security/coordinator-hardening.md) implemented, hardware verification pending. |

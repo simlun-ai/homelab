@@ -129,46 +129,14 @@ def configure_workload_scheduling(
         )
 
 
-def rehearse(talosctl: str, wrap_cli: str, unwrap_cli: str, root: Path) -> None:
-    with credentials.ram_directory(root):
-        pass
-    with secrets.rehearsal_record() as record:
-        print(
-            "Generating a disposable authority for administration rehearsal.",
-            flush=True,
-        )
-        bundle = secrets.generate(talosctl)
-        print(
-            "Touch the YubiKey when it flashes for wrapping and verification.",
-            flush=True,
-        )
-        secrets.wrap_bundle(
-            bundle, wrap_cli, record=record, key_id=secrets.REHEARSAL_KEY_ID
-        )
-        del bundle
-        before = record.read_bytes()
-        inspect(
-            talosctl,
-            unwrap_cli,
-            root,
-            repo=record.parents[2],
-            record=record,
-            key_id=secrets.REHEARSAL_KEY_ID,
-        )
-        if record.read_bytes() != before:
-            raise ValueError("Administration changed the authority record")
-    print("PASS: disposable administration rehearsal complete; ciphertext removed.")
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=("inspect", "rehearse", "scheduling-preview", "scheduling-apply"),
+        choices=("inspect", "scheduling-preview", "scheduling-apply"),
     )
     parser.add_argument("--talosctl", type=Path, required=True)
     parser.add_argument("--unwrap", type=Path, required=True)
-    parser.add_argument("--wrap", type=Path)
     parser.add_argument("--ram-root", type=Path, default=Path("/dev/shm"))
     args = parser.parse_args()
     try:
@@ -177,27 +145,15 @@ def main() -> int:
         signal.signal(signal.SIGHUP, credentials.interrupted)
         talosctl = secrets.executable(args.talosctl, "talosctl")
         unwrap = secrets.executable(args.unwrap, "homelab-unwrap")
-        if args.action == "rehearse":
-            if args.wrap is None:
-                raise secrets.PreflightError("Rehearsal requires --wrap")
-            rehearse(
+        if args.action == "inspect":
+            inspect(talosctl, unwrap, args.ram_root)
+        else:
+            configure_workload_scheduling(
                 talosctl,
-                secrets.executable(args.wrap, "homelab-wrap"),
                 unwrap,
                 args.ram_root,
+                dry_run=args.action == "scheduling-preview",
             )
-        else:
-            if args.wrap is not None:
-                raise secrets.PreflightError("Inspection accepts no wrapping tool")
-            if args.action == "inspect":
-                inspect(talosctl, unwrap, args.ram_root)
-            else:
-                configure_workload_scheduling(
-                    talosctl,
-                    unwrap,
-                    args.ram_root,
-                    dry_run=args.action == "scheduling-preview",
-                )
     except secrets.PreflightError as exc:
         print(f"Administration preflight failed: {exc}", file=sys.stderr)
         return 1

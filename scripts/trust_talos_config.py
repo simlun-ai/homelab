@@ -78,98 +78,52 @@ def validate_client(
     return common_config.validate_client(talosctl, config, expected_context)
 
 
-def rehearse(talosctl: str) -> None:
-    print("Checking sealed anonymous memory descriptors.", flush=True)
-    try:
-        with memory_file(b""):
-            pass
-    except (AttributeError, OSError, RuntimeError):
-        raise secrets.PreflightError("Linux sealed memfd support is required") from None
-    print("Generating disposable secrets in memory.", flush=True)
-    bundle = secrets.generate(talosctl)
-    print(
-        "Generating full rehearsal configuration with the committed public patches.",
-        flush=True,
-    )
-    machine = generate(talosctl, bundle, "controlplane")
-    validate_machine(talosctl, machine)
-    print("PASS: native strict metal-mode validation of generated configuration.")
-    try:
-        generate(talosctl, b"invalid disposable bundle", "controlplane")
-    except RuntimeError:
-        pass
-    else:
-        raise ValueError("Native generation accepted invalid supplied secrets")
-    print("PASS: invalid supplied secrets are rejected without implicit regeneration.")
-    print(
-        "Generating Talos administration credentials twice from the same bundle.",
-        flush=True,
-    )
-    client = generate(talosctl, bundle, "talosconfig")
-    validate_client(talosctl, client)
-    renewed = generate(talosctl, bundle, "talosconfig")
-    validate_client(talosctl, renewed)
-    if client == renewed:
-        raise ValueError("Expected newly issued administration credentials")
-    print("PASS: native Talos administration credential issuance and reissuance.")
-    print("PASS: sealed descriptors closed; no named plaintext files created.")
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--talosctl", type=Path, required=True)
-    actions = parser.add_mutually_exclusive_group()
+    actions = parser.add_mutually_exclusive_group(required=True)
     actions.add_argument("--validate-install", action="store_true")
     actions.add_argument("--apply-install", action="store_true")
-    parser.add_argument("--unwrap", type=Path)
+    parser.add_argument("--unwrap", type=Path, required=True)
     args = parser.parse_args()
-    if (args.validate_install or args.apply_install) != (args.unwrap is not None):
-        parser.error("--unwrap is required with either install action")
     try:
         secrets.harden()
         talosctl = secrets.executable(args.talosctl, "talosctl")
-        if args.unwrap is None:
-            rehearse(talosctl)
-        else:
-            unwrap = secrets.executable(args.unwrap, "homelab-unwrap")
-            secrets.require_private_repository()
-            if args.apply_install:
-                print(
-                    f"Checking trust-cp1 in maintenance mode at {INSTALL_NODE}.",
-                    flush=True,
-                )
-                check_install_node(talosctl)
+        unwrap = secrets.executable(args.unwrap, "homelab-unwrap")
+        secrets.require_private_repository()
+        if args.apply_install:
             print(
-                "Touch the YubiKey to recover the existing Trust bootstrap identity.",
+                f"Checking trust-cp1 in maintenance mode at {INSTALL_NODE}.",
                 flush=True,
             )
-            bundle = secrets.recover_bundle(
-                unwrap, record=secrets.RECORD, key_id=secrets.KEY_ID
-            )
+            check_install_node(talosctl)
+        print(
+            "Touch the YubiKey to recover the existing Trust bootstrap identity.",
+            flush=True,
+        )
+        bundle = secrets.recover_bundle(
+            unwrap, record=secrets.RECORD, key_id=secrets.KEY_ID
+        )
+        print("Validating the full Trust install configuration in memory.", flush=True)
+        machine = generate(talosctl, bundle, "controlplane", install=True)
+        validate_machine(talosctl, machine)
+        print("PASS: full Trust install configuration passed strict metal validation.")
+        if args.apply_install:
             print(
-                "Validating the full Trust install configuration in memory.", flush=True
+                "Sending the install config to trust-cp1; watch the Pi console.",
+                flush=True,
             )
-            machine = generate(talosctl, bundle, "controlplane", install=True)
-            validate_machine(talosctl, machine)
+            try:
+                apply_install(talosctl, machine)
+            except (OSError, subprocess.SubprocessError, KeyboardInterrupt):
+                print(
+                    "Install apply was not acknowledged. Check the Pi console before retrying.",
+                    file=sys.stderr,
+                )
+                return 1
             print(
-                "PASS: full Trust install configuration passed strict metal validation."
+                "PASS: Talos accepted the install configuration. Check the console for installation progress."
             )
-            if args.apply_install:
-                print(
-                    "Sending the install config to trust-cp1; watch the Pi console.",
-                    flush=True,
-                )
-                try:
-                    apply_install(talosctl, machine)
-                except (OSError, subprocess.SubprocessError, KeyboardInterrupt):
-                    print(
-                        "Install apply was not acknowledged. Check the Pi console before retrying.",
-                        file=sys.stderr,
-                    )
-                    return 1
-                print(
-                    "PASS: Talos accepted the install configuration. Check the console for installation progress."
-                )
 
     except secrets.PreflightError as exc:
         print(f"Configuration preflight failed: {exc}", file=sys.stderr)

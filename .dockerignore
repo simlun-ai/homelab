@@ -13,6 +13,7 @@
 !clusters/trust/openbao-kms-bootstrap.sh
 !clusters/trust/talos/patches/**/*.yaml
 !clusters/trust/talos/rendered/*.yaml
+!clusters/trust/talos/experiments/trust-cp1-raid1.yaml
 !scripts/**/*.py
 !scripts/**/*.sh
 !tests/**/*.py

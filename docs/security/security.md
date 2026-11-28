@@ -164,20 +164,20 @@ usage and approximately 24-hour expiry all passed. These CLI properties were
 also checked against the pinned upstream implementation. The protected named-file rehearsal is implemented with a disposable native
 Talos CA and included in offline tmpfs CI. The operator verified the disposable
 rehearsal on 2026-11-08; see the
-[verification record](../installation/02-trust.md#protected-24-hour-client-issuer).
-The [wrapped recovery rehearsal](../../clusters/trust/README.md#wrapped-recovery-rehearsal)
+[verification record](../experiments/trust/bootstrap-notes.md#protected-24-hour-client-issuer).
+The [wrapped recovery rehearsal](../experiments/trust/talos-tooling.md#wrapped-recovery-rehearsal)
 now integrates disposable bundle recovery, native machine validation and fresh
 24-hour clients with authority continuity checks. CI uses real record cryptography
 and a public fake responder. The operator also verified the complete disposable
 flow with the physical YubiKey on 2026-11-08; see the
-[verification record](../installation/02-trust.md#wrapped-recovery-and-reissuance-rehearsal).
+[verification record](../experiments/trust/bootstrap-notes.md#wrapped-recovery-and-reissuance-rehearsal).
 The [administration inspection wrapper](../../clusters/trust/README.md#administration-client-inspection)
-now provides a guarded existing-record entry point and a disposable rehearsal.
+recovers the existing production record. The disposable path remains covered in offline CI.
 It prints only public metadata, requires the initialized private repository for
 production recovery, and never initializes a missing identity. The operator
 verified the disposable wrapper with the physical YubiKey on 2026-11-08; see the
-[verification record](../installation/02-trust.md#operating-entry-points-point-5).
-Production bundle use and live-node authentication remain pending. See [native signing](https://github.com/siderolabs/talos/blob/v1.14.5/cmd/talosctl/cmd/mgmt/gen/crt.go)
+[verification record](../experiments/trust/bootstrap-notes.md#operating-entry-points-point-5).
+Production bundle recovery and live-node authentication were verified on Trust. See [native signing](https://github.com/siderolabs/talos/blob/v1.14.5/cmd/talosctl/cmd/mgmt/gen/crt.go)
 and [online client issuance](https://github.com/siderolabs/talos/blob/v1.14.5/cmd/talosctl/cmd/talos/config.go).
 Kubernetes administration credential retrieval/lifetimes remain a separate
 decision after bootstrap; the Talos policy does not set Kubernetes lifetimes.
@@ -230,7 +230,7 @@ Key rotation and recovery procedures still need live verification.
 
 Networking, DNS, time, and TLS trust must work before encrypted `STATE`
 loads. A custom CA stored in `STATE` is unavailable at that point. Verify
-these prerequisites during [Backup's first encrypted boot](../installation/02-trust.md#next-milestone-first-backup-kms-boot).
+these prerequisites during [Backup's first encrypted boot](../experiments/trust/bootstrap-notes.md#next-milestone-first-backup-kms-boot).
 
 ## YubiKey configuration runbook
 

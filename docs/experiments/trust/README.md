@@ -1,0 +1,10 @@
+# Trust installation experiments
+
+- [Pi 4 UEFI discovery](pi-uefi.md) records the firmware and generic ISO tests, early network baseline and initial disk inventory.
+- [Trust bootstrap and recovery experiments](bootstrap-notes.md) records coordinator KMS, early boot, RAID1 failover, Kubernetes and ZFS verification.
+- [Trust Talos tooling rehearsals](talos-tooling.md) records disposable identity, config generation, 24-hour credentials and wrapped recovery exercises.
+
+Use the [current Trust install and rebuild runbook](../../installation/02-trust.md)
+for supported commands. Offline native coverage remains in [CI](../../../ci/README.md).
+The separate [scheduled OpenBao restore check](../../installation/trust-openbao-backup-operations.md)
+continues to verify snapshots in the deployed cluster.

@@ -3,7 +3,7 @@ SCOPE := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 PYTHON ?= python3
 RAM_ROOT ?= /dev/shm
 HSM_VENV ?= $(HOME)/.local/share/homelab/venvs/hsm
-.PHONY: help tools check-tools render check-rendered validate secrets-rehearse config-rehearse credentials-rehearse recovery-rehearse admin-inspect admin-rehearse
+.PHONY: help tools check-tools render check-rendered validate admin-inspect
 help:
 	@printf '%s\n' \
 	  'tools: install pinned talosctl and kubectl plus the distro htpasswd utility' \
@@ -15,14 +15,8 @@ help:
 	  'validate: validate a disposable control-plane config with the public patches' \
 	  'install-config-apply: install Talos on the assigned trust-cp1 OS mirror' \
 	  'install-config-validate: recover the existing Trust identity and validate the full install config' \
-	  'install-config-rehearse: validate a disposable full config with RAID1 and KMS patches' \
-	  'secrets-rehearse: disposable in-memory Talos/YubiKey round trip and failure checks' \
-	  'config-rehearse: offline disposable full config and Talos admin credential generation' \
-	  'credentials-rehearse: native 24-hour client issuance on verified tmpfs (RAM_ROOT=/dev/shm)' \
-	  'recovery-rehearse: disposable YubiKey recovery, configuration and 24-hour client reissuance' \
 	  'admin-inspect: recover existing production authority and inspect a fresh client locally' \
 	  'scheduling-preview / scheduling-apply: preview or apply the Trust node taint patch' \
-	  'admin-rehearse: test administration inspection with a disposable wrapped authority' \
 	  'zfs-key-enroll / zfs-key-verify: enroll or verify the wrapped Trust ZFS key' \
 	  'zfs-key-install: deliver the enrolled key to encrypted EPHEMERAL' \
 	  'tofu-tools: acquire pinned OpenTofu for the Trust infrastructure root' \
@@ -54,35 +48,9 @@ render:
 check-rendered:
 	@$(PYTHON) "$(SCOPE)/render.py" check
 
-secrets-rehearse: check-tools
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_secrets.py" rehearse \
-	  --talosctl "$(SCOPE)/bin/talosctl" \
-	  --wrap "$(HSM_VENV)/bin/homelab-wrap" \
-	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
-
-config-rehearse: check-tools check-rendered
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_config.py" \
-	  --talosctl "$(SCOPE)/bin/talosctl"
-
-credentials-rehearse: check-tools
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_credentials.py" \
-	  --talosctl "$(SCOPE)/bin/talosctl" --ram-root "$(RAM_ROOT)"
-
-recovery-rehearse: check-tools check-rendered
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_recovery.py" \
-	  --talosctl "$(SCOPE)/bin/talosctl" --ram-root "$(RAM_ROOT)" \
-	  --wrap "$(HSM_VENV)/bin/homelab-wrap" \
-	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
-
 admin-inspect: check-tools check-rendered
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_admin.py" inspect \
 	  --talosctl "$(SCOPE)/bin/talosctl" --ram-root "$(RAM_ROOT)" \
-	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
-
-admin-rehearse: check-tools check-rendered
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_admin.py" rehearse \
-	  --talosctl "$(SCOPE)/bin/talosctl" --ram-root "$(RAM_ROOT)" \
-	  --wrap "$(HSM_VENV)/bin/homelab-wrap" \
 	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
 
 .PHONY: kms-enroll kms-key-verify kms-window-open kms-window-status kms-window-lock
@@ -102,15 +70,12 @@ kms-enroll kms-key-verify kms-window-open kms-window-status kms-window-lock:
 kms-probe-seal kms-probe-unseal:
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_kms_tls_check.py" $(patsubst kms-probe-%,%,$@)
 
-.PHONY: install-config-rehearse
-install-config-rehearse: REHEARSAL_RAID := "@$(SCOPE)/talos/experiments/trust-cp1-raid1.yaml"
-validate install-config-rehearse: check-tools check-rendered
+validate: check-tools check-rendered
 	@bash -o pipefail -c 'talosctl="$$1"; shift; "$$talosctl" gen config trust-install-rehearsal https://trust-install-rehearsal.invalid:6443 \
 	  --install-disk /dev/REHEARSAL-DO-NOT-INSTALL \
 	  "$$@" --with-docs=false --with-examples=false --output-types controlplane --output - | \
 	  "$$talosctl" validate --mode metal --strict --config /dev/stdin' bash "$(SCOPE)/bin/talosctl" \
-	  --config-patch-control-plane "@$(SCOPE)/talos/rendered/trust-cp1.yaml" \
-	  $(if $(REHEARSAL_RAID),--config-patch-control-plane $(REHEARSAL_RAID))
+	  --config-patch-control-plane "@$(SCOPE)/talos/rendered/trust-cp1.yaml"
 
 .PHONY: install-config-validate
 install-config-validate: check-tools check-rendered
