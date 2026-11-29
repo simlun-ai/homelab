@@ -175,19 +175,19 @@ Both file checks must succeed. Preserve the archive's filenames, directories, an
    Save and verify after a cold boot. This Trust Pi previously reported
    memory TOTAL `7748` with working Ethernet and all four SSDs detected.
 2. Use the pinned Talos release from [versions.yaml](../../clusters/trust/versions.yaml)
-   and register the [early-network schematic](../../clusters/trust/talos/experiments/trust-cp1-early-network.schematic.yaml) to obtain the ARM64 ISO schematic ID.
+   and register the [early-network schematic](../../clusters/trust/talos/trust-cp1-early-network.schematic.yaml) to obtain the ARM64 ISO schematic ID.
    Keep the installer and read-back checks under the ignored
    `clusters/trust/boot/` directory.
 
    ```sh
-   make -C clusters/trust schematic-id SCHEMATIC=talos/experiments/trust-cp1-early-network.schematic.yaml
+   make -C clusters/trust schematic-id SCHEMATIC=talos/trust-cp1-early-network.schematic.yaml
    ```
 
    Download `https://factory.talos.dev/image/<schematic-id>/<talos-release>/metal-arm64.iso`.
    For the original install, the schematic ID was
    `c388d7fe0077e7d054f4a4d76fe7bb0a7fba9741b0ad2569be0a410b2c54f940`.
    This ISO provides the maintenance environment. The install target combines
-   the [RAID1 disk selection](../../clusters/trust/talos/experiments/trust-cp1-raid1.yaml)
+   the [RAID1 disk selection](../../clusters/trust/talos/trust-cp1-raid1.yaml)
    with the ZFS-enabled installer pinned in
    [`talos/release.json`](../../clusters/trust/talos/release.json).
    Write the ISO to the identified USB installer and compare its bytes
@@ -200,17 +200,16 @@ Both file checks must succeed. Preserve the archive's filenames, directories, an
 
 ### Pi installation preflight
 
-The [RAID1 install patch](../../clusters/trust/talos/experiments/trust-cp1-raid1.yaml) selects the Intenso and Silicon Power SSDs by their
+The [RAID1 install patch](../../clusters/trust/talos/trust-cp1-raid1.yaml) selects the Intenso and Silicon Power SSDs by their
 exact ATA links, then installs to `md-name-talos:boot`. Keep the Fanxiang
 and Patriot ZFS members disconnected during installation. Repeat read-only
 disk discovery after hardware or adapter changes.
 
 Verify the kernel command line, address, time sync and KMS reachability in
-maintenance mode. The [early-network schematic](../../clusters/trust/talos/experiments/trust-cp1-early-network.schematic.yaml) configures `enabcm6e4ei0` with
+maintenance mode. The [early-network schematic](../../clusters/trust/talos/trust-cp1-early-network.schematic.yaml) configures `enabcm6e4ei0` with
 `10.10.0.10/24`, gateway and resolver `10.10.0.1`, and the tested early
 NTP address `162.159.200.1`. The installed image must also carry those
-arguments. For a changed installer, repeat the [UKI inspection](../experiments/trust/bootstrap-notes.md#verify-the-installer-boot-arguments)
-with the current image and schematic.
+arguments. For a changed installer, [verify its UKI](#verify-early-networking-in-the-installer).
 
 ```sh
 make -C clusters/trust validate
@@ -332,70 +331,57 @@ and the [administration policy](../security/security.md#trust-administration-cre
 The public render omits the secret-bearing machine configuration. Use
 `install-config-validate` and `install-config-apply` to assemble it in memory.
 
-## Install the Trust ZFS extension
+## Trust installer schematic and ZFS
 
-The reinstall target already uses the ZFS-enabled installer. On an existing
-node originally installed with the base schematic, use the [ZFS schematic](../../clusters/trust/talos/experiments/trust-cp1-zfs.schematic.yaml)
-to add `siderolabs/zfs` and retain the Pi's verified early network argument.
-Regenerate the schematic ID and the pinned ARM64 installer reference from the homelab root:
+The [Trust OS schematic](../../clusters/trust/talos/trust-cp1-zfs.schematic.yaml)
+includes the Pi's early network arguments and the `siderolabs/zfs` extension.
+The [public node patches](../../clusters/trust/talos/patches/nodes/trust-cp1/zfs-module.yaml)
+load the ZFS kernel module. The install targets use the digest-pinned ARM64
+image for this schematic from [`talos/release.json`](../../clusters/trust/talos/release.json).
 
-```sh
-make -C clusters/trust installer-image \
-  SCHEMATIC=talos/experiments/trust-cp1-zfs.schematic.yaml
-```
-
-The target registers the public schematic with Image Factory and writes the
-returned ID beside it in `trust-cp1-zfs.schematic.id`. Image Factory hashes
-its canonical representation, so a SHA-256 of the source file can differ.
-It reads the Talos release from `versions.yaml`, selects the Linux ARM64
-manifest, verifies its SHA-256, and writes the digest-only reference to
-`trust-cp1-zfs.schematic.arm64.image`. Talos v1.14.5 pulls an image specified
-with both tag and digest under the digest-only name, then fails to find it
-under the original name in containerd. If that reference changes, inspect
-the new installer UKI before upgrading.
-
-The original migration used the same Talos v1.14.5 release for an in-place
-upgrade of the installed OS mirror.
-
-Before upgrading, confirm the mirror shows `[2/2] [UU]` with no rebuild
-in progress, and that Kubernetes is healthy. Keep the UEFI microSD and
-both OS SSDs attached, and the USB installer removed. Verify a fresh KMS
-window is active for `trust-cp1` before starting the upgrade. Keep the
-console visible through the single-node outage.
-
-Once the running Trust node has the ZFS schematic and the normal systemd-boot
-entry, use the [shared Talos upgrade runbook](../../runbooks/talos-upgrade.md)
-for subsequent upgrades. The initial extension installation uses the reviewed
-ARM64 image from the preceding step and the in-memory Talos admin client:
+To regenerate the schematic ID from the checked-in YAML, run:
 
 ```sh
-image=$(cat clusters/trust/talos/experiments/trust-cp1-zfs.schematic.arm64.image) &&
-  talosctl upgrade --endpoints 10.10.0.10 --nodes 10.10.0.10 \
-    --image "$image" \
-    --reboot-mode powercycle
+make -C clusters/trust schematic-id SCHEMATIC=talos/trust-cp1-zfs.schematic.yaml
 ```
 
-Preserve the existing `EPHEMERAL` volume during routine upgrades. With pinned
-Talos v1.14.5, use the standard in-place upgrade above. The deprecated
-`--preserve` flag applies only to the legacy upgrade API. Check the flags
-again when changing Talos versions. After the ZFS pool is in service, verify
-its local key file and pool readiness after each upgrade. If a reset or
-reinstall removes `EPHEMERAL`, restore the key from the existing wrapped
+Image Factory returns the ID of its canonical representation. Commit the
+generated `trust-cp1-zfs.schematic.id` alongside any schematic change. Use
+the [shared Talos upgrade](../../runbooks/talos-upgrade.md) to roll out changes
+to the installed image and update the reinstall pin after verification. If the
+running node predates the ZFS module patch, apply that public document via
+authenticated `talosctl patch machineconfig`, starting with a dry run.
+
+After boot, verify the ZFS extension and `/dev/zfs`. If the pool is already
+in service, verify the local key file and pool readiness. If a reset or
+reinstall clears `EPHEMERAL`, restore the key from its existing wrapped
 record before importing and unlocking the data pool.
 
-The power-cycle reboot mode bypasses kexec. If the command loses its
-connection, inspect the console and node state before retrying. After
-boot, verify the installed command line, both encrypted volumes, and
-mirror and Kubernetes readiness.
+### Verify early networking in the installer
 
-Confirm `talosctl get extensions` lists ZFS before adding the public
-[ZFS module document](../../clusters/trust/talos/experiments/trust-cp1-zfs-module.yaml).
-Apply that document to the live machine configuration via authenticated
-`talosctl patch machineconfig`, starting with a dry run. If Talos requires
-a reboot for the module change, keep the same boot prerequisites and
-verify `/dev/zfs` after reboot. The extension and module smoke check is
-complete when ZFS is loaded and the node is healthy. Then lock the KMS
-window. Pool creation and key installation are separate steps.
+For a changed installer, use the digest-only ARM64 image under review as
+`image`. This check uses Docker and `llvm-objcopy` to inspect the UKI
+without running the installer.
+
+```bash
+(
+  set -euo pipefail
+  : "${image:?Set image to the ARM64 installer reference under review}"
+  schematic=clusters/trust/talos/trust-cp1-zfs.schematic.yaml
+  expected=$(sed -n 's/^    - \(ip=.*\)$/\1/p' "$schematic")
+  test -n "$expected"
+  work=$(mktemp -d)
+  container=
+  trap 'if test -n "$container"; then docker rm "$container" >/dev/null; fi; rm -rf -- "$work"' EXIT
+
+  docker pull --platform linux/arm64 "$image"
+  container=$(docker create --platform linux/arm64 "$image")
+  docker cp "$container:/usr/install/arm64/vmlinuz.efi" "$work/vmlinuz.efi"
+  llvm-objcopy --dump-section ".cmdline=$work/cmdline" \
+    "$work/vmlinuz.efi" "$work/copied.efi"
+  tr -d '\000' < "$work/cmdline" | tr ' ' '\n' | grep -Fx -- "$expected"
+)
+```
 
 ### Console and boot verification
 

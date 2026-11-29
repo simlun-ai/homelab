@@ -1,4 +1,4 @@
-# Offline RAID1 draft for trust-cp1. Applying these documents can write to disk.
+# OS RAID1 disk selection for the trust-cp1 installation.
 apiVersion: v1alpha1
 kind: RAIDArrayConfig
 name: boot

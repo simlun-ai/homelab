@@ -2,4 +2,4 @@ nodes:
   - address: 10.10.0.10
     uuid: 00d03115-0000-0000-1000-000089261f6e
     role: controlplane
-    schematic: experiments/trust-cp1-zfs.schematic.yaml
+    schematic: trust-cp1-zfs.schematic.yaml

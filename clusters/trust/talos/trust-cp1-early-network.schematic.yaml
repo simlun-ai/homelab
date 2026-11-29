@@ -1,4 +1,4 @@
-# Candidate public boot arguments for the Pi's Image Factory installer.
+# Early boot networking for the Trust maintenance ISO.
 customization:
   extraKernelArgs:
     # ip= fields (in order): client IP | boot server IP (unused) | default gateway |

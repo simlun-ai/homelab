@@ -26,8 +26,8 @@ CLUSTER = "trust-rehearsal"
 ENDPOINT = "https://trust-rehearsal.invalid:6443"
 INSTALL_ENDPOINT = "https://trust-api.k8s-aux.lundmark.internal:6443"
 INSTALL_NODE = "10.10.0.10"
-RAID_PATCH = SCOPE / "talos/experiments/trust-cp1-raid1.yaml"
-SCHEMATIC = SCOPE / "talos/experiments/trust-cp1-zfs.schematic.yaml"
+RAID_PATCH = SCOPE / "talos/trust-cp1-raid1.yaml"
+SCHEMATIC = SCOPE / "talos/trust-cp1-zfs.schematic.yaml"
 
 
 def generate(
