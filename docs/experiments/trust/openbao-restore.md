@@ -61,8 +61,8 @@ through the YubiKey and displayed only the version number.
 
 The restored version 1 decrypted a public test message encrypted by the
 production version 1 on 2026-11-29. This confirms matching key material.
-The command passed the wrapped bootstrap token through stdin and printed
-only the result. The Backup disk unlock check follows the production restore.
+The command recovered the wrapped bootstrap token in memory, passed the
+plaintext through stdin, and printed only the result. The Backup disk unlock check follows the production restore.
 
 ```sh
 "${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B - \
