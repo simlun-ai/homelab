@@ -32,10 +32,13 @@ for both the amd64 ISO and the installer. It configures static networking
 before Talos opens `STATE`. Early DNS uses the gateway, and Talos defaults to
 `time.cloudflare.com` for time synchronization.
 
-When the schematic or pinned Talos release changes, use the same Make workflow
-as Trust. This submits the public YAML to Image Factory, selects the amd64
-manifest, and verifies it by SHA-256. Commit the regenerated `.id` and
-`.amd64.image` files and refresh the [ISO checksum](../../clusters/backup/talos/backup-cp1.schematic.amd64.iso.sha256).
+When updating Backup's maintenance boot assets, use Make to register the
+public YAML and verify the amd64 installer manifest at the `versions.yaml`
+pin. Commit the regenerated `.id` and `.amd64.image` files and refresh the
+[ISO checksum](../../clusters/backup/talos/backup-cp1.schematic.amd64.iso.sha256).
+The full install config reads its version and digest from
+[`talos/release.json`](../../clusters/backup/talos/release.json), which
+the upgrade target refreshes after verification.
 
 ```sh
 make -C clusters/backup installer-image SCHEMATIC=talos/backup-cp1.schematic.yaml
@@ -108,3 +111,12 @@ config in memory. Expect native strict metal validation to pass.
 | Factory ISO and installer | ISO downloaded and checksum recorded. Installer pinned by amd64 manifest digest. |
 | Wrapped Talos identity and production config | Identity wrapped and recovered with the YubiKey. Strict validation passed. Ciphertext published at private commit `ccaa18e` and [pinned in homelab](https://github.com/simlun-ai/homelab/commit/4a52fe8). |
 | Installation and first encrypted cold boot | Verified 2026-11-28 using boot assets from [`4d4754f`](https://github.com/simlun-ai/homelab/commit/4d4754f5a5028fb65c1b1c20892b0be3166b30c4). After a clean ACPI shutdown, `backup-cp1` booted in UEFI mode with the installer USB removed. `make -C clusters/backup install-status` reached `10.10.0.15` and reported `STATE: ready (LUKS2)` and `EPHEMERAL: ready (LUKS2)` with Trust KMS configured for both. Kubernetes bootstrap is deferred. |
+
+
+## Upgrade Talos
+
+Use the [shared Talos upgrade runbook](../../runbooks/talos-upgrade.md).
+Backup uses the pinned amd64 Image Factory schematic and Talos's native
+upgrade and reboot flow. The maintenance ISO has its own pin. The install
+targets use the version and installer in
+[`talos/release.json`](../../clusters/backup/talos/release.json). Keep Trust's KMS adapter available during the reboot.

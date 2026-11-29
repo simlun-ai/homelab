@@ -50,3 +50,7 @@ kind: KubeNodeConfig
 taints:
   node-role.kubernetes.io/control-plane:
     $patch: delete
+---
+apiVersion: v1alpha1
+kind: KernelModuleConfig
+name: zfs

@@ -1,0 +1,5 @@
+nodes:
+  - address: 10.10.0.15
+    uuid: 038e1b94-a0f6-11e4-9c0a-9d5496c01100
+    role: controlplane
+    schematic: backup-cp1.schematic.yaml

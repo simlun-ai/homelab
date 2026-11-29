@@ -68,9 +68,7 @@ def read_id(source: Path) -> str:
     return identifier
 
 
-def write_installer_image(source: Path, *, arch: str, scope: Path) -> Path:
-    identifier = read_id(source)
-    release = version("talos", scope)
+def resolve_installer_image(identifier: str, *, arch: str, release: str) -> str:
     repository = f"metal-installer/{identifier}"
     print(f"Resolving linux/{arch} installer for {release} ({identifier})", flush=True)
     data: object = json.loads(registry_manifest(repository, release, INDEX_TYPES))
@@ -96,9 +94,14 @@ def write_installer_image(source: Path, *, arch: str, scope: Path) -> Path:
     manifest = registry_manifest(repository, digest, MANIFEST_TYPES)
     if f"sha256:{hashlib.sha256(manifest).hexdigest()}" != digest:
         raise ValueError(f"linux/{arch} manifest does not match the index digest")
-    return write_output(
-        source.with_suffix(f".{arch}.image"), f"{FACTORY}/{repository}@{digest}"
+    return f"{FACTORY}/{repository}@{digest}"
+
+
+def write_installer_image(source: Path, *, arch: str, scope: Path) -> Path:
+    image = resolve_installer_image(
+        read_id(source), arch=arch, release=version("talos", scope)
     )
+    return write_output(source.with_suffix(f".{arch}.image"), image)
 
 
 def download_iso(source: Path, *, arch: str, scope: Path) -> Path:

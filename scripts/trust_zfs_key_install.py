@@ -10,18 +10,15 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trust_talos_recovery as recovery  # noqa: E402
 import trust_zfs_key as zfs  # noqa: E402
+from homelab.talos import maintenance  # noqa: E402
 
 NODE = "10.10.0.10"
 HOSTNAME = "trust-cp1"
 KEY_DIRECTORY = "/var/lib/trust-zfs/keys"
-IMAGE = (
-    "docker.io/library/python:3.13.18-slim-trixie"
-    "@sha256:7e9b0661d175b176a592d3969ccaf702c11b6769a485fa8b0d3769dd07bf1720"
-)
 RECEIVER = Path(__file__).with_name("trust_zfs_key_receiver.py")
 
 
-def deliver(kubectl: str, kubeconfig: bytes, unwrap: str) -> None:
+def deliver(kubectl: str, kubeconfig: bytes, unwrap: str, image: str) -> None:
     namespace = "trust-zfs-key-" + uuid4().hex[:12]
     source = RECEIVER.read_text()
 
@@ -71,7 +68,7 @@ def deliver(kubectl: str, kubeconfig: bytes, unwrap: str) -> None:
                 "containers": [
                     {
                         "name": "receiver",
-                        "image": IMAGE,
+                        "image": image,
                         "command": [
                             "python3",
                             "-I",
@@ -141,6 +138,10 @@ def main() -> int:
         talosctl = secrets.executable(args.talosctl, "talosctl")
         kubectl = secrets.executable(args.kubectl, "kubectl")
         unwrap = secrets.executable(args.unwrap, "homelab-unwrap")
+        try:
+            image = maintenance.python_image(secrets.ROOT / "clusters/trust")
+        except ValueError as exc:
+            raise secrets.PreflightError(str(exc)) from exc
         print("Touch the YubiKey to recover the Trust Talos identity.", flush=True)
         bundle = secrets.recover_bundle(
             unwrap, record=secrets.RECORD, key_id=secrets.KEY_ID
@@ -171,7 +172,7 @@ def main() -> int:
                 timeout=30,
                 pass_fds=(fd,),
             )
-        deliver(kubectl, kubeconfig, unwrap)
+        deliver(kubectl, kubeconfig, unwrap, image)
     except secrets.PreflightError as exc:
         print(f"ZFS key delivery preflight failed: {exc}", file=sys.stderr)
         return 1

@@ -1,6 +1,7 @@
 """Assemble Trust Talos configurations in memory and optionally install trust-cp1."""
 
 import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -11,6 +12,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trust_talos_secrets as secrets
 from homelab.talos import config as common_config
+from homelab.talos import install_release
 from homelab.talos.config import (
     memory_file as memory_file,
 )
@@ -24,7 +26,8 @@ CLUSTER = "trust-rehearsal"
 ENDPOINT = "https://trust-rehearsal.invalid:6443"
 INSTALL_ENDPOINT = "https://trust-api.k8s-aux.lundmark.internal:6443"
 INSTALL_NODE = "10.10.0.10"
-RAID_PATCH = SCOPE / "talos/experiments/trust-cp1-raid1.yaml"
+RAID_PATCH = SCOPE / "talos/trust-cp1-raid1.yaml"
+SCHEMATIC = SCOPE / "talos/trust-cp1-zfs.schematic.yaml"
 
 
 def generate(
@@ -35,14 +38,31 @@ def generate(
         "@" + str(SCOPE / "talos/rendered/trust-cp1.yaml"),
     ]
     if install:
-        patches.extend(["--config-patch-control-plane", "@" + str(RAID_PATCH)])
+        version, image = install_release.read(SCOPE, SCHEMATIC)
+        installer = json.dumps(
+            {
+                "apiVersion": "v1alpha1",
+                "kind": "UnattendedInstallConfig",
+                "installer": {"image": image},
+            }
+        )
+        patches.extend(
+            [
+                "--config-patch-control-plane",
+                f"@{RAID_PATCH}",
+                "--config-patch-control-plane",
+                installer,
+            ]
+        )
+    else:
+        version = secrets.cluster_version("talos")
     return common_config.generate_machine_config(
         talosctl,
         bundle,
         output_type,
         cluster="trust" if install else CLUSTER,
         endpoint=INSTALL_ENDPOINT if install else ENDPOINT,
-        talos_version=secrets.cluster_version("talos"),
+        talos_version=version,
         kubernetes_version=secrets.cluster_version("kubernetes"),
         public_args=patches,
     )

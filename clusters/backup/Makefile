@@ -5,13 +5,12 @@ HSM_VENV ?= $(HOME)/.local/share/homelab/venvs/hsm
 RAM_ROOT ?= /dev/shm
 TOOLING := "$(SCOPE)/../common/tooling.py"
 TALOSCTL := "$(SCOPE)/bin/talosctl"
-INSTALLER_PIN := "$(SCOPE)/talos/backup-cp1.schematic.amd64.image"
-TALOS_VERSION := $(shell awk '/^talos:$$/ {getline; print $$2}' "$(SCOPE)/versions.yaml")
 KUBERNETES_VERSION := $(shell awk '/^kubernetes:$$/ {getline; print $$2}' "$(SCOPE)/versions.yaml")
 
 .PHONY: help tools check-tools validate schematic-id installer-image iso
 .PHONY: secrets-init install-config-validate install-config-apply install-status
 help:
+	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
 	@printf '%s\n' 'tools / check-tools: install or verify the pinned Backup talosctl' \
 	  'validate: validate the public Backup install patch offline with disposable credentials' \
 	  'schematic-id SCHEMATIC=path: submit a public schematic and write its ID' \
@@ -25,14 +24,15 @@ tools:
 check-tools:
 	@$(PYTHON) -I -B $(TOOLING) check --tool talosctl --scope "$(SCOPE)"
 validate: check-tools
-	@bash -e -o pipefail -c 'image=$$(cat "$$4"); test -n "$$image"; \
+	@bash -e -o pipefail -c 'release=$$("$$4" -I -B "$$5" "$$3" "$$3/talos/backup-cp1.schematic.yaml"); \
+	  read -r version image <<< "$$release"; \
 	  "$$1" gen config backup https://10.10.0.15:6443 \
-	  --talos-version "$$2" --kubernetes-version "$$3" \
+	  --talos-version "$$version" --kubernetes-version "$$2" \
 	  --install-disk /dev/REHEARSAL-DO-NOT-INSTALL \
-	  --install-image "$$image" --config-patch-control-plane "@$$5" \
+	  --install-image "$$image" --config-patch-control-plane "@$$3/talos/backup-cp1.yaml" \
 	  --with-docs=false --with-examples=false --output-types controlplane --output - | \
 	  "$$1" validate --mode metal --strict --config /dev/stdin' \
-	  bash $(TALOSCTL) "$(TALOS_VERSION)" "$(KUBERNETES_VERSION)" $(INSTALLER_PIN) "$(SCOPE)/talos/backup-cp1.yaml"
+	  bash $(TALOSCTL) "$(KUBERNETES_VERSION)" "$(SCOPE)" "$(PYTHON)" "$(SCOPE)/../../scripts/homelab/talos/install_release.py"
 
 export SCHEMATIC
 schematic-id:
@@ -57,3 +57,5 @@ secrets-init install-config-validate install-config-apply install-status: check-
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/backup_talos_install.py" \
 	  $(INSTALL_ACTION) --talosctl $(TALOSCTL) --hsm-tool "$(HSM_VENV)/bin/$(HSM_TOOL)" \
 	  --ram-root "$(RAM_ROOT)"
+
+include $(SCOPE)/../common/upgrade.mk
