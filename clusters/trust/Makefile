@@ -11,6 +11,7 @@ help:
 	  'check-tools: verify pinned binaries and htpasswd offline' \
 	  'schematic-id SCHEMATIC=path.yaml: write the Image Factory ID to a sibling .id file' \
 	  'installer-image SCHEMATIC=path.yaml: resolve and verify the pinned ARM64 installer' \
+	  'iso: download or verify the pinned arm64 Factory ISO in boot/' \
 	  'render: regenerate committed public Talos YAML' \
 	  'check-rendered: verify committed YAML is current' \
 	  'validate: validate a disposable control-plane config with the public patches' \
@@ -98,6 +99,11 @@ schematic-id:
 .PHONY: installer-image
 installer-image: schematic-id
 	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --installer-image --arch arm64 --scope "$(SCOPE)" -- "$$SCHEMATIC"
+
+.PHONY: iso
+iso:
+	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --iso \
+	  --arch arm64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/trust-cp1-early-network.schematic.yaml"
 
 .PHONY: zfs-key-enroll zfs-key-verify
 zfs-key-enroll:
