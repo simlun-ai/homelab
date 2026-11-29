@@ -1,0 +1,8 @@
+apiService:
+  insecureSkipTLSVerify: false
+tls:
+  type: cert-manager
+resources:
+  requests: null
+args:
+  - --kubelet-insecure-tls

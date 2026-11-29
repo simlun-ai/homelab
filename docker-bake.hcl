@@ -1,9 +1,9 @@
 group "default" {
-  targets = ["lint", "typecheck", "ansible-lint", "helpers", "ups", "syntax"]
+  targets = ["lint", "typecheck", "ansible-lint", "helpers", "ups", "syntax", "trust-render", "trust-validate", "trust-native"]
 }
 
 group "ci" {
-  targets = ["lint", "typecheck", "ansible-lint", "helpers", "ups", "syntax"]
+  targets = ["lint", "typecheck", "ansible-lint", "helpers", "ups", "syntax", "trust-render", "trust-validate", "trust-native"]
 }
 
 target "_common" {
@@ -54,4 +54,22 @@ target "ansible-lint" {
   inherits = ["_common"]
   target = "ansible-lint"
   no-cache-filter = ["ansible-lint"]
+}
+
+target "trust-render" {
+  inherits = ["_common"]
+  target = "trust-render"
+  no-cache-filter = ["trust-render"]
+}
+
+target "trust-validate" {
+  inherits = ["_common"]
+  target = "trust-validate"
+  no-cache-filter = ["trust-validate"]
+}
+
+target "trust-native" {
+  inherits = ["_common"]
+  target = "trust-native"
+  no-cache-filter = ["trust-native"]
 }

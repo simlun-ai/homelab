@@ -31,6 +31,10 @@ to overwrite either file. Reuse this identity when reinstalling a coordinator.
 
 ## Load before management operations
 
+Run `make -C support/ups` from the repository root to see the available SSH
+key commands. Load the key before coordinator management and before managing
+the Trust KMS boot window.
+
 Use a local OpenSSH agent on the trusted workstation, not a forwarded agent or
 an agent that persists imported private keys. If the shell does not already have
 a local agent, start one in that shell:

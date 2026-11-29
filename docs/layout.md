@@ -52,12 +52,13 @@ Every cluster follows this contract; optional directories appear only where need
 | --- | --- |
 | `README.md` | Purpose, operational entry points, and links to architecture, inventory, and runbooks. |
 | `Makefile` | Fixed cluster identity; shared rules loaded through absolute repository paths. |
-| `toolchain.yaml` | Exact CLI/runtime versions, sources, checksums, supported operator platforms. |
+| `toolchain.toml` | CLI download sources and reviewed checksums; release pins stay in `versions.yaml`. |
 | `bin/` | Ignored, reproducible tools and generated launchers. |
 | `versions.yaml` | Talos, Kubernetes, extensions/images; schema TBD. |
-| `cluster.yaml` | Non-secret settings, endpoint references, dependencies. |
-| `nodes/` | Per-node role, hardware reference, addresses, explicit disk assignments. |
-| `talos/patches/` | Non-secret cluster, role, and node patches. |
+| `cluster.yaml` | Optional only where needed for non-secret settings not expressed through native Talos patches. |
+| `nodes/` | Optional per-node metadata not already expressed by native Talos patches; Trust uses no custom node schema. |
+| `talos/patches/` | Authoritative, native Talos cluster, role and node configuration documents. |
+| `talos/rendered/` | Committed, deterministic, non-secret per-node patch bundles; CI checks exact regeneration. These are not complete machine configs. |
 | `talos/image/` | Image Factory schematics or equivalent definitions/extensions. |
 | `network/` | Interface assignments and network settings. |
 | `storage/piraeus/` | Pool assignments, replica placement, StorageClasses where applicable. |
@@ -68,9 +69,23 @@ Every cluster follows this contract; optional directories appear only where need
 | `tofu/` | Independent OpenTofu root/state boundary; split further only for distinct lifecycles. |
 | `tofu/.terraform.lock.hcl` | Committed provider lock. |
 
+Trust implements the initial Linux amd64/arm64 `talosctl` and `kubectl` tooling
+and public-bundle validation; see its [operating instructions](../clusters/trust/README.md#scoped-tools-and-validation). Other tool scopes above remain proposed.
+
 Keep machine-readable node assignments synchronized with the inventory. A declaration does not authorize disk initialization.
 
-Plaintext secret-bearing kubeconfigs, talosconfigs, machine secrets, rendered configuration, tokens, and keys have no workstation-disk location. Wrapped credential records are permitted in `/secrets/wrapped/`. The required runtime workspace remains TBD under [security.md](security/security.md#secret-handling-boundary).
+Plaintext secret-bearing kubeconfigs, talosconfigs, machine secrets, **complete secret-bearing rendered configurations**, tokens, and keys have no workstation-disk location. Public committed per-node patch bundles under `talos/rendered/` contain non-secret configuration only and must never include credentials. Wrapped credential records are permitted in `/secrets/wrapped/`. Trust uses sealed anonymous memory descriptors for offline configuration generation and verified tmpfs directories for native client signing; other runtime storage remains TBD under [security.md](security/security.md#secret-handling-boundary).
+
+Trust uses `clusters/trust/tofu/` for LocalPV, StorageClasses, cert-manager,
+the shared ACME issuers, MetalLB, and Metrics Server. Cluster-specific chart values and
+upstream chart pins are kept with the Trust scope. Its encrypted state is
+held in the separate single-writer checkout `../homelab-opentofu-state`.
+The [OpenBao workload](installation/trust-openbao.md) uses
+`clusters/trust/tofu-workload/` and its own encrypted
+`trust-workload.tfstate` in that checkout. Its Certificate uses the
+production ClusterIssuer and its Service requests the reserved MetalLB
+address. The wider workload deployment policy remains open.
+See [Trust OpenTofu bootstrap](../runbooks/trust-opentofu-bootstrap.md).
 
 ## Shared implementation
 
@@ -82,7 +97,7 @@ Plaintext secret-bearing kubeconfigs, talosconfigs, machine secrets, rendered co
 | `/make/helm.mk` | Render/deploy selected releases. |
 | `/make/tofu.mk` | Operate the selected root/state. |
 | `/make/storage.mk` | Validate disks, coordinate assigned Piraeus preparation, inspect manual pools. |
-| `/scripts/homelab/` | Application consumers; shared wrapping/token access is imported from `tools/homelab-hsm/homelab_secrets`. Workstation unseal, [Talos KMS adapter](security/security.md#talos-kms-adapter), and [Trust bootstrap KMS](security/security.md#trust-bootstrap-kms) remain planned. |
+| `/scripts/homelab/` | Application consumers; shared wrapping/token access is imported from `tools/homelab-hsm/homelab_secrets`. Workstation unseal and the [Talos KMS adapter](security/security.md#talos-kms-adapter) remain planned. The [Trust KMS envelope/session core](security/trust-bootstrap-kms.md#implemented-software-core-and-its-limits) is implemented under `scripts/homelab/trust_kms/`; its daemon and deployment remain planned. |
 | `/scripts/bash/` | Small shell helpers. |
 | `/charts/<chart>/` | Chart definition, values, templates, dependency locks. |
 | `/tofu/modules/<module>/` | Shared definitions without credentials or ownership of other scopes' state. |
@@ -93,7 +108,13 @@ Reference upstream charts by version rather than copying them. Package repositor
 
 ## Tool versions and command scopes
 
-Each cluster scope owns `toolchain.yaml` and `bin/`. Cluster pins cover `kubectl`, `talosctl`, `helm`, `tofu`, and required clients/runtimes such as `bao` or Python. Select tools for the operator's OS/architecture, independently of node architecture.
+Each cluster scope owns `toolchain.toml`, `versions.yaml`, and `bin/`. Cluster pins cover `kubectl`, `talosctl`, `helm`, `tofu`, and required clients/runtimes such as `bao` or Python. Select tools for the operator's OS/architecture, independently of node architecture.
+
+Trust and Backup use [shared cluster tooling](../clusters/common/) for CLI
+acquisition and Image Factory schematics. Their Makefiles select the scope and
+installer architecture. Shared [Talos helpers](../scripts/homelab/talos/)
+handle wrapping, in-memory configuration, and credential issuance. Each
+cluster owns its identity, node configuration, and install commands.
 
 Make verifies pins, uses absolute executable paths, and prepends the scope's `bin/` to subprocess `PATH`. Missing/mismatched tools fail or trigger pinned installation; never fall back to global tools. Document/check bootstrap Make and helper-runtime prerequisites.
 
@@ -181,7 +202,7 @@ Numbered installation procedures and their implementation progress belong in [do
 | `unseal-openbao.md` | Workstation/YubiKey unseal with memory-only secret handling. |
 | `operate-talos-kms.md` | Deploy/verify the adapter, rotate transit keys, and recover dependent-node unlock. |
 | `operate-trust-bootstrap-kms.md` | Operate/recover the coordinator KMS, touch-authorized sessions, DNS-01 renewal, time readiness, and network hardening; initial setup belongs in [01 - Main coordinator](installation/01-main-coordinator.md). |
-| `restore-openbao.md` | Implement/test [snapshot recovery to a replacement Pi 4 or memory-backed workstation container](backup-and-restore.md#required-recovery-targets). |
+| [Trust OpenBao backup operations](installation/trust-openbao-backup-operations.md) | Configure separate backup and restore schedules and inspect the rehearsal release. |
 | `ups-shutdown-and-startup.md` | Verify shutdown, stay-off behavior, manual dependency-ordered startup. |
 
 ## Open decisions

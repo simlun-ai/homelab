@@ -2,12 +2,12 @@
 
 ## Summary
 
-- **Total disk capacity before mirroring:** 115,244 GB.
-- **Total nominal usable capacity after mirroring:** 62,264 GB, excluding spare drives and cold-spare disks.
+- **Total disk capacity before mirroring:** 115,372 GB.
+- **Total nominal usable capacity after mirroring:** 62,212 GB, excluding spare drives and cold-spare disks.
 - **Total spare disk capacity:** 15,768 GB across 8 spare disks.
 - **Total RAM:** 251 GB documented, including the three 1 GB shutdown coordinators, plus unspecified RAM in the old NAS computer.
 - **Total computers:** 20, including two cold spares, three shutdown coordinators and the old NAS computer.
-- **Total disks:** 77, including eight spare drives.
+- **Total disks:** 78, including eight spare drives.
 
 Raw disk capacity, RAM and equipment counts include cold spares and all drives listed under Spare Drives and Other disks. Usable capacity excludes the eight spare drives (15,768 GB) and the M920x cold spare's disks (512 GB after its OS mirror).
 
@@ -21,22 +21,129 @@ Per-device power-return support, settings, and verification remain TBD, includin
 
 ## Trust
 
-- **Compute:** 1 × Raspberry Pi 4 with 8 GB RAM.
+- **Compute:** 1 × Raspberry Pi 4 Model B with 8 GB RAM (nominal inventory capacity). Live discovery reported SMBIOS version `D03115` and serial `1000000089261F6E` on 2026-11-09.
+- **Hardware UUID (observed):** `00d03115-0000-0000-1000-000089261f6e`. Unchanged across the recorded cold boot after disabling the UEFI RAM cap on 2026-11-09. Stability across other firmware changes/reinstall remains unverified; used for KMS enrollment and independent key recovery on 2026-11-12.
+- **Live memory verification:** `talosctl memory` TOTAL increased from `2848` to `7748` (about 7.6 GiB) after disabling the UEFI 3 GB cap and cold booting on 2026-11-09; AVAILABLE was `7203`. The same UUID and working Ethernet were retained. Nominal inventory RAM remains 8 GB; aggregate RAM totals are unchanged.
 - **USB:** One official Raspberry Pi powered, four-port USB 3 hub.
-- **Disks:** 4 × inexpensive, DRAM-less 128 GB Intenso USB SSDs.
-- **OS drives:** 2 × 128 GB Intenso USB SSDs in MD RAID1 (128 GB nominal usable).
-- **Storage:** ZFS mirror (RAID 1) using the other 2 × 128 GB Intenso USB SSDs.
+- **Disks:** Four 128 GB SATA SSDs are assigned to Trust. The original candidates were inspected individually on the workstation and detected together on the Pi. See [candidate disk inventory](#candidate-disk-inventory) for the observed identities and signatures. See the [mirror assignments](#mirror-assignments) for the selected pairs.
+- **OS drives:** MD RAID1 using the Intenso and the replacement Silicon Power SSD (128 GB nominal usable).
+- **Storage:** Planned encrypted ZFS mirror using Patriot P220 and Fanxiang S101 (128 GB nominal usable).
+- **Capacity accounting:** Summary totals use 512 GB raw and 256 GB nominal usable across the two planned mirrors.
 - **Power:** Official USB-C power adapters for the Pi and hub, supplied from 230 V mains.
-- **Network:** 1 Gbit Ethernet on `k8s-aux` (VLAN 10), static `10.10.0.10`; planned node hostname `trust-cp1.k8s-aux.lundmark.internal`.
-- **Boot configuration:** Latest EEPROM firmware, with USB boot given priority. The [draft UEFI installation experiment](installation/02-trust.md#first-installation-experiment-pi-4-uefi) will try SD-first EEPROM boot with pftf/EDK2 on a dedicated microSD card; not yet verified or adopted. Card model/capacity is TBD and excluded from disk totals as unlisted boot media.
+- **Network:** 1 Gbit Ethernet on `k8s-aux` (VLAN 10); planned static `10.10.0.10` and node hostname `trust-cp1.k8s-aux.lundmark.internal`. Live Talos discovery uses DHCP. Observed physical interface `enabcm6e4ei0`, alternative name `enxd83add37d639`, permanent MAC `d8:3a:dd:37:d6:39`, driver `bcmgenet`, link up at 1000 Mbit/s/full duplex (2026-11-09). The public LinkConfig targets `enabcm6e4ei0`. See the [experiment record](experiments/trust/pi-uefi.md#experiment-record-and-acceptance-checks).
+- **Boot configuration:** Operator completed SD-first EEPROM configuration and reached pftf/EDK2 UEFI setup from the dedicated firmware microSD card on 2026-11-08. UEFI Firmware v1.53 was confirmed on 2026-11-09, with setup reached again after a full power cycle and no settings changes. On the same date the operator manually selected the USB installer in UEFI Boot Manager and reached Talos maintenance mode. The UEFI 3 GB RAM cap was then disabled and the change remained effective after a full cold boot, with memory and Ethernet verified. Exact EEPROM version and BOOT_ORDER, other modified settings and automatic USB selection remain unverified. See the [UEFI experiment results](experiments/trust/pi-uefi.md#experiment-record-and-acceptance-checks). See the [live Talos disk inventory](#live-talos-disk-inventory) for the observed boot media. Boot media are excluded from disk totals.
+
+### Candidate disk inventory
+
+Read-only workstation inspection on 2026-11-09. Each candidate was presented
+as `/dev/sda` and displayed `119.2G` in `lsblk`. No partitions or mountpoints
+were listed. The ATA links below were observed on `simlun-x1`. Candidate 2
+was identified by the operator as a Silicon Power Ace A5X. Its reported ATA
+model is `SPCC Solid State Disk`.
+
+| Candidate | Reported model | ATA serial | Workstation ATA device link | Signatures reported by `wipefs --no-act` |
+| --- | --- | --- | --- | --- |
+| 1 | Intenso SSD Sata III | `2025032901388` | `/dev/disk/by-id/ata-Intenso_SSD_Sata_III_2025032901388` | DOS/MBR signature at `0x1fe` |
+| 2 | SPCC Solid State Disk | `WWDD241210062007013` | `/dev/disk/by-id/ata-SPCC_Solid_State_Disk_WWDD241210062007013` | None reported |
+| 3 | Fanxiang S101 128GB | `26060780625001902` | `/dev/disk/by-id/ata-Fanxiang_S101_128GB_26060780625001902` | None reported |
+| 4 | Patriot P220 128GB | `P220HHBB251201003962` | `/dev/disk/by-id/ata-Patriot_P220_128GB_P220HHBB251201003962` | None reported |
+
+All four observations used the same workstation USB path
+(`pci-0000:00:14.0-usb-0:2:1.0-scsi-0:0:0:0`). The operator reports four
+identical USB-to-SATA adapters. The sampled adapter enumerated on `simlun-x1`
+as ASMedia ASM1153 SATA 3Gb/s bridge, USB ID `174c:1153`. The adapter retail make and model remain unrecorded.
+
+#### Live Talos disk inventory
+
+Read-only Talos maintenance-mode discovery on `10.10.0.246` on 2026-11-09.
+All four candidates were detected together through the powered USB hub.
+Each exposed the same ATA device link as on the workstation and reported a
+512-byte logical sector size and 512-byte I/O size.
+
+| Candidate | Talos device at discovery | Capacity (bytes) | Talos ATA device link | USB device link reported by Talos |
+| --- | --- | ---: | --- | --- |
+| 1 (Intenso) | `/dev/sda` | 128,035,676,160 | `/dev/disk/by-id/ata-Intenso_SSD_Sata_III_2025032901388` | `/dev/disk/by-id/usb-Intenso_SSD_Sata_III_26A1EE830094-0:0` |
+| 2 (Silicon Power Ace A5X) | `/dev/sde` | 128,035,676,160 | `/dev/disk/by-id/ata-SPCC_Solid_State_Disk_WWDD241210062007013` | `/dev/disk/by-id/usb-SPCC_Sol_id_State_Disk_26A1EE833C38-0:0` |
+| 3 (Fanxiang) | `/dev/sdb` | 128,035,676,160 | `/dev/disk/by-id/ata-Fanxiang_S101_128GB_26060780625001902` | `/dev/disk/by-id/usb-Fanxiang_S101_128GB_26A1EE833E35-0:0` |
+| 4 (Patriot) | `/dev/sdd` | 128,035,676,160 | `/dev/disk/by-id/ata-Patriot_P220_128GB_P220HHBB251201003962` | `/dev/disk/by-id/usb-Patriot_P220_128GB_26A1EE833C2F-0:0` |
+
+For a like-for-like replacement, use a drive that reports at least
+**128,035,676,160 bytes** (250,069,680 logical sectors at 512 bytes).
+Check the reported byte count before partitioning. Drives sold as 128 GB can
+differ in exact capacity. This baseline comes from the whole drives observed
+above. Record the final mirror member sizes when the mirrors are created.
+
+All four reported WWID `naa.5000000000000001`, so the WWID cannot identify
+an individual SSD. The `/dev/sd*` names are a snapshot of this boot. Use the
+`/dev/disk/by-id/ata-*` links listed above as the physical SSD identifiers
+for Trust. They include the SSD's ATA serial and matched across the
+workstation and Pi. The `usb-*` links describe the USB side of each
+connection. On the 2026-11-09 cold-boot recheck, all four ATA links and exact
+capacities matched the first discovery. The Patriot moved from `/dev/sdd`
+to `/dev/sdc`, and the USB installer moved from `/dev/sdc` to `/dev/sdd`.
+The tables show the device names from the first discovery.
+
+The maintenance-mode volume probe listed the Intenso and Silicon Power Ace
+A5X as whole disks with no named filesystem or partition entries. The
+Intenso's DOS/MBR signature remains a separate workstation observation.
+
+| Boot medium | Talos device at discovery | Reported capacity (bytes) | Device link |
+| --- | --- | ---: | --- |
+| UEFI microSD | `/dev/mmcblk1` | 15,931,539,456 | `/dev/disk/by-id/mmc-SC16G_0x19739311` |
+| USB Talos installer | `/dev/sdc` | 31,037,849,600 | `/dev/disk/by-id/usb-Generic_Flash_Disk_22040353520091-0:0` |
+
+#### Mirror assignments
+
+These are the current assignments. The replacement Silicon Power SSD
+(`WWDD250221070002136`, 128,035,676,160 bytes) passed the standalone boot on
+2026-11-17. The original SSD (`WWDD241210062007013`) was removed and is retained
+outside the active mirror and Trust capacity totals. Earlier discovery tables
+record the original hardware.
+
+| Mirror | SSD | ATA device link | Ugreen adapter serial in UEFI |
+| --- | --- | --- | --- |
+| Talos OS (MD RAID1) | Intenso SSD Sata III | `/dev/disk/by-id/ata-Intenso_SSD_Sata_III_2025032901388` | `26A1EE830094` |
+| Talos OS (MD RAID1) | Silicon Power (replacement) | `/dev/disk/by-id/ata-SPCC_Solid_State_Disk_WWDD250221070002136` | `26A1EE83A041` |
+| Encrypted ZFS data | Patriot P220 | `/dev/disk/by-id/ata-Patriot_P220_128GB_P220HHBB251201003962` | — |
+| Encrypted ZFS data | Fanxiang S101 | `/dev/disk/by-id/ata-Fanxiang_S101_128GB_26060780625001902` | — |
+
+UEFI shows the Ugreen adapter serial for each OS boot entry. Recheck the
+association if the adapters are moved to different SSDs.
 
 ## Backup
 
 - **Compute:** Lenovo ThinkCentre M93p Tiny.
+- **Machine type and model (BIOS):** `10AAS25M00`.
+- **System serial number (BIOS):** `S4K20298`.
+- **CPU (BIOS):** Intel Core i5-4570T @ 2.90 GHz.
 - **RAM:** 8 GB.
-- **OS drive:** Intel 180 GB SSD.
-- **Storage:** ZFS mirror (RAID 1), consisting of two 8 TB Samsung USB HDDs, each with a 3.5-inch form factor.
-- **Network:** `k8s-aux` (VLAN 10), static `10.10.0.15`.
+- **Boot mode:** UEFI Only in firmware. Confirmed by the Talos installer kernel on 2026-11-28.
+- **OS drives:** RAID1 using the 180 GB Intel SSD and the 128 GB Intenso Premium Portable USB SSD (128 GB nominal usable).
+- **Data drives (planned):** ZFS mirror using the two 8 TB 3.5-inch Seagate Expansion USB HDDs identified below.
+- **Network:** `k8s-aux` (VLAN 10), planned static `10.10.0.15`.
+- **Talos maintenance discovery (2026-11-24, v1.14.5 amd64):** Hardware UUID `038e1b94-a0f6-11e4-9c0a-9d5496c01100`, BIOS `FBKTA5AUS`. Wired Intel I217-LM (`e1000e`) on `eno1` (alternate name `enp0s25`), permanent MAC `44:8a:5b:e7:d7:04`, link up at 1 Gbit/s full duplex. Observed DHCP address `10.10.0.242/24` and default gateway `10.10.0.1`. The ISO console also reported DNS `10.10.0.1` and time synchronization via `time.cloudflare.com`.
+
+### Disk identities
+
+Observed in Talos maintenance mode on 2026-11-28 at `10.10.0.15`.
+
+| Planned role | Model and transport | Observed device | Bytes | Observed `/dev/disk/by-id/` link |
+| --- | --- | --- | ---: | --- |
+| Talos OS (RAID1) | Intel SSDSC2BF180A4L (SATA) | `/dev/sda` | 180,045,766,656 | `ata-INTEL_SSDSC2BF180A4L_CVDA431008U01802GN` |
+| Talos OS (RAID1) | Intenso Portable SSD (USB) | `/dev/sde` | 128,035,676,160 | `usb-Intenso_Portable_SSD_20230210306DC-0:0` |
+| ZFS data mirror | Seagate Expansion HDD (USB) | `/dev/sdb` | 8,001,563,221,504 | `usb-Seagate_Expansion_HDD_00000000NAC6HP6W-0:0` |
+| ZFS data mirror | Seagate Expansion SW (USB) | `/dev/sdd` | 8,001,563,221,504 | `usb-Seagate_Expansion_SW_00000000NAC85XEH-0:0` |
+
+Talos also reported `wwn-0x55cd2e404bd49897` for the Intel SSD and
+`ata-INTENSO_SSD_AA000000000000004056` for the Intenso SSD. The Seagate USB
+links identify the attached enclosures. The SanDisk installer was
+`/dev/sdc` during this boot. The `/dev/sd*` names can change between boots.
+
+The Intenso USB bridge (`152d:0579`) bound to `usb-storage` with the one-time
+installer argument `usb-storage.quirks=152d:0579:u`. The disk remained visible
+in maintenance mode with no USB resets or I/O errors in the captured log.
+The [encrypted cold boot from the OS mirror](installation/03-backup.md#first-encrypted-boot)
+passed on 2026-11-28.
 
 ## Shared infrastructure
 
@@ -207,7 +314,7 @@ on 2026-11-04. Slot 1 was preserved. Detailed acceptance results belong in
 - Patriot P220 128 GB SATA SSD.
 - Silicon Power A5X 256 GB SATA SSD.
 - Fanxiang 256 GB NVMe SSD.
-- Intenso 128 GB Portable SSD Premium USB.
+- Intenso Premium Portable 128 GB USB SSD.
 - Seagate Expansion 3.5-inch 8 TB USB HDD.
 - Seagate Portable Drive 2.5-inch 4 TB USB HDD.
 

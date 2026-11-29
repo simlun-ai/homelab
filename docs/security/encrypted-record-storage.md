@@ -4,7 +4,8 @@
 
 ## Authoritative records
 
-Keep authenticated `homelab-wrap-v1` JSON records in the **private**
+Except for coordinator-local ACME/TLS state described below, keep authenticated
+`homelab-wrap-v1` JSON records in the **private**
 `simlun-ai/homelab-secrets` repository, mounted at `secrets/wrapped`.
 Shared cryptography, read-only token access, the CLI, dependency pins, offline
 bundles, and tests live separately in `simlun-ai/homelab-hsm`, mounted at
@@ -86,8 +87,8 @@ changes before switching versions.
 
 ## Coordinator deployment
 
-Deploy required wrapped KMS, DNS, TLS and ACME records to coordinator-local
-persistent storage. Startup must not fetch GitHub or OpenBao. Base Ansible is
+Deploy required wrapped KMS and DNS records to coordinator-local persistent
+storage. ACME/TLS state is generated and retained locally as described below. Startup must not fetch GitHub or OpenBao. Base Ansible is
 implemented; record deployment remains pending under
 [01 - Main coordinator](../installation/01-main-coordinator.md).
 The password helper instead streams a password to the Pi, which stores its
@@ -95,3 +96,33 @@ normal account hash; SSH deployment installs only the public key.
 
 Git history retains old ciphertext in the private repository.
 Retention, rotation and rollback policy belongs to [rotation and rollback](rotation-and-rollback.md).
+
+## ACME state replacement
+
+Normal ACME startup recovers wrapped state. Initialization refuses an existing
+record; explicit recreation creates new ACME/TLS identity material. Missing or
+corrupt state is never an implicit recreation request. Verify the newly wrapped
+replacement before archiving and atomically replacing the previous ciphertext.
+An archive failure prevents replacement. If the old state is unavailable,
+explicit recreation reports that no archive can be made. Node KMS keys and Talos
+authority are outside this operation.
+
+The [staging implementation](../installation/trust-kms-cloudflare.md#wrapped-staging-state-initialize-recover-and-recreate)
+keeps current ciphertext and archives solely under the coordinator's root-owned
+`/var/lib/trust-kms/acme-staging/`. The explicit production profile uses
+`/var/lib/trust-kms/acme-production/`, a separate current filename and wrapping
+context. Production initialization and certificate-reuse recovery were verified
+on the coordinator on 2026-11-11; actual renewal/expiry remains unverified. Neither environment has a private manifest entry. The
+workstation fetches ciphertext over
+verified SSH, unwraps in memory with the YubiKey, and streams recovered state
+back to protected coordinator RAM. Updated state is wrapped/verified on the
+workstation, then sent back as ciphertext. Compare-and-replace publication on
+the Pi rejects stale sessions. There are no ACME records in the public manifest
+or required Git copies. Losing the SD card is handled by explicit recreation
+using the separately preserved Cloudflare token. Old local staging copies may
+be imported; no automatic deletion or history rewrite occurs.
+
+This coordinator-local custody decision applies to ACME/TLS identity material,
+not node KMS keys or Talos authority. Production listener and process-lifetime integration remain pending.
+No raw HMAC response or wrapping key is retained for unattended record updates;
+each state publication requires fresh workstation/YubiKey operations.

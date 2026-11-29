@@ -1,22 +1,93 @@
 # 02 - Trust
 
-**Draft experiment; not yet implemented or verified on hardware.**
+Trust is a single-node Talos cluster on `k8s-aux` (VLAN 10). The Pi
+`trust-cp1` uses `10.10.0.10/24`. Its encrypted system volumes unlock
+through the independent coordinator KMS on `ups-aux` (`10.10.0.5`).
+See the [hardware inventory](../inventory.md#trust) and the
+[coordinator runbook](01-main-coordinator.md).
 
-Install the independent Trust cluster after the [main coordinator](01-main-coordinator.md) is ready. Firmware-card preparation can be tried separately while the coordinator/KMS work is pending.
+## Current position
 
-Use `10.10.0.10/24` with gateway `10.10.0.1` on `k8s-aux` (VLAN 10) for the installed `trust-cp1` node (`trust-cp1.k8s-aux.lundmark.internal`). Plan for this address to be available before Talos loads encrypted `STATE`, so the node can reach the coordinator's KMS on `10.10.0.5`. The preboot configuration and KMS endpoint are still TBD. See the [network overview](../network.md) for the Trust load balancer pool and proposed Kubernetes CIDRs.
+- Encrypted boot from both OS mirror members, locked and same-boot KMS
+  recovery, and single-member boot were verified. Kubernetes and workload
+  networking were verified. See the [bootstrap results](../experiments/trust/bootstrap-notes.md).
+- Trust runs [cert-manager](trust-cert-manager.md), [MetalLB](trust-metallb.md),
+  [OpenBao](trust-openbao-network.md), [External Secrets](trust-workload-secrets.md),
+  [Zot](trust-zot.md), [the Backup KMS adapter](trust-talos-kms.md), and
+  [Headlamp](trust-headlamp.md). Headlamp node metrics were verified on
+  2026-11-28. The [staging certificate publication check](trust-cert-manager.md#cross-cluster-certificate-delivery)
+  advanced the OpenBao KV entry after reissuance.
+- The manual R2 backup and isolated Raft restore passed on 2026-11-22.
+  Both CronJobs are enabled. Verify recovery from a scheduled backup during
+  the [clean reinstall](#clean-reinstall-and-openbao-recovery).
+- [Backup's first encrypted cold boot](03-backup.md#first-encrypted-boot)
+  successfully used Trust's KMS adapter. Finish Trust before resuming
+  Backup. Garage certificate delivery and the Pi and Metal adapter rollouts
+  are still pending.
 
-## First installation experiment: Pi 4 UEFI
+## Trust Pi rebuild checklist
 
-The first method to try is [pftf/RPi4](https://github.com/pftf/RPi4) firmware on a dedicated microSD card, booting a generic Talos ARM64 installer from USB and installing onto the assigned OS SSD mirror. This is a candidate installation method, not a settled design or a verified supported combination.
+| Situation | Recovery path |
+| --- | --- |
+| Installed OS mirror is intact | Restore coordinator TLS, open the window with the existing node key, and boot from the mirror with its existing Kubernetes state. |
+| One OS SSD failed | Follow [Replace an OS RAID1 member](#replace-an-os-raid1-member). |
+| Reinstalling Talos on the same Pi | Preserve the data disks, verify the hardware UUID, and recover the existing Trust Talos identity and KMS node key. Follow the fresh-OS sequence below. |
+| Replacing the Pi board | Verify the new UUID, update the registration, and enroll a distinct key generation. Retain the old wrapped key and board for disks that depend on the old UUID. The existing enrollment helper targets the original registration. |
 
-The SD card remains inserted for normal operation and is a boot dependency outside the SSD mirror. Keep all disk operations below confined to the firmware card; the [Trust data disks](../inventory.md#trust) are not installation targets.
+1. Check out the reviewed repository revision. Set up the operator workstation
+   as described below and verify the coordinator's TLS, time, and DNS.
+2. Identify the two OS SSDs and preserve the separate ZFS pair. Prepare the
+   [UEFI card and installer](#prepare-boot-media), boot to maintenance mode,
+   and complete the [installation preflight](#pi-installation-preflight).
+3. [Apply the install configuration](#apply-the-trust-install-configuration)
+   with a fresh KMS window. After installation finishes, remove the USB
+   installer and boot with the UEFI microSD and both OS SSDs attached.
+4. [Verify the mirror and bootstrap Kubernetes](#kubernetes-bootstrap-and-readiness),
+   then close the KMS window. Restore ZFS and the platform components in
+   the order described under [Clean reinstall and OpenBao recovery](#clean-reinstall-and-openbao-recovery).
 
-This experiment aims to avoid the modified raw-image/META deletion and manual firmware-copy workaround described in [Talos issue #14555](https://github.com/siderolabs/talos/issues/14555#issuecomment-6464577848). Successful UEFI boot reports exist, but do not establish that our ISO installation, RAID1 failover, upgrades, or KMS unlock work.
+### Prepare the operator workstation
+
+Run from the homelab checkout on the Linux workstation.
+
+```sh
+git submodule update --init -- tools/homelab-hsm secrets/wrapped
+make -C support/hsm tools
+make -C clusters/trust tools tofu-tools
+```
+
+Before using the coordinator or opening the Trust KMS window, load the
+[coordinator SSH key](../../runbooks/coordinator-ssh-key.md#load-before-management-operations)
+into the workstation's local SSH agent if it is missing or expired.
+
+```sh
+make -C support/ups ssh-key-load
+```
+
+Restore `ups-aux` using the [coordinator runbook](01-main-coordinator.md).
+After a coordinator service restart, reauthorize the listener with
+`kms-tls-authorize`. Check the locked TLS listener and the existing node key.
+
+```sh
+make -C support/ups kms-tls-check HOST=ups-aux
+make -C clusters/trust kms-key-verify
+```
+
+The coordinator's TLS state, the node's KMS key, and the Trust Talos
+bootstrap identity have independent recovery paths. Verify the private
+wrapped-record checkout and use the [existing Trust identity](#talos-secrets-lifecycle-point-3).
+
+## Prepare boot media
+
+Trust boots SD-first through the pinned pftf/RPi4 v1.53 UEFI firmware.
+Keep the firmware microSD inserted for both installation and normal operation.
+It sits outside the OS mirror. Use a separate USB device for the Talos ISO.
+Identify the firmware card, USB installer, and SSDs by their hardware
+identifiers before writing anything. See the [mirror assignments](../inventory.md#mirror-assignments).
 
 ### Prepare SD-first EEPROM boot
 
-The Pi EEPROM bootloader must select SD before USB so that EDK2 runs before the SSD bootloader. EEPROM boot order and EDK2's subsequent OS boot order are separate settings.
+The Pi EEPROM bootloader must select SD before USB so that EDK2 runs before the disk bootloader. EEPROM boot order and EDK2's subsequent OS boot order are separate settings.
 
 If SD-first boot is already configured, skip this step. Otherwise, on the workstation, use Raspberry Pi Imager with a spare card:
 
@@ -26,11 +97,17 @@ If SD-first boot is already configured, skip this step. Otherwise, on the workst
 4. Wait for a green HDMI screen and a steadily flashing activity LED.
 5. Power off and remove the card.
 
-This resets the EEPROM bootloader configuration. The recovery card may then be reformatted for UEFI below. See the [Raspberry Pi bootloader recovery instructions](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#reflash-the-bootloader).
+This resets the EEPROM bootloader configuration. The recovery card may then be reformatted for UEFI. See the [Raspberry Pi bootloader recovery instructions](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#reflash-the-bootloader).
 
 ### Download firmware on the Linux workstation
 
-Use the release ZIP, not GitHub's source archive. Version 1.53 is the initial experiment pin; revisit it deliberately when recording results.
+Use the release ZIP, not GitHub's source archive. Trust uses firmware v1.53. From the repository root, create an ignored working directory;
+run the firmware download and card-preparation commands from that directory.
+
+```bash
+mkdir -p clusters/trust/boot
+cd clusters/trust/boot
+```
 
 ```bash
 curl -fL -o RPi4_UEFI_Firmware_v1.53.zip \
@@ -40,7 +117,7 @@ echo 'ca9973e2a7a546b3df871cfb7382e656829114b6dfa424f40dc67cc90a217d88  RPi4_UEF
   | sha256sum --check
 ```
 
-The checksum comes from the [release asset metadata](https://api.github.com/repos/pftf/RPi4/releases/tags/v1.53) checked on 2026-10-28; proceed only if verification succeeds.
+The checksum comes from the [release asset metadata](https://api.github.com/repos/pftf/RPi4/releases/tags/v1.53) rechecked on 2026-11-08; proceed only if verification succeeds.
 
 ### Partition and populate the firmware card
 
@@ -89,39 +166,455 @@ sudo umount pi-uefi-mount
 
 Both file checks must succeed. Preserve the archive's filenames, directories, and `config.txt`; do not replace it with the Talos overlay's configuration. The ZIP is extracted onto a filesystem, not flashed as a disk image.
 
-### First UEFI boot
+### Boot the Trust installer
 
-1. With power off, leave USB storage disconnected and connect HDMI and a USB keyboard.
-2. Insert the firmware card and power on.
-3. Press **Esc** at the Raspberry Pi logo to enter UEFI setup. With no OS attached, a boot menu or shell is expected.
-4. Under **Device Manager → Raspberry Pi Configuration → Advanced Configuration** (wording may vary), retain ACPI and initially retain the default 3 GB RAM limit.
-5. Save settings, then cold boot and confirm that UEFI starts and settings persist.
+1. With the firmware card inserted and USB storage disconnected, power on
+   with HDMI and keyboard attached. Press **Esc** at the Raspberry Pi logo
+   to enter UEFI setup. Use ACPI and disable **Limit RAM to 3 GB** under
+   **Device Manager → Raspberry Pi Configuration → Advanced Configuration**.
+   Save and verify after a cold boot. This Trust Pi previously reported
+   memory TOTAL `7748` with working Ethernet and all four SSDs detected.
+2. Use the pinned Talos release from [versions.yaml](../../clusters/trust/versions.yaml)
+   and register the [early-network schematic](../../clusters/trust/talos/trust-cp1-early-network.schematic.yaml) to obtain the ARM64 ISO schematic ID.
+   Keep the installer and read-back checks under the ignored
+   `clusters/trust/boot/` directory.
 
-After the first successful Talos boot, disable **Limit RAM to 3 GB**, reboot, and verify full memory availability plus working Ethernet and USB storage. The default limit addresses Pi DMA constraints; see [pftf's compatibility notes](https://github.com/pftf/RPi4#initial-notice).
+   ```sh
+   make -C clusters/trust schematic-id SCHEMATIC=talos/trust-cp1-early-network.schematic.yaml
+   ```
 
-The firmware card is ready once UEFI setup works. Keep it inserted. The next experiment is to boot a separate generic `metal-arm64.iso` USB installer, initially without the `rpi_generic` overlay. Exact image pins, scoped tooling, RAID selectors, and installation commands remain TODO. After installation, prefer the SSD boot entries over network boot entries in EDK2.
+   Download `https://factory.talos.dev/image/<schematic-id>/<talos-release>/metal-arm64.iso`.
+   For the original install, the schematic ID was
+   `c388d7fe0077e7d054f4a4d76fe7bb0a7fba9741b0ad2569be0a410b2c54f940`.
+   This ISO provides the maintenance environment. The install target combines
+   the [RAID1 disk selection](../../clusters/trust/talos/trust-cp1-raid1.yaml)
+   with the ZFS-enabled installer pinned in
+   [`talos/release.json`](../../clusters/trust/talos/release.json).
+   Write the ISO to the identified USB installer and compare its bytes
+   against the downloaded image over the image length.
+3. Connect only the assigned OS SSDs and the installer. Select the USB ISO
+   in UEFI Boot Manager. The console should show maintenance mode at
+   `10.10.0.10`. The generic discovery ISO used during the original
+   experiment booted with DHCP. The custom installer carries the early
+   network arguments required for KMS.
 
-### Experiment record and acceptance checks
+### Pi installation preflight
 
-Record the repository revision, EEPROM and EDK2 versions/settings, Talos image/schematic, assigned disk identities, results, and remaining issues here. Do not mark these complete until tried.
+The [RAID1 install patch](../../clusters/trust/talos/trust-cp1-raid1.yaml) selects the Intenso and Silicon Power SSDs by their
+exact ATA links, then installs to `md-name-talos:boot`. Keep the Fanxiang
+and Patriot ZFS members disconnected during installation. Repeat read-only
+disk discovery after hardware or adapter changes.
 
-- [ ] Firmware card reaches UEFI; settings survive a cold boot.
-- [ ] Generic Talos ARM64 installer boots and sees Ethernet, both OS SSDs, and full RAM after removing the limit.
-- [ ] Firmware card does not confuse Talos EFI/system-disk discovery.
-- [ ] Installation onto MD RAID1 with metadata `1.0` completes without META deletion or copying firmware.
-- [ ] Installed Talos cold boots with installation media removed.
-- [ ] Cold boot succeeds with either OS SSD disconnected, tested separately after restoring mirror health between tests.
-- [ ] Talos upgrade and subsequent cold boot work.
-- [ ] Independent coordinator KMS unlock works, including a cold startup.
+Verify the kernel command line, address, time sync and KMS reachability in
+maintenance mode. The [early-network schematic](../../clusters/trust/talos/trust-cp1-early-network.schematic.yaml) configures `enabcm6e4ei0` with
+`10.10.0.10/24`, gateway and resolver `10.10.0.1`, and the tested early
+NTP address `162.159.200.1`. The installed image must also carry those
+arguments. For a changed installer, [verify its UKI](#verify-early-networking-in-the-installer).
 
-Results: **Not tried.**
+```sh
+make -C clusters/trust validate
+make -C clusters/trust install-config-validate
+```
 
-If the firmware card fails, power off and recreate it from the pinned archive; recheck SD-first EEPROM boot. Preserve the previous boot media/settings for rollback. Reverting a Talos disk installation needs its own recovery procedure before destructive installation is attempted.
+Touch the YubiKey for the second command to recover the existing Talos
+identity. It validates the full install configuration in memory. Leave the
+KMS window closed during local validation. A successful preflight leaves the
+node in maintenance mode until the install apply.
 
-## Remaining installation TODO
+### Apply the Trust install configuration
 
-- [ ] Validate Talos installation, boot, MD RAID1, and KMS encryption on the assigned OS disks; implement the pinned tooling and Trust bootstrap configuration.
-- [ ] Document manual encrypted ZFS mirror preparation and deploy the planned platform services and OpenBao, including workstation/YubiKey unseal support.
-- [ ] Verify cold startup, scheduled Raft snapshot backups, and the required restore paths; record results and update the recovery guide.
+Use the custom USB ISO already tested in maintenance mode at `10.10.0.10`.
+Keep the Pi console visible. The apply target checks the reported maintenance
+UUID against the enrollment, recovers the existing Talos identity, then
+assembles and strictly validates the config before sending those same bytes.
+The maintenance API uses encrypted transport without server authentication;
+use the trusted management path to the Pi. The UUID check helps catch a
+wrong target.
 
-References: [Trust architecture](../clusters.md#trust), [hardware and disks](../inventory.md#trust), [repository layout](../layout.md#common-cluster-layout), [OpenBao unseal](../security/openbao-unseal.md), [backup and recovery](../backup-and-restore.md).
+Open a fresh KMS window immediately before applying:
+
+```bash
+make -C clusters/trust kms-window-open &&
+  make -C clusters/trust install-config-apply
+```
+
+The apply starts the unattended installation on the assigned OS mirror.
+A successful apply acknowledgment means Talos accepted the config. Watch the
+console for installation completion. If acknowledgment is missing, inspect the
+console before retrying because the installer may already be running.
+
+After installation completes, boot from the mirror with the USB installer
+removed and the UEFI card in place. Keep a valid KMS window for that boot.
+Verify that Talos boots at the planned address and opens both encrypted system
+volumes. Close the KMS window after verification. Kubernetes bootstrap is the
+following milestone.
+
+### Kubernetes bootstrap and readiness
+
+After the USB installer is removed, verify that the Pi boots from the OS
+mirror with the original UEFI card in place. If installation finished and
+the reboot stopped at `psci: CPU3: killed`, the verified recovery was to
+power-cycle the Pi with the installer removed. Keep the KMS window open
+for the cold boot. If Talos reports `FailedPrecondition: KMS locked`,
+authorize the existing key and allow Talos to retry. Early DNS failures
+can also resolve on retry.
+
+Using authenticated Talos administration, check `/proc/mdstat` for
+`[2/2] [UU]`. Check `volumestatus` for ready LUKS2 `STATE` and
+`EPHEMERAL`. For empty etcd, issue a short-lived Trust Talos client
+from the existing wrapped identity and run the following once with that
+in-memory client. If restoring existing Kubernetes state, choose the
+etcd recovery procedure before bootstrapping.
+
+```sh
+talosctl bootstrap --endpoints 10.10.0.10 --nodes 10.10.0.10
+```
+
+Confirm `/readyz`, node readiness, all `kube-system` pods, workload DNS, and
+pod-to-pod and ClusterIP networking. The `trust-kubectl` Make target
+recovers a Kubernetes client in memory.
+
+```sh
+make -C clusters/trust trust-kubectl KUBECTL_ARGS='get nodes -o wide'
+make -C clusters/trust kms-window-lock
+```
+
+Check that the KMS window has zero remaining time and an empty
+authorization list. See the [original boot and bootstrap results](../experiments/trust/bootstrap-notes.md#installed-pi-cold-boot-and-encrypted-unlock-2026-11-15).
+
+### Replace an OS RAID1 member
+
+1. Identify the replacement by its ATA link and byte capacity. Use at least
+   128,035,676,160 bytes for the current pair. Inspect it on the workstation
+   with `lsblk -b`, `/proc/mdstat` and `mdadm --examine`. If it auto-assembles
+   an old array, verify it is the only member before stopping that workstation
+   array. Clear the old superblock and disk signatures on the replacement
+   using its exact ATA link, then verify `wipefs` lists no signatures.
+2. Shut down Talos cleanly and cut power before swapping SSDs. Keep the removed
+   member aside intact. With a Trust KMS window active, boot from the surviving
+   member. Confirm the one-member array in `/proc/mdstat` and locate the
+   replacement's exact ATA link and size with authenticated `talosctl get disks`.
+3. Create a public patch containing only the existing `RAIDArrayConfig` named
+   `boot`, with `provisioning.volumeSelector.match` selecting the survivor
+   and the replacement by exact ATA link. Use authenticated
+   `talosctl patch machineconfig --mode no-reboot --dry-run --patch-file <patch>`
+   against `trust-cp1`. Confirm the diff changes only the failed member's link,
+   then repeat without `--dry-run`. The old member should already be physically
+   absent; changing the selector alone does not remove an attached member.
+4. Wait for `/proc/mdstat` to show `[2/2] [UU]` with no recovery or resync.
+   Shut down cleanly and boot the replacement alone with KMS authorized.
+   Verify the degraded mirror, both encrypted volumes, API readiness and node
+   readiness. Allow Kubernetes time to settle after Talos starts.
+5. Shut down, reconnect the surviving original member and boot with KMS
+   authorized. Verify `[2/2] [UU]` again with no rebuild in progress. Close
+   any still-active KMS window after verification. Update the inventory and
+   the checked-in RAID selector to match the live configuration.
+
+**Verified on 2026-11-17.** The replacement Silicon Power SSD
+(`WWDD250221070002136`) had the same byte capacity as the removed
+`WWDD241210062007013` drive. Old RAID 1.0 and GPT/PMBR signatures were
+cleared on the workstation. The Pi booted from the Intenso with the spare
+attached, and the live selector patch was accepted without a reboot.
+The replacement joined the array and rebuilt. On its own it reported
+`[2/1] [_U]`, both encrypted volumes ready, API `/readyz` returning `ok`,
+and eventually `trust-cp1` and all seven system pods ready. After the
+Intenso was reconnected, the final rebuild finished with RAID metadata
+1.0, `[2/2] [UU]`, and no recovery line.
+
+### Talos secrets lifecycle (Point 3)
+
+The durable authority is `homelab/v1/trust/talos/bootstrap/r1` in the private
+wrapped-record submodule. Recover the same Talos identity for installs, repairs,
+and credential issuance. Initialization is for a deliberately new identity.
+See the [Trust operator entry points](../../clusters/trust/README.md#talos-bootstrap-identity)
+and the [administration policy](../security/security.md#trust-administration-credentials).
+The public render omits the secret-bearing machine configuration. Use
+`install-config-validate` and `install-config-apply` to assemble it in memory.
+
+## Trust installer schematic and ZFS
+
+The [Trust OS schematic](../../clusters/trust/talos/trust-cp1-zfs.schematic.yaml)
+includes the Pi's early network arguments and the `siderolabs/zfs` extension.
+The [public node patches](../../clusters/trust/talos/patches/nodes/trust-cp1/zfs-module.yaml)
+load the ZFS kernel module. The install targets use the digest-pinned ARM64
+image for this schematic from [`talos/release.json`](../../clusters/trust/talos/release.json).
+
+To regenerate the schematic ID from the checked-in YAML, run:
+
+```sh
+make -C clusters/trust schematic-id SCHEMATIC=talos/trust-cp1-zfs.schematic.yaml
+```
+
+Image Factory returns the ID of its canonical representation. Commit the
+generated `trust-cp1-zfs.schematic.id` alongside any schematic change. Use
+the [shared Talos upgrade](../../runbooks/talos-upgrade.md) to roll out changes
+to the installed image and update the reinstall pin after verification. If the
+running node predates the ZFS module patch, apply that public document via
+authenticated `talosctl patch machineconfig`, starting with a dry run.
+
+After boot, verify the ZFS extension and `/dev/zfs`. If the pool is already
+in service, verify the local key file and pool readiness. If a reset or
+reinstall clears `EPHEMERAL`, restore the key from its existing wrapped
+record before importing and unlocking the data pool.
+
+### Verify early networking in the installer
+
+For a changed installer, use the digest-only ARM64 image under review as
+`image`. This check uses Docker and `llvm-objcopy` to inspect the UKI
+without running the installer.
+
+```bash
+(
+  set -euo pipefail
+  : "${image:?Set image to the ARM64 installer reference under review}"
+  schematic=clusters/trust/talos/trust-cp1-zfs.schematic.yaml
+  expected=$(sed -n 's/^    - \(ip=.*\)$/\1/p' "$schematic")
+  test -n "$expected"
+  work=$(mktemp -d)
+  container=
+  trap 'if test -n "$container"; then docker rm "$container" >/dev/null; fi; rm -rf -- "$work"' EXIT
+
+  docker pull --platform linux/arm64 "$image"
+  container=$(docker create --platform linux/arm64 "$image")
+  docker cp "$container:/usr/install/arm64/vmlinuz.efi" "$work/vmlinuz.efi"
+  llvm-objcopy --dump-section ".cmdline=$work/cmdline" \
+    "$work/vmlinuz.efi" "$work/copied.efi"
+  tr -d '\000' < "$work/cmdline" | tr ' ' '\n' | grep -Fx -- "$expected"
+)
+```
+
+### Console and boot verification
+
+Open the Trust KMS window before rebooting. With the UEFI microSD and both
+OS SSDs attached and the USB installer removed, run from the workstation:
+
+```sh
+make -C clusters/trust reboot
+```
+
+Touch the YubiKey to issue the Talos client in memory. The command requests a
+power-cycle reboot and returns when Talos accepts it. Watch the console and
+press **Esc** at the Raspberry Pi logo to enter UEFI setup. If the request
+loses its connection, check the console before retrying.
+
+Configure and test the Pi's UEFI boot order with both OS SSDs ahead of PXE.
+A controlled v1.14.5 reinstall showed that the installer updated the EFI
+default and timeout in the running OS, then the Pi restored both previous
+values across a firmware reboot.
+
+On 2026-11-29, the [Pi upgrade flow](../../runbooks/talos-upgrade.md#raspberry-pi-firmware)
+at [`62e094c`](https://github.com/simlun-ai/homelab/commit/62e094c6371a1dee085569f91f5a100105e32fb7)
+upgraded `trust-cp1` from Talos v1.14.5 to v1.14.6. The helper wrote
+and read back the preference on the mirrored EFI partition. The Pi selected
+`Talos-v1.14.6.efi` after a power-cycle reboot without keyboard input.
+Post-boot checks verified the expected schematic, the healthy two-member OS
+mirror, both LUKS2 system volumes, and the ZFS extension. OpenBao was
+unsealed after boot and the coordinator KMS window was locked.
+The verified version and installer digest were recorded in
+[`talos/release.json`](../../clusters/trust/talos/release.json).
+
+### Enroll the Trust ZFS key
+
+Recover and verify the existing `trust-data` key with
+`make -C clusters/trust zfs-key-verify` before reconnecting an existing
+mirror. Enroll a key only when deliberately creating a new pool. Initialize the private wrapped-record submodule and
+connect the YubiKey, then run:
+
+```sh
+make -C clusters/trust zfs-key-enroll
+```
+
+Touch the YubiKey when prompted for wrapping and again for independent
+recovery. The helper checks that the recovered 32 bytes match the generated
+bytes in memory. The wrapped record is
+`secrets/wrapped/trust-data-zfs-r1.json`. If it already exists or enrollment
+was interrupted after publication, use `make -C clusters/trust zfs-key-verify`
+to recover the existing record and check its length. Commit and push the
+ciphertext in the private submodule and update the parent pointer before
+using the key. These commands work independently of the Pi and OpenBao.
+
+### Install the Trust ZFS key on the Pi
+
+With `trust-cp1` ready, the private submodule initialized, and the YubiKey
+connected, run from the homelab root:
+
+```sh
+make -C clusters/trust zfs-key-install
+```
+
+Touch the YubiKey for the Talos admin identity and again for the enrolled ZFS
+key. A temporary receiver pod on `trust-cp1` mounts only
+`/var/lib/trust-zfs/keys` from the host. The receiver checks the mount against
+the LUKS2 `EPHEMERAL` mapper before accepting bytes and repeats that check
+during delivery. The key travels over authenticated Kubernetes exec stdin.
+The process arguments contain the public receiver code and action name;
+the key bytes are supplied through a separate stdin pipe.
+The helper creates the file without replacing an existing entry, verifies
+root ownership and mode `0600`, and accepts an existing file only if the bytes
+and metadata match. It deletes the temporary namespace after the operation.
+
+Expect `PASS: root-only ZFS key verified on encrypted EPHEMERAL.` and namespace
+deletion. If the command is interrupted, inspect the temporary
+`trust-zfs-key-*` namespace and rerun installation to verify the file. Keep
+the wrapped record for recovery after an OS rebuild.
+
+### Create the encrypted Trust data mirror
+
+Use this only when creating a new pool. For a reinstall with existing
+data disks, import and unlock the original pool using the original key.
+
+On 2026-11-18, Talos reported both assigned data SSDs at 128,035,676,160
+bytes with no discovered partitions or volume signatures. The operator
+created the pool manually from a temporary privileged pod on `trust-cp1`
+with the Talos host mounted at `/host`. Run pool creation only for the
+initial setup of these assigned disks.
+
+```sh
+chroot /host zpool create -o ashift=12 -m none \
+  -O encryption=aes-256-gcm -O keyformat=raw \
+  -O keylocation=file:///var/lib/trust-zfs/keys/data.key \
+  trust-data mirror \
+  /dev/disk/by-id/ata-Fanxiang_S101_128GB_26060780625001902 \
+  /dev/disk/by-id/ata-Patriot_P220_128GB_P220HHBB251201003962
+```
+
+### Verify Trust data storage after a reboot
+
+Open the Trust KMS window and reboot into the ZFS-enabled EFI entry. Once
+`trust-cp1` returns, check `zpool status -P trust-data` and
+`zfs get keystatus,keylocation trust-data` before manually loading the key.
+Pool import and key availability are separate checks. The extension runs
+`zpool import -fal`, and OpenZFS documents `-l` in terms of datasets it
+attempts to mount. Record the observed behavior with the root mountpoint
+set to `none`. Close the Trust KMS window after the node has recovered.
+
+### Recover Trust data on the workstation
+
+Export the pool cleanly and power off the Pi before moving the data SSDs.
+Identify both members by their [ATA IDs](../inventory.md#mirror-assignments).
+Use a workstation with compatible OpenZFS. Substitute the existing dataset
+you intend to inspect for the historical fixture in the example below.
+
+Run from the homelab root with the private wrapped-record submodule and the
+HSM tools available. First import only `trust-data` with
+`zpool import -N -o readonly=on -R <temporary-altroot>` and the two verified
+ATA partition links. The example loads the original raw
+key from an anonymous memory file passed as standard input to `zfs load-key`.
+The `-L` override applies only to that invocation. ZFS mounts the dataset
+under the alternate root.
+
+```sh
+(
+  set +x
+  set -e
+  sudo -v
+  test "$(sudo -n zpool get -H -o value readonly trust-data)" = on
+
+  "${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B - <<'PY'
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path("scripts").resolve()))
+import trust_talos_recovery as recovery
+import trust_zfs_key as zfs_key
+
+recovery.secrets.harden()
+recovery.secrets.require_private_repository(record=zfs_key.RECORD)
+unwrap = str(Path(sys.executable).with_name("homelab-unwrap"))
+print("Touch the YubiKey to recover the original Trust ZFS key.", flush=True)
+with recovery.config.memory_file(zfs_key.recover(unwrap)) as fd:
+    subprocess.run(
+        ["sudo", "-n", "zfs", "load-key", "-L", "file:///proc/self/fd/0", "trust-data"],
+        stdin=fd, check=True,
+    )
+PY
+
+  sudo -n zfs mount -o ro trust-data/recovery-check
+)
+```
+
+After reading the dataset, unmount it and export the pool before unplugging
+the drives.
+
+```sh
+sudo zfs unmount trust-data/recovery-check &&
+  sudo zpool export trust-data
+```
+
+### Inspect Trust ZFS properties with Talos debug
+
+Use authenticated `talosctl debug` to run the installed ZFS tool for one-off
+host checks. The standard debug
+container exposes the host under `/host`, so the check needs only the Talos
+admin identity and a pinned debug image.
+
+The following command uses the current Trust Talos credentials and the
+pinned image referenced by `scripts/trust_zfs_key_install.py` as
+`debug_image`. Keep the input stream open through command completion when
+calling it from a non-interactive wrapper.
+
+```sh
+talosctl --endpoints 10.10.0.10 --nodes 10.10.0.10 debug --namespace cri \
+  --args '/usr/sbin/chroot,/host,/usr/local/sbin/zfs,get,-r,compression,trust-data' \
+  "$debug_image"
+```
+
+### Install ZFS LocalPV
+
+After ZFS is online, follow the [Trust infrastructure runbook](../../runbooks/trust-opentofu-bootstrap.md)
+for the encrypted infrastructure state, control-plane workload scheduling
+and the infrastructure plan. Apply the infrastructure root before the
+workload root. `trust-zfs-retain` uses ZFS datasets on `trust-data`,
+inherits encryption, uses `compression=lz4`, and retains volumes when
+claims are deleted. Check the [retention test instructions](../../runbooks/trust-opentofu-bootstrap.md#5-verify-the-production-retention-policy)
+when changing this configuration.
+
+## Clean reinstall and OpenBao recovery
+
+The clean reinstall is pending. Merge the remaining cleanup and refactors
+into `main`, then record the exact `main` commit used for the rebuild.
+Track the first production restore in the
+[OpenBao restore experiment](../experiments/trust/openbao-restore.md).
+
+1. **Before wiping Trust**, finalize the production restore procedure below,
+   identify a completed scheduled backup, and
+   record the restic snapshot ID and Raft digest. Verify that the read-only
+   R2 credential, restic password, original OpenBao unseal and recovery
+   material, wrapped Talos and KMS records, and encrypted OpenTofu state can
+   be recovered independently of Trust. Keep the encrypted copies and
+   previous state revisions available. During the outage, Backup's KMS
+   endpoint is unavailable, so account for any Backup reboot.
+2. Reinstall using the [Trust Pi rebuild checklist](#trust-pi-rebuild-checklist).
+   Preserve the ZFS data disks. After installing the ZFS extension and
+   recovering the original pool key, import the existing pool without
+   creating a new one. Decide how to handle retained Raft datasets before
+   deploying OpenBao.
+3. Restore and review the encrypted state for both OpenTofu roots, then
+   plan infrastructure before [workloads](trust-openbao.md#plan-and-apply).
+   Review the plans against the rebuilt API and retained storage before
+   applying. Resolve missing Kubernetes objects or retained PV identity
+   mismatches before using the workload plan.
+4. Restore the selected Raft snapshot into fresh OpenBao using its
+   corresponding version and original unseal material. Production restore
+   ordering and commands still need to be finalized before the wipe.
+   The [isolated restore procedure](trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
+   and the [emergency recovery guide](../emergency-recovery-guide.md#restore-trust-and-openbao)
+   document the available checks and prerequisites.
+5. Record the restored snapshot ID, Raft digest and sealed state. Unseal
+   OpenBao and verify representative recovered data, workload secret
+   access, required Transit key versions, and the Backup KMS endpoint.
+   Record the results before resuming the Backup installation.
+
+## Follow-up work
+
+- [ ] Prepare and verify the clean reinstall and scheduled R2 recovery procedure.
+- [ ] Evaluate Talos [RegistryMirrorConfig](https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/images-container-runtime/pull-through-cache),
+  including upstream selection, pre-seeding, fallback and Trust bootstrap
+  recovery. Decide whether other clusters share Trust's Zot or run their
+  own instances.
+- [ ] Install [lightweight monitoring collectors](../clusters.md#central-monitoring)
+  after Pi's central monitoring stack is available.
+
+The [Trust experiment archive](../experiments/trust/README.md) preserves the
+discovery notes, acceptance checks and tool rehearsal results.

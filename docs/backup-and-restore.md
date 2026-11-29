@@ -1,6 +1,6 @@
 # Backup and Restore
 
-**Planned design.** Backup jobs, schedules, and restore runbooks are not implemented or tested.
+Trust OpenBao backup and restore schedules are enabled. The manual rehearsal passed, and scheduled verification is pending.
 
 ## Recovery goals
 
@@ -10,18 +10,20 @@ Recovery follows the [secret-handling boundary](security/security.md#secret-hand
 
 ## OpenBao online backups
 
-**Decision:** Trust's OpenBao uses integrated Raft storage. A scheduled job inside Trust exports application-consistent online Raft snapshots through the snapshot API while OpenBao runs, then uploads them to **Cloudflare R2**.
+**Decision:** Trust's OpenBao uses integrated Raft storage. A scheduled job inside Trust exports application-consistent online Raft snapshots through the snapshot API while OpenBao runs, then backs them up with restic directly to **Cloudflare R2**. The [Trust snapshot milestone](installation/trust-openbao-backups.md) covers scheduled backups in the production namespace and a morning restore into a separate OpenBao Helm release on Trust.
 
 | Item | Requirement / open decision |
 | --- | --- |
-| Destination | R2 account, endpoint, bucket, and object naming TBD. |
-| Encryption | Keep backups encrypted; additional encryption and key delivery TBD. |
-| Transfer | Streaming or server-side staging TBD; no workstation-disk staging. |
+| Destination | Private R2 bucket with a dedicated restic repository. Account, endpoint, bucket, and repository path TBD. |
+| Encryption | Restic encrypts the repository. Keep its password independently recoverable. |
+| Transfer | Stage the Raft snapshot on Trust in bounded memory-backed storage and back it up directly to R2. |
 | Authentication | Scoped snapshot access and R2 upload credentials; provisioning and lifecycle TBD. |
-| Schedule / retention | TBD. |
-| Verification | Failed/partial exports or uploads must not count as success. Report failures and prove usability through a separate restore exercise; exact checks TBD. |
+| Schedule / retention | Backup at 03:00 and restore at 05:00 Europe/Stockholm. The backup Job applies the [Trust retention policy](installation/trust-openbao-backups.md#restic-repository-maintenance) after successful uploads. |
+| Verification | Mark completed snapshots after a successful upload, check restic repository structure after backup, and verify the selected snapshot by restoring it to the rehearsal release. |
 
 Provision job credentials without circular recovery dependencies. R2 restore credentials may differ from upload credentials. Keep public destination/object metadata in the recovery guide; protect actual credentials under the [HMAC wrapping protocol](security/security.md#challenges-derivation-and-wrapped-credentials).
+
+The operator will regularly copy all R2 data to a drive kept offline between runs. Preserve a previous usable copy when refreshing the encrypted repository so deletions in R2 do not erase the offline recovery point.
 
 ## Independent recovery material
 
@@ -31,36 +33,33 @@ Use the [YubiKey or offline golden-key path](security/security.md#core-secret-fo
 | --- | --- |
 | R2 restore credentials and wrapped payload | Retrieve snapshots before OpenBao is restored; R2 cannot hold the only copy of its own access payload. |
 | OpenBao unseal/recovery material and wrapped payload | Access restored data without the original Trust instance or disks. |
-| Additional backup-decryption material, if used | Available before opening the backup. |
+| Restic repository password | Recover independently before opening an R2 or offline repository copy. |
 | Disk-unlock material | Access surviving or replacement storage without relying on that storage already being unlocked. |
 | OpenBao transit key versions and Talos sealed payloads | Restore KMS unlock for Backup, Pi, and Metal; retain every key version needed by surviving disks. |
-| KMS adapter configuration/bootstrap credentials | Re-establish its endpoint, TLS, and authorized transit access before dependent nodes unlock. |
+| Trust-hosted KMS adapter deployment configuration | Re-establish each endpoint, TLS, and authorization through its Trust service account before dependent nodes unlock. |
 | Trust coordinator KMS configuration, wrapped credentials, and sealed disk payloads | Rebuild Trust's independent unlock service without its original coordinator or OpenBao; exact recovery copies/locations and procedure TBD. |
 | Talos bootstrap/administration material | Rebuild Trust before its control plane or OpenBao is usable. |
 | Helpers, protocol metadata, compatible tools | Obtainable without the failed homelab. |
 
-Wrapped credential records live in the private `homelab-secrets` submodule; coordinator records are also deployed locally under the [storage policy](security/encrypted-record-storage.md). Exact record mappings and other recovery artifacts remain TBD. Proposed credential lookups belong in [yubikey.md](security/yubikey.md); secret custody and handling in [security.md](security/security.md).
+Wrapped credential records live in the private `homelab-secrets` submodule; coordinator records are also deployed locally under the [storage policy](security/encrypted-record-storage.md). Recreatable coordinator ACME/TLS state is an exception: its ciphertext and archives live only on the coordinator; SD-card loss uses explicit recreation with the preserved Cloudflare credential. Exact mappings for other recovery artifacts remain TBD. Proposed credential lookups belong in [yubikey.md](security/yubikey.md); secret custody and handling in [security.md](security/security.md).
 
-## Required recovery targets
+## OpenBao disaster recovery rehearsal
 
-Both paths restore OpenBao from an R2 Raft snapshot and independently held, YubiKey-wrapped unseal material. Neither path is implemented or tested.
+The sole OpenBao restore test uses a second Helm release with disposable
+Raft storage on the existing Trust Pi Kubernetes cluster. Restore a snapshot retrieved from R2
+using the matching YubiKey-wrapped unseal material. The rehearsal verifies
+OpenBao recovery from backup on a functioning cluster. It depends on Trust
+Kubernetes being available.
 
-| Target | Required outcome |
-| --- | --- |
-| Replacement Raspberry Pi 4 | Rebuild the full single-node Talos Trust cluster, including independent coordinator KMS access, manually managed encrypted ZFS storage, OpenBao, and foundation services. |
-| Linux container on a trusted workstation | Recover a temporary single-node OpenBao instance without Talos, Kubernetes, ZFS, or the coordinator; allow recovery access to secrets and transit keys. |
-
-Start with the OpenBao version recorded for the snapshot and a pinned, independently obtainable recovery image/binary. Preserve non-secret server configuration and required plugin/secret references separately: a Raft snapshot is not a complete host or Kubernetes backup.
-
-The container uses a normal Raft-backed server with its storage, snapshot input, secret-bearing configuration, and temporary files on verified memory-backed mounts, not development mode or the in-memory storage backend. Prevent writes to the container's disk-backed writable layer, host volumes, engine credential metadata/logs, swap, hibernation, and dumps. Verify the actual workstation/container runtime, including any VM-backed engine; RAM capacity and exact launch configuration remain TBD. Termination loses the temporary restored state; preserve any required recovery changes as a fresh encrypted snapshot through a compliant transfer before teardown.
-
-Document both branches in `/runbooks/restore-openbao.md`. Prove snapshot retrieval and identity/integrity, the exact initialize/restore/reseal/unseal sequence, recovery administration access, representative secret reads, and transit decryption of previously sealed test material. New-instance unseal material does not replace the material associated with the snapshot; any forced restore bypasses consistency checks, not encryption.
-
-Run isolated restore drills without the original Trust/coordinator or other clusters. Test ARM64 Pi restoration and the actual workstation architecture/runtime, a separately held token and the guide, and the offline golden-key fallback. Record snapshot identity/version, recovery time, required RAM, and verification results without secret output; check workstation-disk compliance. Pi recovery additionally verifies manual-storage preservation, cold boot, dependent-node unlock, and resumed backups.
+The [operator runbook](installation/trust-openbao-backup-operations.md)
+covers the daily download and import, which must use a snapshot less than
+24 hours old and leave the target sealed. Occasional YubiKey unseal and
+CLI inspection verify restored contents separately.
+See the [Trust restore plan](installation/trust-openbao-backups.md#disaster-recovery-rehearsal-on-trust).
 
 ## Trust restore outline
 
-Recover/verify the [coordinator bootstrap KMS](security/security.md#trust-bootstrap-kms) before Trust system-volume unlock. Router/network, DNS, and public NTP must work independently; Internet is an accepted cold-start dependency. Coordinator-loss recovery and expired-certificate renewal must be tested without OpenBao or workstation-disk plaintext secrets.
+Recover/verify the [coordinator bootstrap KMS](security/security.md#trust-bootstrap-kms) before Trust system-volume unlock. Router/network, DNS, and public NTP must work independently; Internet is an accepted cold-start dependency. Coordinator-loss recovery and expired-certificate renewal must be tested without OpenBao or workstation-disk plaintext secrets. The [draft KMS recovery gate](security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate) proposes rebuilding from preserved wrapped node-key generations and lists the still-unresolved recovery copies, locations, UUID-change and LUKS-header requirements; it does not establish a working restore procedure.
 
 Coordinate [Trust installation](installation/02-trust.md), `/runbooks/operate-trust-bootstrap-kms.md`, and `/runbooks/restore-openbao.md` with the [Emergency Recovery Guide's restore outline](emergency-recovery-guide.md#restore-trust-and-openbao).
 
@@ -72,7 +71,7 @@ Backup storage and procedures for wrapped credential records are deferred until 
 
 ## Other backup coverage
 
-Garage is planned on the Backup cluster for periodic backups. Its coverage, clients, schedules, retention, and restore procedures remain TBD. Trust's OpenBao Raft snapshots use Cloudflare R2 as described above. Manual pools, cluster state, and supporting hosts still need explicit coverage. The inventory's restore disk does not establish a backup policy.
+Garage is planned on the Backup cluster for periodic backups. Its HTTPS endpoint will be the first consumer of Trust's [certificate factory](clusters.md#certificate-factory). Its coverage, clients, schedules, retention, and restore procedures remain TBD. Trust's OpenBao Raft snapshots use Cloudflare R2 as described above. Manual pools, cluster state, and supporting hosts still need explicit coverage. The inventory's restore disk does not establish a backup policy.
 
 ## Planned work
 

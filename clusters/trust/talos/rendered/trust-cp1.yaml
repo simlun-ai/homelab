@@ -1,0 +1,56 @@
+apiVersion: v1alpha1
+kind: KubeNetworkConfig
+podSubnets:
+  - 10.128.0.0/16
+serviceSubnets:
+  - 10.240.0.0/16
+---
+apiVersion: v1alpha1
+kind: HostnameConfig
+auto: off
+hostname: trust-cp1
+---
+# Physical Ethernet observed on trust-cp1 (permanent MAC d8:3a:dd:37:d6:39).
+apiVersion: v1alpha1
+kind: LinkConfig
+name: enabcm6e4ei0
+up: true
+addresses:
+  - address: 10.10.0.10/24
+routes:
+  - gateway: 10.10.0.1
+---
+apiVersion: v1alpha1
+kind: ResolverConfig
+nameservers:
+  - address: 10.10.0.1
+---
+apiVersion: v1alpha1
+kind: VolumeConfig
+name: EPHEMERAL
+encryption:
+  provider: luks2
+  keys:
+    - slot: 0
+      kms:
+        endpoint: https://kms.k8s-aux.simlun.se
+---
+apiVersion: v1alpha1
+kind: VolumeConfig
+name: STATE
+encryption:
+  provider: luks2
+  keys:
+    - slot: 0
+      kms:
+        endpoint: https://kms.k8s-aux.simlun.se
+---
+apiVersion: v1alpha1
+kind: KubeNodeConfig
+taints:
+  node-role.kubernetes.io/control-plane:
+    $patch: delete
+---
+apiVersion: v1alpha1
+kind: KernelModuleConfig
+name: zfs

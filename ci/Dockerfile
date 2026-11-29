@@ -6,23 +6,32 @@ RUN rm -f /etc/apt/apt.conf.d/docker-clean
 RUN --mount=type=cache,id=homelab-ci-apt-packages,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,id=homelab-ci-apt-lists,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-    bash ca-certificates git make python3 python3-venv
+    bash ca-certificates git make openssl python3 python3-venv
 
 FROM base AS helper-tools
 ENV HSM_VENV=/opt/homelab-hsm
-COPY --link support/hsm/Makefile ./support/hsm/
+COPY --link support/hsm/Makefile support/hsm/requirements.txt ./support/hsm/
+COPY --link support/hsm/wheels/ ./support/hsm/wheels/
 COPY --link tools/homelab-hsm/homelab_secrets/ ./tools/homelab-hsm/homelab_secrets/
 RUN --network=none make -C support/hsm tools
 
-FROM helper-tools AS helpers
+FROM helper-tools AS kms-rehearsal-tools
+COPY --link support/hsm/kms-rehearsal-requirements.txt ./support/hsm/
+RUN --mount=type=cache,id=homelab-ci-kms-rehearsal-pip,target=/root/.cache/pip,sharing=locked \
+    make -C support/hsm kms-rehearsal-tools
+
+FROM kms-rehearsal-tools AS helpers
+COPY --link support/hsm/kms_tls_rehearsal.py support/hsm/kms_tls_listener_rehearsal.py ./support/hsm/
 COPY --link scripts/ ./scripts/
 COPY --link tests/ ./tests/
+COPY --link clusters/ ./clusters/
 COPY --link secrets/manifest.json ./secrets/manifest.json
 COPY --link tools/homelab-hsm/homelab_secrets/scripts/ ./tools/homelab-hsm/homelab_secrets/scripts/
 COPY --link tools/homelab-hsm/homelab_secrets/tests/ ./tools/homelab-hsm/homelab_secrets/tests/
 RUN --network=none test ! -e secrets/wrapped && \
     /opt/homelab-hsm/bin/python -m pip check && \
-    make -C support/hsm test
+    make -C support/hsm test && \
+    make -C support/hsm kms-tls-rehearse
 
 FROM base AS ups-tools
 COPY --link support/ups/Makefile support/ups/requirements.txt support/ups/check-tools.py support/ups/ansible.cfg ./support/ups/
@@ -39,6 +48,7 @@ COPY --link scripts/ ./scripts/
 COPY --link tests/ ./tests/
 COPY --link support/ ./support/
 COPY --link ci/check-syntax.py ./ci/check-syntax.py
+COPY --link clusters/ ./clusters/
 RUN --network=none python3 -I -B ci/check-syntax.py
 
 FROM base AS lint-tools
@@ -52,14 +62,15 @@ COPY --link scripts/ ./scripts/
 COPY --link tests/ ./tests/
 COPY --link support/ ./support/
 COPY --link ci/check-syntax.py ./ci/check-syntax.py
-RUN --network=none ruff check --no-cache scripts tests support ci && \
-    ruff format --check --no-cache scripts tests support ci
+COPY --link clusters/ ./clusters/
+RUN --network=none ruff check --no-cache scripts tests support ci clusters && \
+    ruff format --check --no-cache scripts tests support ci clusters
 
 # Match the component's pinned checker and JavaScript runtime.
 FROM node:24.19.0-bookworm-slim AS pyright-node
 RUN npm install --global pyright@1.1.414
 
-FROM helper-tools AS typecheck
+FROM kms-rehearsal-tools AS typecheck
 COPY --from=pyright-node /usr/local/bin/node /usr/local/bin/node
 COPY --from=pyright-node /usr/local/lib/node_modules/pyright /opt/pyright
 COPY --link pyproject.toml ./
@@ -67,6 +78,7 @@ COPY --link scripts/ ./scripts/
 COPY --link tests/ ./tests/
 COPY --link support/ ./support/
 COPY --link ci/check-syntax.py ./ci/check-syntax.py
+COPY --link clusters/ ./clusters/
 RUN --network=none node /opt/pyright/index.js --pythonpath /opt/homelab-hsm/bin/python
 
 FROM base AS ansible-lint-tools
@@ -85,3 +97,27 @@ COPY --link support/ups/ansible/ ./support/ups/ansible/
 ENV ANSIBLE_CONFIG="/project/support/ups/ansible.cfg" \
     ANSIBLE_LOCAL_TEMP="/project/support/ups/.ansible/tmp"
 RUN --network=none cd support/ups && ansible-lint --offline ansible inventory.yaml
+
+FROM base AS trust-render
+COPY --link clusters/ ./clusters/
+RUN --network=none make -C clusters/trust check-rendered
+
+FROM base AS trust-tools
+COPY --link clusters/ ./clusters/
+RUN make -C clusters/trust tools
+
+FROM trust-tools AS trust-validate
+RUN --network=none make -C clusters/trust validate
+
+FROM helper-tools AS trust-native
+COPY --link scripts/trust_talos_secrets.py scripts/trust_talos_config.py scripts/trust_talos_credentials.py scripts/trust_talos_recovery.py scripts/trust_talos_admin.py ./scripts/
+COPY --link scripts/homelab/talos/ ./scripts/homelab/talos/
+COPY --link scripts/homelab/trust_kms/registration.py ./scripts/homelab/trust_kms/
+COPY --link clusters/ ./clusters/
+COPY --from=trust-tools /project/clusters/trust/bin/ ./clusters/trust/bin/
+COPY --link tests/trust_talos_native.py ./tests/
+RUN python3 -I -B clusters/trust/tooling.py install --tool htpasswd
+RUN --mount=type=tmpfs,target=/run/trust-native,size=16777216 \
+    --network=none sh -ec 'make -C clusters/trust check-tools check-rendered; \
+    /opt/homelab-hsm/bin/python -I -B tests/trust_talos_native.py \
+      --talosctl /project/clusters/trust/bin/talosctl --ram-root /run/trust-native'

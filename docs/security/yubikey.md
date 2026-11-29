@@ -1,6 +1,6 @@
 # YubiKey Credential Catalogue
 
-**Initial setup/wrapping helpers implemented; all four tokens physically verified 2026-11-04.** Coordinator administrator password and shared SSH key lookups are implemented; actual records require local generation with a verified token. Other production lookups remain proposed.
+**Initial setup/wrapping helpers implemented; all four tokens physically verified 2026-11-04.** Coordinator administrator password, shared SSH key and ACME lookups are implemented; actual records require authorized generation with a verified token. Other production lookups remain proposed.
 
 This document owns the lookup catalogue. Hardware inventory belongs in [inventory.md](../inventory.md#security-keys); golden-key custody, secret handling, and encryption policy belong in [security.md](security.md); recovery requirements belong in [backup-and-restore.md](../backup-and-restore.md).
 
@@ -14,7 +14,7 @@ The logical key-value store consists of:
 - A YubiKey response used to derive its wrapping key.
 - An authenticated encrypted record containing the credential.
 
-The token stores the golden key. Credential records live in the private `homelab-secrets` submodule under the [storage policy](encrypted-record-storage.md). Retrieving a wrapped credential requires both a working token and its encrypted record.
+The token stores the golden key. Credential records follow the [storage policy](encrypted-record-storage.md): the private `homelab-secrets` submodule holds durable bootstrap credentials; recreatable coordinator ACME/TLS state stays on the coordinator. Retrieving a wrapped credential requires both a working token and its encrypted record.
 
 [HMAC-SHA1 challenge-response](https://developers.yubico.com/Developer_Program/Guides/Touch_triggered_OTP.html) accepts challenges up to 64 bytes and returns a deterministic response for the same challenge and secret. It does not itself encrypt or store arbitrary credential values.
 
@@ -42,7 +42,7 @@ challenge = ASCII(Base64(SHA256(ASCII(identifier))))
 
 This produces exactly 44 ASCII bytes using padded standard Base64, with no newline or NUL. Enable variable-length processing (`HMAC_LT64`, `lt64(True)`) on all four tokens. This avoids a [documented firmware 2.2 bug](https://github.com/Yubico/yubico-pam/blob/master/ykpamcfg.c) that returns identical responses for different challenges when the flag is clear. Verify every device against software HMAC before acceptance. This replaces the unused 64-byte hexadecimal challenge definition; credential identifiers retain their `homelab/v1/` namespace.
 
-The raw response feeds HKDF-SHA-256 and AES-256-GCM using the [v1 encrypted-record format](security.md#challenges-derivation-and-wrapped-credentials). That section owns derivation, authenticated metadata, revision/rotation rules, and validation. The initial shared implementation is exercised by [step 00](../installation/00-yubikey-setup.md); the coordinator password consumer is implemented; other production consumers remain pending.
+The raw response feeds HKDF-SHA-256 and AES-256-GCM using the [v1 encrypted-record format](security.md#challenges-derivation-and-wrapped-credentials). That section owns derivation, authenticated metadata, revision/rotation rules, and validation. The initial shared implementation is exercised by [step 00](../installation/00-yubikey-setup.md); coordinator credential and ACME consumers are implemented; remaining consumers and service integrations are pending.
 
 The implemented setup helper reserves `homelab/v1/setup/verification/cross-token/r1` for an in-memory dummy credential under `golden-1`. It is not a production credential or persisted record.
 
@@ -73,20 +73,24 @@ The workflow is implemented; actual key files await local token-backed generatio
 
 ## Direct YubiKey lookup catalogue
 
-These identifiers propose coverage for the credential roles already documented in the repository.
+These identifiers cover the credential roles documented here. Entries are proposed unless the consumer is marked implemented.
 
 | Identifier suffix | Protected material | Consumer |
 | --- | --- | --- |
 | `trust/openbao-unseal/share-1/r1` | OpenBao-generated unseal share; one share, threshold one under the [unseal policy](openbao-unseal.md). | Workstation unseal/restore helper. |
-| `trust/kms/<node-id>/r1` | Random 32-byte node KMS key protecting Talos system-volume unlock payloads under the [two-layer design](helper-implementation.md#trust-kms-two-layers). Node mapping TBD. | Coordinator bootstrap KMS. |
-| `support-trust-backup/dns-api/cloudflare/r1` | DNS API credential for independent KMS DNS-01 renewal. | Coordinator ACME integration. |
-| `support-trust-backup/tls-private-key/kms/r1` | Coordinator KMS TLS private key. | Coordinator TLS service. |
-| `support-trust-backup/acme-account/kms/r1` | ACME account private key and required account secrets. | Coordinator ACME integration. |
+| `trust/kms/<node-id>/r1` | Random 32-byte node KMS key protecting Talos system-volume unlock payloads under the [two-layer design](helper-implementation.md#trust-kms-two-layers). The `trust-cp1` registration and wrapped record are defined in the [KMS contract](trust-bootstrap-kms.md#node-registration-and-records). Enrollment and independent recovery passed on 2026-11-12. | Coordinator bootstrap KMS. |
+| `support-aux/dns-api/cloudflare/r1` | Cloudflare API token for Trust KMS DNS-01 under `golden-1`. The manifest reserves `wrapped/ups-aux-cloudflare-dns-api.json`. | [Coordinator ACME workflow](../installation/trust-kms-cloudflare.md) lookup implemented. |
+| `support-aux/acme/staging/r1` | Combined disposable Certbot account, TLS key/certificate and renewal state. Coordinator-local `ups-aux-acme-staging.json`; archives stay on the Pi. No private-repository record is required. | Coordinator-local import, recovery/renewal, explicit recreation and recovery/renewal of the replacement verified 2026-11-11. |
+| `support-aux/acme/production/r1` | Combined production Certbot account, TLS key/certificate and renewal state under `golden-1`. Coordinator-local `acme-production/ups-aux-acme-production.json`; local archives, no Git copy. Supersedes the proposed separate `support-trust-backup/tls-private-key/kms/r1` and `support-trust-backup/acme-account/kms/r1` lookups. | Production initialization and certificate-reuse recovery verified 2026-11-11. Actual renewal/expiry and listener integration unverified. |
 | `recovery/r2/openbao-restore/r1` | Independently recoverable R2 download credentials. | Snapshot restore helper. |
 | `recovery/backup-decryption/openbao/r1` | Additional snapshot-decryption material, **if additional encryption is selected**. | Snapshot restore helper. |
 | `trust/talos/bootstrap/r1` | Secret-bearing Talos bootstrap material; bundle boundaries TBD. | Trust bootstrap/rebuild helper. |
-| `trust/talos/administration/r1` | Talos administration credentials. | Operator tooling. |
 | `trust/kubernetes/administration/r1` | Kubernetes administration credentials. | Operator tooling. |
+
+Talos administration credentials are reissued from the wrapped bootstrap bundle;
+the previously proposed `trust/talos/administration/r1` record is not used. See the
+[administration policy](security.md#trust-administration-credentials). Kubernetes
+administration remains proposed pending its separate recovery/lifetime decision.
 
 KMS authority and coordinator credentials are supplied from the workstation over SSH under the [session policy](coordinator-sessions.md): KMS expires after one hour; DNS, TLS, and ACME plaintext lasts for the coordinator process lifetime.
 
@@ -104,7 +108,7 @@ homelab/v1/<scope>/zfs/<node-id>/<pool>/<root-id>/r1
 
 | Scope / node | Pool | Lookup suffix |
 | --- | --- | --- |
-| Trust / node ID TBD | Pool name TBD | `trust/zfs/<node-id>/<pool>/<root-id>/r1` |
+| Trust / `trust-cp1` | Planned `trust-data` root dataset | `trust/zfs/trust-cp1/trust-data/root/r1` |
 | Backup / node ID TBD | Pool name TBD | `backup/zfs/<node-id>/<pool>/<root-id>/r1` |
 | Metal / worker1 | `immich` | `metal/zfs/worker1/immich/<root-id>/r1` |
 | Metal / worker1 | `photos` | `metal/zfs/worker1/photos/<root-id>/r1` |
@@ -119,6 +123,35 @@ These records wrap ZFS keys for the manual unlock helper. Pool preparation and r
 
 Pi and Metal `piraeus` storage also require encryption, but their key-delivery scheme is unresolved. Direct YubiKey identifiers must be added if that scheme requires them.
 
+## Trust OpenTofu state keys
+
+The Trust infrastructure pilot uses the directly wrapped 32-byte key
+`homelab/v1/trust/opentofu/state/infrastructure/r1` with `golden-1`.
+Its record is `secrets/wrapped/trust-opentofu-state-r1.json`. Enroll the
+record and verify recovery using the
+[Trust OpenTofu runbook](../../runbooks/trust-opentofu-bootstrap.md).
+
+The workload root uses the separately wrapped 32-byte key
+`homelab/v1/trust/opentofu/state/workload/r1` with `golden-1`. Its record
+is `secrets/wrapped/trust-opentofu-workload-state-r1.json`. See
+[workload key enrollment](../installation/trust-openbao.md#enroll-the-workload-state-key).
+
+## OpenBao bootstrap records
+
+| Material | Wrapped identifier | Record under `secrets/wrapped/` |
+| --- | --- | --- |
+| Shamir unseal share | `homelab/v1/trust/openbao-unseal/share-1/r1` | `trust-openbao-unseal-share-1-r1.json` |
+| Initial root token for bootstrap administration | `homelab/v1/trust/openbao-bootstrap/initial-root-token/r1` | `trust-openbao-initial-root-token-r1.json` |
+
+Both use `golden-1`. See the [OpenBao operator runbook](../installation/trust-openbao-initialize.md).
+
+## OpenBao backup records
+
+The [backup and restore jobs](../installation/trust-openbao-backup-operations.md)
+use the restic password and the separate R2 writer and reader records under
+`homelab/v1/trust/openbao-backup/`, wrapped with `golden-1`. The restic
+password and read-only R2 credentials are recoverable independently of OpenBao.
+
 ## Secrets protected through OpenBao
 
 These inherit YubiKey protection through wrapped OpenBao unseal material. Their normal retrieval uses OpenBao.
@@ -128,19 +161,22 @@ These inherit YubiKey protection through wrapped OpenBao unseal material. Their 
 | Backup, Pi, and Metal Talos system-volume unlock material | Python KMS adapter using OpenBao transit. |
 | Transit keys and required historical versions | Retained in OpenBao and recoverable snapshots. |
 | Application/service credentials | OpenBao reads, including External Secrets Operator integration. |
-| Published certificates and private keys | cert-manager PushSecret into OpenBao; dependent clusters pull them. |
+| Published certificates and private keys | Trust cert-manager issues them. External Secrets Operator publishes selected TLS Secrets to OpenBao via `PushSecret`; each dependent cluster pulls its own via `ExternalSecret`. See the [certificate factory](../clusters.md#certificate-factory). |
 
 OpenBao mount names, secret paths, transit-key names, and authentication mappings are not yet defined. Add their exact references here when established.
+
+Trust cert-manager ACME account keys and issued certificates live in
+Kubernetes Secrets. The independent
+[wrapped Cloudflare DNS token](../installation/trust-cert-manager.md) uses
+`homelab/v1/trust/cert-manager/dns-api/cloudflare/r1`.
 
 ## Bootstrap coverage still to resolve
 
 Specify storage, delivery, and any direct lookup identifiers for:
 
-- Trust cert-manager DNS/ACME credentials.
-- R2 upload and OpenBao snapshot-job credentials.
-- KMS adapter authentication and TLS bootstrap material.
+- TLS issuance and recovery for the [Trust-hosted Talos KMS endpoints](security.md#talos-kms-adapter).
 - OpenBao recovery administration access.
-- OpenTofu state-encryption and backend credentials.
+- OpenTofu state-encryption and backend credentials for scopes outside Trust.
 - UPS service/shutdown credentials (local administrator passwords are covered above).
 - YubiKey programming access codes are deferred to [future improvements](../future.md).
 

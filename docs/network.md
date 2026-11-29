@@ -44,6 +44,65 @@ The last octet has the same meaning on all three VLANs.
 
 Individual Pi and Metal node addresses and the addresses for `ups-pi` and `ups-metal` are TBD.
 
+## Required DNS entries
+
+| Type | DNS name | Value | Purpose | Status |
+| --- | --- | --- | --- | --- |
+| A | `trust-api.k8s-aux.lundmark.internal` | `10.10.0.10` | Trust Kubernetes API | Configured; resolution verified 2026-11-08 |
+| A | `ups-aux.k8s-aux.lundmark.internal` | `10.10.0.5` | Coordinator SSH and Ansible | UniFi device **Local DNS Record** enabled. Ansible connected using the name on 2026-11-09. |
+| A | `kms.k8s-aux.simlun.se` | `10.10.0.5` | Trust coordinator KMS TLS endpoint | UniFi resolver `10.10.0.1` returned `10.10.0.5` from `simlun-x1`; the Pi also resolved the name during its static network rehearsal (2026-11-09) |
+| A | `bao.k8s-aux.simlun.se` | `10.10.0.200` | Trust OpenBao HTTPS endpoint using Let's Encrypt DNS-01 | Configured in UniFi. Resolver `10.10.0.1` and workstation `simlun-x1` returned `10.10.0.200`, and HTTPS returned HTTP 200 on 2026-11-21. |
+| A | `headlamp-trust.k8s-aux.simlun.se` | `10.10.0.203` | Trust Headlamp HTTPS endpoint using Let's Encrypt DNS-01 | Local UniFi record resolved to `10.10.0.203` and HTTPS returned HTTP 200 from `simlun-x1` on 2026-11-28. |
+| A | `registry.k8s-aux.simlun.se` | `10.10.0.201` | Trust Zot HTTPS endpoint using Let's Encrypt DNS-01 | Verified from the operator workstation on 2026-11-22. |
+
+### Configure on the UniFi gateway
+
+For the `ups-aux` SSH hostname, open the `ups-aux` device in UniFi Network,
+enable **Local DNS Record**, and set it to `ups-aux.k8s-aux.lundmark.internal`.
+The operator verified this method on 2026-11-09.
+
+For a DNS policy, use **Settings → Policy Table → Create New Policy → DNS**.
+This path was verified on the Cloud Gateway Ultra on 2026-11-08. Select
+**Host (A)**, enter the DNS name and address from the table, then click **Add**.
+Enter the hostname alone, without `https://` or a port.
+
+### Verify resolution
+
+The operator verified both the gateway directly and the normal workstation
+resolver from `simlun-x1` on 2026-11-08:
+
+```sh
+dig @10.10.0.1 trust-api.k8s-aux.lundmark.internal +short
+getent ahostsv4 trust-api.k8s-aux.lundmark.internal
+```
+
+Both resolved to `10.10.0.10`. Clients must use the gateway's DNS service,
+directly or through a resolver forwarding this domain to it.
+
+## OpenBao client access
+
+Add the A record above and permit TCP 443 from the Pi and Metal cluster
+clients and their UPS coordinators. Scope the UniFi rules to the OpenBao
+MetalLB address `10.10.0.200` and place them ahead of the inter-VLAN deny policy.
+
+| Source | Destination | Access |
+| --- | --- | --- |
+| Pi cluster and `ups-pi` on VLAN 11 (`10.11.0.0/24`) | `10.10.0.200` on VLAN 10 | TCP 443 |
+| Metal cluster and `ups-metal` on VLAN 12 (`10.12.0.0/24`) | `10.10.0.200` on VLAN 10 | TCP 443 |
+| Backup and `ups-aux` on VLAN 10 (`10.10.0.0/24`) | `10.10.0.200` on VLAN 10 | Same VLAN. Verify local access. |
+
+Resolve `bao.k8s-aux.simlun.se` from each client network and verify HTTPS
+with normal certificate validation. Let's Encrypt verifies the public
+DNS-01 TXT record. The OpenBao HTTPS listener uses private addressing.
+
+## Kubernetes API endpoint
+
+Trust's client URL is `https://trust-api.k8s-aux.lundmark.internal:6443`.
+The required DNS entry above points directly to the single control-plane node;
+no API load balancer is introduced. Talos administration continues to target
+the explicit node address independently of this Kubernetes DNS name.
+DNS verification does not establish that the Kubernetes API is running.
+
 ## Kubernetes networking
 
 All four clusters are independent, including Trust and Backup on VLAN 10. The CNI and load balancer choices are planned. The proposed pod and service CIDRs are disjoint from each other and from all three VLANs.
@@ -55,10 +114,42 @@ All four clusters are independent, including Trust and Backup on VLAN 10. The CN
 | Pi | 11 | Multiple nodes | Cilium | Cilium | `10.130.0.0/16` | `10.242.0.0/16` |
 | Metal | 12 | Multiple nodes | Cilium | Cilium | `10.131.0.0/16` | `10.243.0.0/16` |
 
-On the shared VLAN, reserve `10.10.0.200`–`10.10.0.209` for Trust's MetalLB pool and `10.10.0.210`–`10.10.0.219` for Backup's. Individual service addresses remain TBD. The separate [Metal storage network](clusters.md#dedicated-storage-network) has its own addressing TBD.
+On the shared VLAN, reserve `10.10.0.200`–`10.10.0.209` for Trust and `10.10.0.210`–`10.10.0.219` for Backup. Trust's [MetalLB configuration](installation/trust-metallb.md) puts its full reserved range in `trust-services` with automatic allocation disabled. OpenBao uses `10.10.0.200`. Zot and the Backup KMS adapter are configured to request `10.10.0.201` and `10.10.0.202`, respectively. The separate [Metal storage network](clusters.md#dedicated-storage-network) has its own addressing TBD.
 
 ## Gateway and UPS outages
 
 Trust and Backup share a UPS. The plan is for `ups-aux` to run `talosctl` against their static node addresses. This path can work during a gateway outage while the switch path remains powered and VLAN 10 stays intact. Inter-VLAN traffic requires the gateway. The [Trust cold-start procedure](security/security.md#trust-bootstrap-kms) still depends on working DNS and public NTP.
 
 Temporary OpenBao and Garage outages are acceptable. Running clusters can continue using Kubernetes Secrets already synchronized by External Secrets Operator while OpenBao is unavailable. New and refreshed values require OpenBao to be reachable. Garage is intended for periodic backups, with schedules and retention covered by the [backup design](backup-and-restore.md).
+
+## Trust KMS endpoint readiness
+
+The coordinator KMS endpoint is separate from the Kubernetes API and direct
+Talos administration address. The selected endpoint is
+`https://kms.k8s-aux.simlun.se`, serving gRPC over TLS on TCP 443.
+Its internal A record resolved to `10.10.0.5` from both the workstation and
+the Pi during the [network rehearsal](experiments/trust/pi-uefi.md#experiment-record-and-acceptance-checks).
+The Pi's connection to TCP 443 timed out. A public certificate will use [Cloudflare DNS-01](installation/trust-kms-cloudflare.md);
+DNS-01 issuance does not require exposing the KMS listener to the Internet. Independent public NTP endpoints and pre-STATE network/DNS/time
+configuration also remain pending. See the [draft KMS contract](security/trust-bootstrap-kms.md#proposed-readiness-tls-and-admission-behavior).
+Same-VLAN Trust/coordinator traffic requires host/switch admission consideration;
+inter-VLAN gateway rules alone do not isolate VLAN 10 peers.
+
+Backup, Pi, and Metal will each use a separate HTTPS KMS endpoint hosted in
+Trust Kubernetes. Backup's planned name is `kms-backup.k8s-aux.simlun.se`,
+resolving internally to `10.10.0.202`. The adapter admits configured pairs
+of Talos node UUIDs and boot source IPs. Pi and Metal endpoint names and
+addresses remain pending. See the
+[adapter design](security/security.md#talos-kms-adapter).
+
+### Trust KMS listener admission
+
+The implemented TLS authorization slice binds only `10.10.0.5:443`, after explicit
+production identity recovery. `ups-aux`'s host firewall allows TCP 443 from
+`trust-cp1` (`10.10.0.10/32`) and the existing management networks (currently
+`192.168.254.0/24`). Loopback remains allowed. The temporary Pi maintenance DHCP
+address is excluded. Other coordinators do not receive this rule. The operator verified the deployed
+listener from the workstation on 2026-11-11. The Pi also reached TCP 443 from `10.10.0.10` in maintenance try mode and
+returned to DHCP after rollback. Source-IP admission is containment within
+the approved trusted-network model, not node authentication. See the
+[listener validation steps](installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener).

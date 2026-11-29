@@ -4,26 +4,31 @@ Cluster entries are **planned** placements at the catalog version, not deployed 
 
 ## Infrastructure
 
+Trust ran ZFS extension `2.4.4-v1.14.5` and loaded the kernel module on
+2026-11-17. See the [verification record](experiments/trust/bootstrap-notes.md#zfs-extension-and-module-verification-2026-11-17).
+
 | Component | Latest version | Trust | Backup | Pi | Metal |
 | --- | --- | --- | --- | --- | --- |
-| Talos | v1.14.2 | v1.14.2 | v1.14.2 | v1.14.2 | v1.14.2 |
+| Talos | v1.14.5 | v1.14.5 | v1.14.2 | v1.14.2 | v1.14.2 |
 | Piraeus Operator | v2.12.0 |  |  | v2.12.0 | v2.12.0 |
 | ZFS (Talos system extension) | v2.4.4 | v2.4.4 | v2.4.4 | v2.4.4 | v2.4.4 |
 | Cilium | v1.20.2 |  |  | v1.20.2 | v1.20.2 |
 | Flannel | v0.28.9 | v0.28.9 | v0.28.9 |  |  |
-| MetalLB | v0.16.0 | v0.16.0 | v0.16.0 |  |  |
+| [MetalLB](installation/trust-metallb.md) | v0.16.2 | v0.16.2 | v0.16.0 |  |  |
 | Traefik | v3.7.14 | v3.7.14 |  |  |  |
-| kube-prometheus-stack (Helm chart) | v92.3.0 | v92.3.0 |  |  |  |
-| Loki | v3.7.8 |  |  |  |  |
-| ZFS LocalPV | v2.11.1 | v2.11.1 |  |  |  |
-| OpenBao | v2.7.1 | v2.7.1 |  |  |  |
-| [Talos KMS adapter](security/security.md#talos-kms-adapter) (repository-owned Python service) | TBD | TBD |  |  |  |
-| OpenTofu | v1.13.1 |  |  |  |  |
-| External Secrets Operator | v2.11.0 | v2.11.0 | v2.11.0 | v2.11.0 | v2.11.0 |
-| cert-manager | v1.21.2 | v1.21.2 |  |  |  |
+| kube-prometheus-stack (Helm chart) | v92.3.0 |  |  | v92.3.0 |  |
+| Loki | v3.7.8 |  |  | TBD (if deployed) |  |
+| ZFS LocalPV | v2.11.2 | v2.11.2 |  |  |  |
+| [OpenBao](installation/trust-openbao.md) | v2.7.3 | v2.7.3 (Helm chart 0.30.8) |  |  |  |
+| [Zot](installation/trust-zot.md) | v2.1.23 | Verified (Helm chart 0.1.134) |  |  |  |
+| [Talos KMS adapter](security/security.md#talos-kms-adapter) (repository-owned Python service) | TBD | Planned deployments for Backup, Pi, and Metal |  |  |  |
+| OpenTofu | v1.13.9 | v1.13.9 (infrastructure and workload roots) |  |  |  |
+| External Secrets Operator | v2.11.0 | [v2.11.0, OpenBao sync verified](installation/trust-workload-secrets.md) | v2.11.0 | v2.11.0 | v2.11.0 |
+| [cert-manager](installation/trust-cert-manager.md) | v1.21.2 | v1.21.2 |  |  |  |
 | Garage | v2.4.1 |  | v2.4.1 |  |  |
 | PostgreSQL | v18.6 |  |  |  |  |
-| Headlamp | v0.45.0 | v0.45.0 |  |  |  |
+| Headlamp | v0.45.0 | v0.45.0 | v0.45.0 | v0.45.0 | v0.45.0 |
+| Metrics Server | v0.9.1 | v0.9.1 | — | — | — |
 
 ## Workloads
 
@@ -48,10 +53,11 @@ Cluster entries are **planned** placements at the catalog version, not deployed 
 | Docker with Buildx/BuildKit | Root `make ci` validation; [CI prerequisites](../ci/README.md). |
 | Python cryptography (HKDF/AESGCM), constrained RFC 8785 serialization | Initial [v1 wrapping helper](security/security.md#challenges-derivation-and-wrapped-credentials); step 00 pins live in [the code project’s pyproject.toml](../tools/homelab-hsm/homelab_secrets/pyproject.toml). |
 | YubiKey Manager Python SDK | Selected for [step 00](installation/00-yubikey-setup.md); version pinned in [the code project’s pyproject.toml](../tools/homelab-hsm/homelab_secrets/pyproject.toml), physical-device verification passed on all four tokens on 2026-11-04. |
-| kubectl, talosctl, Helm, OpenBao CLI (`bao`) | TBD per scope; talosctl must be compatible with Talos. |
-| OpenTofu CLI (`tofu`) | Independently pinned per scope; catalog version above. |
-| [pftf/RPi4 EDK2 UEFI firmware](https://github.com/pftf/RPi4) | v1.53 selected only for the [Trust Pi 4 installation experiment](installation/02-trust.md#first-installation-experiment-pi-4-uefi); unverified. |
+| kubectl, talosctl, Helm, OpenBao CLI (`bao`) | [Trust client pins](../clusters/trust/versions.yaml) and [scoped acquisition](../clusters/trust/README.md#scoped-tools-and-validation) implemented for Linux; other tools/scopes TBD. |
+| OpenTofu CLI (`tofu`) | Independently pinned per scope; Trust uses [v1.13.9](../clusters/trust/versions.yaml). |
+| [pftf/RPi4 EDK2 UEFI firmware](https://github.com/pftf/RPi4) | v1.53 verified on the [Trust Pi 4](installation/02-trust.md#prepare-boot-media). |
 | Raspberry Pi OS Lite | 64-bit; exact image release TBD. Selected for all UPS coordinators on microSD; [base setup](../runbooks/ups-coordinator-base-setup.md). |
 | Ansible | ansible-core and dependencies pinned in [requirements.txt](../support/ups/requirements.txt); base bootstrap implemented, hardware verification pending. |
 | nftables, unattended-upgrades | Raspberry Pi OS repository versions; [shared hardening](security/coordinator-hardening.md) implemented, hardware verification pending. |
-| [Trust bootstrap KMS](security/security.md#trust-bootstrap-kms) (repository-owned Python gRPC service), ACME client | TBD; planned on the Trust/Backup coordinator, independently of cluster services. |
+| [Trust bootstrap KMS](security/security.md#trust-bootstrap-kms) (repository-owned Python gRPC service) | Deployed on the Trust/Backup coordinator. Production TLS authorization, locked RPCs, restart and reauthorization verified from the workstation. Debian APT supplies runtime grpcio/protobuf, cryptography and OpenSSL. |
+| Certbot, Cloudflare DNS plugin, OpenSSL, ca-certificates | Raspberry Pi OS/Debian APT versions, installed by the [ACME tools play](../support/ups/ansible/playbooks/kms-acme-tools.yaml). Staging lifecycle and production initialization/certificate-reuse recovery verified; TLS listener integration verified; actual production renewal/expiry pending. |

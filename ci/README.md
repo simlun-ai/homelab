@@ -11,17 +11,20 @@ Prerequisites: GNU Make and Docker with Buildx/BuildKit. Checks run in Ubuntu
 26.04 `linux/amd64` containers with its default Python; ARM hosts need amd64
 emulation configured in the builder. No host Python environment is required.
 Docker needs network access for base images, the Dockerfile frontend, OS packages,
-and Python dependencies during preparation.
+Python dependencies, and pinned Trust CLI downloads during preparation.
 
-`docker-bake.hcl` runs six targets in parallel:
+`docker-bake.hcl` runs eleven targets in parallel:
 
 | Target | Checks |
 | --- | --- |
-| `lint` | Pinned Ruff lint and formatting checks across parent Python in `scripts/`, `tests/`, `support/`, and `ci/`. |
+| `lint` | Pinned Ruff lint and formatting checks across parent Python in `scripts/`, `tests/`, `support/`, `ci/`, and `clusters/`. |
 | `typecheck` | Pinned strict Pyright across all parent Python, targeting Python 3.13 on Linux and resolving the pinned HSM library source. |
 | `ansible-lint` | Pinned Ansible lint with the `safety` profile across UPS playbooks, tasks, role, and inventory. |
-| `helpers` | Offline hashed-wheel installation into `/opt/homelab-hsm`; `pip check`; parent unit/integration tests and component unit tests through `make -C support/hsm test`. |
+| `helpers` | Offline hashed-wheel installation into `/opt/homelab-hsm`; `pip check`; parent unit/integration tests (including native OpenSSL production-certificate trust checks with public test fixtures, Trust KMS envelope vectors, controlled-clock sessions and in-flight race cases) and component unit tests through `make -C support/hsm test`. |
 | `ups` | Pinned Ansible environment, exact tool-version checks, inventory parsing, and all playbook syntax checks through the UPS Makefile. |
+| `trust-render` | Reproduces the committed public Trust node YAML from native patches and fails on drift, duplicate document identities, or obvious secret fields; does not validate a complete Talos machine configuration. |
+| `trust-validate` | Acquires checksum-verified scoped clients, then runs `make -C clusters/trust validate` offline with native strict Talos validation after applying the public patches to a disposable control-plane configuration. |
+| `trust-native` | Offline native validation of the public and full install configurations, 24-hour credential issuance and reissuance, and inspection after recovery of a disposable wrapped identity. Uses the HSM library’s public fake responder and a dedicated tmpfs mount. |
 | `syntax` | Parent Python compilation and `bash -n`, including standalone support scripts. Checked scripts are not executed. |
 
 Run one target with `docker buildx bake --file docker-bake.hcl --progress=plain helpers`
@@ -31,13 +34,15 @@ build cache; nothing is loaded or published.
 
 Only the public code submodule is required. `.dockerignore` allowlists validation
 inputs and excludes private records, Git metadata, local environments, and offline
-wheelhouses. The helper stage asserts that `secrets/wrapped` is absent. Tests use
+wheelhouses except the pinned HSM bundles and parent YAML wheel. The helper stage asserts that `secrets/wrapped` is absent. Tests use
 public disposable key material and temporary Git fixtures, without a YubiKey,
 SSH agent, or coordinator connections. Ansible is parsed and syntax checked;
 provisioning, hardware behavior, and deployment verification remain manual.
 
 GitHub Actions initializes only the pinned code submodule, configures Buildx,
-and runs `make ci`. A separate Ubuntu 22.04 job installs workstation packages,
+disables unprotected swap on the disposable hosted runner, and runs `make ci`.
+Local secret-handling tests require the shared approved swap policy; container
+isolation alone does not establish safe host paging. A separate Ubuntu 22.04 job installs workstation packages,
 creates the UPS virtualenv with Python 3.13, and checks inventory/playbook syntax.
 It selects Python through `actions/setup-python`; the workstation runbook uses
 pyenv. No additional credentials or repository secrets are needed.
@@ -60,7 +65,7 @@ It is not installed into either operational environment.
 Run `make typecheck` for the same strict Pyright check used by `make ci`.
 Like the helper tests, this needs the public code submodule initialized, but
 no private records or hardware. `pyproject.toml` covers `scripts/`, `tests/`,
-`support/`, and `ci/`, targeting the minimum Python 3.13 on Linux even though
+`support/`, `ci/`, and `clusters/`, targeting the minimum Python 3.13 on Linux even though
 the check runs in Ubuntu 26.04's Python environment. Extra import paths expose
 the pinned HSM source's annotations to check the parent/library boundary;
 the component retains its own checking policy and CI.
@@ -84,3 +89,10 @@ also fail the build. There is no baseline ignore file or blanket rule skip.
 Network access is disabled during linting, and offline mode prevents dependency
 installation and schema refreshes. The existing UPS inventory and four playbook
 syntax checks remain independent checks; linting does not execute playbooks.
+
+The `helpers` target also executes both TLS rehearsals. The listener rehearsal
+uses disposable public fixtures to test identity validation, locked TLS RPCs,
+Unix peer denial, expiry and an actual authorized-service restart that drops
+TLS and rejects the previous daemon instance. It requires Unix and loopback
+sockets in the CI container; no operator credentials or production certificates
+are used.

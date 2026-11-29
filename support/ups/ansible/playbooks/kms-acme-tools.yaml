@@ -1,0 +1,78 @@
+- name: Install the Trust KMS Certbot tools
+  hosts: ups-aux
+  gather_facts: false
+  become: true
+  pre_tasks:
+    - name: Check target selection before connecting
+      ansible.builtin.import_tasks: ../tasks/single-host.yaml
+
+    - name: Gather coordinator platform information
+      ansible.builtin.setup:
+        gather_subset: [min]
+
+    - name: Require a supported 64-bit Debian-based coordinator
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.os_family == 'Debian'
+          - ansible_facts.architecture == 'aarch64'
+          - ansible_facts.python.version.major == 3
+          - ansible_facts.python.version.minor in [13, 14]
+
+  tasks:
+    - name: Install Certbot and its Cloudflare DNS plugin from APT
+      ansible.builtin.apt:
+        name:
+          - openssl
+          - ca-certificates
+          - certbot
+          - python3-certbot-dns-cloudflare
+        state: present
+        install_recommends: false
+        policy_rc_d: 101
+
+    - name: Create the root-owned ACME helper directory
+      ansible.builtin.file:
+        path: /usr/local/lib/trust-kms-acme
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install the ACME state helpers
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../../scripts/{{ item }}"
+        dest: "/usr/local/lib/trust-kms-acme/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - trust_kms_acme_profile.py
+        - trust_kms_acme_certbot.py
+        - trust_kms_acme_record.py
+        - trust_kms_acme_state.py
+        - trust_kms_acme_state_remote.py
+
+    - name: Install the isolated ACME state launcher
+      ansible.builtin.copy:
+        src: ../files/trust-kms-acme-state
+        dest: /usr/local/sbin/trust-kms-acme-state
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Create the coordinator-local ciphertext directory
+      ansible.builtin.file:
+        path: "/var/lib/trust-kms/acme-{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      loop: [staging, production]
+
+    - name: Install the ciphertext storage launcher
+      ansible.builtin.copy:
+        src: ../files/trust-kms-acme-record
+        dest: /usr/local/sbin/trust-kms-acme-record
+        owner: root
+        group: root
+        mode: "0755"

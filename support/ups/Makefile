@@ -7,27 +7,53 @@ export ANSIBLE_CONFIG := $(SCOPE)/ansible.cfg
 export ANSIBLE_LOCAL_TEMP := $(SCOPE)/.ansible/tmp
 export HOST
 export ASK_BECOME_PASS
+export ACME_EMAIL
 
 .PHONY: help system-dependencies tools check-tools inventory syntax bootstrap verify harden verify-hardening diff apply
 help:
 	@printf '%s\n' \
-	  'Setup: runbooks/ups-coordinator-base-setup.md' \
-	  'make -C support/ups system-dependencies' \
-	  'make -C support/ups tools' \
-	  'make -C support/ups inventory' \
-	  'make -C support/ups syntax' \
-	  'make -C support/ups ssh-key-create (once, with YubiKey)' \
-	  'make -C support/ups ssh-key-load (before remote operations)' \
-	  'make -C support/ups ssh-key-unload' \
-	  'make -C support/ups bootstrap HOST=ups-aux' \
-	  'make -C support/ups verify HOST=ups-aux' \
-	  'make -C support/ups harden HOST=ups-aux' \
-	  'make -C support/ups verify-hardening HOST=ups-aux' \
-  'make -C support/ups diff HOST=ups-aux (preview bootstrap and hardening)' \
-  'make -C support/ups apply HOST=ups-aux (apply bootstrap and hardening with diffs)' \
-	  'Password workflow: runbooks/coordinator-passwords.md (password-create/reveal/apply)' \
-	  'HOST must be exactly ups-aux, ups-pi, or ups-metal.' \
-	  'For initial sudo setup only: bootstrap HOST=... ASK_BECOME_PASS=1'
+	  'Usage: make -C support/ups TARGET [HOST=ups-aux]' \
+	  '' \
+	  'Workstation setup' \
+	  '  system-dependencies     Install OS packages' \
+	  '  tools                   Install and verify the coordinator tools' \
+	  '  check-tools             Verify the installed coordinator tools' \
+	  '  inventory               Show the Ansible inventory' \
+	  '  syntax                  Syntax-check the playbooks' \
+	  '' \
+	  'Coordinator SSH key' \
+	  '  ssh-key-load            Load the wrapped key into the local SSH agent for one hour' \
+	  '  ssh-key-check           Check that the local agent can use the coordinator key' \
+	  '  ssh-key-unload          Remove the coordinator key from the local agent' \
+	  '  ssh-key-create          Generate and wrap the shared key once' \
+	  '  ssh-key-public          Recover the public key from the wrapped record' \
+	  '  Load the key before managing a coordinator or opening the Trust KMS window.' \
+	  '' \
+	  'Coordinator management' \
+	  '  bootstrap / verify      Configure or verify the base setup' \
+	  '  harden / verify-hardening' \
+	  '                          Apply or verify hardening' \
+	  '  diff / apply            Preview or apply bootstrap and hardening with diffs' \
+	  '  password-create / password-reveal / password-apply' \
+	  '                          Manage wrapped console passwords' \
+	  '  HOST must be ups-aux, ups-pi, or ups-metal for host operations.' \
+	  '  ASK_BECOME_PASS=1 is for initial bootstrap only.' \
+	  '' \
+	  'Trust KMS and ACME on ups-aux' \
+	  '  kms-stage               Install and verify the locked local service' \
+	  '  kms-tls-authorize       Authorize TLS (set ACME_EMAIL)' \
+	  '  kms-tls-status          Show TLS authorization status' \
+	  '  kms-tls-check           Check TLS and locked RPCs from the workstation' \
+	  '  kms-restart             Restart the service and clear in-memory authorization' \
+	  '  kms-acme-tools          Install the ACME tools' \
+	  '  kms-acme-state          Manage wrapped ACME state (set ACME_EMAIL)' \
+	  '                          ACME_ENVIRONMENT=staging|production' \
+	  '                          ACME_STATE_MODE=init|recover|recreate|import' \
+	  '' \
+	  'Runbooks' \
+	  '  runbooks/ups-coordinator-base-setup.md' \
+	  '  runbooks/coordinator-ssh-key.md' \
+	  '  runbooks/coordinator-passwords.md'
 
 system-dependencies:
 	@bash "$(SCOPE)/install-system-dependencies.sh"
@@ -51,6 +77,8 @@ syntax: check-tools
 	@"$(ANSIBLE_PLAYBOOK)" -i "$(SCOPE)/inventory.yaml" --syntax-check "$(SCOPE)/ansible/playbooks/verify.yaml"
 	@"$(ANSIBLE_PLAYBOOK)" -i "$(SCOPE)/inventory.yaml" --syntax-check "$(SCOPE)/ansible/playbooks/harden.yaml"
 	@"$(ANSIBLE_PLAYBOOK)" -i "$(SCOPE)/inventory.yaml" --syntax-check "$(SCOPE)/ansible/playbooks/verify-hardening.yaml"
+	@"$(ANSIBLE_PLAYBOOK)" -i "$(SCOPE)/inventory.yaml" --syntax-check "$(SCOPE)/ansible/playbooks/kms-stage.yaml"
+	@"$(ANSIBLE_PLAYBOOK)" -i "$(SCOPE)/inventory.yaml" --syntax-check "$(SCOPE)/ansible/playbooks/kms-acme-tools.yaml"
 
 bootstrap verify harden verify-hardening diff apply: check-tools ssh-key-check
 	@case "$$HOST" in ups-aux|ups-pi|ups-metal) ;; \
@@ -83,3 +111,48 @@ ssh-key-check ssh-key-unload: check-tools
 	@"$(PYTHON)" -I -B "$(SCOPE)/../../scripts/coordinator_ssh_cli.py" $(patsubst ssh-key-%,%,$@)
 
 password-apply: ssh-key-check
+
+.PHONY: kms-stage
+kms-stage: check-tools ssh-key-check
+	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust KMS staging.' >&2; exit 2; }
+	@"$(ANSIBLE_PLAYBOOK)" -i "$(SCOPE)/inventory.yaml" --limit ups-aux --diff "$(SCOPE)/ansible/playbooks/kms-stage.yaml"
+
+.PHONY: kms-acme-tools
+kms-acme-tools: check-tools ssh-key-check
+	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust ACME.' >&2; exit 2; }
+	@"$(ANSIBLE_PLAYBOOK)" -i "$(SCOPE)/inventory.yaml" --limit ups-aux --diff "$(SCOPE)/ansible/playbooks/kms-acme-tools.yaml"
+
+# Staging is the default; production always requires explicit selection.
+ACME_ENVIRONMENT ?= staging
+ACME_STATE_MODE ?= recover
+# Public path only; ciphertext is read by the Python helper.
+export ACME_IMPORT_RECORD
+.PHONY: kms-acme-state
+kms-acme-state: ssh-key-check
+	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust ACME.' >&2; exit 2; }
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_kms_acme_state_operator.py" \
+	  --environment "$(ACME_ENVIRONMENT)" --mode "$(ACME_STATE_MODE)" --email "$$ACME_EMAIL" \
+	  --wrap "$(HSM_VENV)/bin/homelab-wrap" --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
+
+.PHONY: kms-tls-authorize kms-tls-status kms-tls-check kms-restart
+kms-tls-authorize: ssh-key-check
+	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust TLS.' >&2; exit 2; }
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_kms_acme_state_operator.py" \
+	  --environment production --mode recover --activate-tls --email "$$ACME_EMAIL" \
+	  --wrap "$(HSM_VENV)/bin/homelab-wrap" --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
+
+kms-tls-status: ssh-key-check
+	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust TLS.' >&2; exit 2; }
+	@/usr/bin/ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+	  -o ForwardAgent=no -i "$(SCOPE)/coordinator_ed25519.pub" administrator@ups-aux.k8s-aux.lundmark.internal \
+	  sudo -n /usr/local/sbin/trust-kms-tls status
+
+kms-tls-check:
+	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust TLS.' >&2; exit 2; }
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_kms_tls_check.py"
+
+kms-restart: ssh-key-check
+	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust KMS restart.' >&2; exit 2; }
+	@/usr/bin/ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+	  -o ForwardAgent=no -i "$(SCOPE)/coordinator_ed25519.pub" administrator@ups-aux.k8s-aux.lundmark.internal \
+	  sudo -n /usr/bin/systemctl restart trust-kms.service

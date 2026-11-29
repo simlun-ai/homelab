@@ -2,7 +2,7 @@
 
 **Initial token setup and wrapping helpers implemented and verified on all four tokens; service helpers remain pending.**
 
-[Step 00](../installation/00-yubikey-setup.md) owns the executable setup and verification procedure. Application consumers live under `scripts/homelab/`. Key generation, token programming/verification, shared wrapping and the `homelab-hsm`/`homelab-wrap`/`homelab-unwrap` commands live in homelab-hsm, pinned for application use at `tools/homelab-hsm/homelab_secrets/`. Standalone step 00 uses the separately imported HSM repository. Its `pyproject.toml` owns crypto/token dependency pins; `support/hsm/` installs its committed wheels offline into an external virtualenv for application helpers. The coordinator password and SSH key workflows use `secrets/wrapped/`; real records require local token-backed generation. Coordinator KMS services and OpenBao integration remain pending.
+[Step 00](../installation/00-yubikey-setup.md) owns the executable setup and verification procedure. Application consumers live under `scripts/homelab/`. Key generation, token programming/verification, shared wrapping and the `homelab-hsm`/`homelab-wrap`/`homelab-unwrap` commands live in homelab-hsm, pinned for application use at `tools/homelab-hsm/homelab_secrets/`. Standalone step 00 uses the separately imported HSM repository. Its `pyproject.toml` owns crypto/token dependency pins; `support/hsm/` installs its committed wheels and the parent-owned pinned YAML parser offline into an external virtualenv for application helpers. The coordinator password and SSH key workflows use `secrets/wrapped/`; real records require local token-backed generation. Coordinator KMS services and OpenBao integration remain pending.
 
 ## Workstation helper
 
@@ -21,7 +21,7 @@ expected identifiers before querying a token. Bound input sizes and
 deliver plaintext directly to its consumer, with no default plaintext
 output.
 
-Keep secrets out of arguments, environment variables, temporary files,
+Keep secrets out of arguments, environment variables, disk-backed temporary files,
 and logs. Follow the
 [memory-only policy](security.md#secret-handling-boundary).
 Package recovery dependencies for use without downloads.
@@ -99,7 +99,8 @@ envelope and request context before deriving the same key and decrypting.
 
 This envelope is distinct from `homelab-wrap-v1`, which protects the
 node's KMS key. Exact envelope fields, encodings, HKDF context, and
-validation limits must be specified before implementation.
+validation limits are implemented in the [KMS software core](trust-bootstrap-kms.md#implemented-software-core-and-its-limits)
+with a fixed public vector. Daemon/transport integration remains pending.
 
 ## Keys: where and when
 
@@ -135,7 +136,7 @@ a new random key cannot decrypt existing payloads.
 
 ## Remaining implementation work
 
-- Specify the KMS envelope and SSH delivery protocol.
+- The [KMS software core](trust-bootstrap-kms.md#implemented-software-core-and-its-limits) implements envelope/session logic with disposable tests; resolve open deployment choices and implement the daemon/process/transport boundary next.
 - Extend dependency pins and offline recovery packaging for the service helpers.
 - Implement memory handling, consumer delivery, and failure cleanup.
 - Test malformed/tampered records, identifier and node substitution,
@@ -146,6 +147,6 @@ verify process isolation and cleanup against the memory-only policy.
 
 ## References
 
-- [Talos KMS protocol](https://github.com/siderolabs/kms-client/blob/main/api/kms/kms.proto).
+- [Talos KMS protocol](https://github.com/siderolabs/kms-client/blob/v0.2.0/api/kms/kms.proto).
 - [Wrapped-record storage](encrypted-record-storage.md).
 - [YubiKey setup](yubikey-setup.md).

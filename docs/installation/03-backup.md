@@ -1,0 +1,122 @@
+# 03 - Backup
+
+The first milestone is a cold boot of `backup-cp1` with encrypted `STATE` and
+`EPHEMERAL` unlocked through [Trust's KMS adapter](trust-talos-kms.md).
+Finish the remaining Trust work after this check. Backup Kubernetes bootstrap
+and the data pool and workloads are later steps.
+
+## Review and validate the config
+
+The [public patch](../../clusters/backup/talos/backup-cp1.yaml) uses the two
+exact OS disk links in the [Backup inventory](../inventory.md#backup) as RAID1
+members and targets the named array for installation. Review the live Talos
+disk identities against the patch before installing. The two Seagate drives
+are reserved for the manually managed data mirror.
+
+From the operator workstation, install the checksum-verified Backup
+`talosctl` and validate the complete configuration shape offline:
+
+```sh
+make -C clusters/backup tools
+make -C clusters/backup validate
+```
+
+Validation uses disposable credentials in a pipe and checks the public patch
+with its pinned installer reference. The planned single-node Kubernetes API
+endpoint is `https://10.10.0.15:6443`.
+
+## Prepare the boot assets
+
+Use the public [Image Factory schematic](../../clusters/backup/talos/backup-cp1.schematic.yaml)
+for both the amd64 ISO and the installer. It configures static networking
+before Talos opens `STATE`. Early DNS uses the gateway, and Talos defaults to
+`time.cloudflare.com` for time synchronization.
+
+When updating Backup's maintenance boot assets, use Make to register the
+public YAML and verify the amd64 installer manifest at the `versions.yaml`
+pin. Commit the regenerated `.id` and `.amd64.image` files and refresh the
+[ISO checksum](../../clusters/backup/talos/backup-cp1.schematic.amd64.iso.sha256).
+The full install config reads its version and digest from
+[`talos/release.json`](../../clusters/backup/talos/release.json), which
+the upgrade target refreshes after verification.
+
+```sh
+make -C clusters/backup installer-image SCHEMATIC=talos/backup-cp1.schematic.yaml
+```
+
+From the repository root, download or verify the pinned ISO. The download
+uses the workstation's `curl`:
+
+```sh
+make -C clusters/backup iso
+```
+
+The target uses Backup's schematic ID and Talos version pin. It writes
+`clusters/backup/boot/metal-amd64.iso` after verifying its SHA-256, or
+reuses the local ISO if it already matches.
+
+The checksum was computed from the downloaded Factory ISO. Both the ISO and
+the pinned amd64 installer contain the early `ip=` argument and the
+[USB storage quirk for the Intenso SSD](../inventory.md#backup). Talos pulls
+that installer during installation.
+On subsequent boots, Talos loads the installed boot image from disk.
+
+## Enroll and validate the Backup identity
+
+On the workstation, initialize and update the private `secrets/wrapped`
+submodule, then prepare the pinned HSM environment:
+
+```sh
+make -C support/hsm tools
+make -C clusters/backup secrets-init
+```
+
+Touch the YubiKey when prompted. The target generates the Backup Talos
+authority once and wraps it as `secrets/wrapped/backup-talos-bootstrap.json`
+under `homelab/v1/backup/talos/bootstrap/r1`. If the record already exists,
+continue with validation using that record. Publish the ciphertext in the
+private submodule and commit its updated pointer before installing.
+
+```sh
+make -C clusters/backup install-config-validate
+```
+
+This recovers the same identity with the YubiKey and validates the complete
+machine config offline. It keeps the recovered identity and the assembled
+config in memory. Expect native strict metal validation to pass.
+
+## First encrypted boot
+
+1. Boot the verified Factory ISO from USB in UEFI mode. Wait for maintenance mode at
+   `10.10.0.15` and keep the console visible.
+2. From the workstation, run `make -C clusters/backup install-config-apply`
+   only when ready to write the two assigned OS disks. The helper recovers
+   and validates the same in-memory config, checks the maintenance UUID
+   against the verified value from hardware discovery, and verifies both RAID members by their
+   exact disk links before sending the config.
+3. Watch the console for installation completion. If the apply is interrupted,
+   check the console before retrying. Remove the USB stick and cold-boot from
+   the installed mirror once installation completes.
+4. Check the console for static addressing, DNS, time sync, and KMS unlock.
+   From the workstation, run `make -C clusters/backup install-status` with the
+   YubiKey. It issues a fresh in-memory Talos client and verifies that
+   `STATE` and `EPHEMERAL` are both `ready` with LUKS2 reported.
+   Record the outcome here and in the Trust roadmap.
+
+| Check | Status |
+| --- | --- |
+| Hardware discovery | [Verified in maintenance mode](../inventory.md#backup). |
+| Trust KMS deployment | [Rolled out with workload state published](../experiments/trust/bootstrap-notes.md#next-milestone-first-backup-kms-boot). |
+| Public Talos config | Strict metal-mode validation passed and Talos accepted the configuration. |
+| Factory ISO and installer | ISO downloaded and checksum recorded. Installer pinned by amd64 manifest digest. |
+| Wrapped Talos identity and production config | Identity wrapped and recovered with the YubiKey. Strict validation passed. Ciphertext published at private commit `ccaa18e` and [pinned in homelab](https://github.com/simlun-ai/homelab/commit/4a52fe8). |
+| Installation and first encrypted cold boot | Verified 2026-11-28 using boot assets from [`4d4754f`](https://github.com/simlun-ai/homelab/commit/4d4754f5a5028fb65c1b1c20892b0be3166b30c4). After a clean ACPI shutdown, `backup-cp1` booted in UEFI mode with the installer USB removed. `make -C clusters/backup install-status` reached `10.10.0.15` and reported `STATE: ready (LUKS2)` and `EPHEMERAL: ready (LUKS2)` with Trust KMS configured for both. Kubernetes bootstrap is deferred. |
+
+
+## Upgrade Talos
+
+Use the [shared Talos upgrade runbook](../../runbooks/talos-upgrade.md).
+Backup uses the pinned amd64 Image Factory schematic and Talos's native
+upgrade and reboot flow. The maintenance ISO has its own pin. The install
+targets use the version and installer in
+[`talos/release.json`](../../clusters/backup/talos/release.json). Keep Trust's KMS adapter available during the reboot.
