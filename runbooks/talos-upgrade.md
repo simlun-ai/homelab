@@ -23,10 +23,10 @@ Use the same target in the desired scope.
 The Make target resolves and verifies a digest-only installer from the
 cluster's enrolled schematic and the requested release. Each node must match
 its registered hardware UUID and report healthy encrypted system volumes
-and a healthy OS mirror. The flow supports patch upgrades and adjacent
-minor releases within the same major version. It checks the actual booted
-release, schematic and volumes after reboot. A node already running the
-requested release and schematic passes without rebooting.
+and a healthy, idle two-member RAID1 on the Talos system disk. The flow
+supports patch upgrades and adjacent minor releases within the same major
+version. It checks the booted release, schematic and volumes after reboot.
+A node already running the requested release and schematic passes without rebooting.
 
 After every enrolled node and the final health check pass, Make updates the
 cluster's `talos/release.json` in the working tree. Review and commit that

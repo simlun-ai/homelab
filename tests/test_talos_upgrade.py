@@ -29,6 +29,48 @@ class TalosUpgradeTests(unittest.TestCase):
         self.talos.version.side_effect = ["v1.14.5", "v1.14.6"]
         self.talos.schematic_id.return_value = SCHEMATIC
 
+    def test_preflight_checks_the_installed_system_mirror(self) -> None:
+        talos = upgrade.Talos([], -1)
+        with (
+            patch.object(
+                upgrade.Talos,
+                "spec",
+                side_effect=[{"uuid": self.node.uuid}, {"diskID": "md127"}],
+            ) as spec,
+            patch.object(
+                upgrade.Talos,
+                "read",
+                side_effect=[b"raid1\n", b"2\n", b"0\n", b"idle\n"],
+            ) as read,
+            patch.object(upgrade.Talos, "encrypted_volumes_ready", return_value=True),
+        ):
+            talos.check_node(self.node)
+        spec.assert_called_with("SystemDisks.block.talos.dev", "system-disk")
+        self.assertEqual(
+            [call.args for call in read.call_args_list],
+            [
+                ("read", "/sys/class/block/md127/md/level"),
+                ("read", "/sys/class/block/md127/md/raid_disks"),
+                ("read", "/sys/class/block/md127/md/degraded"),
+                ("read", "/sys/class/block/md127/md/sync_action"),
+            ],
+        )
+
+    def test_preflight_rejects_a_degraded_system_mirror(self) -> None:
+        talos = upgrade.Talos([], -1)
+        with (
+            patch.object(
+                upgrade.Talos,
+                "spec",
+                side_effect=[{"uuid": self.node.uuid}, {"diskID": "md127"}],
+            ),
+            patch.object(
+                upgrade.Talos, "read", side_effect=[b"raid1\n", b"2\n", b"1\n"]
+            ),
+            self.assertRaisesRegex(ValueError, "md127.*degraded must be 0"),
+        ):
+            talos.check_node(self.node)
+
     def test_arm64_updates_verified_efi_before_reboot_and_checks_selected_entry(
         self,
     ) -> None:

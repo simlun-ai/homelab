@@ -32,10 +32,13 @@ for both the amd64 ISO and the installer. It configures static networking
 before Talos opens `STATE`. Early DNS uses the gateway, and Talos defaults to
 `time.cloudflare.com` for time synchronization.
 
-When the schematic or pinned Talos release changes, use the same Make workflow
-as Trust. This submits the public YAML to Image Factory, selects the amd64
-manifest, and verifies it by SHA-256. Commit the regenerated `.id` and
-`.amd64.image` files and refresh the [ISO checksum](../../clusters/backup/talos/backup-cp1.schematic.amd64.iso.sha256).
+When updating Backup's maintenance boot assets, use Make to register the
+public YAML and verify the amd64 installer manifest at the `versions.yaml`
+pin. Commit the regenerated `.id` and `.amd64.image` files and refresh the
+[ISO checksum](../../clusters/backup/talos/backup-cp1.schematic.amd64.iso.sha256).
+The full install config reads its version and digest from
+[`talos/release.json`](../../clusters/backup/talos/release.json), which
+the upgrade target refreshes after verification.
 
 ```sh
 make -C clusters/backup installer-image SCHEMATIC=talos/backup-cp1.schematic.yaml

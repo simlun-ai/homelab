@@ -14,6 +14,13 @@ MS_RDONLY = 1
 MS_NOSUID = 2
 MS_NODEV = 4
 MS_NOEXEC = 8
+MD_DEVICE = re.compile(r"md[0-9]+")
+RAID1_HEALTH = (
+    ("level", "raid1"),
+    ("raid_disks", "2"),
+    ("degraded", "0"),
+    ("sync_action", "idle"),
+)
 UKI = re.compile(r"talos-v[0-9]+\.[0-9]+\.[0-9]+(?:~[0-9]+)?\.efi", re.I)
 
 
@@ -25,15 +32,11 @@ def mirror_partition(partuuid: str) -> Path:
         if destination.is_absolute()
         else link.parent / destination
     ).resolve(strict=True)
-    match = re.fullmatch(r"/host/dev/(md[0-9]+)p[0-9]+", str(device))
+    match = re.fullmatch(rf"/host/dev/({MD_DEVICE.pattern})p[0-9]+", str(device))
     if match is None or not device.is_block_device():
         raise ValueError("The running EFI partition must resolve to an MD block device")
     status = Path("/host/sys/class/block") / match[1] / "md"
-    for key, expected in (
-        ("level", "raid1"),
-        ("degraded", "0"),
-        ("sync_action", "idle"),
-    ):
+    for key, expected in RAID1_HEALTH:
         if (status / key).read_text().strip() != expected:
             raise ValueError("The EFI partition's RAID1 mirror is not healthy and idle")
     return device

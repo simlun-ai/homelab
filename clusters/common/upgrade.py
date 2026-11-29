@@ -140,11 +140,17 @@ class Talos:
             raise ValueError(
                 "The responding node UUID differs from the upgrade profile"
             )
-        mdstat = self.read("read", "/proc/mdstat").decode()
-        if "[2/2] [UU]" not in mdstat or re.search(
-            r"\b(resync|recovery|reshape)\s*=", mdstat
-        ):
-            raise ValueError("The OS RAID1 mirror must be healthy and idle")
+        disk = self.spec("SystemDisks.block.talos.dev", "system-disk")
+        device = string(disk, "diskID")
+        if not pi_efi.MD_DEVICE.fullmatch(device):
+            raise ValueError("The Talos system disk is not an MD device")
+        for attribute, expected in pi_efi.RAID1_HEALTH:
+            value = self.read("read", f"/sys/class/block/{device}/md/{attribute}")
+            if value.decode().strip() != expected:
+                raise ValueError(
+                    f"The OS RAID1 mirror {device} must be healthy and idle "
+                    f"({attribute} must be {expected})"
+                )
         if not self.encrypted_volumes_ready():
             raise ValueError("STATE and EPHEMERAL must be ready with LUKS2")
 
