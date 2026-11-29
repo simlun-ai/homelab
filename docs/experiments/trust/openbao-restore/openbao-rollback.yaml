@@ -1,0 +1,50 @@
+apiVersion: zfs.openebs.io/v1
+kind: ZFSVolume
+metadata:
+  name: pvc-587ad968-6542-4a8c-92ae-70dd09902cb6
+  namespace: openebs-zfs
+  labels:
+    kubernetes.io/nodename: trust-cp1
+  finalizers:
+    - zfs.openebs.io/finalizer
+spec:
+  capacity: "10737418240"
+  compression: lz4
+  fsType: zfs
+  ownerNodeID: trust-cp1
+  poolName: trust-data
+  quotaType: quota
+  volumeType: DATASET
+status:
+  state: Ready
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pvc-587ad968-6542-4a8c-92ae-70dd09902cb6
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  storageClassName: trust-zfs-retain
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: openbao
+    name: data-openbao-0
+  csi:
+    driver: zfs.csi.openebs.io
+    fsType: zfs
+    volumeAttributes:
+      openebs.io/cas-type: localpv-zfs
+      openebs.io/poolname: trust-data
+    volumeHandle: pvc-587ad968-6542-4a8c-92ae-70dd09902cb6
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: openebs.io/nodeid
+              operator: In
+              values:
+                - trust-cp1
