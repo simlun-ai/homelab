@@ -4,14 +4,17 @@ import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "clusters/common"))
 import pi_efi
 import upgrade
 
+from homelab.talos import maintenance
+
 SCHEMATIC = "1" * 64
 INSTALLER = "factory.talos.dev/metal-installer/public-fixture"
+EFI_IMAGE = f"docker.io/library/python:public-fixture@sha256:{'3' * 64}"
 EFI_PARTITION = "c31ee717-413a-438c-8f8e-98bea657cbdd"
 RUNNING = "talos-v1.14.5~1.efi"
 TARGET = "Talos-v1.14.6.efi"
@@ -105,13 +108,20 @@ class TalosUpgradeTests(unittest.TestCase):
                 "v1.14.6",
                 SCHEMATIC,
                 rolling=False,
+                efi_image=EFI_IMAGE,
             )
         image.assert_called_once_with(SCHEMATIC, arch="arm64", release="v1.14.6")
         self.assertEqual(
             [call[0] for call in operations.mock_calls],
             ["efi", "talos", "kms", "efi", "talos"],
         )
-        operations.efi.assert_called_with(self.talos, EFI_PARTITION, RUNNING, TARGET)
+        self.assertEqual(
+            operations.efi.call_args_list,
+            [
+                call(self.talos, EFI_IMAGE, EFI_PARTITION, RUNNING),
+                call(self.talos, EFI_IMAGE, EFI_PARTITION, RUNNING, TARGET),
+            ],
+        )
         self.talos.run.assert_called_with("reboot", "--mode=powercycle", "--wait=false")
         self.talos.efi.assert_called_with("LoaderEntrySelected")
 
@@ -142,6 +152,7 @@ class TalosUpgradeTests(unittest.TestCase):
                 "v1.14.6",
                 SCHEMATIC,
                 rolling=False,
+                efi_image=EFI_IMAGE,
             )
         self.talos.run.assert_called_once_with(
             "upgrade",
@@ -168,6 +179,7 @@ class TalosUpgradeTests(unittest.TestCase):
                 "v1.14.6",
                 SCHEMATIC,
                 rolling=False,
+                efi_image=None,
             )
         image.assert_called_once_with(SCHEMATIC, arch="amd64", release="v1.14.6")
         self.talos.run.assert_called_once_with(
@@ -189,6 +201,21 @@ class TalosUpgradeTests(unittest.TestCase):
             "# systemd-boot configuration\n\ntimeout 10\npreferred talos-v1.14.6.efi\n",
         )
         self.assertEqual(pi_efi.disk_preference(result, TARGET), result)
+
+
+class MaintenanceImageTests(unittest.TestCase):
+    def test_python_image_requires_a_digest_in_the_scope_version_file(self) -> None:
+        with TemporaryDirectory() as directory:
+            scope = Path(directory)
+            for image in (EFI_IMAGE, "docker.io/library/python:latest"):
+                (scope / "versions.yaml").write_text(
+                    f"maintenance_python:\n  image: {image}\n"
+                )
+                if image == EFI_IMAGE:
+                    self.assertEqual(maintenance.python_image(scope), EFI_IMAGE)
+                else:
+                    with self.assertRaisesRegex(ValueError, "digest-pinned"):
+                        maintenance.python_image(scope)
 
 
 class InstallReleaseTests(unittest.TestCase):

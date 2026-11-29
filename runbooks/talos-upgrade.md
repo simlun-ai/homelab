@@ -44,7 +44,9 @@ Prepare the one-time console baseline with **Menu hidden**, a normal boot
 entry, and the preferred EFI override cleared. The flow checks this
 baseline and verifies that the running EFI partition is on a healthy
 assembled MD mirror before staging. It requires systemd-boot with support
-for the `preferred` option in `loader.conf`.
+for the `preferred` option in `loader.conf`. The EFI helper uses the
+`maintenance_python.image` ARM64 digest pin in the cluster's `versions.yaml`.
+Trust uses the same pin for ZFS key delivery.
 
 The installer runs with `--no-reboot`. The helper verifies the new and
 running UKI files and writes the new on-disk preference on the mirrored

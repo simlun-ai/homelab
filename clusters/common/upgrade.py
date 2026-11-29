@@ -24,17 +24,21 @@ sys.path[:0] = [str(COMMON), str(ROOT / "scripts")]
 import pi_efi  # noqa: E402
 import schematic  # noqa: E402
 
-from homelab.talos import authority, bootstrap, config, credentials, install_release  # noqa: E402
+from homelab.talos import (  # noqa: E402
+    authority,
+    bootstrap,
+    config,
+    credentials,
+    install_release,
+    maintenance,
+)
 
-EFI_GUID = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+# Vendor namespace defined by the systemd Boot Loader Interface.
+# https://systemd.io/BOOT_LOADER_INTERFACE/
+SYSTEMD_BOOT_EFI_GUID = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
 SCHEMATIC_TYPE = "ImageFactorySchematics.runtime.talos.dev"
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
 BOOT_TIMEOUT = 300
-# ARM64 debug image also used by the Trust storage tooling.
-EFI_IMAGE = (
-    "docker.io/library/python:3.13.18-slim-trixie"
-    "@sha256:7e9b0661d175b176a592d3969ccaf702c11b6769a485fa8b0d3769dd07bf1720"
-)
 
 
 @dataclass(frozen=True)
@@ -111,7 +115,7 @@ class Talos:
         return authority.field(result, "spec")
 
     def efi(self, name: str, *, optional: bool = False) -> str:
-        path = f"/sys/firmware/efi/efivars/{name}-{EFI_GUID}"
+        path = f"/sys/firmware/efi/efivars/{name}-{SYSTEMD_BOOT_EFI_GUID}"
         result = subprocess.run(
             [*self.command, "read", path],
             pass_fds=(self.fd,),
@@ -164,7 +168,9 @@ class Talos:
         return True
 
 
-def debug_efi(talos: Talos, partuuid: str, running: str, target: str = "") -> None:
+def debug_efi(
+    talos: Talos, image: str, partuuid: str, running: str, target: str = ""
+) -> None:
     # The existing debug API supplies /host and a private mount namespace.
     encoded = base64.b64encode((COMMON / "pi_efi.py").read_bytes()).decode("ascii")
     program = f"exec(__import__('base64').b64decode('{encoded}'))"
@@ -172,7 +178,7 @@ def debug_efi(talos: Talos, partuuid: str, running: str, target: str = "") -> No
     if target:
         arguments.append(target)
     with subprocess.Popen(
-        [*talos.command, "debug", EFI_IMAGE, "--args", ",".join(arguments)],
+        [*talos.command, "debug", image, "--args", ",".join(arguments)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         pass_fds=(talos.fd,),
@@ -252,6 +258,7 @@ def upgrade(
     identifier: str,
     *,
     rolling: bool,
+    efi_image: str | None,
 ) -> str:
     talos.check_node(node)
     current = talos.version()
@@ -263,8 +270,7 @@ def upgrade(
         or requested[1] > installed[1] + 1
     ):
         raise ValueError(f"Unsupported upgrade from {current} to {release}")
-    pi = scope.name in ("trust", "pi")
-    arch = "arm64" if pi else "amd64"
+    arch = "arm64" if efi_image is not None else "amd64"
     if current == release and talos.schematic_id() == identifier:
         recorded, image = "", ""
         try:
@@ -281,7 +287,7 @@ def upgrade(
         return image
     previous_boot = talos.read("read", BOOT_ID)
     target = ""
-    if pi:
+    if efi_image is not None:
         info = re.fullmatch(r"systemd-boot (\d+)[.\w-]*", talos.efi("LoaderInfo"))
         if info is None or int(info[1]) < 260:
             raise ValueError(
@@ -298,7 +304,7 @@ def upgrade(
                 "Set Menu hidden once in systemd-boot before staging a Pi upgrade"
             )
         print("Checking the Pi EFI partition read-only.", flush=True)
-        debug_efi(talos, partuuid, running)
+        debug_efi(talos, efi_image, partuuid, running)
         image = schematic.resolve_installer_image(
             identifier, arch=arch, release=release
         )
@@ -319,7 +325,7 @@ def upgrade(
         if scope.name == "trust":
             ensure_trust_kms(scope)
         print(f"Saving {target} as the on-disk boot preference.", flush=True)
-        debug_efi(talos, partuuid, running, target)
+        debug_efi(talos, efi_image, partuuid, running, target)
         if rolling:
             talos.run(
                 "reboot", "--mode=powercycle", "--drain", "--timeout=20m", timeout=1530
@@ -389,6 +395,9 @@ def main() -> int:
         ):
             raise ValueError("Expected a homelab cluster scope")
         nodes = [(node, schematic.read_id(node.schematic)) for node in profile(scope)]
+        efi_image = (
+            maintenance.python_image(scope) if scope.name in ("trust", "pi") else None
+        )
         controlplane = [
             node.address for node, _ in nodes if node.role == "controlplane"
         ]
@@ -466,7 +475,13 @@ def main() -> int:
                     )
                     print(f"Checking {node.address} before upgrade.", flush=True)
                     image = upgrade(
-                        scope, node, talos, args.version, identifier, rolling=rolling
+                        scope,
+                        node,
+                        talos,
+                        args.version,
+                        identifier,
+                        rolling=rolling,
+                        efi_image=efi_image,
                     )
                     if identifier in images and images[identifier] != image:
                         raise ValueError(

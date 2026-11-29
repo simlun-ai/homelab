@@ -1,0 +1,3 @@
+# ARM64 Python image for EFI maintenance. Add CLI pins at cluster enrollment.
+maintenance_python:
+  image: docker.io/library/python:3.13.18-slim-trixie@sha256:7e9b0661d175b176a592d3969ccaf702c11b6769a485fa8b0d3769dd07bf1720
