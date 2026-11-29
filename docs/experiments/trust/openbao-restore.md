@@ -173,8 +173,112 @@ image pin shared with the Trust jobs.
 docker run --rm --pull=always \
   "$(jq -er '.restic.image' clusters/trust/tofu-workload/openbao-jobs-tools.json)" version
 ```
-**Result:** Pending. Review these results and the recovery commands before
-authorizing the OS wipe.
+
+### Read the selected snapshot directly from R2
+
+On 2026-11-29, the workstation used the wrapped R2 reader and restic
+password to read the completed snapshot directly from R2. The snapshot ID,
+completion tag, timestamp, and Raft digest matched the scheduled backup
+receipt. The metadata reported OpenBao 2.7.3. The command executed without
+a connection to Kubernetes or OpenBao and kept decrypted files in memory.
+
+The first attempt stopped at URL validation. While Trust was reachable, the
+operator loaded the exact `repository` field from the
+`openbao-restore-r2` Secret into `R2_REPOSITORY` without displaying it.
+Keep that locator in private recovery notes so it is available during an
+outage. The first dump then failed with the source directory in the paths.
+The working command uses `/metadata.json` and `/raft.snap` from the root
+of the restic snapshot.
+
+From the homelab root on the workstation:
+
+```sh
+"${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B - \
+  <<'PYTHON' 2>&1 | tee /dev/stderr | pbcopy
+import getpass
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path("scripts").resolve()))
+import trust_openbao as trust
+
+snapshot = "ccaf1b10c57524b7f12e4d693998b60b399c7ad88dfafa9fca330f16e552f9f1"
+expected_sha = "7be5a34ca34a24022c27c6341f72c62e01c4e545bfc40eb4bf01106f3e8ff952"
+image = json.loads(Path(
+    "clusters/trust/tofu-workload/openbao-jobs-tools.json"
+).read_text())["restic"]["image"]
+
+trust.secrets.harden()
+repository = os.environ.get("R2_REPOSITORY") or getpass.getpass("Private R2 repository URL: ")
+if not re.fullmatch(
+    r"s3:https://[a-f0-9]{32}(?:\.eu)?\.r2\.cloudflarestorage\.com/[a-z0-9-]+(?:/[A-Za-z0-9_-]+)+",
+    repository,
+):
+    raise SystemExit("Expected the existing private R2 restic repository URL.")
+
+unwrap = trust.secrets.executable(
+    Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
+)
+recovered = {}
+with trust.secrets.hsm_progress_terminal() as tty:
+    for name in ("r2-reader", "restic-password"):
+        record, key_id = trust.BACKUP_RECORDS[name]
+        trust.secrets.require_private_repository(record=record)
+        print(f"Touch the YubiKey to recover {name}.", flush=True)
+        recovered[name] = trust.secrets.recover_bundle(
+            unwrap, record=record, key_id=key_id, stderr=tty
+        )
+
+reader = json.loads(recovered["r2-reader"])
+fields = (
+    repository.encode(), reader["access-key-id"].encode(),
+    reader["secret-access-key"].encode(), recovered["restic-password"].rstrip(b"\n"),
+)
+if any(not field or b"\n" in field or b"\r" in field for field in fields):
+    raise SystemExit("Invalid recovery input.")
+credentials = b"\n".join(fields) + b"\n"
+
+def restic(*args):
+    result = subprocess.run(
+        ["docker", "run", "--rm", "-i", "--read-only", "--pull=never",
+         "--entrypoint", "/bin/sh", image, "-ec",
+         'for name in RESTIC_REPOSITORY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY RESTIC_PASSWORD; do '
+         'IFS= read -r "$name"; export "$name"; done; '
+         'exec restic --no-cache --no-lock -o s3.region=auto "$@"',
+         "restic", *args],
+        input=credentials, capture_output=True, timeout=120,
+    )
+    if result.returncode:
+        raise SystemExit(f"Read-only restic {args[0]} failed.")
+    return result.stdout
+
+rows = json.loads(restic("snapshots", "--json", snapshot))
+if (len(rows) != 1 or rows[0]["id"] != snapshot
+        or rows[0]["hostname"] != "trust-openbao"
+        or "trust-openbao-complete" not in rows[0]["tags"]):
+    raise SystemExit("Snapshot does not match the completed Trust backup receipt.")
+
+meta = json.loads(restic("dump", snapshot, "/metadata.json"))
+if meta["created_at"] != 1795831212 or meta["sha256"] != expected_sha:
+    raise SystemExit("Snapshot metadata differs from the backup receipt.")
+if hashlib.sha256(restic("dump", snapshot, "/raft.snap")).hexdigest() != expected_sha:
+    raise SystemExit("Raft SHA-256 differs from the backup receipt.")
+
+version = meta["openbao_version"]
+if not re.fullmatch(r"v?\d+\.\d+\.\d+", version):
+    raise SystemExit("Unexpected OpenBao version in snapshot metadata.")
+print(f"PASS: read-only R2 retrieval verified snapshot {snapshot[:8]} and Raft SHA-256. OpenBao {version}.")
+PYTHON
+```
+
+**Result:** Direct R2 retrieval passed. Retained storage, remaining
+recovery inputs, and the production restore commands still need review
+before authorizing the OS wipe.
 
 ## 3. Reinstall Trust and prepare the restore target
 
