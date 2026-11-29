@@ -163,6 +163,16 @@ make -C clusters/trust trust-kubectl \
   Confirm the exact OS mirror members, the reset procedure, and the plan to
   keep Backup running while its KMS endpoint is down.
 
+### Workstation restic
+
+On 2026-11-29 the workstation pulled the pinned restic image from Docker
+Hub and ran restic 0.18.1 on Linux amd64. This acquisition uses the
+image pin shared with the Trust jobs.
+
+```sh
+docker run --rm --pull=always \
+  "$(jq -er '.restic.image' clusters/trust/tofu-workload/openbao-jobs-tools.json)" version
+```
 **Result:** Pending. Review these results and the recovery commands before
 authorizing the OS wipe.
 
