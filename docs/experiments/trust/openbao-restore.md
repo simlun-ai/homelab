@@ -55,6 +55,9 @@ The operator paused the isolated restore CronJob and confirmed
 `SUSPEND=True` and `ACTIVE=0`. Running `openbao-restore-unseal` against
 the disposable instance recovered the original wrapped share with the
 YubiKey and reported `PASS: OpenBao is initialized and unsealed.`
+An authenticated read of `transit/keys/talos-backup` on the isolated instance
+returned version 1. The operator recovered the original bootstrap token
+through the YubiKey and displayed only the version number.
 
 ## 2. Prepare recovery before the wipe
 
