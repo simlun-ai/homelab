@@ -51,6 +51,11 @@ selected the same snapshot and stopped at the 24-hour freshness check
 and Backup Transit key coverage still need verification before the production
 restore.
 
+The operator paused the isolated restore CronJob and confirmed
+`SUSPEND=True` and `ACTIVE=0`. Running `openbao-restore-unseal` against
+the disposable instance recovered the original wrapped share with the
+YubiKey and reported `PASS: OpenBao is initialized and unsealed.`
+
 ## 2. Prepare recovery before the wipe
 
 - Retrieve the selected snapshot through read-only R2 access with the wrapped
