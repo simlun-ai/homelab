@@ -322,24 +322,67 @@ make -C clusters/trust tofu-key-verify
 After YubiKey touch, the command reported
 `PASS: wrapped Trust OpenTofu AES key recovered.`
 
-**Result:** Direct R2 retrieval, the retained PV inventory, the live dataset
-checks, and recovery of the wrapped ZFS and infrastructure state keys passed.
-The rebuild and production restore will exercise the remaining wrapped
-records and encrypted state files. Before the OS wipe, prepare the
-reinstall on `main` and finish the production restore and retained-volume
-attachment procedure.
+Captured both bound PVs and their OpenEBS `ZFSVolume` objects from the old
+API. Both had node affinity for `openebs.io/nodeid=trust-cp1` and used ZFS
+datasets in `trust-data` with `lz4` compression and a dataset quota.
+
+| Claim | PV capacity | ZFS capacity in bytes |
+| --- | --- | --- |
+| `zot/zot-pvc-zot-0` | 20 GiB | 21474836480 |
+| `openbao/data-openbao-0` | 10 GiB | 10737418240 |
+
+Trust bootstrap and the experiment landed on `main` in
+`c238dbf7395e76a31f07bdda98a81f53dabc2501` (PR #75). Record the exact
+checkout used once the installation starts.
+
+**Result:** Direct R2 retrieval, the retained PV and ZFS inventory, the
+live dataset checks, and wrapped ZFS and infrastructure state key recovery
+passed. The rebuild and production restore will exercise the remaining
+wrapped recovery material and encrypted state files. Production restore commands remain
+pending before the OS wipe.
 
 ## 3. Reinstall Trust and prepare the restore target
 
 Rebuild from the recorded `main` commit. Keep the ZFS pair disconnected
 during the OS reset and install. Reconnect it to import and unlock the
 existing pool. Reconcile the encrypted infrastructure state against the new
-Kubernetes API before the workload state. Record any retained volume
-reattachment and the reviewed OpenTofu plans.
+Kubernetes API before the workload state. Record the reviewed OpenTofu plans.
 
-Bring up the backup's OpenBao version on the fresh Raft claim. Confirm the
-actual claim and backing dataset before touching Raft. Keep production clients
-and scheduled backups away from the fresh instance until the restore is verified.
+### Reattach Zot
+
+After importing and unlocking `trust-data` and applying the infrastructure
+root, confirm the Zot dataset is present and the OpenEBS node label matches
+its PV affinity. Before applying the workload root, create the
+[Zot reattachment manifest](openbao-restore/zot-retained.yaml) on the rebuilt API.
+It reconstructs the `ZFSVolume` and creates a `Retain` PV reserved for Zot's
+StatefulSet claim. Its CSI handle points at the existing dataset. The volume
+record starts in the captured `Ready` state. Kubernetes assigns the new
+claim UID when the StatefulSet creates its claim.
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS='create -f docs/experiments/trust/openbao-restore/zot-retained.yaml'
+```
+
+After workload apply, expect `zot/zot-pvc-zot-0` to bind to the retained
+PV `pvc-b0e2387c-8c9e-4056-869e-7180ed1980c6`. Stop if it binds to a
+different PV. After OpenBao is restored and ESO has supplied the publisher
+Secret, pull the Backup KMS adapter using the exact image reference in
+[`talos-kms.json`](../../../clusters/trust/tofu-workload/talos-kms.json).
+
+### Prepare the fresh OpenBao target
+
+Bring up OpenBao 2.7.3 on a newly provisioned Raft claim. Verify
+`openbao/data-openbao-0` binds to a different volume handle from the old
+`pvc-587ad968-6542-4a8c-92ae-70dd09902cb6` before initializing it. Keep
+the old dataset on `trust-data` and record the new handle.
+
+Keep the [old OpenBao volume manifest](openbao-restore/openbao-rollback.yaml)
+for rollback. Use it only if deliberately switching the StatefulSet back
+to its old claim after quiescing OpenBao and preserving the fresh dataset.
+Keep both datasets and the captured volume metadata during recovery.
+Keep `openbao` and `openbao-https` Services away from the new pod and hold
+the scheduled backup and restore jobs until production verification passes.
 
 **Result:** Pending.
 
