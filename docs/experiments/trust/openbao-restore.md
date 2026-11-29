@@ -276,9 +276,23 @@ print(f"PASS: read-only R2 retrieval verified snapshot {snapshot[:8]} and Raft S
 PYTHON
 ```
 
-**Result:** Direct R2 retrieval passed. Retained storage, remaining
-recovery inputs, and the production restore commands still need review
-before authorizing the OS wipe.
+### Retained production volumes
+
+The live Kubernetes PV inventory showed both production claims using
+`trust-zfs-retain` with reclaim policy `Retain`.
+
+| Namespace | PVC | PV and CSI volume handle |
+| --- | --- | --- |
+| `openbao` | `data-openbao-0` | `pvc-587ad968-6542-4a8c-92ae-70dd09902cb6` |
+| `zot` | `zot-pvc-zot-0` | `pvc-b0e2387c-8c9e-4056-869e-7180ed1980c6` |
+
+The isolated `openbao-restore/data-openbao-restore-0` claim uses
+`trust-zfs-rehearsal` and reclaim policy `Delete`. Check the corresponding
+ZFSVolume records and confirm the production datasets on `trust-data`.
+
+**Result:** Direct R2 retrieval and the retained PV inventory passed.
+Dataset verification, remaining recovery inputs, and production restore
+commands are pending before authorizing the OS wipe.
 
 ## 3. Reinstall Trust and prepare the restore target
 
