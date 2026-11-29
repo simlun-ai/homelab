@@ -123,6 +123,18 @@ PYTHON
 ```
 
 
+To finish isolated inspection, the operator deleted only the restored pod.
+The StatefulSet recreated it on the restored claim. OpenBao 2.7.3 then
+reported `initialized: true`, `sealed: true`, `type: shamir`, and
+`storage_type: raft`. Exit code 2 was expected for the sealed instance.
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS='-n openbao-restore delete pod openbao-restore-0'
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS='-n openbao-restore exec pod/openbao-restore-0 -c openbao -- bao status -format=json'
+```
+
 ## 2. Prepare recovery before the wipe
 
 - Retrieve the selected snapshot through read-only R2 access with the wrapped
