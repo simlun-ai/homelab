@@ -24,9 +24,7 @@ the YubiKey and review the OpenTofu plan. Expect the rehearsal namespace and
 two Helm releases to be added, with no changes to production OpenBao.
 
 ```sh
-git switch feat/trust-bootstrap &&
-  git pull --ff-only --no-recurse-submodules &&
-  make -C clusters/trust tofu-workload-plan
+make -C clusters/trust tofu-workload-plan
 ```
 
 ```sh
@@ -84,10 +82,9 @@ git -C secrets/wrapped add -- trust-openbao-restic-password-r1.json \
   git -C secrets/wrapped commit --only -m 'Record wrapped OpenBao backup credentials' -- \
     trust-openbao-restic-password-r1.json trust-openbao-r2-writer-r1.json trust-openbao-r2-reader-r1.json &&
   git -C secrets/wrapped push origin main &&
-  git pull --ff-only --no-recurse-submodules &&
   git add -- secrets/wrapped &&
   git commit --only -m 'Pin OpenBao backup credentials' -- secrets/wrapped &&
-  git push origin feat/trust-bootstrap
+  git push origin HEAD
 ```
 
 Replace the account and bucket in the URL, then configure the separate

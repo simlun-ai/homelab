@@ -14,8 +14,8 @@ issuance and renewal with the same TLS key, followed by removal of the disposabl
 ACME workspace. A subsequent query to `1.1.1.1` for
 `_acme-challenge.kms.k8s-aux.simlun.se` TXT returned no records.
 **Full staging rehearsal acceptance passed.** Durable wrapped ACME state,
-production certificates, scheduled renewal and the TCP/TLS listener were pending at that point. See [step 01](../../installation/01-main-coordinator.md#prepare-cloudflare-and-rehearse-acme)
-and the [Cloudflare guide](../../installation/trust-kms-cloudflare.md#run-the-staging-rehearsal).
+production certificates, scheduled renewal and the TCP/TLS listener were pending at that point. See [step 01](../../installation/01-main-coordinator.md#prepare-cloudflare-and-acme)
+and the [disposable staging walkthrough](acme-staging.md#run-the-staging-rehearsal).
 
 ## Wrapped state lifecycle verification (2026-11-11)
 

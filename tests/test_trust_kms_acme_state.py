@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import trust_kms_acme_profile as profiles
 import trust_kms_acme_record as records
 import trust_kms_acme_state as state
 import trust_kms_acme_state_operator as operator
@@ -242,7 +243,7 @@ class RemoteStateTests(unittest.TestCase):
             )
             (source / "config/renewal").mkdir()
             (source / "config/renewal" / f"{remote.acme.HOSTNAME}.conf").write_text(
-                f"# renew_before_expiry = 30 days\nversion = 4.0.0\narchive_dir = {workspace / 'config/archive'}\n\n[renewalparams]\nserver = {remote.acme.STAGING_CA}\nauthenticator = dns-cloudflare\n"
+                f"# renew_before_expiry = 30 days\nversion = 4.0.0\narchive_dir = {workspace / 'config/archive'}\n\n[renewalparams]\nserver = {profiles.profile('staging').server}\nauthenticator = dns-cloudflare\n"
                 f"dns_cloudflare_credentials = {workspace / 'cloudflare.ini'}\n"
             )
             encoded = state.snapshot(source)

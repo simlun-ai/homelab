@@ -8,8 +8,6 @@ export ANSIBLE_LOCAL_TEMP := $(SCOPE)/.ansible/tmp
 export HOST
 export ASK_BECOME_PASS
 export ACME_EMAIL
-DNS_RECORD ?= $(abspath $(SCOPE)/../../secrets/wrapped/ups-aux-cloudflare-dns-api.json)
-export DNS_RECORD
 
 .PHONY: help system-dependencies tools check-tools inventory syntax bootstrap verify harden verify-hardening diff apply
 help:
@@ -48,7 +46,6 @@ help:
 	  '  kms-tls-check           Check TLS and locked RPCs from the workstation' \
 	  '  kms-restart             Restart the service and clear in-memory authorization' \
 	  '  kms-acme-tools          Install the ACME tools' \
-	  '  kms-acme-rehearse       Run the staging ACME check (set ACME_EMAIL)' \
 	  '  kms-acme-state          Manage wrapped ACME state (set ACME_EMAIL)' \
 	  '                          ACME_ENVIRONMENT=staging|production' \
 	  '                          ACME_STATE_MODE=init|recover|recreate|import' \
@@ -120,15 +117,10 @@ kms-stage: check-tools ssh-key-check
 	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust KMS staging.' >&2; exit 2; }
 	@"$(ANSIBLE_PLAYBOOK)" -i "$(SCOPE)/inventory.yaml" --limit ups-aux --diff "$(SCOPE)/ansible/playbooks/kms-stage.yaml"
 
-.PHONY: kms-acme-tools kms-acme-rehearse
+.PHONY: kms-acme-tools
 kms-acme-tools: check-tools ssh-key-check
 	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust ACME.' >&2; exit 2; }
 	@"$(ANSIBLE_PLAYBOOK)" -i "$(SCOPE)/inventory.yaml" --limit ups-aux --diff "$(SCOPE)/ansible/playbooks/kms-acme-tools.yaml"
-
-kms-acme-rehearse: ssh-key-check
-	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust ACME.' >&2; exit 2; }
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_kms_acme_operator.py" \
-	  --email "$$ACME_EMAIL" --record "$$DNS_RECORD" --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
 
 # Staging is the default; production always requires explicit selection.
 ACME_ENVIRONMENT ?= staging

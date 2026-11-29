@@ -38,22 +38,6 @@
         group: root
         mode: "0755"
 
-    - name: Install the disposable Certbot rehearsal
-      ansible.builtin.copy:
-        src: "{{ playbook_dir }}/../../../../scripts/trust_kms_acme_rehearsal.py"
-        dest: /usr/local/lib/trust-kms-acme/rehearsal.py
-        owner: root
-        group: root
-        mode: "0644"
-
-    - name: Install the transient service launcher
-      ansible.builtin.copy:
-        src: ../files/trust-kms-acme-rehearse
-        dest: /usr/local/sbin/trust-kms-acme-rehearse
-        owner: root
-        group: root
-        mode: "0755"
-
     - name: Install the ACME state helpers
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/../../../../scripts/{{ item }}"
@@ -63,10 +47,10 @@
         mode: "0644"
       loop:
         - trust_kms_acme_profile.py
+        - trust_kms_acme_certbot.py
         - trust_kms_acme_record.py
         - trust_kms_acme_state.py
         - trust_kms_acme_state_remote.py
-        - trust_kms_acme_rehearsal.py
 
     - name: Install the isolated ACME state launcher
       ansible.builtin.copy:

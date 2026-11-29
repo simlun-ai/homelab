@@ -44,31 +44,8 @@ check. Use the recovery instructions for missing entries. Transit keys
 are outside this KV inventory and must retain the key versions used by
 existing Talos disks.
 
-## Verify the disposable ESO setup
+## Verify secret delivery
 
-```sh
-make -C clusters/trust trust-kubectl \
-  KUBECTL_ARGS='apply -f openbao/eso-smoke.yaml'
-make -C clusters/trust trust-kubectl \
-  KUBECTL_ARGS='-n eso-smoke wait --for=condition=Ready externalsecret/allowed --timeout=2m'
-make -C clusters/trust trust-kubectl \
-  KUBECTL_ARGS='-n eso-smoke describe externalsecret/denied'
-```
-
-Confirm the denied request reports an OpenBao permission error. Both
-test values should be present according to the inventory check. Verify
-refresh by deleting the disposable target, waiting for recreation, and
-checking that only the allowed Secret exists:
-
-```sh
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n eso-smoke delete secret allowed'
-make -C clusters/trust trust-kubectl \
-  KUBECTL_ARGS='-n eso-smoke wait --for=create secret/allowed --timeout=2m'
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n eso-smoke get secrets'
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='delete namespace eso-smoke'
-```
-
-Deleting the smoke namespace removes the Kubernetes fixtures. The two
-disposable OpenBao values remain available for a repeat verification.
-Record the live verification in the [Trust roadmap](02-trust.md), then
-[publish the encrypted workload state](trust-openbao.md#publish-encrypted-workload-state).
+Verify a live consumer with the [Zot publisher checks](trust-zot.md#enroll-the-publisher).
+See the [experiment archive](../experiments/trust/eso-smoke.md) for the
+original allow, deny and refresh results.

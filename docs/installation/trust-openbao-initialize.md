@@ -9,13 +9,11 @@ with TLS verification for `bao.k8s-aux.simlun.se`.
 
 ## Before initialization
 
-From the `homelab` checkout root, update the parent and inspect the private
+From the reviewed homelab checkout root, inspect the private
 wrapped-records checkout.
 
 ```sh
-git switch feat/trust-bootstrap &&
-  git pull --ff-only --no-recurse-submodules &&
-  git -C secrets/wrapped status --short --branch
+git -C secrets/wrapped status --short --branch
 ```
 
 On a clean private `main` checkout, pull its current revision.
@@ -70,10 +68,9 @@ git -C secrets/wrapped add -- trust-openbao-unseal-share-1-r1.json trust-openbao
 ```
 
 ```sh
-git pull --ff-only --no-recurse-submodules &&
-  git add -- secrets/wrapped &&
+git add -- secrets/wrapped &&
   git commit --only -m 'Pin Trust OpenBao bootstrap records' -- secrets/wrapped &&
-  git push origin feat/trust-bootstrap
+  git push origin HEAD
 ```
 
 On 2026-11-21, the operator initialized the staged OpenBao server and

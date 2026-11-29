@@ -1,7 +1,11 @@
 """Explicit ACME environments; no caller-supplied CA URLs or storage paths."""
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
+
+TOKEN = re.compile(rb"[A-Za-z0-9_-]{16,128}")
+EMAIL = re.compile(r"[A-Za-z0-9_.+%-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}")
 
 
 @dataclass(frozen=True)

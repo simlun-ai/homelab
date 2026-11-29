@@ -15,7 +15,7 @@ public inbound listener.
    grants DNS write access throughout this zone. Cloudflare's token scope is
    the zone. Use the dedicated token with Certbot's Cloudflare plugin.
 3. [Wrap and store the coordinator token](#wrap-and-store-the-coordinator-token)
-   before running the staging rehearsal.
+   before provisioning the coordinator certificate.
 4. Reserve `_acme-challenge.kms.k8s-aux.simlun.se` for Certbot. Certbot adds
    and removes the temporary TXT value during validation. Keep the owner
    available for that workflow.
@@ -93,74 +93,6 @@ The public [manifest](../../secrets/manifest.json) reserves the filename.
 Follow the [submodule update workflow](../security/encrypted-record-storage.md#checkout-and-updates)
 to record the new pointer in the parent. Keep the plaintext token out of
 the terminal transcript, shell history and both repositories.
-
-### Verify public DNS
-
-Record the current public DNS state before starting the rehearsal:
-
-```sh
-dig +short NS simlun.se
-dig @1.1.1.1 _acme-challenge.kms.k8s-aux.simlun.se TXT +short
-```
-
-For a closer look during validation, query one of the authoritative
-nameservers printed by the first command. Repeat the TXT query after the
-rehearsal and confirm it has returned to the original state. Public resolver
-caches can briefly retain the TXT value. If an interrupted run leaves a
-record, remove only the confirmed rehearsal record in Cloudflare after
-checking that no challenge is running.
-
-## Run the staging rehearsal
-
-This stage uses Let's Encrypt **staging** and discards the account and certificate
-after the test. The systemd job creates a private, non-swappable tmpfs, checks
-the effective mount and coordinator hardening before reading the token, and
-routes Certbot's config, work and logs into the workspace. The job reports only
-public progress and results. See the [approved coordinator exception](../security/coordinator-sessions.md#workstation-authorization).
-
-1. Complete coordinator hardening and load the shared SSH key. Install the
-   APT-packaged Certbot and Cloudflare plugin and the staging launcher:
-
-   ```sh
-   make -C support/ups kms-acme-tools HOST=ups-aux
-   ```
-
-2. Run the staging issue and renewal test with your ACME contact email.
-   The command reads the wrapped token created above by default.
-
-   ```sh
-   make -C support/ups kms-acme-rehearse HOST=ups-aux ACME_EMAIL=you@example.org
-   ```
-
-The workstation unwraps after a YubiKey touch and streams the token over
-host-verified SSH. Expect a fresh staging certificate after renewal with the
-same TLS public key, followed by workspace removal. A cached ACME authorization
-may allow renewal without a second TXT write. The existing locked KMS service
-continues to expose its local status socket throughout this test. Production
-certificates, restart recovery, the renewal timer and the TCP listener
-remain pending after the verified staging rehearsal.
-
-The manual rehearsal disables Certbot's randomized renewal delay, which can
-otherwise last up to eight minutes. Each Certbot operation has a 150-second
-deadline; the systemd job has a six-minute limit. A failure identifies issuance
-or renewal and reports a timeout, an exit status, or a launch failure. Certbot's
-stdout/stderr remain suppressed; its private logs are removed with the
-disposable RAM workspace. After updating the helper, rerun `kms-acme-tools`
-before retrying `kms-acme-rehearse`.
-
-## Verified staging result (2026-11-10)
-
-The operator completed the rehearsal on `ups-aux` using the wrapped
-`homelab-ups-aux-dns` token and contact email `acme@simlun.se`. The helper
-reported successful staging issuance and renewal with the same TLS key,
-followed by removal of the disposable ACME workspace. The subsequent command
-`dig @1.1.1.1 _acme-challenge.kms.k8s-aux.simlun.se TXT +short` returned no
-records. The earlier renewal failure was followed by a successful rerun after
-[PR #23](https://github.com/simlun-ai/homelab/pull/23).
-
-This acceptance covered the disposable staging test. The subsequent wrapped-state
-and production initialization/recovery results are recorded below; scheduled
-renewal and the TLS listener remain pending.
 
 ## Wrapped staging state: initialize, recover and recreate
 
@@ -295,7 +227,7 @@ A failed post-issuance check can consume an issuance without publishing wrapped
 state. The transient RAM workspace is removed on failure; it cannot be recovered
 from persistent plaintext files.
 
-Staging remains the default for `kms-acme-state` and the disposable rehearsal.
+Staging remains the default for `kms-acme-state`.
 Production requires `ACME_ENVIRONMENT=production` explicitly. Profiles have
 fixed CA URLs, different snapshot formats and YubiKey contexts, and separate
 coordinator-local records:

@@ -39,7 +39,6 @@
 !support/ups/ansible/**/*.py
 !support/ups/ansible/files/010-homelab-administrator
 !support/ups/ansible/files/trust-kms.service
-!support/ups/ansible/files/trust-kms-acme-rehearse
 !support/ups/ansible/files/trust-kms-tls
 !support/ups/ansible/roles/coordinator_hardening/files/sshd_config
 !secrets/manifest.json

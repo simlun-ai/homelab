@@ -22,12 +22,10 @@ Confirm that `10.10.0.200` is available on VLAN 10 and that Trust's
 [MetalLB pool](trust-metallb.md), `trust-zfs-retain` StorageClass and
 [production ClusterIssuer](trust-cert-manager.md) are in place.
 
-From the homelab checkout root, validate the workload configuration.
+From the reviewed homelab checkout root, validate the workload configuration.
 
 ```sh
-git switch feat/trust-bootstrap &&
-  git pull --ff-only &&
-  make -C clusters/trust tofu-workload-validate
+make -C clusters/trust tofu-workload-validate
 ```
 
 On 2026-11-21, the operator validated the workload configuration on the
@@ -75,7 +73,7 @@ git -C secrets/wrapped add -- trust-opentofu-workload-state-r1.json &&
   git -C secrets/wrapped push origin main &&
   git add -- secrets/wrapped &&
   git commit --only -m 'Pin the wrapped Trust workload state key' -- secrets/wrapped &&
-  git push origin feat/trust-bootstrap
+  git push origin HEAD
 ```
 
 On 2026-11-21, the operator enrolled the workload state key and independently

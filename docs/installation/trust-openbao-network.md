@@ -15,13 +15,11 @@ VLAN 10. See the [OpenBao client access plan](../network.md#openbao-client-acces
 
 ## Plan and apply
 
-From the `homelab` checkout root on the Trust operator workstation with the
-YubiKey connected, update the checkout and confirm the server is initialized.
+From the reviewed homelab checkout root on the Trust operator workstation with the
+YubiKey connected, confirm the server is initialized.
 
 ```sh
-git switch feat/trust-bootstrap &&
-  git pull --ff-only --no-recurse-submodules &&
-  make -C clusters/trust openbao-status
+make -C clusters/trust openbao-status
 ```
 
 Expect `Initialized: True. Sealed: False.` before proceeding. If the existing

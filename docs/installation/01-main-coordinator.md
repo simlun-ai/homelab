@@ -18,7 +18,7 @@ acceptance criteria. It is documentation, not a deployed or verified service.
 - [ ] Settle UUID mapping, early-boot NTP/networking, admission rules and independent recovery inputs. The public TLS endpoint is selected as `https://kms.k8s-aux.simlun.se`. The [UniFi DNS record](../network.md#required-dns-entries) resolved to `10.10.0.5` from the workstation and the Pi. The initial Pi TCP probe timed out. After listener deployment, the repeat probe from `10.10.0.10` and DHCP rollback passed on 2026-11-11. Native Talos TLS and KMS verification remain pending.
 - [ ] Configure independent DNS/time readiness for the coordinator and Trust under the [bootstrap KMS design](../security/security.md#trust-bootstrap-kms).
 - [x] Stage the locked service on `ups-aux` and verify it reports an empty authorization window (2026-11-09).
-- [x] Verify the [Certbot staging rehearsal](trust-kms-cloudflare.md#run-the-staging-rehearsal) on `ups-aux`: issuance, renewal with the same TLS key, RAM workspace cleanup and the post-run public DNS check passed (2026-11-10).
+- [x] Verify the [Certbot staging rehearsal](../experiments/trust/acme-staging.md#verified-staging-result-2026-11-10) on `ups-aux`: issuance, renewal with the same TLS key, RAM workspace cleanup and the post-run public DNS check passed (2026-11-10).
 - [x] Validate the [wrapped staging state lifecycle](trust-kms-cloudflare.md#wrapped-staging-state-initialize-recover-and-recreate): coordinator-local import/initialization, default recovery, explicit recreation and archival. Coordinator-local import, default recovery/renewal, explicit recreation and recovery/renewal of the replacement passed on 2026-11-11. The helper reported coordinator-local archival on publication.
 - [x] Validate [production certificate initialization and recovery](trust-kms-cloudflare.md#production-certificate-provisioning-and-recovery). Production initialization and recovery with system-trust verification passed on 2026-11-11; recovery reused the existing certificate and published no unchanged state. Actual due renewal remains unverified.
 - [x] Validate [process-lifetime TLS authorization and the locked listener](#authorize-and-verify-the-locked-tls-listener). Verified on `ups-aux` on 2026-11-11.
@@ -26,52 +26,12 @@ acceptance criteria. It is documentation, not a deployed or verified service.
 - [ ] Implement workstation/YubiKey authorization over SSH under the [session policy](../security/coordinator-sessions.md).
 - [ ] Verify startup without Trust/OpenBao, the one-hour KMS window, expiry/lock/restart behaviour, and certificate renewal.
 
-## Prepare Cloudflare and rehearse ACME
+## Prepare Cloudflare and ACME
 
-Follow the [standalone Cloudflare configuration guide](trust-kms-cloudflare.md)
-to create the scoped DNS token and exercise Certbot issuance and renewal in RAM.
-
-Operator results (2026-11-10): the dedicated `homelab-ups-aux-dns` token was
-created with DNS Edit access to `simlun.se`, wrapped and committed in the private
-records repository, and the parent submodule pointer updated. The
-`kms-acme-tools` play completed with `ok=7`, `changed=4`, and no failures. With
-contact email `acme@simlun.se`, the first attempt completed staging issuance but
-failed during renewal. After the correction in
-[PR #23](https://github.com/simlun-ai/homelab/pull/23), the operator reran the
-rehearsal successfully: issuance and renewal retained the same TLS key, and the
-disposable RAM workspace was removed. A subsequent TXT query to `1.1.1.1` for
-`_acme-challenge.kms.k8s-aux.simlun.se` returned no records. This verifies the
-staging rehearsal; durable wrapped ACME state recovery, production renewal and
-the TLS listener were pending at that point.
-
-Coordinator-local checks (2026-11-11): the updated tools play completed with
-`ok=11`, `changed=3`, `unreachable=0`, `failed=0`. The operator imported the
-existing wrapped staging record after YubiKey verification; the helper reported
-that local files were unchanged. Default recovery then fetched the Pi's
-ciphertext, recovered the staging state and DNS token, renewed successfully,
-wrapped and independently recovered the update, and published it back to the
-coordinator. The helper reported local archival of the previous ciphertext.
-The operator then explicitly recreated staging state and recovered/renewed the
-replacement successfully. Both operations reported verified ciphertext
-publication and archival on the Pi. **The full coordinator-local staging
-lifecycle passed.** Production issuance, the renewal timer and the TLS listener
-remain pending.
-
-Production attempt (2026-11-11): tools installation passed (`ok=11`, `changed=3`,
-no failures); initialization then failed after the issuance progress message and
-before wrapped publication. The [production guide](trust-kms-cloudflare.md#production-certificate-provisioning-and-recovery)
-records the reproduced native renewal-file parser defect and reinstall/retry
-instructions. The corrected-helper acceptance follows below; the timer and TLS
-listener remain pending.
-
-Production follow-up (2026-11-11): after the parser fix, the tools play passed
-with `ok=11`, `changed=1`, `unreachable=0`, `failed=0`. Production initialization
-verified the certificate name, matching key, validity and system-trusted chain,
-then wrapped and independently recovered the state before storing its ciphertext
-on the Pi. Default production recovery passed the same checks, reused the
-existing certificate because renewal was not due, and reported no state changes
-to publish. **Production initialization and certificate-reuse recovery passed.**
-Actual production renewal and scheduled renewal/reload remain pending.
+Follow the [Cloudflare configuration guide](trust-kms-cloudflare.md) to
+wrap the scoped DNS token and recover or provision the coordinator's
+certificate. The [experiment archive](../experiments/trust/acme-staging.md)
+records the original disposable staging check.
 
 ## Stage the locked service
 
