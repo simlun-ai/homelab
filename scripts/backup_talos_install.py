@@ -10,7 +10,7 @@ from typing import cast
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from homelab.talos import authority, bootstrap, config, credentials
+from homelab.talos import authority, bootstrap, config, credentials, install_release
 
 ROOT = Path(__file__).resolve().parents[1]
 SCOPE = ROOT / "clusters/backup"
@@ -24,31 +24,19 @@ NODE_UUID = "038e1b94-a0f6-11e4-9c0a-9d5496c01100"
 ENDPOINT = f"https://{NODE}:6443"
 
 
-def installer_image() -> str:
-    identifier = SCHEMATIC.with_suffix(".id").read_text(encoding="ascii").strip()
-    image = SCHEMATIC.with_suffix(".amd64.image").read_text(encoding="ascii").strip()
-    if not re.fullmatch(r"[a-f0-9]{64}", identifier) or not re.fullmatch(
-        rf"factory\.talos\.dev/metal-installer/{identifier}@sha256:[a-f0-9]{{64}}",
-        image,
-    ):
-        raise bootstrap.PreflightError(
-            "Backup installer pin does not match the schematic"
-        )
-    return image
-
-
 def generate(talosctl: str, bundle: bytes) -> bytes:
+    version, image = install_release.read(SCOPE, SCHEMATIC)
     return config.generate_machine_config(
         talosctl,
         bundle,
         "controlplane",
         cluster="backup",
         endpoint=ENDPOINT,
-        talos_version=bootstrap.cluster_version("talos", SCOPE),
+        talos_version=version,
         kubernetes_version=bootstrap.cluster_version("kubernetes", SCOPE),
         public_args=[
             "--install-image",
-            installer_image(),
+            image,
             "--config-patch-control-plane",
             f"@{PATCH}",
         ],

@@ -3,6 +3,7 @@
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "clusters/common"))
@@ -146,3 +147,24 @@ class TalosUpgradeTests(unittest.TestCase):
             "# systemd-boot configuration\n\ntimeout 10\npreferred talos-v1.14.6.efi\n",
         )
         self.assertEqual(pi_efi.disk_preference(result, TARGET), result)
+
+
+class InstallReleaseTests(unittest.TestCase):
+    def test_recorded_version_and_digest_are_the_reinstall_inputs(self) -> None:
+        with TemporaryDirectory() as directory:
+            scope = Path(directory)
+            (scope / "talos").mkdir()
+            schematic = scope / "talos/test.schematic.yaml"
+            schematic.with_suffix(".id").write_text(SCHEMATIC + "\n")
+            image = f"factory.talos.dev/metal-installer/{SCHEMATIC}@sha256:{'2' * 64}"
+            for version in ("v1.14.5", "v1.14.6"):
+                path = upgrade.install_release.write(scope, version, {SCHEMATIC: image})
+                self.assertEqual(path, scope / "talos/release.json")
+                self.assertEqual(
+                    upgrade.install_release.read(scope, schematic), (version, image)
+                )
+            schematic.with_suffix(".id").write_text("3" * 64 + "\n")
+            with self.assertRaisesRegex(
+                ValueError, "No digest-pinned reinstall installer"
+            ):
+                upgrade.install_release.read(scope, schematic)

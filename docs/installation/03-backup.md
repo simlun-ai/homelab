@@ -114,4 +114,6 @@ config in memory. Expect native strict metal validation to pass.
 
 Use the [shared Talos upgrade runbook](../../runbooks/talos-upgrade.md).
 Backup uses the pinned amd64 Image Factory schematic and Talos's native
-upgrade and reboot flow. Keep Trust's KMS adapter available during the reboot.
+upgrade and reboot flow. The maintenance ISO has its own pin. The install
+targets use the version and installer in
+[`talos/release.json`](../../clusters/backup/talos/release.json). Keep Trust's KMS adapter available during the reboot.

@@ -24,9 +24,8 @@ sys.path[:0] = [str(COMMON), str(ROOT / "scripts")]
 import pi_efi  # noqa: E402
 import schematic  # noqa: E402
 
-from homelab.talos import authority, bootstrap, config, credentials  # noqa: E402
+from homelab.talos import authority, bootstrap, config, credentials, install_release  # noqa: E402
 
-RELEASE = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 EFI_GUID = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
 SCHEMATIC_TYPE = "ImageFactorySchematics.runtime.talos.dev"
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
@@ -84,7 +83,7 @@ def profile(scope: Path) -> list[Node]:
 
 
 def release_number(value: str) -> tuple[int, int, int]:
-    match = RELEASE.fullmatch(value)
+    match = install_release.RELEASE.fullmatch(value)
     if match is None:
         raise ValueError("Use a stable Talos version of the form vX.Y.Z")
     return int(match[1]), int(match[2]), int(match[3])
@@ -247,7 +246,7 @@ def upgrade(
     identifier: str,
     *,
     rolling: bool,
-) -> None:
+) -> str:
     talos.check_node(node)
     current = talos.version()
     installed = release_number(current)
@@ -258,15 +257,24 @@ def upgrade(
         or requested[1] > installed[1] + 1
     ):
         raise ValueError(f"Unsupported upgrade from {current} to {release}")
+    pi = scope.name in ("trust", "pi")
+    arch = "arm64" if pi else "amd64"
     if current == release and talos.schematic_id() == identifier:
+        recorded, image = "", ""
+        try:
+            recorded, image = install_release.read(scope, node.schematic)
+        except (OSError, ValueError, KeyError):
+            pass
+        if recorded != release:
+            image = schematic.resolve_installer_image(
+                identifier, arch=arch, release=release
+            )
         print(
             f"PASS: {node.address} already runs {release} with the expected schematic."
         )
-        return
+        return image
     previous_boot = talos.read("read", BOOT_ID)
     target = ""
-    pi = scope.name in ("trust", "pi")
-    arch = "arm64" if pi else "amd64"
     if pi:
         info = re.fullmatch(r"systemd-boot (\d+)[.\w-]*", talos.efi("LoaderInfo"))
         if info is None or int(info[1]) < 260:
@@ -354,6 +362,7 @@ def upgrade(
         ):
             raise ValueError("Trust came back without the ZFS extension")
     print(f"PASS: {node.address} booted {release} ({identifier}).")
+    return image
 
 
 def main() -> int:
@@ -437,6 +446,7 @@ def main() -> int:
                 )
                 if rolling:
                     health.run(*health_args, timeout=330)
+                images: dict[str, str] = {}
                 for node, identifier in nodes:
                     talos = Talos(
                         [
@@ -449,11 +459,18 @@ def main() -> int:
                         fd,
                     )
                     print(f"Checking {node.address} before upgrade.", flush=True)
-                    upgrade(
+                    image = upgrade(
                         scope, node, talos, args.version, identifier, rolling=rolling
                     )
+                    if identifier in images and images[identifier] != image:
+                        raise ValueError(
+                            "The installer digest changed during the rollout"
+                        )
+                    images[identifier] = image
                     if rolling:
                         health.run(*health_args, timeout=330)
+            path = install_release.write(scope, args.version, images)
+            print(f"Verified reinstall release recorded in {path.relative_to(ROOT)}.")
     except (
         ValueError,
         KeyError,

@@ -28,6 +28,15 @@ minor releases within the same major version. It checks the actual booted
 release, schematic and volumes after reboot. A node already running the
 requested release and schematic passes without rebooting.
 
+After every enrolled node and the final health check pass, Make updates the
+cluster's `talos/release.json` in the working tree. Review and commit that
+small diff after each upgrade. The file records the verified release and a
+digest-only installer for each schematic, and the install configuration
+targets read it for a fresh install or reinstall. It stays at the last
+fully verified release during an incomplete rollout. Workstation tools and
+maintenance media have separate pins in `versions.yaml` and their checksum
+files.
+
 ## Raspberry Pi firmware
 
 The Pi 4 EDK2 firmware [loses OS-written EFI variables across reboot](https://github.com/tianocore/edk2-platforms/blob/master/Platform/RaspberryPi/RPi4/Readme.md#nvram).

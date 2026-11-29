@@ -186,9 +186,12 @@ Both file checks must succeed. Preserve the archive's filenames, directories, an
    Download `https://factory.talos.dev/image/<schematic-id>/<talos-release>/metal-arm64.iso`.
    For the original install, the schematic ID was
    `c388d7fe0077e7d054f4a4d76fe7bb0a7fba9741b0ad2569be0a410b2c54f940`.
-   Confirm the generated ID matches the pinned [RAID1 install patch](../../clusters/trust/talos/experiments/trust-cp1-raid1.yaml) for the
-   installed ARM64 image. Write the ISO to the identified USB installer
-   and compare its bytes against the downloaded image over the image length.
+   This ISO provides the maintenance environment. The install target combines
+   the [RAID1 disk selection](../../clusters/trust/talos/experiments/trust-cp1-raid1.yaml)
+   with the ZFS-enabled installer pinned in
+   [`talos/release.json`](../../clusters/trust/talos/release.json).
+   Write the ISO to the identified USB installer and compare its bytes
+   against the downloaded image over the image length.
 3. Connect only the assigned OS SSDs and the installer. Select the USB ISO
    in UEFI Boot Manager. The console should show maintenance mode at
    `10.10.0.10`. The generic discovery ISO used during the original
@@ -331,7 +334,8 @@ The public render omits the secret-bearing machine configuration. Use
 
 ## Install the Trust ZFS extension
 
-After the base Talos install and Kubernetes bootstrap, use the [ZFS schematic](../../clusters/trust/talos/experiments/trust-cp1-zfs.schematic.yaml)
+The reinstall target already uses the ZFS-enabled installer. On an existing
+node originally installed with the base schematic, use the [ZFS schematic](../../clusters/trust/talos/experiments/trust-cp1-zfs.schematic.yaml)
 to add `siderolabs/zfs` and retain the Pi's verified early network argument.
 Regenerate the schematic ID and the pinned ARM64 installer reference from the homelab root:
 
@@ -350,8 +354,8 @@ with both tag and digest under the digest-only name, then fails to find it
 under the original name in containerd. If that reference changes, inspect
 the new installer UKI before upgrading.
 
-Use the ARM64 installer for the same Talos v1.14.5 release. This is an
-in-place upgrade of the installed OS mirror. The initial Talos install uses the separate base schematic.
+The original migration used the same Talos v1.14.5 release for an in-place
+upgrade of the installed OS mirror.
 
 Before upgrading, confirm the mirror shows `[2/2] [UU]` with no rebuild
 in progress, and that Kubernetes is healthy. Keep the UEFI microSD and

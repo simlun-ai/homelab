@@ -15,6 +15,8 @@
 !clusters/trust/talos/patches/**/*.yaml
 !clusters/trust/talos/rendered/*.yaml
 !clusters/trust/talos/experiments/trust-cp1-raid1.yaml
+!clusters/trust/talos/experiments/trust-cp1-zfs.schematic.id
+!clusters/trust/talos/release.json
 !scripts/**/*.py
 !scripts/**/*.sh
 !tests/**/*.py
