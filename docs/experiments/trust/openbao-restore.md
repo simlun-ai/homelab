@@ -310,10 +310,20 @@ make -C clusters/trust zfs-key-verify
 After YubiKey touch, the command reported
 `PASS: wrapped ZFS key recovered as 32 bytes.`
 
+Verified recovery of the wrapped infrastructure OpenTofu state key.
+
+```sh
+make -C clusters/trust tofu-key-verify
+```
+
+After YubiKey touch, the command reported
+`PASS: wrapped Trust OpenTofu AES key recovered.`
+
 **Result:** Direct R2 retrieval, the retained PV inventory, the live dataset
-checks, and wrapped ZFS key recovery passed. The remaining recovery inputs
-and production restore procedure still need verification before authorizing
-the OS wipe.
+checks, and recovery of the wrapped ZFS and infrastructure state keys passed.
+The workload state key, both encrypted state files, and the remaining
+recovery inputs and production restore procedure still need verification
+before authorizing the OS wipe.
 
 ## 3. Reinstall Trust and prepare the restore target
 
