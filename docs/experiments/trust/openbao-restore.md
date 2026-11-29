@@ -301,9 +301,19 @@ make -C clusters/trust trust-kubectl \
 Both datasets reported `encryption=aes-256-gcm`, `encryptionroot=trust-data`,
 and `keystatus=available`.
 
-**Result:** Direct R2 retrieval, the retained PV inventory, and the live
-dataset checks passed. Wrapped recovery inputs and the production restore
-procedure still need verification before authorizing the OS wipe.
+Verified workstation recovery of the existing wrapped ZFS key.
+
+```sh
+make -C clusters/trust zfs-key-verify
+```
+
+After YubiKey touch, the command reported
+`PASS: wrapped ZFS key recovered as 32 bytes.`
+
+**Result:** Direct R2 retrieval, the retained PV inventory, the live dataset
+checks, and wrapped ZFS key recovery passed. The remaining recovery inputs
+and production restore procedure still need verification before authorizing
+the OS wipe.
 
 ## 3. Reinstall Trust and prepare the restore target
 
