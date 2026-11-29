@@ -45,8 +45,11 @@ The 05:00 isolated restore job, `openbao-restore-29930640`, verified both
 restored files and reported `RESTORE PASSED` with the same restic ID,
 timestamp and SHA-256. The restored instance was sealed at completion
 (snapshot age `7237s`). This confirms the isolated import for this
-candidate. Recovery credentials and Backup Transit key coverage still
-need verification before the production restore.
+candidate. The November 29 isolated job, `openbao-restore-29932080`,
+selected the same snapshot and stopped at the 24-hour freshness check
+(age `93599s`), before resetting the disposable claim. Recovery credentials
+and Backup Transit key coverage still need verification before the production
+restore.
 
 ## 2. Prepare recovery before the wipe
 
