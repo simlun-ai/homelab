@@ -151,10 +151,13 @@ make -C clusters/trust trust-kubectl \
   digest against the receipt. Use protected memory for plaintext. Prove that
   retrieval is independent of the running Trust Kubernetes and OpenBao
   services. Record how to obtain the repository location during recovery.
-- Verify access to the original wrapped OpenBao unseal share and recovery
-  administration, the wrapped Talos and KMS material, the original ZFS key,
-  and both encrypted OpenTofu states and their keys. Record the encrypted
-  state revisions and the reviewed `main` commit used for installation.
+- Keep the encrypted OpenTofu states and original wrapped records available
+  from the workstation. Record the reviewed `main` commit used for
+  installation. Exercise Talos and KMS recovery during reinstall, ZFS key
+  recovery when unlocking the retained pool, and state decryption in the
+  two OpenTofu plans. Use the original OpenBao share and recovery
+  administration during the production restore, as exercised in the
+  isolated restore.
 - Record the existing OpenBao and Zot PVCs, PVs, CSI volume handles and ZFS
   datasets. Prepare a fresh production Raft claim and a rollback plan that
   preserves the old dataset. Decide whether to reattach Zot storage or
@@ -321,9 +324,10 @@ After YubiKey touch, the command reported
 
 **Result:** Direct R2 retrieval, the retained PV inventory, the live dataset
 checks, and recovery of the wrapped ZFS and infrastructure state keys passed.
-The workload state key, both encrypted state files, and the remaining
-recovery inputs and production restore procedure still need verification
-before authorizing the OS wipe.
+The rebuild and production restore will exercise the remaining wrapped
+records and encrypted state files. Before the OS wipe, prepare the
+reinstall on `main` and finish the production restore and retained-volume
+attachment procedure.
 
 ## 3. Reinstall Trust and prepare the restore target
 
