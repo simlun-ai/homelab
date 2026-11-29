@@ -100,12 +100,15 @@ These are the current assignments. The replacement Silicon Power SSD
 outside the active mirror and Trust capacity totals. Earlier discovery tables
 record the original hardware.
 
-| Mirror | SSD | ATA device link |
-| --- | --- | --- |
-| Talos OS (MD RAID1) | Intenso SSD Sata III | `/dev/disk/by-id/ata-Intenso_SSD_Sata_III_2025032901388` |
-| Talos OS (MD RAID1) | Silicon Power (replacement) | `/dev/disk/by-id/ata-SPCC_Solid_State_Disk_WWDD250221070002136` |
-| Encrypted ZFS data | Patriot P220 | `/dev/disk/by-id/ata-Patriot_P220_128GB_P220HHBB251201003962` |
-| Encrypted ZFS data | Fanxiang S101 | `/dev/disk/by-id/ata-Fanxiang_S101_128GB_26060780625001902` |
+| Mirror | SSD | ATA device link | Ugreen adapter serial in UEFI |
+| --- | --- | --- | --- |
+| Talos OS (MD RAID1) | Intenso SSD Sata III | `/dev/disk/by-id/ata-Intenso_SSD_Sata_III_2025032901388` | `26A1EE830094` |
+| Talos OS (MD RAID1) | Silicon Power (replacement) | `/dev/disk/by-id/ata-SPCC_Solid_State_Disk_WWDD250221070002136` | `26A1EE83A041` |
+| Encrypted ZFS data | Patriot P220 | `/dev/disk/by-id/ata-Patriot_P220_128GB_P220HHBB251201003962` | — |
+| Encrypted ZFS data | Fanxiang S101 | `/dev/disk/by-id/ata-Fanxiang_S101_128GB_26060780625001902` | — |
+
+UEFI shows the Ugreen adapter serial for each OS boot entry. Recheck the
+association if the adapters are moved to different SSDs.
 
 ## Backup
 
