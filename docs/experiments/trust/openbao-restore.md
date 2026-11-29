@@ -28,7 +28,11 @@ from `BACKUP COMPLETE`. Record the matching scheduled isolated restore receipt
 if available. The selected backup must contain the Backup Transit key versions
 used by the existing disks.
 
-**Result:** Pending.
+**Result:** Snapshot selection pending. The latest scheduled job,
+`openbao-backup-29931960`, failed before taking a snapshot. Its OpenBao
+seal-status request received a connection refusal and the logs had no
+`BACKUP COMPLETE` receipt. The previous job, `openbao-backup-29930520`,
+completed. Check its receipt and confirm recovery coverage before selecting it.
 
 ## 2. Prepare recovery before the wipe
 
