@@ -5,6 +5,7 @@ RAM_ROOT ?= /dev/shm
 HSM_VENV ?= $(HOME)/.local/share/homelab/venvs/hsm
 .PHONY: help tools check-tools render check-rendered validate admin-inspect
 help:
+	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
 	@printf '%s\n' \
 	  'tools: install pinned talosctl and kubectl plus the distro htpasswd utility' \
 	  'check-tools: verify pinned binaries and htpasswd offline' \
@@ -189,3 +190,5 @@ check-htpasswd:
 openbao-secrets-seed: check-htpasswd
 openbao-secrets-check openbao-secrets-seed openbao-secrets-zot-publisher:
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao_inventory.py" $(patsubst openbao-secrets-%,%,$@)
+
+include $(SCOPE)/../common/upgrade.mk

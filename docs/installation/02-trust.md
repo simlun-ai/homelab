@@ -359,8 +359,10 @@ both OS SSDs attached, and the USB installer removed. Verify a fresh KMS
 window is active for `trust-cp1` before starting the upgrade. Keep the
 console visible through the single-node outage.
 
-Use the existing in-memory Talos admin credential flow. Pass the following
-arguments to the authenticated command:
+Once the running Trust node has the ZFS schematic and the normal systemd-boot
+entry, use the [shared Talos upgrade runbook](../../runbooks/talos-upgrade.md)
+for subsequent upgrades. The initial extension installation uses the reviewed
+ARM64 image from the preceding step and the in-memory Talos admin client:
 
 ```sh
 image=$(cat clusters/trust/talos/experiments/trust-cp1-zfs.schematic.arm64.image) &&
@@ -406,10 +408,11 @@ press **Esc** at the Raspberry Pi logo to enter UEFI setup. If the request
 loses its connection, check the console before retrying.
 
 Configure and test the Pi's UEFI boot order with both OS SSDs ahead of PXE.
-Investigate why a same-version extension upgrade reported a successful post-check
-while the Pi booted the old schematic, and verify systemd-boot selects the intended
-UKI without manual intervention. Include a remote post-upgrade check of the running
-schematic and extensions. Out-of-band recovery remains a separate question.
+A controlled v1.14.5 reinstall showed that the installer updated the EFI
+default and timeout in the running OS, then the Pi restored both previous
+values across a firmware reboot. See the [Pi upgrade flow](../../runbooks/talos-upgrade.md#raspberry-pi-firmware)
+for the on-disk preference and post-boot checks. The on-disk handoff
+still needs live validation.
 
 ### Enroll the Trust ZFS key
 

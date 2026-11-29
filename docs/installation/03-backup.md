@@ -108,3 +108,10 @@ config in memory. Expect native strict metal validation to pass.
 | Factory ISO and installer | ISO downloaded and checksum recorded. Installer pinned by amd64 manifest digest. |
 | Wrapped Talos identity and production config | Identity wrapped and recovered with the YubiKey. Strict validation passed. Ciphertext published at private commit `ccaa18e` and [pinned in homelab](https://github.com/simlun-ai/homelab/commit/4a52fe8). |
 | Installation and first encrypted cold boot | Verified 2026-11-28 using boot assets from [`4d4754f`](https://github.com/simlun-ai/homelab/commit/4d4754f5a5028fb65c1b1c20892b0be3166b30c4). After a clean ACPI shutdown, `backup-cp1` booted in UEFI mode with the installer USB removed. `make -C clusters/backup install-status` reached `10.10.0.15` and reported `STATE: ready (LUKS2)` and `EPHEMERAL: ready (LUKS2)` with Trust KMS configured for both. Kubernetes bootstrap is deferred. |
+
+
+## Upgrade Talos
+
+Use the [shared Talos upgrade runbook](../../runbooks/talos-upgrade.md).
+Backup uses the pinned amd64 Image Factory schematic and Talos's native
+upgrade and reboot flow. Keep Trust's KMS adapter available during the reboot.

@@ -5,6 +5,7 @@
 !clusters/trust/versions.yaml
 !clusters/trust/render.py
 !clusters/common/*.py
+!clusters/common/*.mk
 !clusters/trust/tooling.py
 !clusters/trust/toolchain.toml
 !clusters/trust/helm/charts/openbao-jobs/scripts/*.sh
