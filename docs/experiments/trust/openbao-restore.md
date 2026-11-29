@@ -1,0 +1,376 @@
+# Trust clean reinstall and OpenBao restore experiment
+
+**Status:** In preparation. The manual R2 backup and isolated Raft import
+passed on 2026-11-22. This exercise will verify recovery into production
+OpenBao after a clean Trust reinstall from a reviewed commit on `main`.
+
+Work through one checkpoint at a time. Record the exact commands that worked,
+the checkout revision, and a short result at each checkpoint. Keep tokens,
+unseal shares, decrypted snapshots, and workload secret values out of logs
+and the experiment record.
+
+## 1. Select the scheduled backup
+
+From the reviewed checkout on the Trust operator workstation, list the
+production CronJob and its Jobs:
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS='-n openbao get cronjob,jobs' \
+  2>&1 | tee /dev/stderr | pbcopy
+```
+
+Expect the enabled `openbao-backup` CronJob and a completed Job from the
+03:00 Europe/Stockholm schedule. Use the actual Job name with the
+[scheduled backup log checks](../../installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore).
+Record its name, the full restic ID, Raft SHA-256, and the snapshot timestamp
+from `BACKUP COMPLETE`. Record the matching scheduled isolated restore receipt
+if available. The selected backup must contain the Backup Transit key versions
+used by the existing disks.
+
+**Result:** Snapshot selection pending. The latest scheduled job,
+`openbao-backup-29931960`, failed before taking a snapshot. Its OpenBao
+seal-status request received a connection refusal and the logs had no
+`BACKUP COMPLETE` receipt. The previous job, `openbao-backup-29930520`,
+completed. Its backup, retention, and repository checks passed.
+
+| Receipt field | Value |
+| --- | --- |
+| Scheduled job | `openbao-backup-29930520` |
+| Raft snapshot time | 2026-11-28 03:00:12 Europe/Stockholm (`1795831212`) |
+| Restic snapshot ID | `ccaf1b10c57524b7f12e4d693998b60b399c7ad88dfafa9fca330f16e552f9f1` |
+| Raft SHA-256 | `7be5a34ca34a24022c27c6341f72c62e01c4e545bfc40eb4bf01106f3e8ff952` |
+
+The 05:00 isolated restore job, `openbao-restore-29930640`, verified both
+restored files and reported `RESTORE PASSED` with the same restic ID,
+timestamp and SHA-256. The restored instance was sealed at completion
+(snapshot age `7237s`). This confirms the isolated import for this
+candidate. The November 29 isolated job, `openbao-restore-29932080`,
+selected the same snapshot and stopped at the 24-hour freshness check
+(age `93599s`), before resetting the disposable claim. Recovery credentials
+and Backup Transit key coverage still need verification before the production
+restore.
+
+The operator paused the isolated restore CronJob and confirmed
+`SUSPEND=True` and `ACTIVE=0`. Running `openbao-restore-unseal` against
+the disposable instance recovered the original wrapped share with the
+YubiKey and reported `PASS: OpenBao is initialized and unsealed.`
+An authenticated read of `transit/keys/talos-backup` on the isolated instance
+returned version 1. The operator recovered the original bootstrap token
+through the YubiKey and displayed only the version number.
+
+The restored version 1 decrypted a public test message encrypted by the
+production version 1 on 2026-11-29. This confirms matching key material.
+The command recovered the wrapped bootstrap token in memory, passed the
+plaintext through stdin, and printed only the result. The Backup disk unlock check follows the production restore.
+
+```sh
+"${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B - \
+  <<'PYTHON' 2>&1 | tee /dev/stderr | pbcopy
+import base64
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path("scripts").resolve()))
+import trust_openbao as trust
+
+trust.secrets.harden()
+record, key_id = trust.ROOT_TOKEN
+trust.secrets.require_private_repository(record=record)
+unwrap = trust.secrets.executable(
+    Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
+)
+kubectl = trust.secrets.executable(trust.tofu.SCOPE / "bin/kubectl", "kubectl")
+kubeconfig = trust.tofu.get_kubeconfig(Path("/dev/shm"))
+with trust.secrets.hsm_progress_terminal() as tty:
+    print("Touch the YubiKey to recover the OpenBao bootstrap token.", flush=True)
+    token = trust.secrets.recover_bundle(unwrap, record=record, key_id=key_id, stderr=tty)
+
+with trust.tofu.recovery.config.memory_file(kubeconfig) as fd:
+    def transit(namespace, tls_options, operation, payload):
+        result = subprocess.run(
+            [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}", "-n", namespace,
+             "exec", "-i", f"pod/{namespace}-0", "-c", "openbao", "--", "sh", "-ec",
+             'IFS= read -r BAO_TOKEN; export BAO_TOKEN; '
+             'path=$1; shift; '
+             'bao read "$@" transit/keys/talos-backup >/dev/null; '
+             'exec bao write -format=json "$@" "$path" -',
+             "bao", f"transit/{operation}/talos-backup", *tls_options],
+            input=token + b"\n" + json.dumps(payload).encode(),
+            capture_output=True, pass_fds=(fd,), timeout=45,
+        )
+        if result.returncode:
+            raise SystemExit(f"Transit {operation} failed on {namespace}.")
+        return json.loads(result.stdout)["data"]
+
+    plaintext = base64.b64encode(b"Trust OpenBao restore verification").decode()
+    ciphertext = transit(
+        "openbao", trust.TLS_OPTIONS, "encrypt",
+        {"plaintext": plaintext, "key_version": 1},
+    )["ciphertext"]
+    if not ciphertext.startswith("vault:v1:"):
+        raise SystemExit("Production Transit returned an unexpected key version.")
+    recovered = transit(
+        "openbao-restore", trust.RESTORE_TLS_OPTIONS, "decrypt",
+        {"ciphertext": ciphertext},
+    )["plaintext"]
+    if recovered != plaintext:
+        raise SystemExit("Decrypted test message differs from the original.")
+    print("PASS: restored Backup Transit v1 decrypted a production test message.")
+PYTHON
+```
+
+
+To finish isolated inspection, the operator deleted only the restored pod.
+The StatefulSet recreated it on the restored claim. OpenBao 2.7.3 then
+reported `initialized: true`, `sealed: true`, `type: shamir`, and
+`storage_type: raft`. Exit code 2 was expected for the sealed instance.
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS='-n openbao-restore delete pod openbao-restore-0'
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS='-n openbao-restore exec pod/openbao-restore-0 -c openbao -- bao status -format=json'
+```
+
+The operator re-enabled the isolated restore CronJob and received
+`cronjob.batch/openbao-restore patched`.
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS="-n openbao-restore patch cronjob openbao-restore --type=merge -p '{\"spec\":{\"suspend\":false}}'"
+```
+
+## 2. Prepare recovery before the wipe
+
+- Retrieve the selected snapshot through read-only R2 access with the wrapped
+  reader credential and restic password. Verify the snapshot ID and completion
+  tag, the saved `metadata.json`, the OpenBao source version, and the Raft
+  digest against the receipt. Use protected memory for plaintext. Prove that
+  retrieval is independent of the running Trust Kubernetes and OpenBao
+  services. Record how to obtain the repository location during recovery.
+- Keep the encrypted OpenTofu states and original wrapped records available
+  from the workstation. Record the reviewed `main` commit used for
+  installation. Exercise Talos and KMS recovery during reinstall, ZFS key
+  recovery when unlocking the retained pool, and state decryption in the
+  two OpenTofu plans. Use the original OpenBao share and recovery
+  administration during the production restore, as exercised in the
+  isolated restore.
+- Record the existing OpenBao and Zot PVCs, PVs, CSI volume handles and ZFS
+  datasets. Prepare a fresh production Raft claim and a rollback plan that
+  preserves the old dataset. Decide whether to reattach Zot storage or
+  preserve and republish the Backup KMS image. Record its pinned digest.
+- Review the [Trust rebuild checklist](../../installation/02-trust.md#trust-pi-rebuild-checklist).
+  Confirm the exact OS mirror members, the reset procedure, and the plan to
+  keep Backup running while its KMS endpoint is down.
+
+### Workstation restic
+
+On 2026-11-29 the workstation pulled the pinned restic image from Docker
+Hub and ran restic 0.18.1 on Linux amd64. This acquisition uses the
+image pin shared with the Trust jobs.
+
+```sh
+docker run --rm --pull=always \
+  "$(jq -er '.restic.image' clusters/trust/tofu-workload/openbao-jobs-tools.json)" version
+```
+
+### Read the selected snapshot directly from R2
+
+On 2026-11-29, the workstation used the wrapped R2 reader and restic
+password to read the completed snapshot directly from R2. The snapshot ID,
+completion tag, timestamp, and Raft digest matched the scheduled backup
+receipt. The metadata reported OpenBao 2.7.3. The command executed without
+a connection to Kubernetes or OpenBao and kept decrypted files in memory.
+
+The first attempt stopped at URL validation. While Trust was reachable, the
+operator loaded the exact `repository` field from the
+`openbao-restore-r2` Secret into `R2_REPOSITORY` without displaying it.
+Keep that locator in private recovery notes so it is available during an
+outage. The first dump then failed with the source directory in the paths.
+The working command uses `/metadata.json` and `/raft.snap` from the root
+of the restic snapshot.
+
+From the homelab root on the workstation:
+
+```sh
+"${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B - \
+  <<'PYTHON' 2>&1 | tee /dev/stderr | pbcopy
+import getpass
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path("scripts").resolve()))
+import trust_openbao as trust
+
+snapshot = "ccaf1b10c57524b7f12e4d693998b60b399c7ad88dfafa9fca330f16e552f9f1"
+expected_sha = "7be5a34ca34a24022c27c6341f72c62e01c4e545bfc40eb4bf01106f3e8ff952"
+image = json.loads(Path(
+    "clusters/trust/tofu-workload/openbao-jobs-tools.json"
+).read_text())["restic"]["image"]
+
+trust.secrets.harden()
+repository = os.environ.get("R2_REPOSITORY") or getpass.getpass("Private R2 repository URL: ")
+if not re.fullmatch(
+    r"s3:https://[a-f0-9]{32}(?:\.eu)?\.r2\.cloudflarestorage\.com/[a-z0-9-]+(?:/[A-Za-z0-9_-]+)+",
+    repository,
+):
+    raise SystemExit("Expected the existing private R2 restic repository URL.")
+
+unwrap = trust.secrets.executable(
+    Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
+)
+recovered = {}
+with trust.secrets.hsm_progress_terminal() as tty:
+    for name in ("r2-reader", "restic-password"):
+        record, key_id = trust.BACKUP_RECORDS[name]
+        trust.secrets.require_private_repository(record=record)
+        print(f"Touch the YubiKey to recover {name}.", flush=True)
+        recovered[name] = trust.secrets.recover_bundle(
+            unwrap, record=record, key_id=key_id, stderr=tty
+        )
+
+reader = json.loads(recovered["r2-reader"])
+fields = (
+    repository.encode(), reader["access-key-id"].encode(),
+    reader["secret-access-key"].encode(), recovered["restic-password"].rstrip(b"\n"),
+)
+if any(not field or b"\n" in field or b"\r" in field for field in fields):
+    raise SystemExit("Invalid recovery input.")
+credentials = b"\n".join(fields) + b"\n"
+
+def restic(*args):
+    result = subprocess.run(
+        ["docker", "run", "--rm", "-i", "--read-only", "--pull=never",
+         "--entrypoint", "/bin/sh", image, "-ec",
+         'for name in RESTIC_REPOSITORY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY RESTIC_PASSWORD; do '
+         'IFS= read -r "$name"; export "$name"; done; '
+         'exec restic --no-cache --no-lock -o s3.region=auto "$@"',
+         "restic", *args],
+        input=credentials, capture_output=True, timeout=120,
+    )
+    if result.returncode:
+        raise SystemExit(f"Read-only restic {args[0]} failed.")
+    return result.stdout
+
+rows = json.loads(restic("snapshots", "--json", snapshot))
+if (len(rows) != 1 or rows[0]["id"] != snapshot
+        or rows[0]["hostname"] != "trust-openbao"
+        or "trust-openbao-complete" not in rows[0]["tags"]):
+    raise SystemExit("Snapshot does not match the completed Trust backup receipt.")
+
+meta = json.loads(restic("dump", snapshot, "/metadata.json"))
+if meta["created_at"] != 1795831212 or meta["sha256"] != expected_sha:
+    raise SystemExit("Snapshot metadata differs from the backup receipt.")
+if hashlib.sha256(restic("dump", snapshot, "/raft.snap")).hexdigest() != expected_sha:
+    raise SystemExit("Raft SHA-256 differs from the backup receipt.")
+
+version = meta["openbao_version"]
+if not re.fullmatch(r"v?\d+\.\d+\.\d+", version):
+    raise SystemExit("Unexpected OpenBao version in snapshot metadata.")
+print(f"PASS: read-only R2 retrieval verified snapshot {snapshot[:8]} and Raft SHA-256. OpenBao {version}.")
+PYTHON
+```
+
+### Retained production volumes
+
+The live Kubernetes PV inventory showed both production claims using
+`trust-zfs-retain` with reclaim policy `Retain`.
+
+| Namespace | PVC | PV and CSI volume handle |
+| --- | --- | --- |
+| `openbao` | `data-openbao-0` | `pvc-587ad968-6542-4a8c-92ae-70dd09902cb6` |
+| `zot` | `zot-pvc-zot-0` | `pvc-b0e2387c-8c9e-4056-869e-7180ed1980c6` |
+
+The isolated `openbao-restore/data-openbao-restore-0` claim uses
+`trust-zfs-rehearsal` and reclaim policy `Delete`. OpenEBS reported both
+production handles and the isolated handle `Ready`, with pool `trust-data`
+and owner `trust-cp1`.
+
+Checked the two retained datasets from the OpenEBS node plugin on Trust.
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS='-n openebs-zfs exec daemonset/zfs-localpv-node -c openebs-zfs-plugin -- /sbin/zfs get -H -o name,property,value encryption,encryptionroot,keystatus trust-data/pvc-587ad968-6542-4a8c-92ae-70dd09902cb6 trust-data/pvc-b0e2387c-8c9e-4056-869e-7180ed1980c6'
+```
+
+Both datasets reported `encryption=aes-256-gcm`, `encryptionroot=trust-data`,
+and `keystatus=available`.
+
+Verified workstation recovery of the existing wrapped ZFS key.
+
+```sh
+make -C clusters/trust zfs-key-verify
+```
+
+After YubiKey touch, the command reported
+`PASS: wrapped ZFS key recovered as 32 bytes.`
+
+Verified recovery of the wrapped infrastructure OpenTofu state key.
+
+```sh
+make -C clusters/trust tofu-key-verify
+```
+
+After YubiKey touch, the command reported
+`PASS: wrapped Trust OpenTofu AES key recovered.`
+
+**Result:** Direct R2 retrieval, the retained PV inventory, the live dataset
+checks, and recovery of the wrapped ZFS and infrastructure state keys passed.
+The rebuild and production restore will exercise the remaining wrapped
+records and encrypted state files. Before the OS wipe, prepare the
+reinstall on `main` and finish the production restore and retained-volume
+attachment procedure.
+
+## 3. Reinstall Trust and prepare the restore target
+
+Rebuild from the recorded `main` commit. Keep the ZFS pair disconnected
+during the OS reset and install. Reconnect it to import and unlock the
+existing pool. Reconcile the encrypted infrastructure state against the new
+Kubernetes API before the workload state. Record any retained volume
+reattachment and the reviewed OpenTofu plans.
+
+Bring up the backup's OpenBao version on the fresh Raft claim. Confirm the
+actual claim and backing dataset before touching Raft. Keep production clients
+and scheduled backups away from the fresh instance until the restore is verified.
+
+**Result:** Pending.
+
+## 4. Restore and validate production OpenBao
+
+The existing [isolated restore procedure](../../installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
+is the starting point for developing the production procedure. Record the
+exact production command, expected status, and recovery action for each stage
+before running it.
+
+The planned sequence is to validate the explicitly selected snapshot again,
+initialize and unseal the empty target with temporary in-memory credentials,
+import the Raft snapshot, then confirm that the restored server is initialized
+and sealed. The [force-restore API](https://openbao.org/docs/api/system/storage/raft/#force-restore-raft-using-a-snapshot)
+bypasses the snapshot seal-key consistency check during import. Unseal the
+restored server with the original wrapped share. Keep the original wrapped
+records and retained Raft dataset available throughout.
+
+Verify recovery administration and a representative workload secret without
+printing its value. Verify ESO can sync a production secret, pull the pinned
+Backup KMS image from Zot by digest, then exercise an existing Backup Transit
+key and verify the adapter endpoint. Record the snapshot ID, Raft digest,
+sealed and unsealed results, and downstream checks. Resume production clients
+and scheduled jobs after their checks pass.
+
+**Result:** Pending.
+
+## 5. Publish the proven restore runbook
+
+After the production restore and downstream checks pass, write
+`runbooks/trust-openbao-restore.md` using the verified commands, prerequisites,
+expected outputs, and rollback steps. Link it from the Trust rebuild and backup
+operations docs. Keep failed attempts, troubleshooting history, and test
+receipts in this experiment record.
