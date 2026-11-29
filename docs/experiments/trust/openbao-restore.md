@@ -287,8 +287,9 @@ The live Kubernetes PV inventory showed both production claims using
 | `zot` | `zot-pvc-zot-0` | `pvc-b0e2387c-8c9e-4056-869e-7180ed1980c6` |
 
 The isolated `openbao-restore/data-openbao-restore-0` claim uses
-`trust-zfs-rehearsal` and reclaim policy `Delete`. Check the corresponding
-ZFSVolume records and confirm the production datasets on `trust-data`.
+`trust-zfs-rehearsal` and reclaim policy `Delete`. OpenEBS reported both
+production handles and the isolated handle `Ready`, with pool `trust-data`
+and owner `trust-cp1`. The host dataset properties still need confirmation.
 
 **Result:** Direct R2 retrieval and the retained PV inventory passed.
 Dataset verification, remaining recovery inputs, and production restore
