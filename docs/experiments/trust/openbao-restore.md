@@ -59,6 +59,70 @@ An authenticated read of `transit/keys/talos-backup` on the isolated instance
 returned version 1. The operator recovered the original bootstrap token
 through the YubiKey and displayed only the version number.
 
+The restored version 1 decrypted a public test message encrypted by the
+production version 1 on 2026-11-29. This confirms matching key material.
+The command passed the wrapped bootstrap token through stdin and printed
+only the result. The Backup disk unlock check follows the production restore.
+
+```sh
+"${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B - \
+  <<'PYTHON' 2>&1 | tee /dev/stderr | pbcopy
+import base64
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path("scripts").resolve()))
+import trust_openbao as trust
+
+trust.secrets.harden()
+record, key_id = trust.ROOT_TOKEN
+trust.secrets.require_private_repository(record=record)
+unwrap = trust.secrets.executable(
+    Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
+)
+kubectl = trust.secrets.executable(trust.tofu.SCOPE / "bin/kubectl", "kubectl")
+kubeconfig = trust.tofu.get_kubeconfig(Path("/dev/shm"))
+with trust.secrets.hsm_progress_terminal() as tty:
+    print("Touch the YubiKey to recover the OpenBao bootstrap token.", flush=True)
+    token = trust.secrets.recover_bundle(unwrap, record=record, key_id=key_id, stderr=tty)
+
+with trust.tofu.recovery.config.memory_file(kubeconfig) as fd:
+    def transit(namespace, tls_options, operation, payload):
+        result = subprocess.run(
+            [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}", "-n", namespace,
+             "exec", "-i", f"pod/{namespace}-0", "-c", "openbao", "--", "sh", "-ec",
+             'IFS= read -r BAO_TOKEN; export BAO_TOKEN; '
+             'path=$1; shift; '
+             'bao read "$@" transit/keys/talos-backup >/dev/null; '
+             'exec bao write -format=json "$@" "$path" -',
+             "bao", f"transit/{operation}/talos-backup", *tls_options],
+            input=token + b"\n" + json.dumps(payload).encode(),
+            capture_output=True, pass_fds=(fd,), timeout=45,
+        )
+        if result.returncode:
+            raise SystemExit(f"Transit {operation} failed on {namespace}.")
+        return json.loads(result.stdout)["data"]
+
+    plaintext = base64.b64encode(b"Trust OpenBao restore verification").decode()
+    ciphertext = transit(
+        "openbao", trust.TLS_OPTIONS, "encrypt",
+        {"plaintext": plaintext, "key_version": 1},
+    )["ciphertext"]
+    if not ciphertext.startswith("vault:v1:"):
+        raise SystemExit("Production Transit returned an unexpected key version.")
+    recovered = transit(
+        "openbao-restore", trust.RESTORE_TLS_OPTIONS, "decrypt",
+        {"ciphertext": ciphertext},
+    )["plaintext"]
+    if recovered != plaintext:
+        raise SystemExit("Decrypted test message differs from the original.")
+    print("PASS: restored Backup Transit v1 decrypted a production test message.")
+PYTHON
+```
+
+
 ## 2. Prepare recovery before the wipe
 
 - Retrieve the selected snapshot through read-only R2 access with the wrapped
