@@ -32,7 +32,17 @@ used by the existing disks.
 `openbao-backup-29931960`, failed before taking a snapshot. Its OpenBao
 seal-status request received a connection refusal and the logs had no
 `BACKUP COMPLETE` receipt. The previous job, `openbao-backup-29930520`,
-completed. Check its receipt and confirm recovery coverage before selecting it.
+completed. Its backup, retention, and repository checks passed.
+
+| Receipt field | Value |
+| --- | --- |
+| Scheduled job | `openbao-backup-29930520` |
+| Raft snapshot time | 2026-11-28 03:00:12 Europe/Stockholm (`1795831212`) |
+| Restic snapshot ID | `ccaf1b10c57524b7f12e4d693998b60b399c7ad88dfafa9fca330f16e552f9f1` |
+| Raft SHA-256 | `7be5a34ca34a24022c27c6341f72c62e01c4e545bfc40eb4bf01106f3e8ff952` |
+
+This is a candidate. Compare the corresponding isolated restore receipt
+and confirm recovery coverage before selecting it.
 
 ## 2. Prepare recovery before the wipe
 
