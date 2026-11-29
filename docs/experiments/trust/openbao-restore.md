@@ -289,11 +289,21 @@ The live Kubernetes PV inventory showed both production claims using
 The isolated `openbao-restore/data-openbao-restore-0` claim uses
 `trust-zfs-rehearsal` and reclaim policy `Delete`. OpenEBS reported both
 production handles and the isolated handle `Ready`, with pool `trust-data`
-and owner `trust-cp1`. The host dataset properties still need confirmation.
+and owner `trust-cp1`.
 
-**Result:** Direct R2 retrieval and the retained PV inventory passed.
-Dataset verification, remaining recovery inputs, and production restore
-commands are pending before authorizing the OS wipe.
+Checked the two retained datasets from the OpenEBS node plugin on Trust.
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS='-n openebs-zfs exec daemonset/zfs-localpv-node -c openebs-zfs-plugin -- /sbin/zfs get -H -o name,property,value encryption,encryptionroot,keystatus trust-data/pvc-587ad968-6542-4a8c-92ae-70dd09902cb6 trust-data/pvc-b0e2387c-8c9e-4056-869e-7180ed1980c6'
+```
+
+Both datasets reported `encryption=aes-256-gcm`, `encryptionroot=trust-data`,
+and `keystatus=available`.
+
+**Result:** Direct R2 retrieval, the retained PV inventory, and the live
+dataset checks passed. Wrapped recovery inputs and the production restore
+procedure still need verification before authorizing the OS wipe.
 
 ## 3. Reinstall Trust and prepare the restore target
 
