@@ -12,13 +12,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import trust_kms_acme_operator as dns  # noqa: E402
 import trust_talos_secrets as secrets  # noqa: E402
 from homelab.record_store import require_store  # noqa: E402
-from trust_kms_acme_profile import profile  # noqa: E402
+from trust_kms_acme_profile import EMAIL, TOKEN, profile  # noqa: E402
 from trust_kms_acme_record import current_bytes, digest  # noqa: E402
 from trust_kms_acme_state import LIMIT  # noqa: E402
 from trust_kms_tls_payload import payload  # noqa: E402
+
+COORDINATOR = "administrator@ups-aux.k8s-aux.lundmark.internal"
+IDENTITY = secrets.ROOT / "support/ups/coordinator_ed25519.pub"
+DNS_KEY_ID = "homelab/v1/support-aux/dns-api/cloudflare/r1"
 
 
 def exchange(command: list[str], request: bytes, *, limit: int = LIMIT) -> bytes:
@@ -40,8 +43,8 @@ def exchange(command: list[str], request: bytes, *, limit: int = LIMIT) -> bytes
                 "-o",
                 "ForwardAgent=no",
                 "-i",
-                str(dns.IDENTITY),
-                dns.COORDINATOR,
+                str(IDENTITY),
+                COORDINATOR,
                 shlex.join(["sudo", "-n", *command]),
             ],
             stdin=incoming,
@@ -203,9 +206,9 @@ def operate(
         state = crypt(unwrap, previous or b"", wrap=False, environment=environment)
     print("Touch the YubiKey to recover the Cloudflare token.", flush=True)
     token = secrets.recover_bundle(
-        unwrap, record=store / "ups-aux-cloudflare-dns-api.json", key_id=dns.KEY_ID
+        unwrap, record=store / "ups-aux-cloudflare-dns-api.json", key_id=DNS_KEY_ID
     )
-    if not dns.TOKEN.fullmatch(token):
+    if not TOKEN.fullmatch(token):
         raise ValueError()
     if mode == "recreate":
         print(
@@ -266,9 +269,7 @@ def main() -> int:
         parser.error("TLS activation requires production recovery")
     if (args.mode == "import") != (args.import_record is not None):
         parser.error("Only import mode requires --import-record")
-    if len(args.email) > 254 or not dns.re.fullmatch(
-        r"[A-Za-z0-9_.+%-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}", args.email
-    ):
+    if len(args.email) > 254 or not EMAIL.fullmatch(args.email):
         parser.error("Supply one public ACME email")
     try:
         secrets.harden()

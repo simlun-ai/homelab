@@ -28,18 +28,10 @@ bao policy write trust-eso-zot - <<'EOF'
 path "sys/mounts/workload-kv" { capabilities = ["read"] }
 path "workload-kv/data/trust/zot/publisher-verifier" { capabilities = ["read"] }
 EOF
-bao policy write trust-eso-smoke - <<'EOF'
-path "sys/mounts/workload-kv" { capabilities = ["read"] }
-path "workload-kv/data/trust/eso-smoke/allowed" { capabilities = ["read"] }
-EOF
 if ! bao auth list -format=json | grep -q '"trust-eso/":'; then
     bao auth enable -path=trust-eso kubernetes
 fi
 bao write auth/trust-eso/config kubernetes_host=https://kubernetes.default.svc:443
-bao write auth/trust-eso/role/smoke \
-    bound_service_account_names=eso-smoke bound_service_account_namespaces=eso-smoke \
-    audience=trust-eso-smoke token_policies=trust-eso-smoke \
-    token_type=batch token_no_default_policy=true token_ttl=5m token_max_ttl=5m
 bao write auth/trust-eso/role/zot \
     bound_service_account_names=zot-secret-reader bound_service_account_namespaces=zot \
     audience=trust-eso-zot token_policies=trust-eso-zot \

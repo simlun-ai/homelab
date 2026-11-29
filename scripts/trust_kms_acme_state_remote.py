@@ -12,8 +12,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import trust_kms_acme_rehearsal as acme  # noqa: E402
-from trust_kms_acme_profile import profile  # noqa: E402
+import trust_kms_acme_certbot as acme  # noqa: E402
+from trust_kms_acme_profile import EMAIL, TOKEN, profile  # noqa: E402
 from trust_kms_acme_state import LIMIT, WORKSPACE, restore, snapshot  # noqa: E402
 
 CA_FILE = Path("/etc/ssl/certs/ca-certificates.crt")
@@ -53,17 +53,9 @@ def verify_production(
             timeout=15,
         )
     except (OSError, subprocess.SubprocessError):
-        raise acme.RehearsalError(
+        raise acme.AcmeError(
             "Production certificate chain verification failed against system trust."
         ) from None
-
-
-def command(workspace: Path, email: str, *, renew: bool, environment: str) -> list[str]:
-    argv = acme.certbot_command(workspace, email, renew=renew)
-    argv[argv.index("--server") + 1] = profile(environment).server
-    if environment == "production" and "--force-renewal" in argv:
-        argv.remove("--force-renewal")
-    return argv
 
 
 def check_renewal_config(workspace: Path, environment: str) -> None:
@@ -104,14 +96,10 @@ def main() -> int:
         stage = "request validation"
         request = json.loads(sys.stdin.buffer.read(2 * LIMIT + 1))
         email = request["email"]
-        if (
-            not isinstance(email, str)
-            or len(email) > 254
-            or not acme.EMAIL.fullmatch(email)
-        ):
+        if not isinstance(email, str) or len(email) > 254 or not EMAIL.fullmatch(email):
             raise ValueError()
         token = base64.b64decode(request["token"], validate=True)
-        if not acme.TOKEN.fullmatch(token):
+        if not TOKEN.fullmatch(token):
             raise ValueError()
         WORKSPACE.mkdir(mode=0o700)
         created = True
@@ -161,7 +149,9 @@ def main() -> int:
         )
         stage = "Certbot renewal check" if recovered else "Certbot issuance"
         subprocess.run(
-            command(WORKSPACE, email, renew=recovered, environment=environment_name),
+            acme.certbot_command(
+                WORKSPACE, email, renew=recovered, environment=environment_name
+            ),
             cwd=WORKSPACE,
             env=environment,
             stdin=subprocess.DEVNULL,
@@ -217,7 +207,7 @@ def main() -> int:
         stage = "serializing verified state"
         sys.stdout.buffer.write(snapshot(WORKSPACE, environment=environment_name))
         sys.stdout.buffer.flush()
-    except acme.RehearsalError as exc:
+    except acme.AcmeError as exc:
         print(f"ACME state operation failed during {stage}: {exc}", file=sys.stderr)
         return 1
     except subprocess.TimeoutExpired as exc:

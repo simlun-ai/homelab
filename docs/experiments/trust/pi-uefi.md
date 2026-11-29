@@ -83,11 +83,11 @@ The checksum comes from the [release asset metadata](https://api.github.com/repo
 
 ### Download the Talos discovery ISO
 
-From the same `clusters/trust/boot` directory, read the central Talos pin without
-probing an installed CLI, then download the generic ARM64 ISO:
+From the same `clusters/trust/boot` directory, download the generic ARM64 ISO
+used for the original discovery test:
 
 ```bash
-talos_release=$(python3 -I -B -c 'import runpy; print(runpy.run_path("../tooling.py")["version"](../../installation/"talos"))')
+talos_release=v1.14.5
 curl -fL -o metal-arm64.iso \
   "https://github.com/siderolabs/talos/releases/download/${talos_release}/metal-arm64.iso"
 

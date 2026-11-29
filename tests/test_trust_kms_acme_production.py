@@ -30,7 +30,7 @@ class ProductionTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             profiles.profile("other")
         for environment in ("staging", "production"):
-            command = remote.command(
+            command = remote.acme.certbot_command(
                 Path("/example"),
                 "test@example.org",
                 renew=True,
@@ -270,7 +270,7 @@ class NativeCertificateTests(unittest.TestCase):
                     ):
                         remote.verify_production(root, ca_file=ca_file)
                         remote.acme.inspect_certificate(root)
-                        with self.assertRaises(remote.acme.RehearsalError):
+                        with self.assertRaises(remote.acme.AcmeError):
                             remote.verify_production(
                                 root
                             )  # Fixture CA is not system trusted.
@@ -278,7 +278,7 @@ class NativeCertificateTests(unittest.TestCase):
                         with self.assertRaises(ValueError):
                             remote.verify_production(root, ca_file=ca_file)
                     else:
-                        with self.assertRaises(remote.acme.RehearsalError):
+                        with self.assertRaises(remote.acme.AcmeError):
                             remote.verify_production(root, ca_file=ca_file)
                         if expired:
                             remote.verify_production(
