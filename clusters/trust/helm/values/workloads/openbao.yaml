@@ -12,12 +12,19 @@ server:
   serviceAccount:
     serviceDiscovery:
       enabled: false
+  extraEnvironmentVars:
+    TMPDIR: /tmp
   volumes:
+    - name: restore-tmp
+      emptyDir:
+        medium: Memory
     - name: api-tls
       secret:
         secretName: openbao-api-tls
         defaultMode: 0440
   volumeMounts:
+    - name: restore-tmp
+      mountPath: /tmp
     - name: api-tls
       mountPath: /openbao/tls
       readOnly: true
