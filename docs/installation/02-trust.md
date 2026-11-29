@@ -174,24 +174,19 @@ Both file checks must succeed. Preserve the archive's filenames, directories, an
    **Device Manager → Raspberry Pi Configuration → Advanced Configuration**.
    Save and verify after a cold boot. This Trust Pi previously reported
    memory TOTAL `7748` with working Ethernet and all four SSDs detected.
-2. Use the pinned Talos release from [versions.yaml](../../clusters/trust/versions.yaml)
-   and register the [early-network schematic](../../clusters/trust/talos/trust-cp1-early-network.schematic.yaml) to obtain the ARM64 ISO schematic ID.
-   Keep the installer and read-back checks under the ignored
-   `clusters/trust/boot/` directory.
+2. Download and verify the ARM64 maintenance ISO. The target uses the
+   [early-network schematic](../../clusters/trust/talos/trust-cp1-early-network.schematic.yaml),
+   the Talos release in [versions.yaml](../../clusters/trust/versions.yaml),
+   and the committed ISO SHA-256.
 
    ```sh
-   make -C clusters/trust schematic-id SCHEMATIC=talos/trust-cp1-early-network.schematic.yaml
+   make -C clusters/trust iso
    ```
 
-   Download `https://factory.talos.dev/image/<schematic-id>/<talos-release>/metal-arm64.iso`.
-   For the original install, the schematic ID was
-   `c388d7fe0077e7d054f4a4d76fe7bb0a7fba9741b0ad2569be0a410b2c54f940`.
-   This ISO provides the maintenance environment. The install target combines
-   the [RAID1 disk selection](../../clusters/trust/talos/trust-cp1-raid1.yaml)
-   with the ZFS-enabled installer pinned in
-   [`talos/release.json`](../../clusters/trust/talos/release.json).
-   Write the ISO to the identified USB installer and compare its bytes
-   against the downloaded image over the image length.
+   Expect `clusters/trust/boot/metal-arm64.iso`. Write it to the identified USB
+   installer and compare the written bytes over the image length. The install
+   target combines the [RAID1 disk selection](../../clusters/trust/talos/trust-cp1-raid1.yaml)
+   with the ZFS-enabled installer pinned in [`talos/release.json`](../../clusters/trust/talos/release.json).
 3. Connect only the assigned OS SSDs and the installer. Select the USB ISO
    in UEFI Boot Manager. The console should show maintenance mode at
    `10.10.0.10`. The generic discovery ISO used during the original
