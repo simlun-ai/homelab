@@ -338,8 +338,7 @@ checkout used once the installation starts.
 **Result:** Direct R2 retrieval, the retained PV and ZFS inventory, the
 live dataset checks, and wrapped ZFS and infrastructure state key recovery
 passed. The rebuild and production restore will exercise the remaining
-wrapped recovery material and encrypted state files. Production restore commands remain
-pending before the OS wipe.
+wrapped recovery material and encrypted state files.
 
 ## 3. Reinstall Trust and prepare the restore target
 
@@ -388,25 +387,49 @@ the scheduled backup and restore jobs until production verification passes.
 
 ## 4. Restore and validate production OpenBao
 
-The existing [isolated restore procedure](../../installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
-is the starting point for developing the production procedure. Record the
-exact production command, expected status, and recovery action for each stage
-before running it.
+From the workstation, set `NEW_RAFT_PV` to the newly bound production claim's
+PV name recorded in step 3. Run the experiment helper with the selected
+scheduled snapshot receipt. It prompts for the private R2 repository locator
+if `R2_REPOSITORY` is absent.
 
-The planned sequence is to validate the explicitly selected snapshot again,
-initialize and unseal the empty target with temporary in-memory credentials,
-import the Raft snapshot, then confirm that the restored server is initialized
-and sealed. The [force-restore API](https://openbao.org/docs/api/system/storage/raft/#force-restore-raft-using-a-snapshot)
-bypasses the snapshot seal-key consistency check during import. Unseal the
-restored server with the original wrapped share. Keep the original wrapped
-records and retained Raft dataset available throughout.
+```sh
+"${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B \
+  docs/experiments/trust/openbao-restore/restore-production.py \
+  --snapshot ccaf1b10c57524b7f12e4d693998b60b399c7ad88dfafa9fca330f16e552f9f1 \
+  --sha256 7be5a34ca34a24022c27c6341f72c62e01c4e545bfc40eb4bf01106f3e8ff952 \
+  --created-at 1795831212 --fresh-volume "${NEW_RAFT_PV:?set the fresh Raft PV name}"
+```
 
-Verify recovery administration and a representative workload secret without
-printing its value. Verify ESO can sync a production secret, pull the pinned
-Backup KMS image from Zot by digest, then exercise an existing Backup Transit
-key and verify the adapter endpoint. Record the snapshot ID, Raft digest,
-sealed and unsealed results, and downstream checks. Resume production clients
-and scheduled jobs after their checks pass.
+The helper revalidates the receipt and digest and reads the snapshot in memory.
+It checks the new PV, the uninitialized OpenBao version, and the server's
+RAM-backed `/tmp` for snapshot staging. It
+suspends both CronJobs and waits for held Services to lose their endpoints.
+It creates temporary initialization credentials in memory, then uses the
+[force-restore API](https://openbao.org/docs/api/system/storage/raft/#force-restore-raft-using-a-snapshot)
+to import the selected snapshot. The `PASS` line reports the snapshot ID and
+`sealed=true`. Keep the printed list of held Services for reopening traffic.
+
+If initialization ran and the helper stopped, keep the Services and CronJobs
+held. Check `make -C clusters/trust openbao-status`. If the import succeeded,
+use the source share. If a retry requires a new empty instance, quiesce the
+StatefulSet and recreate only the new claim after confirming its exact
+handle. Keep the old Raft dataset, its metadata, and the wrapped records.
+
+Unseal with `make -C clusters/trust openbao-unseal`. From the pod, verify
+recovery administration and a representative workload secret without
+printing its value. Clear the hold marker from each Service printed during
+import. For example, clear it from the internal OpenBao Service with:
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS="-n openbao patch service openbao --type=merge -p '{\"spec\":{\"selector\":{\"homelab.simlun.se/openbao-restore\":null}}}'"
+```
+
+Verify ESO can sync a production secret, pull the pinned Backup KMS image
+from Zot by digest, exercise an existing Backup Transit key, and verify the
+adapter endpoint. Recreate the [backup job credentials](../../installation/trust-openbao-backup-operations.md#configure-the-backup-repository)
+and resume the two CronJobs. Record the snapshot ID, Raft digest, seal
+transitions, and downstream checks.
 
 **Result:** Pending.
 
