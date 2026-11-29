@@ -128,6 +128,14 @@ The StatefulSet recreated it on the restored claim. OpenBao 2.7.3 then
 reported `initialized: true`, `sealed: true`, `type: shamir`, and
 `storage_type: raft`. Exit code 2 was expected for the sealed instance.
 
+The operator re-enabled the isolated restore CronJob and received
+`cronjob.batch/openbao-restore patched`.
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS="-n openbao-restore patch cronjob openbao-restore --type=merge -p '{\"spec\":{\"suspend\":false}}'"
+```
+
 ```sh
 make -C clusters/trust trust-kubectl \
   KUBECTL_ARGS='-n openbao-restore delete pod openbao-restore-0'
