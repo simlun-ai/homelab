@@ -5,6 +5,7 @@
 - [Trust Talos tooling rehearsals](talos-tooling.md) records disposable identity, config generation, 24-hour credentials and wrapped recovery exercises.
 - [Disposable Certbot staging rehearsal](acme-staging.md) records the original issuance and renewal check on `ups-aux`.
 - [ESO access check](eso-smoke.md) records the allow, deny and refresh checks against OpenBao.
+- [Trust reinstall and OpenBao restore](openbao-restore.md) tracks the production recovery experiment and the steps that will go into the permanent restore runbook.
 
 Use the [current Trust install and rebuild runbook](../../installation/02-trust.md)
 for supported commands. Offline native coverage remains in [CI](../../../ci/README.md).

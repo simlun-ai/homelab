@@ -1,0 +1,100 @@
+# Trust clean reinstall and OpenBao restore experiment
+
+**Status:** In preparation. The manual R2 backup and isolated Raft import
+passed on 2026-11-22. This exercise will verify recovery into production
+OpenBao after a clean Trust reinstall from a reviewed commit on `main`.
+
+Work through one checkpoint at a time. Record the exact commands that worked,
+the checkout revision, and a short result at each checkpoint. Keep tokens,
+unseal shares, decrypted snapshots, and workload secret values out of logs
+and the experiment record.
+
+## 1. Select the scheduled backup
+
+From the reviewed checkout on the Trust operator workstation, list the
+production CronJob and its Jobs:
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS='-n openbao get cronjob,jobs' \
+  2>&1 | tee /dev/stderr | pbcopy
+```
+
+Expect the enabled `openbao-backup` CronJob and a completed Job from the
+03:00 Europe/Stockholm schedule. Use the actual Job name with the
+[scheduled backup log checks](../../installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore).
+Record its name, the full restic ID, Raft SHA-256, and the snapshot timestamp
+from `BACKUP COMPLETE`. Record the matching scheduled isolated restore receipt
+if available. The selected backup must contain the Backup Transit key versions
+used by the existing disks.
+
+**Result:** Pending.
+
+## 2. Prepare recovery before the wipe
+
+- Retrieve the selected snapshot through read-only R2 access with the wrapped
+  reader credential and restic password. Verify the snapshot ID and completion
+  tag, the saved `metadata.json`, the OpenBao source version, and the Raft
+  digest against the receipt. Use protected memory for plaintext. Prove that
+  retrieval is independent of the running Trust Kubernetes and OpenBao
+  services. Record how to obtain the repository location during recovery.
+- Verify access to the original wrapped OpenBao unseal share and recovery
+  administration, the wrapped Talos and KMS material, the original ZFS key,
+  and both encrypted OpenTofu states and their keys. Record the encrypted
+  state revisions and the reviewed `main` commit used for installation.
+- Record the existing OpenBao and Zot PVCs, PVs, CSI volume handles and ZFS
+  datasets. Prepare a fresh production Raft claim and a rollback plan that
+  preserves the old dataset. Decide whether to reattach Zot storage or
+  preserve and republish the Backup KMS image. Record its pinned digest.
+- Review the [Trust rebuild checklist](../../installation/02-trust.md#trust-pi-rebuild-checklist).
+  Confirm the exact OS mirror members, the reset procedure, and the plan to
+  keep Backup running while its KMS endpoint is down.
+
+**Result:** Pending. Review these results and the recovery commands before
+authorizing the OS wipe.
+
+## 3. Reinstall Trust and prepare the restore target
+
+Rebuild from the recorded `main` commit. Keep the ZFS pair disconnected
+during the OS reset and install. Reconnect it to import and unlock the
+existing pool. Reconcile the encrypted infrastructure state against the new
+Kubernetes API before the workload state. Record any retained volume
+reattachment and the reviewed OpenTofu plans.
+
+Bring up the backup's OpenBao version on the fresh Raft claim. Confirm the
+actual claim and backing dataset before touching Raft. Keep production clients
+and scheduled backups away from the fresh instance until the restore is verified.
+
+**Result:** Pending.
+
+## 4. Restore and validate production OpenBao
+
+The existing [isolated restore procedure](../../installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
+is the starting point for developing the production procedure. Record the
+exact production command, expected status, and recovery action for each stage
+before running it.
+
+The planned sequence is to validate the explicitly selected snapshot again,
+initialize and unseal the empty target with temporary in-memory credentials,
+import the Raft snapshot, then confirm that the restored server is initialized
+and sealed. The [force-restore API](https://openbao.org/docs/api/system/storage/raft/#force-restore-raft-using-a-snapshot)
+bypasses the snapshot seal-key consistency check during import. Unseal the
+restored server with the original wrapped share. Keep the original wrapped
+records and retained Raft dataset available throughout.
+
+Verify recovery administration and a representative workload secret without
+printing its value. Verify ESO can sync a production secret, pull the pinned
+Backup KMS image from Zot by digest, then exercise an existing Backup Transit
+key and verify the adapter endpoint. Record the snapshot ID, Raft digest,
+sealed and unsealed results, and downstream checks. Resume production clients
+and scheduled jobs after their checks pass.
+
+**Result:** Pending.
+
+## 5. Publish the proven restore runbook
+
+After the production restore and downstream checks pass, write
+`runbooks/trust-openbao-restore.md` using the verified commands, prerequisites,
+expected outputs, and rollback steps. Link it from the Trust rebuild and backup
+operations docs. Keep failed attempts, troubleshooting history, and test
+receipts in this experiment record.

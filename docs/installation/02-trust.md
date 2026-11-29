@@ -574,6 +574,8 @@ when changing this configuration.
 
 The clean reinstall is pending. Merge the remaining cleanup and refactors
 into `main`, then record the exact `main` commit used for the rebuild.
+Track the first production restore in the
+[OpenBao restore experiment](../experiments/trust/openbao-restore.md).
 
 1. **Before wiping Trust**, finalize the production restore procedure below,
    identify a completed scheduled backup, and
