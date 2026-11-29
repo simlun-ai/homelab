@@ -400,9 +400,18 @@ loses its connection, check the console before retrying.
 Configure and test the Pi's UEFI boot order with both OS SSDs ahead of PXE.
 A controlled v1.14.5 reinstall showed that the installer updated the EFI
 default and timeout in the running OS, then the Pi restored both previous
-values across a firmware reboot. See the [Pi upgrade flow](../../runbooks/talos-upgrade.md#raspberry-pi-firmware)
-for the on-disk preference and post-boot checks. The on-disk handoff
-still needs live validation.
+values across a firmware reboot.
+
+On 2026-11-29, the [Pi upgrade flow](../../runbooks/talos-upgrade.md#raspberry-pi-firmware)
+at [`62e094c`](https://github.com/simlun-ai/homelab/commit/62e094c6371a1dee085569f91f5a100105e32fb7)
+upgraded `trust-cp1` from Talos v1.14.5 to v1.14.6. The helper wrote
+and read back the preference on the mirrored EFI partition. The Pi selected
+`Talos-v1.14.6.efi` after a power-cycle reboot without keyboard input.
+Post-boot checks verified the expected schematic, the healthy two-member OS
+mirror, both LUKS2 system volumes, and the ZFS extension. OpenBao was
+unsealed after boot and the coordinator KMS window was locked.
+The verified version and installer digest were recorded in
+[`talos/release.json`](../../clusters/trust/talos/release.json).
 
 ### Enroll the Trust ZFS key
 

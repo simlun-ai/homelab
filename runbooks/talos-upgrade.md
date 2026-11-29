@@ -55,6 +55,9 @@ The helper reads back the change and unmounts before requesting a
 power-cycle reboot. It then checks the selected EFI entry along with the
 running release and schematic.
 
+The on-disk handoff passed its first live test on Trust. See the
+[Trust verification record](../docs/installation/02-trust.md#console-and-boot-verification).
+
 Keep the console available for the first live validation on each Pi.
 If recovery is needed, hold **Space** during boot and select the previous
 normal Talos entry. If an upgrade stops before reboot, check the failing
