@@ -580,9 +580,17 @@ Track the first production restore in the
    be recovered independently of Trust. Keep the encrypted copies and
    previous state revisions available. During the outage, Backup's KMS
    endpoint is unavailable, so account for any Backup reboot.
-2. Reinstall using the [Trust Pi rebuild checklist](#trust-pi-rebuild-checklist).
-   Preserve the ZFS data disks. After installing the ZFS extension and
-   recovering the original pool key, import the existing pool without
+2. From the workstation, request a graceful shutdown of the running Trust node.
+
+   ```sh
+   make -C clusters/trust shutdown
+   ```
+
+   The command returns when Talos accepts the shutdown request. Wait for
+   Talos to halt before disconnecting both ZFS data drives. Reinstall using
+   the [Trust Pi rebuild checklist](#trust-pi-rebuild-checklist).
+   After installing the ZFS extension and recovering the original pool key,
+   import the existing pool without
    creating a new one. Decide how to handle retained Raft datasets before
    deploying OpenBao.
 3. Restore and review the encrypted state for both OpenTofu roots, then

@@ -75,10 +75,15 @@ class AdminTests(unittest.TestCase):
                 issue.call_args.kwargs, {"context": "trust", "node": "10.10.0.10"}
             )
 
-    def test_reboot_dispatches_to_trust_with_memory_only_credentials(self) -> None:
+    def test_power_actions_use_memory_only_credentials(self) -> None:
+        for action, flags in (("reboot", ["--mode=powercycle"]), ("shutdown", [])):
+            with self.subTest(action=action):
+                self.assert_power_action(action, flags)
+
+    def assert_power_action(self, action: str, flags: list[str]) -> None:
         args = [
             str(SCRIPT),
-            "reboot",
+            action,
             "--talosctl",
             "/talosctl",
             "--unwrap",
@@ -112,8 +117,8 @@ class AdminTests(unittest.TestCase):
         run.assert_called_once_with(
             [
                 "/talosctl",
-                "reboot",
-                "--mode=powercycle",
+                action,
+                *flags,
                 "--wait=false",
                 "--talosconfig",
                 "/proc/self/fd/17",
