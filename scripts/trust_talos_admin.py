@@ -137,7 +137,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=("inspect", "reboot", "scheduling-preview", "scheduling-apply"),
+        choices=(
+            "inspect",
+            "reboot",
+            "shutdown",
+            "scheduling-preview",
+            "scheduling-apply",
+        ),
     )
     parser.add_argument("--talosctl", type=Path, required=True)
     parser.add_argument("--unwrap", type=Path, required=True)
@@ -151,14 +157,15 @@ def main() -> int:
         unwrap = secrets.executable(args.unwrap, "homelab-unwrap")
         if args.action == "inspect":
             inspect(talosctl, unwrap, args.ram_root)
-        elif args.action == "reboot":
+        elif args.action in ("reboot", "shutdown"):
+            reboot_args = ["--mode=powercycle"] if args.action == "reboot" else []
             run_on_node(
                 talosctl,
                 unwrap,
                 args.ram_root,
-                ["reboot", "--mode=powercycle", "--wait=false"],
+                [args.action, *reboot_args, "--wait=false"],
             )
-            print("PASS: Talos accepted the reboot request for trust-cp1.")
+            print(f"PASS: Talos accepted the {args.action} request for trust-cp1.")
         else:
             configure_workload_scheduling(
                 talosctl,
