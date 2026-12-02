@@ -177,8 +177,8 @@ It prints only public metadata, requires the initialized private repository for
 production recovery, and never initializes a missing identity. The operator
 verified the disposable wrapper with the physical YubiKey on 2026-11-08; see the
 [verification record](../experiments/trust/bootstrap-notes.md#operating-entry-points-point-5).
-Production bundle recovery and live-node authentication were verified on Trust. See [native signing](https://github.com/siderolabs/talos/blob/v1.14.5/cmd/talosctl/cmd/mgmt/gen/crt.go)
-and [online client issuance](https://github.com/siderolabs/talos/blob/v1.14.5/cmd/talosctl/cmd/talos/config.go).
+Production bundle recovery and live-node authentication were verified on Trust. See [native signing](https://github.com/siderolabs/talos/blob/v1.14.6/cmd/talosctl/cmd/mgmt/gen/crt.go)
+and [online client issuance](https://github.com/siderolabs/talos/blob/v1.14.6/cmd/talosctl/cmd/talos/config.go).
 Kubernetes administration credential retrieval/lifetimes remain a separate
 decision after bootstrap; the Talos policy does not set Kubernetes lifetimes.
 
@@ -267,7 +267,7 @@ Existing decisions remain in this document and the [YubiKey catalogue](yubikey.m
 - [Kubernetes Secrets](https://kubernetes.io/docs/concepts/configuration/secret/).
 - [OpenBao security model](https://openbao.org/docs/internals/security/).
 - [Talos KMS reference implementation](https://github.com/siderolabs/kms-client).
-- [Talos v1.14.5 KMS client and TLS behavior](https://github.com/siderolabs/talos/blob/v1.14.5/internal/pkg/encryption/keys/kms.go).
+- [Talos v1.14.6 KMS client and TLS behavior](https://github.com/siderolabs/talos/blob/v1.14.6/internal/pkg/encryption/keys/kms.go).
 - [Talos preboot networking/DNS/NTP kernel parameters](https://github.com/siderolabs/talos/blob/v1.14.2/website/content/v1.14/reference/kernel.md).
 - [OpenBao transit API](https://openbao.org/docs/api/secret/transit/).
 

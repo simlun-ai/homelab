@@ -35,7 +35,8 @@ digest-only installer for each schematic, and the install configuration
 targets read it for a fresh install or reinstall. It stays at the last
 fully verified release during an incomplete rollout. Workstation tools and
 maintenance media have separate pins in `versions.yaml` and their checksum
-files.
+files. Follow the [version synchronization checklist](../AGENTS.md#keep-documentation-synchronized)
+when committing the release update.
 
 ## Raspberry Pi firmware
 

@@ -20,6 +20,7 @@ These instructions apply to the entire homelab repository.
 - Keep cluster names, section ordering, node roles, storage layouts, disk quantities, hardware specifications, software components, and architecture consistent wherever they appear.
 - In particular, `docs/inventory.md` and `docs/clusters.md` must use the same cluster hierarchy and ordering: **Trust**, **Backup**, **Pi**, **Metal**. These should be second-level headings (`##`) in both documents. Preserve matching names if clusters are added or renamed.
 - When a component is added, removed, renamed, or its version changed, check both `docs/components.md` and the relevant cluster documentation. A catalog entry alone does not establish that the component is deployed.
+- For a Talos release change, reconcile the cluster's `talos/release.json` reinstall record, `versions.yaml` tool and maintenance ISO pin, `toolchain.toml` client hashes, and committed ISO checksum where present. Check the component catalog and operational docs for the Talos version, bundled components, and version-specific upstream references. Keep deliberate pin differences documented and preserve dated verification records.
 - When hardware, disks, pools, or assignments change, update `docs/inventory.md` and any affected architectural descriptions in `docs/clusters.md`.
 - Resolve contradictions rather than leaving documents with competing descriptions. If the correct value cannot be established, identify the discrepancy instead of guessing.
 
