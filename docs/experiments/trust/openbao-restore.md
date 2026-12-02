@@ -342,8 +342,11 @@ wrapped recovery material and encrypted state files.
 
 ## 3. Reinstall Trust and prepare the restore target
 
-Rebuild from the recorded `main` commit. Keep the ZFS pair disconnected
-during the OS reset and install. Reconnect it to import and unlock the
+Rebuild from the recorded `main` commit. For this install, use the spare
+128 GB SSD pair recorded in the [Trust inventory](../../inventory.md#mirror-assignments).
+The workstation showed no partition entries or filesystem types for either
+selected SSD. Keep the previous OS mirror intact for rollback and keep the
+ZFS pair disconnected during the install. Reconnect it to import and unlock the
 existing pool. Reconcile the encrypted infrastructure state against the new
 Kubernetes API before the workload state. Record the reviewed OpenTofu plans.
 
