@@ -174,17 +174,20 @@ Both file checks must succeed. Preserve the archive's filenames, directories, an
    **Device Manager → Raspberry Pi Configuration → Advanced Configuration**.
    Save and verify after a cold boot. This Trust Pi previously reported
    memory TOTAL `7748` with working Ethernet and all four SSDs detected.
-2. Download and verify the ARM64 maintenance ISO. The target uses the
-   [early-network schematic](../../clusters/trust/talos/trust-cp1-early-network.schematic.yaml),
+2. Select the whole installer USB disk and unmount its partitions. The target
+   uses the [early-network schematic](../../clusters/trust/talos/trust-cp1-early-network.schematic.yaml),
    the Talos release in [versions.yaml](../../clusters/trust/versions.yaml),
    and the committed ISO SHA-256.
 
    ```sh
-   make -C clusters/trust iso
+   make -C clusters/trust iso-write DEVICE=/dev/sda
    ```
 
-   Expect `clusters/trust/boot/metal-arm64.iso`. Write it to the identified USB
-   installer and compare the written bytes over the image length. The install
+   Replace `/dev/sda` with the selected USB disk. The target downloads or
+   verifies `clusters/trust/boot/metal-arm64.iso`, clears existing disk
+   signatures and overwrites the USB using `sudo`. Expect
+   `ISO write and read-back verified`. Use `make -C clusters/trust iso` for
+   download and checksum verification alone. The install
    target combines the [RAID1 disk selection](../../clusters/trust/talos/trust-cp1-raid1.yaml)
    with the ZFS-enabled installer pinned in [`talos/release.json`](../../clusters/trust/talos/release.json).
 3. Connect only the assigned OS SSDs and the installer. Select the USB ISO

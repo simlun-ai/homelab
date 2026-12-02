@@ -44,16 +44,18 @@ the upgrade target refreshes after verification.
 make -C clusters/backup installer-image SCHEMATIC=talos/backup-cp1.schematic.yaml
 ```
 
-From the repository root, download or verify the pinned ISO. The download
-uses the workstation's `curl`:
+From the repository root, write the pinned ISO to an unmounted installer USB
+disk. Replace `/dev/sda` with the selected whole USB disk.
 
 ```sh
-make -C clusters/backup iso
+make -C clusters/backup iso-write DEVICE=/dev/sda
 ```
 
 The target uses Backup's schematic ID and Talos version pin. It writes
 `clusters/backup/boot/metal-amd64.iso` after verifying its SHA-256, or
-reuses the local ISO if it already matches.
+reuses the local ISO if it already matches. It then uses `sudo` to clear
+existing disk signatures, overwrite the USB and verify the bytes read back.
+Use `make -C clusters/backup iso` for download and checksum verification alone.
 
 The checksum was computed from the downloaded Factory ISO. Both the ISO and
 the pinned amd64 installer contain the early `ip=` argument and the

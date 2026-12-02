@@ -7,7 +7,7 @@ TOOLING := "$(SCOPE)/../common/tooling.py"
 TALOSCTL := "$(SCOPE)/bin/talosctl"
 KUBERNETES_VERSION := $(shell awk '/^kubernetes:$$/ {getline; print $$2}' "$(SCOPE)/versions.yaml")
 
-.PHONY: help tools check-tools validate schematic-id installer-image iso
+.PHONY: help tools check-tools validate schematic-id installer-image iso iso-write
 .PHONY: secrets-init install-config-validate install-config-apply install-status
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
@@ -16,6 +16,7 @@ help:
 	  'schematic-id SCHEMATIC=path: submit a public schematic and write its ID' \
 	  'installer-image SCHEMATIC=path: regenerate the ID and digest-only amd64 installer pin' \
 	  'iso: download or verify the pinned amd64 Factory ISO in boot/' \
+	  'iso-write DEVICE=/dev/sda: overwrite a USB disk with the verified ISO' \
 	  'secrets-init: generate and wrap the Backup Talos identity once' \
 	  'install-config-validate / install-config-apply: validate or install using the wrapped identity' \
 	  'install-status: verify the encrypted system volumes with an in-memory Talos client'
@@ -34,7 +35,7 @@ validate: check-tools
 	  "$$1" validate --mode metal --strict --config /dev/stdin' \
 	  bash $(TALOSCTL) "$(KUBERNETES_VERSION)" "$(SCOPE)" "$(PYTHON)" "$(SCOPE)/../../scripts/homelab/talos/install_release.py"
 
-export SCHEMATIC
+export SCHEMATIC DEVICE
 schematic-id:
 	@test -n "$$SCHEMATIC" || { echo 'Set SCHEMATIC to a public YAML file (relative to clusters/backup or absolute).' >&2; exit 2; }
 	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" -- "$$SCHEMATIC"
@@ -45,6 +46,11 @@ installer-image: schematic-id
 
 iso:
 	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --iso \
+	  --arch amd64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/backup-cp1.schematic.yaml"
+
+iso-write:
+	@test -n "$$DEVICE" || { echo 'Set DEVICE to the whole USB disk to overwrite.' >&2; exit 2; }
+	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --write-iso="$$DEVICE" \
 	  --arch amd64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/backup-cp1.schematic.yaml"
 
 secrets-init: INSTALL_ACTION := enroll
