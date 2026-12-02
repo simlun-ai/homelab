@@ -157,7 +157,7 @@ def write_iso(image: Path, device: Path) -> None:
     if kind != ["disk", "usb"]:
         raise ValueError(f"{device} must be a whole USB disk")
     mountpoints = subprocess.check_output(
-        ["lsblk", "-lnro", "MOUNTPOINTS", "--", str(device)], text=True
+        ["lsblk", "-nro", "MOUNTPOINTS", "--", str(device)], text=True
     )
     if mountpoints.strip():
         raise ValueError(f"Unmount filesystems on {device} before writing the ISO")
