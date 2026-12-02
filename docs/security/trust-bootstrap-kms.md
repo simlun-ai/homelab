@@ -52,7 +52,7 @@ core below; transport framing and worker mechanics remain proposals.
 
 ## Pinned Talos interface
 
-Inspected Talos `v1.14.5`, which depends on `kms-client v0.2.0`:
+Inspected Talos `v1.14.6`, which depends on `kms-client v0.2.0`:
 
 - `sidero.kms.KMSService` has unary `Seal` and `Unseal` RPCs.
 - Both accept `Request { string node_uuid = 1; bytes data = 2; }` and return
@@ -69,9 +69,9 @@ Inspected Talos `v1.14.5`, which depends on `kms-client v0.2.0`:
   which is insecure. Require an explicit `https://<certificate-name>:<port>`
   endpoint for the planned gRPC-over-TLS service; do not use a bare address.
 
-Sources: [Talos dependency](https://github.com/siderolabs/talos/blob/v1.14.5/go.mod),
-[client and LUKS token handling](https://github.com/siderolabs/talos/blob/v1.14.5/internal/pkg/encryption/keys/kms.go),
-[endpoint parser](https://github.com/siderolabs/talos/blob/v1.14.5/internal/pkg/endpoint/endpoint.go),
+Sources: [Talos dependency](https://github.com/siderolabs/talos/blob/v1.14.6/go.mod),
+[client and LUKS token handling](https://github.com/siderolabs/talos/blob/v1.14.6/internal/pkg/encryption/keys/kms.go),
+[endpoint parser](https://github.com/siderolabs/talos/blob/v1.14.6/internal/pkg/endpoint/endpoint.go),
 [protocol](https://github.com/siderolabs/kms-client/blob/v0.2.0/api/kms/kms.proto).
 Recheck these sources when the Trust Talos pin changes.
 
