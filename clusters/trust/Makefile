@@ -12,6 +12,7 @@ help:
 	  'schematic-id SCHEMATIC=path.yaml: write the Image Factory ID to a sibling .id file' \
 	  'installer-image SCHEMATIC=path.yaml: resolve and verify the pinned ARM64 installer' \
 	  'iso: download or verify the pinned arm64 Factory ISO in boot/' \
+	  'iso-write DEVICE=/dev/sda: overwrite a USB disk with the verified ISO' \
 	  'render: regenerate committed public Talos YAML' \
 	  'check-rendered: verify committed YAML is current' \
 	  'validate: validate a disposable control-plane config with the public patches' \
@@ -91,7 +92,7 @@ install-config-apply: check-tools check-rendered
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_config.py" \
 	  --talosctl "$(SCOPE)/bin/talosctl" --apply-install --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
 
-export SCHEMATIC
+export SCHEMATIC DEVICE
 .PHONY: schematic-id
 schematic-id:
 	@test -n "$$SCHEMATIC" || { echo 'Set SCHEMATIC to a public YAML file (relative to clusters/trust or absolute).' >&2; exit 2; }
@@ -101,9 +102,14 @@ schematic-id:
 installer-image: schematic-id
 	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --installer-image --arch arm64 --scope "$(SCOPE)" -- "$$SCHEMATIC"
 
-.PHONY: iso
+.PHONY: iso iso-write
 iso:
 	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --iso \
+	  --arch arm64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/trust-cp1-early-network.schematic.yaml"
+
+iso-write:
+	@test -n "$$DEVICE" || { echo 'Set DEVICE to the whole USB disk to overwrite.' >&2; exit 2; }
+	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --write-iso="$$DEVICE" \
 	  --arch arm64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/trust-cp1-early-network.schematic.yaml"
 
 .PHONY: zfs-key-enroll zfs-key-verify

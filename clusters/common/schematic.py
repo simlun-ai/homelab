@@ -149,24 +149,66 @@ def download_iso(source: Path, *, arch: str, scope: Path) -> Path:
     return target
 
 
+def write_iso(image: Path, device: Path) -> None:
+    device = device.resolve(strict=True)
+    kind = subprocess.check_output(
+        ["lsblk", "-dnro", "TYPE,TRAN", "--", str(device)], text=True
+    ).split()
+    if kind != ["disk", "usb"]:
+        raise ValueError(f"{device} must be a whole USB disk")
+    mountpoints = subprocess.check_output(
+        ["lsblk", "-lnro", "MOUNTPOINTS", "--", str(device)], text=True
+    )
+    if mountpoints.strip():
+        raise ValueError(f"Unmount filesystems on {device} before writing the ISO")
+
+    size = image.stat().st_size
+    print(f"Overwriting {device} with {image}", flush=True)
+    subprocess.run(["sudo", "wipefs", "--all", "--", str(device)], check=True)
+    subprocess.run(
+        [
+            "sudo",
+            "dd",
+            f"if={image}",
+            f"of={device}",
+            "bs=4M",
+            "conv=fsync",
+            "status=progress",
+        ],
+        check=True,
+    )
+    subprocess.run(["sudo", "blockdev", "--flushbufs", str(device)], check=True)
+    subprocess.run(
+        ["sudo", "cmp", "-n", str(size), "--", str(image), str(device)], check=True
+    )
+    print(f"ISO write and read-back verified for {device}.", flush=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--installer-image", action="store_true")
     action.add_argument("--iso", action="store_true")
+    action.add_argument("--write-iso", type=Path, metavar="DEVICE")
     parser.add_argument("--arch", choices=("amd64", "arm64"))
     parser.add_argument("--scope", type=Path)
     parser.add_argument("schematic", type=Path)
     args = parser.parse_args()
-    if (args.installer_image or args.iso) and (args.arch is None or args.scope is None):
-        parser.error("--installer-image and --iso require --arch and --scope")
+    if (args.installer_image or args.iso or args.write_iso) and (
+        args.arch is None or args.scope is None
+    ):
+        parser.error(
+            "--installer-image, --iso and --write-iso require --arch and --scope"
+        )
     try:
         if args.installer_image:
             output = write_installer_image(
                 args.schematic, arch=args.arch, scope=args.scope
             )
-        elif args.iso:
-            download_iso(args.schematic, arch=args.arch, scope=args.scope)
+        elif args.iso or args.write_iso:
+            image = download_iso(args.schematic, arch=args.arch, scope=args.scope)
+            if args.write_iso:
+                write_iso(image, args.write_iso)
             return 0
         else:
             output = write_id(args.schematic)
