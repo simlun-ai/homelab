@@ -259,13 +259,13 @@ can also resolve on retry.
 
 Using authenticated Talos administration, check `/proc/mdstat` for
 `[2/2] [UU]`. Check `volumestatus` for ready LUKS2 `STATE` and
-`EPHEMERAL`. For empty etcd, issue a short-lived Trust Talos client
-from the existing wrapped identity and run the following once with that
-in-memory client. If restoring existing Kubernetes state, choose the
+`EPHEMERAL`. For empty etcd, run the bootstrap target once. It recovers the
+existing wrapped identity and issues a short-lived Talos client in memory.
+If restoring existing Kubernetes state, choose the
 etcd recovery procedure before bootstrapping.
 
 ```sh
-talosctl bootstrap --endpoints 10.10.0.10 --nodes 10.10.0.10
+make -C clusters/trust bootstrap
 ```
 
 Confirm `/readyz`, node readiness, all `kube-system` pods, workload DNS, and

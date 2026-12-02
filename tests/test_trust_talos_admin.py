@@ -75,12 +75,16 @@ class AdminTests(unittest.TestCase):
                 issue.call_args.kwargs, {"context": "trust", "node": "10.10.0.10"}
             )
 
-    def test_power_actions_use_memory_only_credentials(self) -> None:
-        for action, flags in (("reboot", ["--mode=powercycle"]), ("shutdown", [])):
+    def test_node_actions_use_memory_only_credentials(self) -> None:
+        for action, flags in (
+            ("bootstrap", []),
+            ("reboot", ["--mode=powercycle", "--wait=false"]),
+            ("shutdown", ["--wait=false"]),
+        ):
             with self.subTest(action=action):
-                self.assert_power_action(action, flags)
+                self.assert_node_action(action, flags)
 
-    def assert_power_action(self, action: str, flags: list[str]) -> None:
+    def assert_node_action(self, action: str, flags: list[str]) -> None:
         args = [
             str(SCRIPT),
             action,
@@ -119,7 +123,6 @@ class AdminTests(unittest.TestCase):
                 "/talosctl",
                 action,
                 *flags,
-                "--wait=false",
                 "--talosconfig",
                 "/proc/self/fd/17",
                 "--endpoints",

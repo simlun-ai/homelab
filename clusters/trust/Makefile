@@ -18,6 +18,7 @@ help:
 	  'validate: validate a disposable control-plane config with the public patches' \
 	  'install-config-apply: install Talos on the assigned trust-cp1 OS mirror' \
 	  'install-config-validate: recover the existing Trust identity and validate the full install config' \
+	  'bootstrap: initialize etcd on a fresh Trust installation' \
 	  'admin-inspect: recover existing production authority and inspect a fresh client locally' \
 	  'reboot: reboot trust-cp1 through UEFI (open the KMS window first)' \
 	  'shutdown: request a graceful shutdown of trust-cp1' \
@@ -165,8 +166,8 @@ tofu-workload-state-recover: tofu-check
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_tofu.py" \
 	  state-recover --scope workload --ram-root "$(RAM_ROOT)" --recovery-file "$$TOFU_RECOVERY_FILE"
 
-.PHONY: reboot shutdown scheduling-preview scheduling-apply
-reboot shutdown scheduling-preview scheduling-apply: check-tools check-rendered
+.PHONY: bootstrap reboot shutdown scheduling-preview scheduling-apply
+bootstrap reboot shutdown scheduling-preview scheduling-apply: check-tools check-rendered
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_admin.py" \
 	  $@ --talosctl "$(SCOPE)/bin/talosctl" --ram-root "$(RAM_ROOT)" \
 	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"

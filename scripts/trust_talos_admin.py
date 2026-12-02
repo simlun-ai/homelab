@@ -139,6 +139,7 @@ def main() -> int:
         "action",
         choices=(
             "inspect",
+            "bootstrap",
             "reboot",
             "shutdown",
             "scheduling-preview",
@@ -157,6 +158,9 @@ def main() -> int:
         unwrap = secrets.executable(args.unwrap, "homelab-unwrap")
         if args.action == "inspect":
             inspect(talosctl, unwrap, args.ram_root)
+        elif args.action == "bootstrap":
+            run_on_node(talosctl, unwrap, args.ram_root, ["bootstrap"])
+            print("PASS: Talos accepted the bootstrap request for trust-cp1.")
         elif args.action in ("reboot", "shutdown"):
             reboot_args = ["--mode=powercycle"] if args.action == "reboot" else []
             run_on_node(
