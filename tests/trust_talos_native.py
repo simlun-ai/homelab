@@ -236,13 +236,20 @@ def main() -> None:
     with fake_responder() as respond:
 
         def wrap(
-            plaintext: bytes, _cli: str, *, record: Path, key_id: str, stderr: int
+            plaintext: bytes,
+            _cli: str,
+            *,
+            record: Path,
+            key_id: str,
+            stderr: int = subprocess.DEVNULL,
         ) -> None:
             encoded = wrapping.wrap(plaintext, key_id, FAKE_ROOT, 1, respond)
             with record.open("xb") as output:
                 output.write(encoded)
 
-        def unwrap(_cli: str, *, record: Path, key_id: str, stderr: int) -> bytes:
+        def unwrap(
+            _cli: str, *, record: Path, key_id: str, stderr: int = subprocess.DEVNULL
+        ) -> bytes:
             return wrapping.unwrap(record.read_bytes(), key_id, FAKE_ROOT, respond)
 
         with (
