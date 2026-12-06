@@ -16,7 +16,10 @@ KEY_BYTES = 32
 
 
 def recover(unwrap: str) -> bytes:
-    key = secrets.recover_bundle(unwrap, record=RECORD, key_id=KEY_ID)
+    with secrets.hsm_progress_terminal() as terminal:
+        key = secrets.recover_bundle(
+            unwrap, record=RECORD, key_id=KEY_ID, stderr=terminal
+        )
     if len(key) != KEY_BYTES:
         raise ValueError("Wrapped ZFS key must recover exactly 32 bytes")
     return key
@@ -27,7 +30,8 @@ def enroll(wrap: str, unwrap: str) -> None:
         raise FileExistsError("ZFS key record already exists")
     key = os.urandom(KEY_BYTES)
     print("Touch the YubiKey to wrap and verify the new ZFS key.", flush=True)
-    secrets.wrap_bundle(key, wrap, record=RECORD, key_id=KEY_ID)
+    with secrets.hsm_progress_terminal() as terminal:
+        secrets.wrap_bundle(key, wrap, record=RECORD, key_id=KEY_ID, stderr=terminal)
     print("Touch the YubiKey again for independent recovery.", flush=True)
     if not hmac.compare_digest(key, recover(unwrap)):
         raise ValueError("Independently recovered ZFS key did not match")

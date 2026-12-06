@@ -52,7 +52,8 @@ def initialize(talosctl: str, wrap_cli: str) -> None:
     if os.path.lexists(RECORD):
         raise FileExistsError("Talos bootstrap record already exists")
     plaintext = generate(talosctl)
-    wrap_bundle(plaintext, wrap_cli, record=RECORD, key_id=KEY_ID)
+    with hsm_progress_terminal() as terminal:
+        wrap_bundle(plaintext, wrap_cli, record=RECORD, key_id=KEY_ID, stderr=terminal)
     print("Verified encrypted Trust bootstrap record created.", file=sys.stderr)
 
 
@@ -64,7 +65,10 @@ def require_pipe() -> None:
 
 def recover(unwrap_cli: str) -> None:
     require_pipe()
-    plaintext = recover_bundle(unwrap_cli, record=RECORD, key_id=KEY_ID)
+    with hsm_progress_terminal() as terminal:
+        plaintext = recover_bundle(
+            unwrap_cli, record=RECORD, key_id=KEY_ID, stderr=terminal
+        )
     sys.stdout.buffer.write(plaintext)
     sys.stdout.buffer.flush()
 

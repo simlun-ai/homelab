@@ -121,9 +121,10 @@ def main() -> int:
             "Touch the YubiKey to recover the existing Trust bootstrap identity.",
             flush=True,
         )
-        bundle = secrets.recover_bundle(
-            unwrap, record=secrets.RECORD, key_id=secrets.KEY_ID
-        )
+        with secrets.hsm_progress_terminal() as terminal:
+            bundle = secrets.recover_bundle(
+                unwrap, record=secrets.RECORD, key_id=secrets.KEY_ID, stderr=terminal
+            )
         print("Validating the full Trust install configuration in memory.", flush=True)
         machine = generate(talosctl, bundle, "controlplane", install=True)
         validate_machine(talosctl, machine)

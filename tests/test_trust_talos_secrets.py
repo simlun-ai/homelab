@@ -5,6 +5,7 @@ import io
 import subprocess
 import sys
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
 from unittest.mock import Mock, patch
@@ -51,10 +52,12 @@ class TrustSecretsTests(unittest.TestCase):
         with (
             patch.object(module.os.path, "lexists", return_value=False),
             patch.object(module, "generate", return_value=b"disposable"),
+            patch.object(module, "hsm_progress_terminal", return_value=nullcontext(19)),
             patch.object(module.bootstrap.subprocess, "run") as run,
         ):
             module.initialize("/abs/talosctl", "/abs/homelab-wrap")
             self.assertEqual(run.call_args.kwargs["input"], b"disposable")
+            self.assertEqual(run.call_args.kwargs["stderr"], 19)
             self.assertIn("--stdin", run.call_args.args[0])
             self.assertNotIn("disposable", " ".join(run.call_args.args[0]))
 

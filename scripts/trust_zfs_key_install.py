@@ -143,9 +143,10 @@ def main() -> int:
         except ValueError as exc:
             raise secrets.PreflightError(str(exc)) from exc
         print("Touch the YubiKey to recover the Trust Talos identity.", flush=True)
-        bundle = secrets.recover_bundle(
-            unwrap, record=secrets.RECORD, key_id=secrets.KEY_ID
-        )
+        with secrets.hsm_progress_terminal() as terminal:
+            bundle = secrets.recover_bundle(
+                unwrap, record=secrets.RECORD, key_id=secrets.KEY_ID, stderr=terminal
+            )
         ca, key = recovery.talos_ca(bundle)
         client = recovery.credentials.issue(
             talosctl,

@@ -70,7 +70,10 @@ def inspect(
         "Touch the YubiKey when it flashes to recover the existing authority.",
         flush=True,
     )
-    bundle = secrets.recover_bundle(unwrap_cli, record=record, key_id=key_id)
+    with secrets.hsm_progress_terminal() as terminal:
+        bundle = secrets.recover_bundle(
+            unwrap_cli, record=record, key_id=key_id, stderr=terminal
+        )
     ca, key = recovery.talos_ca(bundle)
     client = credentials.issue(talosctl, ca, key, root, context=CONTEXT, node=node)
     info = config.validate_client(talosctl, client, CONTEXT)
