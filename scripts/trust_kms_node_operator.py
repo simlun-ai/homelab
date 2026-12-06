@@ -27,7 +27,10 @@ REMOTE = [
 
 
 def recover(unwrap: str) -> bytes:
-    key = secrets.recover_bundle(unwrap, record=RECORD, key_id=registration.KEY_ID)
+    with secrets.hsm_progress_terminal() as terminal:
+        key = secrets.recover_bundle(
+            unwrap, record=RECORD, key_id=registration.KEY_ID, stderr=terminal
+        )
     if len(key) != 32:
         raise ValueError("Unexpected node key length")
     return key
@@ -53,7 +56,10 @@ def enroll(talosctl: str, wrap: str, unwrap: str) -> None:
         raise ValueError("Pi UUID mismatch")
     key = os.urandom(32)
     print("Touch the YubiKey to wrap and verify the new node key.", flush=True)
-    secrets.wrap_bundle(key, wrap, record=RECORD, key_id=registration.KEY_ID)
+    with secrets.hsm_progress_terminal() as terminal:
+        secrets.wrap_bundle(
+            key, wrap, record=RECORD, key_id=registration.KEY_ID, stderr=terminal
+        )
     print("Touch the YubiKey again for independent recovery.", flush=True)
     if not hmac.compare_digest(key, recover(unwrap)):
         raise ValueError("Recovered key did not match")

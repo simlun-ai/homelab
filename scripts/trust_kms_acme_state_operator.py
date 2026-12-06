@@ -65,22 +65,23 @@ def exchange(command: list[str], request: bytes, *, limit: int = LIMIT) -> bytes
 def crypt(tool: str, data: bytes, *, wrap: bool, environment: str = "staging") -> bytes:
     # The pinned CLIs require pipes on their secret-bearing streams. Their own
     # record/plaintext limits bound output; no filesystem paths are supplied.
-    output = subprocess.run(
-        [
-            tool,
-            "--stdin",
-            "--stdout",
-            "--key-id",
-            profile(environment).key_id,
-            "--root-key",
-            secrets.ROOT_KEY,
-        ],
-        input=data,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        check=True,
-        timeout=180,
-    ).stdout
+    with secrets.hsm_progress_terminal() as terminal:
+        output = subprocess.run(
+            [
+                tool,
+                "--stdin",
+                "--stdout",
+                "--key-id",
+                profile(environment).key_id,
+                "--root-key",
+                secrets.ROOT_KEY,
+            ],
+            input=data,
+            stdout=subprocess.PIPE,
+            stderr=terminal,
+            check=True,
+            timeout=180,
+        ).stdout
     if not output or len(output) > (2 * LIMIT if wrap else LIMIT):
         raise ValueError("Invalid HSM output size")
     return output
@@ -205,9 +206,13 @@ def operate(
         )
         state = crypt(unwrap, previous or b"", wrap=False, environment=environment)
     print("Touch the YubiKey to recover the Cloudflare token.", flush=True)
-    token = secrets.recover_bundle(
-        unwrap, record=store / "ups-aux-cloudflare-dns-api.json", key_id=DNS_KEY_ID
-    )
+    with secrets.hsm_progress_terminal() as terminal:
+        token = secrets.recover_bundle(
+            unwrap,
+            record=store / "ups-aux-cloudflare-dns-api.json",
+            key_id=DNS_KEY_ID,
+            stderr=terminal,
+        )
     if not TOKEN.fullmatch(token):
         raise ValueError()
     if mode == "recreate":
