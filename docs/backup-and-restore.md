@@ -1,6 +1,8 @@
 # Backup and Restore
 
-Trust OpenBao backup and restore schedules are enabled. The manual rehearsal passed, and scheduled verification is pending.
+Trust OpenBao backup and restore schedules are enabled. The manual rehearsal
+passed, and a scheduled backup was restored into production on 2026-12-08.
+The first scheduled run after recovery is pending.
 
 ## Recovery goals
 
@@ -45,7 +47,7 @@ Wrapped credential records live in the private `homelab-secrets` submodule; coor
 
 ## OpenBao disaster recovery rehearsal
 
-The sole OpenBao restore test uses a second Helm release with disposable
+The recurring OpenBao restore test uses a second Helm release with disposable
 Raft storage on the existing Trust Pi Kubernetes cluster. Restore a snapshot retrieved from R2
 using the matching YubiKey-wrapped unseal material. The rehearsal verifies
 OpenBao recovery from backup on a functioning cluster. It depends on Trust
@@ -61,7 +63,10 @@ See the [Trust restore plan](installation/trust-openbao-backups.md#disaster-reco
 
 Recover/verify the [coordinator bootstrap KMS](security/security.md#trust-bootstrap-kms) before Trust system-volume unlock. Router/network, DNS, and public NTP must work independently; Internet is an accepted cold-start dependency. Coordinator-loss recovery and expired-certificate renewal must be tested without OpenBao or workstation-disk plaintext secrets. The [draft KMS recovery gate](security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate) proposes rebuilding from preserved wrapped node-key generations and lists the still-unresolved recovery copies, locations, UUID-change and LUKS-header requirements; it does not establish a working restore procedure.
 
-Coordinate [Trust installation](installation/02-trust.md), `/runbooks/operate-trust-bootstrap-kms.md`, and `/runbooks/restore-openbao.md` with the [Emergency Recovery Guide's restore outline](emergency-recovery-guide.md#restore-trust-and-openbao).
+Coordinate [Trust installation](installation/02-trust.md), the planned
+`/runbooks/operate-trust-bootstrap-kms.md`, and the
+[production OpenBao restore runbook](../runbooks/trust-openbao-restore.md),
+and the [Emergency Recovery Guide's restore outline](emergency-recovery-guide.md#restore-trust-and-openbao).
 
 After restoring OpenBao, verify transit key versions and KMS adapter readiness before starting dependent nodes. Verify snapshot coverage after transit key creation/rotation; an older snapshot may lack keys required by newer disks. The [startup dependency](security/security.md#talos-kms-adapter) must not depend on an encrypted Backup, Pi, or Metal node.
 

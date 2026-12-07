@@ -1,8 +1,9 @@
 # Trust clean reinstall and OpenBao restore experiment
 
-**Status:** In preparation. The manual R2 backup and isolated Raft import
-passed on 2026-11-22. This exercise will verify recovery into production
-OpenBao after a clean Trust reinstall from a reviewed commit on `main`.
+**Status:** Production Raft restore verified on 2026-12-08. The manual R2
+backup and isolated Raft import passed on 2026-11-22. See the
+[production restore runbook](../../../runbooks/trust-openbao-restore.md)
+for the repeatable procedure.
 
 Work through one checkpoint at a time. Record the exact commands that worked,
 the checkout revision, and a short result at each checkpoint. Keep tokens,
@@ -28,11 +29,10 @@ from `BACKUP COMPLETE`. Record the matching scheduled isolated restore receipt
 if available. The selected backup must contain the Backup Transit key versions
 used by the existing disks.
 
-**Result:** Snapshot selection pending. The latest scheduled job,
-`openbao-backup-29931960`, failed before taking a snapshot. Its OpenBao
-seal-status request received a connection refusal and the logs had no
-`BACKUP COMPLETE` receipt. The previous job, `openbao-backup-29930520`,
-completed. Its backup, retention, and repository checks passed.
+**Result:** Selected `openbao-backup-29930520`. Its backup, retention, and
+repository checks passed. The later job `openbao-backup-29931960` failed
+before taking a snapshot when its OpenBao seal-status request received a
+connection refusal. The logs had no `BACKUP COMPLETE` receipt.
 
 | Receipt field | Value |
 | --- | --- |
@@ -386,7 +386,20 @@ Keep both datasets and the captured volume metadata during recovery.
 Keep `openbao` and `openbao-https` Services away from the new pod and hold
 the scheduled backup and restore jobs until production verification passes.
 
-**Result:** Pending.
+**Result (2026-12-08):** The post-rebuild recovery checkout was `30eeb6b`.
+Trust returned `Ready` on Talos v1.14.6. The coordinator KMS window was
+locked with zero remaining time and an empty authorization list.
+`trust-data` imported automatically, both mirror members were `ONLINE`
+with zero errors, and the original key loaded from
+`file:///var/lib/trust-zfs/keys/data.key`.
+
+Each OpenTofu root recreated 12 resources with zero changes or destroys.
+The OpenEBS node label and both retained datasets were verified. Zot bound
+to the retained PV `pvc-b0e2387c-8c9e-4056-869e-7180ed1980c6`. Production
+OpenBao bound to fresh PV `pvc-b18cff96-5b7e-4934-9563-d30b354a4e05`, and
+the previous Raft dataset remained available for rollback. Both CronJobs
+were suspended with zero active runs before the import. The encrypted
+infrastructure state was published at serial 13 in state commit `23a3574`.
 
 ## 4. Restore and validate production OpenBao
 
@@ -434,12 +447,31 @@ adapter endpoint. Recreate the [backup job credentials](../../installation/trust
 and resume the two CronJobs. Record the snapshot ID, Raft digest, seal
 transitions, and downstream checks.
 
-**Result:** Pending.
+**Result (2026-12-08):** The helper verified the selected restic ID and
+Raft SHA-256 from the [scheduled backup receipt](#1-select-the-scheduled-backup)
+and the source version, OpenBao 2.7.3. It held `openbao`, `openbao-https`
+and `openbao-internal`, imported into the fresh PV, and reported
+`sealed=true`. The original wrapped share unsealed production. Before
+reopening traffic, the original bootstrap token authenticated in the pod
+and read the restored Zot publisher entry without printing its value.
+
+After all three Services were reopened, the Zot SecretStore became valid
+and the ExternalSecret reached `Ready` on reconciliation. `trust-cp1`
+pulled the pinned Zot image by digest. Restored `talos-backup` Transit v1
+encrypted and decrypted a test fixture. The `talos-backup` deployment was
+`1/1`, its certificate was `Ready`, and the Backup KMS hostname reached
+`10.10.0.202:443` with verified TLS and HTTP/2. A Backup cold boot or unlock
+through the recovered adapter remains unverified.
+
+The wrapped R2 credentials recreated both Secrets. The helper requires
+the complete restic locator, including the repository path after the
+bucket. Both schedules were resumed and showed `SUSPEND=False`. The first
+post-recovery scheduled backup and isolated restore receipts remain pending.
+The workload plan reported no changes, and encrypted workload state was
+published at serial 19 in state commit `0d566c5`.
 
 ## 5. Publish the proven restore runbook
 
-After the production restore and downstream checks pass, write
-`runbooks/trust-openbao-restore.md` using the verified commands, prerequisites,
-expected outputs, and rollback steps. Link it from the Trust rebuild and backup
-operations docs. Keep failed attempts, troubleshooting history, and test
-receipts in this experiment record.
+The [production restore runbook](../../../runbooks/trust-openbao-restore.md)
+records the prerequisites, commands, expected outputs, and rollback steps.
+Keep troubleshooting history and test receipts in this experiment record.

@@ -16,7 +16,7 @@ Later milestones; split and number their runbooks when the next step is concrete
 
 - [x] [Boot the first Backup Talos node](03-backup.md#first-encrypted-boot) through the Trust-hosted KMS adapter. Verified 2026-11-28. Return to finishing Trust.
 - [x] Verify [Trust certificate publication to OpenBao](trust-cert-manager.md#cross-cluster-certificate-delivery) through External Secrets Operator, including an update after reissuance.
-- [ ] [Reinstall Trust from `main`](02-trust.md#clean-reinstall-and-openbao-recovery) after cleanup and refactors merge, verifying OpenBao recovery from a scheduled R2 backup. The [experiment archive](../experiments/trust/README.md) holds the original notes.
+- [x] [Reinstall Trust and restore production OpenBao](02-trust.md#clean-reinstall-and-openbao-recovery) from a scheduled R2 backup. Verified 2026-12-08. See the [experiment record](../experiments/trust/openbao-restore.md) for results and follow-up checks.
 - [ ] Install Backup and its services. Verify Garage serves the certificate delivered by the factory and picks up a renewal.
 - [ ] Install Pi, its coordinator, and home automation workloads.
 - [ ] Deploy [central monitoring on Pi](../clusters.md#central-monitoring), then install lightweight collectors on Trust and Backup and verify that Pi receives metrics from both.
