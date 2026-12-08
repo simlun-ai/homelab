@@ -148,9 +148,11 @@ Both use `golden-1`. See the [OpenBao operator runbook](../installation/trust-op
 ## OpenBao backup records
 
 The [backup and restore jobs](../installation/trust-openbao-backup-operations.md)
-use the restic password and the separate R2 writer and reader records under
-`homelab/v1/trust/openbao-backup/`, wrapped with `golden-1`. The restic
-password and read-only R2 credentials are recoverable independently of OpenBao.
+use the restic password, R2 repository locator, and separate R2 writer and
+reader records under `homelab/v1/trust/openbao-backup/`, wrapped with
+`golden-1`. The locator has key ID
+`homelab/v1/trust/openbao-backup/r2-repository/r1`. Recovery can obtain the
+locator, restic password, and read-only R2 credential independently of OpenBao.
 
 ## Secrets protected through OpenBao
 

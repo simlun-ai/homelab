@@ -37,6 +37,8 @@ These instructions apply to the entire homelab repository.
 - Other `docs/security/*.md` topic files: Approved topic decisions and remaining TBD work, indexed in `docs/security/security.md`. `encrypted-record-storage.md` owns ciphertext storage and coordinator deployment. Preserve established policy and catalogue ownership while developing them.
 - `docs/backup-and-restore.md`: Authoritative backup architecture, independent recovery dependencies, and restore planning.
 - `docs/emergency-recovery-guide.md`: Single-file non-secret recovery guide; keep it usable independently of other local documents once completed.
+- `docs/experiments/`: Removable experiment records. Keep executable helpers, operational manifests, and required inputs outside this directory. Runbooks may link here for history and context. Normal operation and recovery must work if this directory is removed.
+- Give operators copy/paste commands at each runbook checkpoint. Derive routine inputs from the configuration or live system, and identify any input or confirmation the operator must supply.
 
 Use a consistent vocabulary and capitalization for cluster names and components. Preserve precise ZFS pool names, disk models, capacities, redundancy schemes, and node assignments.
 

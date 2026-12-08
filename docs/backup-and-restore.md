@@ -16,7 +16,7 @@ Recovery follows the [secret-handling boundary](security/security.md#secret-hand
 
 | Item | Requirement / open decision |
 | --- | --- |
-| Destination | Private R2 bucket with a dedicated restic repository. Account, endpoint, bucket, and repository path TBD. |
+| Destination | Private R2 bucket with a dedicated restic repository. Keep the account, endpoint, bucket, and repository path together in the wrapped locator. |
 | Encryption | Restic encrypts the repository. Keep its password independently recoverable. |
 | Transfer | Stage the Raft snapshot on Trust in bounded memory-backed storage and back it up directly to R2. |
 | Authentication | Scoped snapshot access and R2 upload credentials; provisioning and lifecycle TBD. |

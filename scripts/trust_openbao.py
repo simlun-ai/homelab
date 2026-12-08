@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+import getpass
 import hmac
 import json
 import os
@@ -46,6 +47,54 @@ BACKUP_RECORDS = {
     )
     for name in ("restic-password", "r2-writer", "r2-reader")
 }
+R2_REPOSITORY_RECORD = (
+    RECORDS / "trust-openbao-r2-repository-r1.json",
+    "homelab/v1/trust/openbao-backup/r2-repository/r1",
+)
+R2_BUCKET = r"s3:https://[a-f0-9]{32}(?:\.eu)?\.r2\.cloudflarestorage\.com/[a-z0-9-]+"
+
+
+def repository_locator(value: str) -> str:
+    if not re.fullmatch(R2_BUCKET + r"(?:/[A-Za-z0-9_-]+)+", value):
+        raise secrets.PreflightError(
+            "Use the complete private R2 restic repository URL."
+        )
+    return value
+
+
+def recover_repository(unwrap: str, tty: int) -> str:
+    override = os.environ.get("R2_REPOSITORY")
+    if override:
+        return repository_locator(override)
+    record, key_id = R2_REPOSITORY_RECORD
+    secrets.require_private_repository(record=record)
+    if not record.is_file() or record.is_symlink():
+        raise secrets.PreflightError(
+            "Enroll or recover the wrapped Trust R2 locator first."
+        )
+    print("Touch the YubiKey to recover the R2 repository locator.", flush=True)
+    value = secrets.recover_bundle(unwrap, record=record, key_id=key_id, stderr=tty)
+    return repository_locator(value.decode("ascii"))
+
+
+def enroll_repository(value: str, tty: int) -> None:
+    locator = repository_locator(value)
+    path, key_id = R2_REPOSITORY_RECORD
+    secrets.require_private_repository(record=path)
+    bin_dir = Path(sys.executable).parent
+    unwrap = secrets.executable(bin_dir / "homelab-unwrap", "homelab-unwrap")
+    plaintext = locator.encode("ascii")
+    if not os.path.lexists(path):
+        wrap = secrets.executable(bin_dir / "homelab-wrap", "homelab-wrap")
+        print("Touch the YubiKey to wrap the R2 repository locator.", flush=True)
+        secrets.wrap_bundle(plaintext, wrap, record=path, key_id=key_id, stderr=tty)
+    print("Touch the YubiKey to verify the wrapped R2 repository locator.", flush=True)
+    recovered = secrets.recover_bundle(unwrap, record=path, key_id=key_id, stderr=tty)
+    if not hmac.compare_digest(plaintext, recovered):
+        raise secrets.PreflightError(
+            "The existing wrapped R2 locator differs from the input."
+        )
+    print(f"PASS: verified {path.name}.", flush=True)
 
 
 def restart(kube: list[str], fd: int) -> None:
@@ -316,12 +365,7 @@ def unseal(
 
 
 def restore_credentials(kubectl: list[str], fd: int, unwrap: str, tty: int) -> None:
-    repository = os.environ.get("R2_REPOSITORY", "")
-    if not re.fullmatch(
-        r"s3:https://[a-f0-9]{32}(?:\.eu)?\.r2\.cloudflarestorage\.com/[a-z0-9-]+(?:/[A-Za-z0-9_-]+)+",
-        repository,
-    ):
-        raise ValueError("Specify the private R2 repository URL")
+    repository = recover_repository(unwrap, tty)
     wrapped: dict[str, bytes] = {}
     for name, (record, key_id) in BACKUP_RECORDS.items():
         secrets.require_private_repository(record=record)
@@ -433,6 +477,8 @@ def main() -> int:
             "restore-unseal",
             "restore-shell",
             "jobs-credentials",
+            "jobs-repository-enroll",
+            "jobs-repository-capture",
             "backup-init-repo",
             "backup-auth",
             "kms-auth",
@@ -445,6 +491,16 @@ def main() -> int:
     try:
         secrets.harden()
         os.umask(0o077)
+        if args.action == "jobs-repository-enroll":
+            with open("/dev/tty", "w", encoding="utf-8") as tty:
+                value = getpass.getpass("Private R2 bucket or restic URL: ", stream=tty)
+                value = value.strip().rstrip("/")
+                if value.startswith("https://"):
+                    value = "s3:" + value
+                if re.fullmatch(R2_BUCKET, value):
+                    value += "/trust-openbao"
+                enroll_repository(value, tty.fileno())
+            return 0
         if args.action in ("initialize", "unseal", "restore-unseal"):
             for record, _ in (UNSEAL, ROOT_TOKEN):
                 secrets.require_private_repository(record=record)
@@ -452,6 +508,25 @@ def main() -> int:
         kubeconfig = tofu.get_kubeconfig(args.ram_root)
         with tofu.recovery.config.memory_file(kubeconfig) as fd:
             kube = [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}"]
+            if args.action == "jobs-repository-capture":
+                encoded = secrets.capture_bundle(
+                    [
+                        *kube,
+                        "-n",
+                        "openbao-restore",
+                        "get",
+                        "secret",
+                        "openbao-restore-r2",
+                        "-o",
+                        "jsonpath={.data.repository}",
+                    ],
+                    pass_fds=(fd,),
+                    timeout=30,
+                )
+                value = base64.b64decode(encoded, validate=True).decode("ascii")
+                with open("/dev/tty", "w", encoding="utf-8") as tty:
+                    enroll_repository(value, tty.fileno())
+                return 0
             if args.action == "kubectl":
                 argv = shlex.split(os.environ.get("KUBECTL_ARGS", ""))
                 return subprocess.run(
@@ -537,6 +612,9 @@ def main() -> int:
                     unseal(command, fd, unwrap, tty.fileno(), RESTORE_TLS_OPTIONS)
                 else:
                     unseal(command, fd, unwrap, tty.fileno())
+    except secrets.PreflightError as exc:
+        print(f"Trust OpenBao preflight failed. {exc}", file=sys.stderr)
+        return 1
     except (
         OSError,
         RuntimeError,

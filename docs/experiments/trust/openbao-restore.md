@@ -355,7 +355,7 @@ Kubernetes API before the workload state. Record the reviewed OpenTofu plans.
 After importing and unlocking `trust-data` and applying the infrastructure
 root, confirm the Zot dataset is present and the OpenEBS node label matches
 its PV affinity. Before applying the workload root, create the
-[Zot reattachment manifest](openbao-restore/zot-retained.yaml) on the rebuilt API.
+[Zot reattachment manifest](../../../clusters/trust/recovery/zot-retained.yaml) on the rebuilt API.
 It reconstructs the `ZFSVolume` and creates a `Retain` PV reserved for Zot's
 StatefulSet claim. Its CSI handle points at the existing dataset. The volume
 record starts in the captured `Ready` state. Kubernetes assigns the new
@@ -363,7 +363,7 @@ claim UID when the StatefulSet creates its claim.
 
 ```sh
 make -C clusters/trust trust-kubectl \
-  KUBECTL_ARGS='create -f docs/experiments/trust/openbao-restore/zot-retained.yaml'
+  KUBECTL_ARGS="create -f '$PWD/clusters/trust/recovery/zot-retained.yaml'"
 ```
 
 After workload apply, expect `zot/zot-pvc-zot-0` to bind to the retained
@@ -379,7 +379,7 @@ Bring up OpenBao 2.7.3 on a newly provisioned Raft claim. Verify
 `pvc-587ad968-6542-4a8c-92ae-70dd09902cb6` before initializing it. Keep
 the old dataset on `trust-data` and record the new handle.
 
-Keep the [old OpenBao volume manifest](openbao-restore/openbao-rollback.yaml)
+Keep the [old OpenBao volume manifest](../../../clusters/trust/recovery/openbao-rollback.yaml)
 for rollback. Use it only if deliberately switching the StatefulSet back
 to its old claim after quiescing OpenBao and preserving the fresh dataset.
 Keep both datasets and the captured volume metadata during recovery.
@@ -403,18 +403,10 @@ infrastructure state was published at serial 13 in state commit `23a3574`.
 
 ## 4. Restore and validate production OpenBao
 
-From the workstation, set `NEW_RAFT_PV` to the newly bound production claim's
-PV name recorded in step 3. Run the experiment helper with the selected
-scheduled snapshot receipt. It prompts for the private R2 repository locator
-if `R2_REPOSITORY` is absent.
-
-```sh
-"${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B \
-  docs/experiments/trust/openbao-restore/restore-production.py \
-  --snapshot ccaf1b10c57524b7f12e4d693998b60b399c7ad88dfafa9fca330f16e552f9f1 \
-  --sha256 7be5a34ca34a24022c27c6341f72c62e01c4e545bfc40eb4bf01106f3e8ff952 \
-  --created-at 1795831212 --fresh-volume "${NEW_RAFT_PV:?set the fresh Raft PV name}"
-```
+For the first production restore, the operator supplied the scheduled
+snapshot receipt and the newly bound PV from step 3. The operational
+[import command](../../../runbooks/trust-openbao-restore.md#import-and-unseal)
+now derives those inputs from restic and the live claim.
 
 The helper revalidates the receipt and digest and reads the snapshot in memory.
 It checks the new PV, the uninitialized OpenBao version, and the server's
