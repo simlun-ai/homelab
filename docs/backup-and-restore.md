@@ -16,7 +16,7 @@ Recovery follows the [secret-handling boundary](security/security.md#secret-hand
 
 | Item | Requirement / open decision |
 | --- | --- |
-| Destination | Private R2 bucket with a dedicated restic repository. Keep the account, endpoint, bucket, and repository path together in the wrapped locator. |
+| Destination | Private R2 bucket with a dedicated restic repository. The account, endpoint, bucket, and repository path are wrapped together in `secrets/wrapped/trust-openbao-r2-repository-r1.json` at the pinned private submodule revision. |
 | Encryption | Restic encrypts the repository. Keep its password independently recoverable. |
 | Transfer | Stage the Raft snapshot on Trust in bounded memory-backed storage and back it up directly to R2. |
 | Authentication | Scoped snapshot access and R2 upload credentials; provisioning and lifecycle TBD. |
@@ -33,7 +33,7 @@ Use the [YubiKey or offline golden-key path](security/security.md#core-secret-fo
 
 | Material | Needed for / independence requirement |
 | --- | --- |
-| R2 restore credentials and wrapped payload | Retrieve snapshots before OpenBao is restored; R2 cannot hold the only copy of its own access payload. |
+| Wrapped R2 repository locator, read-only credential, and restic password | Retrieve snapshots before OpenBao is restored. Keep these records accessible independently of Trust and R2. |
 | OpenBao unseal/recovery material and wrapped payload | Access restored data without the original Trust instance or disks. |
 | Restic repository password | Recover independently before opening an R2 or offline repository copy. |
 | Disk-unlock material | Access surviving or replacement storage without relying on that storage already being unlocked. |

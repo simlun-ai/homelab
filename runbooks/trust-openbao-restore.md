@@ -8,20 +8,21 @@ for the Talos install.
 
 ## Prepare independent recovery
 
-Initialize the pinned submodules and tools. Use the designated sibling
-`../homelab-opentofu-state` checkout with both encrypted Trust state files.
+Initialize the pinned submodules and tools. The pinned `secrets/wrapped`
+revision supplies `trust-openbao-r2-repository-r1.json`. The recovery and
+job credential commands unwrap that record with the YubiKey. Use the
+designated sibling `../homelab-opentofu-state` checkout with both encrypted
+Trust state files.
 
 ```sh
-git submodule update --init -- tools/homelab-hsm secrets/wrapped
-make -C support/hsm tools
-make -C clusters/trust tools tofu-tools
-git rev-parse HEAD
-git -C ../homelab-opentofu-state status --short --branch
-docker pull "$(python3 -c 'import json; print(json.load(open("clusters/trust/tofu-workload/openbao-jobs-tools.json"))["restic"]["image"])')"
+git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
+  make -C support/hsm tools &&
+  make -C clusters/trust tools tofu-tools &&
+  git rev-parse HEAD &&
+  git -C ../homelab-opentofu-state status --short --branch &&
+  docker pull "$(python3 -c 'import json; print(json.load(open("clusters/trust/tofu-workload/openbao-jobs-tools.json"))["restic"]["image"])')"
 ```
 
-If the R2 locator has yet to be wrapped, see
-[enroll the R2 locator](../docs/installation/trust-openbao-backup-operations.md#enroll-the-r2-locator).
 Ensure the wrapped Talos, coordinator KMS, ZFS, OpenBao and R2 records are
 available independently of the running cluster.
 
@@ -30,7 +31,7 @@ restic password. This command works with Trust offline and prints the full
 snapshot ID, Raft digest, source timestamp and OpenBao version.
 
 ```sh
-make -C clusters/trust openbao-restore-plan
+env -u R2_REPOSITORY make -C clusters/trust openbao-restore-plan
 ```
 
 Record the receipt and verify it covers the Transit key versions required by
@@ -43,7 +44,7 @@ backup, enter its full ID at a local prompt:
   printf '%s' 'Full restic snapshot ID: '
   IFS= read -r OPENBAO_RESTORE_SNAPSHOT && test -n "$OPENBAO_RESTORE_SNAPSHOT" || exit 1
   export OPENBAO_RESTORE_SNAPSHOT
-  make -C clusters/trust openbao-restore-plan
+  env -u R2_REPOSITORY make -C clusters/trust openbao-restore-plan
 )
 ```
 
@@ -199,7 +200,7 @@ checks the snapshot receipt, digest, OpenBao version, uninitialized claim and
 pod tmpfs. It suspends jobs and holds the Services before initialization.
 
 ```sh
-make -C clusters/trust openbao-restore-production
+env -u R2_REPOSITORY make -C clusters/trust openbao-restore-production
 ```
 
 If you selected an earlier backup above, use this command instead and enter
@@ -210,7 +211,7 @@ the same full ID:
   printf '%s' 'Full restic snapshot ID: '
   IFS= read -r OPENBAO_RESTORE_SNAPSHOT && test -n "$OPENBAO_RESTORE_SNAPSHOT" || exit 1
   export OPENBAO_RESTORE_SNAPSHOT
-  make -C clusters/trust openbao-restore-production
+  env -u R2_REPOSITORY make -C clusters/trust openbao-restore-production
 )
 ```
 
@@ -300,7 +301,7 @@ Recreate the backup writer and restore reader Secrets from the wrapped
 records. Then resume the schedules.
 
 ```sh
-make -C clusters/trust openbao-jobs-credentials
+env -u R2_REPOSITORY make -C clusters/trust openbao-jobs-credentials
 ```
 
 ```sh

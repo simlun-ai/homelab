@@ -151,8 +151,10 @@ The [backup and restore jobs](../installation/trust-openbao-backup-operations.md
 use the restic password, R2 repository locator, and separate R2 writer and
 reader records under `homelab/v1/trust/openbao-backup/`, wrapped with
 `golden-1`. The locator has key ID
-`homelab/v1/trust/openbao-backup/r2-repository/r1`. Recovery can obtain the
-locator, restic password, and read-only R2 credential independently of OpenBao.
+`homelab/v1/trust/openbao-backup/r2-repository/r1` and lives at
+`secrets/wrapped/trust-openbao-r2-repository-r1.json` in the pinned private
+submodule. Recovery can obtain the locator, restic password, and read-only
+R2 credential independently of OpenBao.
 
 ## Secrets protected through OpenBao
 

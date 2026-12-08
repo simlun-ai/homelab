@@ -188,8 +188,9 @@ a connection to Kubernetes or OpenBao and kept decrypted files in memory.
 The first attempt stopped at URL validation. While Trust was reachable, the
 operator loaded the exact `repository` field from the
 `openbao-restore-r2` Secret into `R2_REPOSITORY` without displaying it.
-Keep that locator in private recovery notes so it is available during an
-outage. The first dump then failed with the source directory in the paths.
+The locator is now wrapped and pinned in `secrets/wrapped`; the production
+helper recovers it independently of the cluster. The first dump then failed
+with the source directory in the paths.
 The working command uses `/metadata.json` and `/raft.snap` from the root
 of the restic snapshot.
 
@@ -455,9 +456,9 @@ encrypted and decrypted a test fixture. The `talos-backup` deployment was
 `10.10.0.202:443` with verified TLS and HTTP/2. A Backup cold boot or unlock
 through the recovered adapter remains unverified.
 
-The wrapped R2 credentials recreated both Secrets. The helper requires
-the complete restic locator, including the repository path after the
-bucket. Both schedules were resumed and showed `SUSPEND=False`. The first
+The wrapped R2 credentials recreated both Secrets. At the time, the operator
+supplied the complete restic locator, including the repository path after
+the bucket. Both schedules were resumed and showed `SUSPEND=False`. The first
 post-recovery scheduled backup and isolated restore receipts remain pending.
 The workload plan reported no changes, and encrypted workload state was
 published at serial 19 in state commit `0d566c5`.

@@ -33,6 +33,20 @@ make -C clusters/trust tofu-workload-apply
 
 ## Configure the backup repository
 
+For the existing Trust repository, use the locator, password, and R2 access
+records from the pinned private submodule. This recreates both Kubernetes
+Secrets and leaves the existing restic repository in place.
+
+```sh
+git submodule update --init -- secrets/wrapped &&
+  env -u R2_REPOSITORY make -C clusters/trust openbao-jobs-credentials
+```
+
+Expect `Configured openbao/openbao-backup-r2.` and
+`Configured openbao-restore/openbao-restore-r2.`
+
+### Provision a new repository
+
 In Cloudflare R2, create a dedicated private bucket and two bucket-scoped
 S3 credentials. Give the writer Object Read & Write and the reader Object
 Read only. Wrap the repository locator, both key pairs, and the restic
@@ -88,6 +102,9 @@ git -C secrets/wrapped add -- trust-openbao-restic-password-r1.json \
 
 ### Enroll the R2 locator
 
+Use this one-time procedure for a new repository or when migrating a
+deployment that has yet to pin a wrapped locator.
+
 For an existing deployment with a working `openbao-restore-r2` Secret,
 capture and wrap its exact locator on the operator workstation. The value
 stays in memory during the operation.
@@ -117,11 +134,11 @@ git -C secrets/wrapped add -- trust-openbao-r2-repository-r1.json &&
   git add -- secrets/wrapped
 ```
 
-Configure the two Kubernetes Secrets from the wrapped records and bootstrap
-the snapshot-only OpenBao identity for an initial deployment.
+After pinning the records for a new deployment, run the
+[credential setup above](#configure-the-backup-repository) and bootstrap
+the snapshot-only OpenBao identity.
 
 ```sh
-make -C clusters/trust openbao-jobs-credentials
 make -C clusters/trust openbao-backup-auth
 ```
 

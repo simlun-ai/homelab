@@ -17,7 +17,7 @@ All entries must be non-secret.
 | Snapshot OpenBao version, ARM64 Pi and workstation recovery images/tools; independent acquisition locations | TBD. |
 | OpenBao rehearsal namespace, storage and memory limits, and tested restore procedure | TBD. |
 | Tool and backup integrity/checksum verification | TBD. |
-| R2 account, endpoint, bucket, object convention; snapshot selection | TBD. |
+| R2 locator and snapshot selection | Recover `secrets/wrapped/trust-openbao-r2-repository-r1.json` from the pinned private submodule or its offline copy. It contains the complete restic locator. The restore helper selects the latest completed Trust snapshot by default and verifies its receipt and digest. |
 | Additional backup-encryption details | TBD. |
 | Independent encrypted-payload references | Wrapped records in the private `secrets/wrapped/` submodule, with public manifest `secrets/manifest.json` in the parent clone. OpenBao Shamir seal: one share, threshold one; identifier `homelab/v1/trust/openbao-unseal/share-1/r1`. Wrapped share file `trust-openbao-unseal-share-1-r1.json`. Bootstrap root token file `trust-openbao-initial-root-token-r1.json` is held separately. Recovery administration credential TBD. Accessible without Trust, GitHub, or existing R2 credentials. |
 | Golden-key retrieval procedure reference | Level 1 Password Management system; exact retrieval steps outside this repository. Never record the key here. |
@@ -103,7 +103,7 @@ Preserve the existing `trust-data` pool and its separate wrapped key.
 
 OpenBao backups are online Raft snapshots backed up with restic by a job inside Trust directly to Cloudflare R2. The [scheduled rehearsal](installation/trust-openbao-backup-operations.md) restores into a disposable instance on a functioning Trust cluster. For a rebuilt Trust cluster, follow the [production restore runbook](../runbooks/trust-openbao-restore.md). Start with the OpenBao version recorded for the snapshot and independently obtainable tools.
 
-1. Recover R2 access and any wrapped/decryption material.
+1. Make the pinned wrapped R2 locator, reader credential, and restic password available on the workstation. The production restore helper unwraps them to retrieve the snapshot.
 2. Select a snapshot and validate its recorded identity/integrity; do not stage it on workstation disk.
 3. For the rehearsal, start a single-replica OpenBao instance in a dedicated Trust namespace with separate disposable Raft storage and a loopback-only API. Keep production OpenBao on its existing claim. Use authenticated Kubernetes exec and keep the rehearsal isolated from production integrations. Exact launch commands and resource sizing remain TBD.
 4. For production recovery, use a fresh Raft claim and hold traffic and jobs. The restore helper initializes the claim with temporary credentials in memory, force-imports the verified snapshot and checks that OpenBao is sealed. For either restore, use the matching protected unseal material. In production, recover and submit the original share in memory with the workstation helper and a touched YubiKey.
