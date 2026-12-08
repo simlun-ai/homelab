@@ -36,7 +36,6 @@ help:
 	  'openbao-restart: replace the production pod and wait for its container' \
 	  'openbao-restore-unseal / openbao-restore-shell: inspect a restored backup' \
 	  'openbao-jobs-credentials / openbao-backup-auth / openbao-backup-init-repo: set up scheduled backups' \
-	  'openbao-jobs-repository-capture / openbao-jobs-repository-enroll: wrap the R2 locator' \
 	  'openbao-restore-plan / openbao-restore-production / openbao-restore-verify: recover production OpenBao' \
 	  'openbao-kms-auth KMS_CLUSTER=backup: configure Transit and Kubernetes login' \
 	  'openbao-secrets-bootstrap: configure workload KV and ESO access' \
@@ -191,9 +190,7 @@ trust-kubectl: check-tools
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao.py" kubectl --ram-root "$(RAM_ROOT)"
 
 .PHONY: openbao-secrets-bootstrap openbao-secrets-check openbao-secrets-seed
-.PHONY: openbao-jobs-repository-enroll openbao-jobs-repository-capture
-openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-kms-auth openbao-secrets-bootstrap openbao-jobs-repository-capture: check-tools
-openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-kms-auth openbao-secrets-bootstrap openbao-jobs-repository-capture openbao-jobs-repository-enroll:
+openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-kms-auth openbao-secrets-bootstrap: check-tools
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao.py" \
 	  $(patsubst openbao-%,%,$@) --ram-root "$(RAM_ROOT)"
 
