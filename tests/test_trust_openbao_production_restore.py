@@ -86,15 +86,16 @@ class RestoreSelectionTests(unittest.TestCase):
             restore.target(["kubectl"], 3)
         get.assert_called_once()
 
-    def test_recovers_wrapped_locator_without_an_override(self) -> None:
+    def test_prefers_wrapped_locator_over_legacy_environment_value(self) -> None:
         locator = (
             f"s3:https://{'0' * 32}.r2.cloudflarestorage.com/example/trust-openbao"
         )
+        legacy = locator.replace("/example/", "/legacy/")
         with TemporaryDirectory() as directory:
             record = Path(directory) / "fixture.json"
             record.touch()
             with (
-                patch.dict(os.environ, {"R2_REPOSITORY": ""}),
+                patch.dict(os.environ, {"R2_REPOSITORY": legacy}),
                 patch.object(openbao, "R2_REPOSITORY_RECORD", (record, "fixture")),
                 patch.object(openbao.secrets, "require_private_repository"),
                 patch.object(
@@ -104,6 +105,18 @@ class RestoreSelectionTests(unittest.TestCase):
             ):
                 self.assertEqual(openbao.recover_repository("unwrap", 3), locator)
             self.assertNotIn(locator, output.getvalue())
+
+    def test_accepts_legacy_locator_when_wrapped_record_is_absent(self) -> None:
+        legacy = f"s3:https://{'0' * 32}.r2.cloudflarestorage.com/legacy/trust-openbao"
+        with TemporaryDirectory() as directory:
+            record = Path(directory) / "missing.json"
+            with (
+                patch.dict(os.environ, {"R2_REPOSITORY": legacy}),
+                patch.object(openbao, "R2_REPOSITORY_RECORD", (record, "fixture")),
+                patch.object(openbao.secrets, "recover_bundle") as recover,
+            ):
+                self.assertEqual(openbao.recover_repository("unwrap", 3), legacy)
+            recover.assert_not_called()
 
     @staticmethod
     def responses(*, raft: bytes = RAFT) -> list[bytes]:

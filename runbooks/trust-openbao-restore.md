@@ -31,7 +31,7 @@ restic password. This command works with Trust offline and prints the full
 snapshot ID, Raft digest, source timestamp and OpenBao version.
 
 ```sh
-env -u R2_REPOSITORY make -C clusters/trust openbao-restore-plan
+make -C clusters/trust openbao-restore-plan
 ```
 
 Record the receipt and verify it covers the Transit key versions required by
@@ -44,7 +44,7 @@ backup, enter its full ID at a local prompt:
   printf '%s' 'Full restic snapshot ID: '
   IFS= read -r OPENBAO_RESTORE_SNAPSHOT && test -n "$OPENBAO_RESTORE_SNAPSHOT" || exit 1
   export OPENBAO_RESTORE_SNAPSHOT
-  env -u R2_REPOSITORY make -C clusters/trust openbao-restore-plan
+  make -C clusters/trust openbao-restore-plan
 )
 ```
 
@@ -200,7 +200,7 @@ checks the snapshot receipt, digest, OpenBao version, uninitialized claim and
 pod tmpfs. It suspends jobs and holds the Services before initialization.
 
 ```sh
-env -u R2_REPOSITORY make -C clusters/trust openbao-restore-production
+make -C clusters/trust openbao-restore-production
 ```
 
 If you selected an earlier backup above, use this command instead and enter
@@ -211,7 +211,7 @@ the same full ID:
   printf '%s' 'Full restic snapshot ID: '
   IFS= read -r OPENBAO_RESTORE_SNAPSHOT && test -n "$OPENBAO_RESTORE_SNAPSHOT" || exit 1
   export OPENBAO_RESTORE_SNAPSHOT
-  env -u R2_REPOSITORY make -C clusters/trust openbao-restore-production
+  make -C clusters/trust openbao-restore-production
 )
 ```
 
@@ -301,7 +301,7 @@ Recreate the backup writer and restore reader Secrets from the wrapped
 records. Then resume the schedules.
 
 ```sh
-env -u R2_REPOSITORY make -C clusters/trust openbao-jobs-credentials
+make -C clusters/trust openbao-jobs-credentials
 ```
 
 ```sh

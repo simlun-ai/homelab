@@ -63,10 +63,9 @@ def repository_locator(value: str) -> str:
 
 
 def recover_repository(unwrap: str, tty: int) -> str:
-    override = os.environ.get("R2_REPOSITORY")
-    if override:
-        return repository_locator(override)
     record, key_id = R2_REPOSITORY_RECORD
+    if not os.path.lexists(record) and (legacy := os.environ.get("R2_REPOSITORY")):
+        return repository_locator(legacy)
     secrets.require_private_repository(record=record)
     if not record.is_file() or record.is_symlink():
         raise secrets.PreflightError(

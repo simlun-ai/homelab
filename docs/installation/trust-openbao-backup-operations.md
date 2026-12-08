@@ -34,12 +34,13 @@ make -C clusters/trust tofu-workload-apply
 ## Configure the backup repository
 
 For the existing Trust repository, use the locator, password, and R2 access
-records from the pinned private submodule. This recreates both Kubernetes
-Secrets and leaves the existing restic repository in place.
+records from the pinned private submodule. The wrapped locator takes precedence
+over a legacy `R2_REPOSITORY` setting. This recreates both Kubernetes Secrets
+and leaves the existing restic repository in place.
 
 ```sh
 git submodule update --init -- secrets/wrapped &&
-  env -u R2_REPOSITORY make -C clusters/trust openbao-jobs-credentials
+  make -C clusters/trust openbao-jobs-credentials
 ```
 
 Expect `Configured openbao/openbao-backup-r2.` and
