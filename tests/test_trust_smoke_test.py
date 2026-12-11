@@ -1,5 +1,6 @@
 """Offline regression checks for Trust smoke test decisions and reporting."""
 
+import sys
 import unittest
 from contextlib import ExitStack, redirect_stdout
 from datetime import UTC, datetime, timedelta
@@ -7,7 +8,17 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-import trust_smoke_test as smoke
+sys.path.insert(
+    0, str(Path(__file__).resolve().parents[1] / "clusters/trust/smoke-tests")
+)
+import cluster_services  # noqa: E402
+import lan_endpoints  # noqa: E402
+import talos_and_kubernetes  # noqa: E402
+from openbao_backups import SCHEDULED_AT, scheduled_job_result  # noqa: E402
+from run_smoke_tests import run_checks  # noqa: E402
+from smoke_support import TrustSession  # noqa: E402
+
+import trust_tofu as tofu  # noqa: E402
 
 NOW = datetime(2026, 12, 12, 10, tzinfo=UTC)
 CRONJOB: dict[str, object] = {
@@ -22,7 +33,7 @@ def job(
     return {
         "metadata": {
             "annotations": {
-                smoke.SCHEDULED_AT: (NOW - timedelta(hours=hours_ago)).isoformat()
+                SCHEDULED_AT: (NOW - timedelta(hours=hours_ago)).isoformat()
             }
             if scheduled
             else {},
@@ -36,7 +47,7 @@ class ScheduledJobTests(unittest.TestCase):
     def test_passes_a_recent_completed_job_during_the_next_run(self) -> None:
         jobs = [job(0, "Running"), job(24, "Complete")]
         self.assertEqual(
-            smoke.scheduled_job_result(CRONJOB, jobs, NOW),
+            scheduled_job_result(CRONJOB, jobs, NOW),
             "24.0h since scheduled start",
         )
 
@@ -47,41 +58,37 @@ class ScheduledJobTests(unittest.TestCase):
             job(24, "Complete"),
         ]
         with self.assertRaisesRegex(AssertionError, "Latest scheduled Job failed"):
-            smoke.scheduled_job_result(CRONJOB, jobs, NOW)
+            scheduled_job_result(CRONJOB, jobs, NOW)
 
     def test_missing_current_cronjob_history_fails(self) -> None:
         with self.assertRaisesRegex(AssertionError, "No finished Job"):
-            smoke.scheduled_job_result(
-                CRONJOB, [job(2, "Complete", uid="replaced")], NOW
-            )
+            scheduled_job_result(CRONJOB, [job(2, "Complete", uid="replaced")], NOW)
 
     def test_stale_success_fails(self) -> None:
         with self.assertRaisesRegex(AssertionError, "freshness window"):
-            smoke.scheduled_job_result(CRONJOB, [job(28, "Complete")], NOW)
+            scheduled_job_result(CRONJOB, [job(28, "Complete")], NOW)
 
     def test_suspended_cronjob_fails(self) -> None:
         suspended = CRONJOB | {"spec": {"suspend": True}}
         with self.assertRaisesRegex(AssertionError, "CronJob is suspended"):
-            smoke.scheduled_job_result(suspended, [job(2, "Complete")], NOW)
+            scheduled_job_result(suspended, [job(2, "Complete")], NOW)
 
 
 class RuntimeSmokeTests(unittest.TestCase):
     def test_one_talos_client_supplies_kubernetes_credentials(self) -> None:
         with (
             ExitStack() as stack,
-            patch.object(smoke.tofu.recovery.secrets, "harden"),
+            patch.object(tofu.recovery.secrets, "harden"),
+            patch.object(tofu, "get_talos_client", return_value=b"talos") as issue,
             patch.object(
-                smoke.tofu, "get_talos_client", return_value=b"talos"
-            ) as issue,
-            patch.object(
-                smoke.tofu, "kubeconfig_from_talos_client", return_value=b"kube"
+                tofu, "kubeconfig_from_talos_client", return_value=b"kube"
             ) as kubeconfig,
             patch.object(
-                smoke.tofu.recovery.secrets, "capture_bundle", return_value=b"ok"
+                tofu.recovery.secrets, "capture_bundle", return_value=b"ok"
             ) as run,
             redirect_stdout(StringIO()),
         ):
-            session = smoke.TrustSession()
+            session = TrustSession()
             session.connect(stack, Path("/dev/shm"))
             self.assertEqual(session.kubectl("get", "--raw=/readyz"), b"ok")
             self.assertEqual(session.talos("read", "/proc/mdstat"), b"ok")
@@ -97,9 +104,9 @@ class RuntimeSmokeTests(unittest.TestCase):
 
     def test_degraded_raid_fails(self) -> None:
         mdstat = b"md127 : active raid1 sda[0]\n  100 blocks [2/1] [U_]\n"
-        with patch.object(smoke.TrustSession, "talos", return_value=mdstat):
-            check = smoke.TalosAndKubernetes(
-                "test_os_raid1_has_two_healthy_members", smoke.TrustSession()
+        with patch.object(TrustSession, "talos", return_value=mdstat):
+            check = talos_and_kubernetes.TalosAndKubernetes(
+                "test_os_raid1_has_two_healthy_members", TrustSession()
             )
             with self.assertRaisesRegex(AssertionError, "healthy two-member"):
                 check.test_os_raid1_has_two_healthy_members()
@@ -115,8 +122,10 @@ class RuntimeSmokeTests(unittest.TestCase):
                 "observedGeneration": 1,
             },
         }
-        with patch.object(smoke.TrustSession, "get", return_value=response):
-            check = smoke.ClusterServices("test_coredns_ready", smoke.TrustSession())
+        with patch.object(TrustSession, "get", return_value=response):
+            check = cluster_services.ClusterServices(
+                "test_coredns_ready", TrustSession()
+            )
             with self.assertRaisesRegex(AssertionError, "pending rollout"):
                 check.test_coredns_ready()
 
@@ -124,14 +133,14 @@ class RuntimeSmokeTests(unittest.TestCase):
         output = StringIO()
         with (
             patch.object(
-                smoke.LanEndpoints,
+                lan_endpoints.LanEndpoints,
                 "https_get",
                 return_value=b'{"initialized":true,"sealed":false}',
             ),
-            patch.object(smoke.LanEndpoints, "grpc_tls_ready"),
+            patch.object(lan_endpoints.LanEndpoints, "grpc_tls_ready"),
             redirect_stdout(output),
         ):
-            result = smoke.run_checks(smoke.TrustSession())
+            result = run_checks(TrustSession())
         self.assertFalse(result.wasSuccessful())
         self.assertIn("FAIL  TalosAndKubernetes /", output.getvalue())
         self.assertIn(

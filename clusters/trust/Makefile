@@ -60,7 +60,7 @@ check-rendered:
 smoke-test:
 	@$(PYTHON) -I -B "$(SCOPE)/tooling.py" check --tool talosctl
 	@$(PYTHON) -I -B "$(SCOPE)/tooling.py" check --tool kubectl
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_smoke_test.py" --ram-root "$(RAM_ROOT)"
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/smoke-tests/run_smoke_tests.py" --ram-root "$(RAM_ROOT)"
 
 admin-inspect: check-tools check-rendered
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_admin.py" inspect \
