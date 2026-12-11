@@ -1,5 +1,10 @@
 # Set up Backup and Garage
 
+## Status
+
+In progress. Track the rollout in successive PRs from `main`, beginning
+with the post-recovery KMS check.
+
 ## Next step
 
 Run the documented controlled cold boot of `backup-cp1` from its installed
@@ -18,7 +23,7 @@ the adapter endpoint, with a Backup unlock still to verify.
   confirm Garage serves the renewed certificate.
 - Add Headlamp and smoke checks as services come online. Once there are
   persistent workloads, configure their backup clients and verify retention
-  and real restores under the [backup coverage plan](plan-other-backup-coverage.md).
+  and real restores under the [backup coverage plan](../todo/plan-other-backup-coverage.md).
 
 ## Sources
 

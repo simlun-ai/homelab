@@ -10,7 +10,7 @@ without the service or host being recovered.
 ## Expected follow-ups
 
 - Set storage targets, retention, schedules, and recovery procedures for
-  each approved scope. [Set up and verify Garage](set-up-backup-and-garage.md)
+  each approved scope. [Set up and verify Garage](../doing/set-up-backup-and-garage.md)
   with disposable data first.
 - Once persistent workloads are running, configure their backup clients and
   rehearse restores of representative data. Update the
