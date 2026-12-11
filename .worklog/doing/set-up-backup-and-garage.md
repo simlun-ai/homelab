@@ -13,13 +13,14 @@ node readiness, schedulability, kube-proxy, and CoreDNS.
 The [live storage inventory](../../docs/installation/03-backup.md#inventory-the-data-disks)
 matched both Seagate drives. Talos detected an existing ZFS signature with
 the same label on each drive. The running image has no ZFS extension.
+The operator confirmed the contents of both assigned Seagates can be
+discarded and requested that the disks be wiped before continuing.
 
 ## Next step
 
-Use the [read-only pool scan](../../docs/installation/03-backup.md#identify-the-existing-zfs-pool)
-to identify the existing pool and its members before deciding whether to
-preserve, recover, or repurpose the disks. Keep the two drives detached
-from Backup if testing the ZFS-enabled installer before that decision.
+Use the [manual signature wipe](../../docs/installation/03-backup.md#clear-the-old-data-disk-signatures)
+and verify that the two Seagates have no discovered partitions or
+signatures. Then prepare the ZFS-enabled installer.
 
 ## Expected follow-ups
 

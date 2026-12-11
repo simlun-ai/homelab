@@ -214,10 +214,58 @@ sudo zpool import \
   -d /dev/disk/by-id/usb-Seagate_Expansion_SW_00000000NAC85XEH-0:0-part1
 ```
 
-Confirm the pool's identity and how to handle its contents before
-commissioning these disks. Leave them detached from Backup if testing a
-ZFS-enabled installer in the meantime. [Talos's ZFS extension](https://github.com/siderolabs/extensions)
+Use this scan when the disposition of the disks is unknown. Keep any disks
+that need inspection detached from Backup while testing a ZFS-enabled
+installer. [Talos's ZFS extension](https://github.com/siderolabs/extensions)
 includes a service that imports available pools at startup.
+
+## Clear the old data disk signatures
+
+The operator confirmed on 2026-12-11 that the existing contents of both
+assigned Seagates can be discarded. On a Linux workstation with automatic
+pool import disabled, attach the two Seagate enclosures. Check the exact
+device links and capacities, then remove the known partition signatures
+before clearing each GPT. [util-linux wipefs manual](https://man7.org/linux/man-pages/man8/wipefs.8.html)
+
+```zsh
+(
+  set -o pipefail
+  (
+    set -e
+    disks=(
+      /dev/disk/by-id/usb-Seagate_Expansion_HDD_00000000NAC6HP6W-0:0
+      /dev/disk/by-id/usb-Seagate_Expansion_SW_00000000NAC85XEH-0:0
+    )
+    for disk in "${disks[@]}"; do
+      if [[ ! -b "$disk" || "$(lsblk -bdnro TYPE,SIZE -- "$disk")" != "disk 8001563221504" ]]; then
+        printf 'Expected an 8 TB Seagate at %s\n' "$disk" >&2
+        exit 1
+      fi
+      mounts=$(lsblk -nro MOUNTPOINTS -- "$disk")
+      if [[ -n "${mounts//[[:space:]]/}" ]]; then
+        printf 'Device or partition is mounted: %s\n' "$disk" >&2
+        exit 1
+      fi
+    done
+    sudo -v
+    for disk in "${disks[@]}"; do
+      for partition in "$disk"-part1 "$disk"-part9; do
+        if [[ -b "$partition" ]]; then
+          sudo wipefs --all -- "$partition"
+        fi
+      done
+      sudo wipefs --all -- "$disk"
+    done
+    lsblk -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS -- "${disks[@]}"
+    sudo wipefs --output DEVICE,TYPE,OFFSET -- "${disks[@]}"
+  ) 2>&1 | tee /dev/stderr | pbcopy
+)
+```
+
+Expect two whole disks with empty filesystem and mountpoint columns,
+without child partitions or any signatures listed by the last command.
+Reconnect the disks to Backup and rerun `storage-inventory` before
+commissioning the new pool.
 
 ## Upgrade Talos
 
