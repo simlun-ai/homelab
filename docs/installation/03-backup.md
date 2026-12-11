@@ -5,6 +5,8 @@ The first milestone was a cold boot of `backup-cp1` with encrypted `STATE` and
 With the Trust recovery exercise complete, resume Backup with the
 [post-recovery KMS check](#verify-backup-kms-after-trust-recovery) before
 Kubernetes bootstrap, the data pool, and workloads.
+Add the pool health and encryption-key smoke checks when commissioning the
+Backup data mirror.
 
 ## Review and validate the config
 

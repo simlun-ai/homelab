@@ -495,6 +495,9 @@ chroot /host zpool create -o ashift=12 -m none \
 
 ### Verify Trust data storage after a reboot
 
+Use the [smoke test](#smoke-test-the-running-installation) for routine checks
+of the data mirror and its encryption key on a running cluster.
+
 Open the Trust KMS window and reboot into the ZFS-enabled EFI entry. Once
 `trust-cp1` returns, check `zpool status -P trust-data` and
 `zfs get keystatus,keylocation trust-data` before manually loading the key.
