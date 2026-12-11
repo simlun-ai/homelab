@@ -3,8 +3,8 @@
 Trust OpenBao backup and restore schedules are enabled. The manual rehearsal
 passed, and a scheduled backup was restored into production on 2026-12-08.
 A [one-off backup and isolated restore](experiments/trust/openbao-restore.md#6-verify-backups-after-the-rebuild)
-passed on 2026-12-11 after raising the job tools volume limit. The first
-scheduled pair with that change remains to be checked.
+passed on 2026-12-11 after raising the job tools volume limit, completing the
+Trust recovery exercise.
 
 ## Recovery goals
 

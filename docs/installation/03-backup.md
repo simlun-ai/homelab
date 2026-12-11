@@ -1,9 +1,10 @@
 # 03 - Backup
 
-The first milestone is a cold boot of `backup-cp1` with encrypted `STATE` and
+The first milestone was a cold boot of `backup-cp1` with encrypted `STATE` and
 `EPHEMERAL` unlocked through [Trust's KMS adapter](trust-talos-kms.md).
-Finish the remaining Trust work after this check. Backup Kubernetes bootstrap
-and the data pool and workloads are later steps.
+With the Trust recovery exercise complete, resume Backup with the
+[post-recovery KMS check](#verify-backup-kms-after-trust-recovery) before
+Kubernetes bootstrap, the data pool, and workloads.
 
 ## Review and validate the config
 
@@ -112,8 +113,21 @@ config in memory. Expect native strict metal validation to pass.
 | Public Talos config | Strict metal-mode validation passed and Talos accepted the configuration. |
 | Factory ISO and installer | ISO downloaded and checksum recorded. Installer pinned by amd64 manifest digest. |
 | Wrapped Talos identity and production config | Identity wrapped and recovered with the YubiKey. Strict validation passed. Ciphertext published at private commit `ccaa18e` and [pinned in homelab](https://github.com/simlun-ai/homelab/commit/4a52fe8). |
-| Installation and first encrypted cold boot | Verified 2026-11-28 using boot assets from [`4d4754f`](https://github.com/simlun-ai/homelab/commit/4d4754f5a5028fb65c1b1c20892b0be3166b30c4). After a clean ACPI shutdown, `backup-cp1` booted in UEFI mode with the installer USB removed. `make -C clusters/backup install-status` reached `10.10.0.15` and reported `STATE: ready (LUKS2)` and `EPHEMERAL: ready (LUKS2)` with Trust KMS configured for both. Kubernetes bootstrap is deferred. |
+| Installation and first encrypted cold boot | Verified 2026-11-28 using boot assets from [`4d4754f`](https://github.com/simlun-ai/homelab/commit/4d4754f5a5028fb65c1b1c20892b0be3166b30c4). After a clean ACPI shutdown, `backup-cp1` booted in UEFI mode with the installer USB removed. `make -C clusters/backup install-status` reached `10.10.0.15` and reported `STATE: ready (LUKS2)` and `EPHEMERAL: ready (LUKS2)` with Trust KMS configured for both. |
 
+## Verify Backup KMS after Trust recovery
+
+The [Trust recovery exercise](../experiments/trust/openbao-restore.md#4-restore-and-validate-production-openbao)
+verified Transit v1 and the live adapter endpoint. At the next controlled
+cold boot of `backup-cp1`, boot from the installed mirror with the installer
+USB removed. Check the console for KMS unlock, then run:
+
+```sh
+make -C clusters/backup install-status
+```
+
+Expect `STATE: ready (LUKS2)` and `EPHEMERAL: ready (LUKS2)`. Record the
+result before proceeding to Kubernetes bootstrap.
 
 ## Upgrade Talos
 

@@ -491,4 +491,5 @@ and `sealed=true` with the same snapshot ID, source timestamp, and digest.
 | Restic snapshot ID | `d3f2979bef01fbb7be7c721661fa9a627aea456b18c1aec7fffad280b1f635ef` |
 | Raft SHA-256 | `743774f0b4a769b3452f309c5b6e66c78fa7cf10afd384744fc1661d0cd1b918` |
 
-The first scheduled pair with the larger tools volume remains to be checked.
+The one-off pair verified the updated job templates and completed the Trust
+recovery exercise. Both schedules are enabled.
