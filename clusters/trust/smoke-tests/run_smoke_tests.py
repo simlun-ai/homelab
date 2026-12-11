@@ -12,13 +12,19 @@ from lan_endpoints import LanEndpoints  # noqa: E402
 from openbao_backups import OpenBaoBackups  # noqa: E402
 from smoke_support import TrustSession  # noqa: E402
 from talos_and_kubernetes import TalosAndKubernetes  # noqa: E402
+from zfs_pool import ZfsPool  # noqa: E402
 
 from homelab import smoke  # noqa: E402
 
 
 def run_checks(session: TrustSession) -> smoke.SmokeResult:
     return smoke.run_checks(
-        session, TalosAndKubernetes, ClusterServices, LanEndpoints, OpenBaoBackups
+        session,
+        TalosAndKubernetes,
+        ClusterServices,
+        ZfsPool,
+        LanEndpoints,
+        OpenBaoBackups,
     )
 
 
