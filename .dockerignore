@@ -8,6 +8,7 @@
 !clusters/common/*.mk
 !clusters/trust/tooling.py
 !clusters/trust/toolchain.toml
+!clusters/trust/smoke-tests/*.py
 !clusters/trust/helm/charts/openbao-jobs/scripts/*.sh
 !clusters/trust/containers/talos-kms/Dockerfile
 !clusters/trust/containers/talos-kms/requirements.txt

@@ -3,7 +3,7 @@ SCOPE := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 PYTHON ?= python3
 RAM_ROOT ?= /dev/shm
 HSM_VENV ?= $(HOME)/.local/share/homelab/venvs/hsm
-.PHONY: help tools check-tools render check-rendered validate admin-inspect
+.PHONY: help tools check-tools render check-rendered validate admin-inspect smoke-test
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
 	@printf '%s\n' \
@@ -16,6 +16,7 @@ help:
 	  'render: regenerate committed public Talos YAML' \
 	  'check-rendered: verify committed YAML is current' \
 	  'validate: validate a disposable control-plane config with the public patches' \
+	  'smoke-test: run read-only checks against the live Trust installation' \
 	  'install-config-apply: install Talos on the assigned trust-cp1 OS mirror' \
 	  'install-config-validate: recover the existing Trust identity and validate the full install config' \
 	  'bootstrap: initialize etcd on a fresh Trust installation' \
@@ -55,6 +56,11 @@ render:
 	@$(PYTHON) "$(SCOPE)/render.py" render
 check-rendered:
 	@$(PYTHON) "$(SCOPE)/render.py" check
+
+smoke-test:
+	@$(PYTHON) -I -B "$(SCOPE)/tooling.py" check --tool talosctl
+	@$(PYTHON) -I -B "$(SCOPE)/tooling.py" check --tool kubectl
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/smoke-tests/run_smoke_tests.py" --ram-root "$(RAM_ROOT)"
 
 admin-inspect: check-tools check-rendered
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_admin.py" inspect \
