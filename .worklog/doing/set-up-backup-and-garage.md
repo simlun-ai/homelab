@@ -5,18 +5,19 @@
 In progress. The [post-recovery KMS check](../../docs/installation/03-backup.md#verify-backup-kms-after-trust-recovery)
 passed on 2026-12-11. After the cold boot of `backup-cp1`,
 `install-status` reported `STATE` and `EPHEMERAL` ready with LUKS2.
+All six Backup smoke checks passed on the same boot.
+The [bootstrap PR](https://github.com/simlun-ai/homelab/pull/95) records the
+verification and adds the bootstrap and readiness targets.
 
 ## Next step
 
-Run the [Backup smoke suite](../../docs/installation/03-backup.md#smoke-test-the-running-installation)
-to verify the enrolled node, running Talos release and schematic, and OS
-mirror. Prepare the Backup Kubernetes bootstrap and readiness procedure.
+Use the [Backup Kubernetes bootstrap procedure](../../docs/installation/03-backup.md#bootstrap-kubernetes)
+to initialize etcd on the fresh installation and verify cluster health.
 
 ## Expected follow-ups
 
-- Bootstrap Backup Kubernetes, verify readiness, and manually commission
-  its encrypted ZFS data mirror. Add the pool and key checks to Backup's
-  smoke suite.
+- Manually commission Backup's encrypted ZFS data mirror. Add the pool and
+  key checks to Backup's smoke suite.
 - Deploy and verify Garage before Pi workloads start accumulating data you
   want to keep. Use disposable data to test S3 upload and readback. Verify
   initial delivery from Trust's certificate factory. At the first renewal,

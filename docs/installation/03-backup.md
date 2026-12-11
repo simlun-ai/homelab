@@ -150,6 +150,33 @@ make -C clusters/backup smoke-test
 The read-only checks report pass or fail individually. A nonzero exit status
 means verification did not pass.
 
+**Result (2026-12-11):** All six checks passed on the post-recovery boot.
+The authenticated hardware UUID, running Talos version, and boot schematic
+matched the install record. The OS RAID1 mirror was healthy, and both
+encrypted system volumes were ready.
+
+## Bootstrap Kubernetes
+
+On the operator workstation, run the bootstrap target once for a fresh
+Backup installation with empty etcd. Use the existing wrapped Backup
+identity and touch the YubiKey when prompted. The target verifies the
+enrolled hardware UUID at `10.10.0.15` before requesting bootstrap.
+
+```sh
+make -C clusters/backup bootstrap
+```
+
+After Talos accepts the request, run the read-only health check. If the
+bootstrap command timed out or was interrupted, use this check to determine
+whether Kubernetes came up before considering another bootstrap attempt.
+
+```sh
+make -C clusters/backup cluster-health
+```
+
+Talos checks etcd and Kubernetes readiness for up to five minutes. Record
+the result before commissioning the encrypted data mirror.
+
 ## Upgrade Talos
 
 Use the [shared Talos upgrade runbook](../../runbooks/talos-upgrade.md).
