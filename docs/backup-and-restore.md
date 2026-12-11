@@ -1,6 +1,8 @@
 # Backup and Restore
 
-Trust OpenBao backup and restore schedules are enabled. The manual rehearsal passed, and scheduled verification is pending.
+Trust OpenBao backup and restore schedules are enabled. The manual rehearsal
+passed, and a scheduled backup was restored into production on 2026-12-08.
+The first scheduled run after recovery is pending.
 
 ## Recovery goals
 
@@ -14,7 +16,7 @@ Recovery follows the [secret-handling boundary](security/security.md#secret-hand
 
 | Item | Requirement / open decision |
 | --- | --- |
-| Destination | Private R2 bucket with a dedicated restic repository. Account, endpoint, bucket, and repository path TBD. |
+| Destination | Private R2 bucket with a dedicated restic repository. The account, endpoint, bucket, and repository path are wrapped together in `secrets/wrapped/trust-openbao-r2-repository-r1.json` at the pinned private submodule revision. |
 | Encryption | Restic encrypts the repository. Keep its password independently recoverable. |
 | Transfer | Stage the Raft snapshot on Trust in bounded memory-backed storage and back it up directly to R2. |
 | Authentication | Scoped snapshot access and R2 upload credentials; provisioning and lifecycle TBD. |
@@ -31,7 +33,7 @@ Use the [YubiKey or offline golden-key path](security/security.md#core-secret-fo
 
 | Material | Needed for / independence requirement |
 | --- | --- |
-| R2 restore credentials and wrapped payload | Retrieve snapshots before OpenBao is restored; R2 cannot hold the only copy of its own access payload. |
+| Wrapped R2 repository locator, read-only credential, and restic password | Retrieve snapshots before OpenBao is restored. Keep these records accessible independently of Trust and R2. |
 | OpenBao unseal/recovery material and wrapped payload | Access restored data without the original Trust instance or disks. |
 | Restic repository password | Recover independently before opening an R2 or offline repository copy. |
 | Disk-unlock material | Access surviving or replacement storage without relying on that storage already being unlocked. |
@@ -45,7 +47,7 @@ Wrapped credential records live in the private `homelab-secrets` submodule; coor
 
 ## OpenBao disaster recovery rehearsal
 
-The sole OpenBao restore test uses a second Helm release with disposable
+The recurring OpenBao restore test uses a second Helm release with disposable
 Raft storage on the existing Trust Pi Kubernetes cluster. Restore a snapshot retrieved from R2
 using the matching YubiKey-wrapped unseal material. The rehearsal verifies
 OpenBao recovery from backup on a functioning cluster. It depends on Trust
@@ -61,7 +63,10 @@ See the [Trust restore plan](installation/trust-openbao-backups.md#disaster-reco
 
 Recover/verify the [coordinator bootstrap KMS](security/security.md#trust-bootstrap-kms) before Trust system-volume unlock. Router/network, DNS, and public NTP must work independently; Internet is an accepted cold-start dependency. Coordinator-loss recovery and expired-certificate renewal must be tested without OpenBao or workstation-disk plaintext secrets. The [draft KMS recovery gate](security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate) proposes rebuilding from preserved wrapped node-key generations and lists the still-unresolved recovery copies, locations, UUID-change and LUKS-header requirements; it does not establish a working restore procedure.
 
-Coordinate [Trust installation](installation/02-trust.md), `/runbooks/operate-trust-bootstrap-kms.md`, and `/runbooks/restore-openbao.md` with the [Emergency Recovery Guide's restore outline](emergency-recovery-guide.md#restore-trust-and-openbao).
+Coordinate [Trust installation](installation/02-trust.md), the planned
+`/runbooks/operate-trust-bootstrap-kms.md`, and the
+[production OpenBao restore runbook](../runbooks/trust-openbao-restore.md),
+and the [Emergency Recovery Guide's restore outline](emergency-recovery-guide.md#restore-trust-and-openbao).
 
 After restoring OpenBao, verify transit key versions and KMS adapter readiness before starting dependent nodes. Verify snapshot coverage after transit key creation/rotation; an older snapshot may lack keys required by newer disks. The [startup dependency](security/security.md#talos-kms-adapter) must not depend on an encrypted Backup, Pi, or Metal node.
 

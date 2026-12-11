@@ -18,8 +18,9 @@ See the [hardware inventory](../inventory.md#trust) and the
   2026-11-28. The [staging certificate publication check](trust-cert-manager.md#cross-cluster-certificate-delivery)
   advanced the OpenBao KV entry after reissuance.
 - The manual R2 backup and isolated Raft restore passed on 2026-11-22.
-  Both CronJobs are enabled. Verify recovery from a scheduled backup during
-  the [clean reinstall](#clean-reinstall-and-openbao-recovery).
+  The [clean reinstall](#clean-reinstall-and-openbao-recovery) restored
+  production OpenBao from a scheduled backup on 2026-12-08. Both CronJobs
+  were re-enabled. The first post-recovery scheduled run is pending.
 - [Backup's first encrypted cold boot](03-backup.md#first-encrypted-boot)
   successfully used Trust's KMS adapter. Finish Trust before resuming
   Backup. Garage certificate delivery and the Pi and Metal adapter rollouts
@@ -570,51 +571,20 @@ when changing this configuration.
 
 ## Clean reinstall and OpenBao recovery
 
-The clean reinstall is pending. Merge the remaining cleanup and refactors
-into `main`, then record the exact `main` commit used for the rebuild.
-Track the first production restore in the
-[OpenBao restore experiment](../experiments/trust/openbao-restore.md).
+Use the [production OpenBao restore runbook](../../runbooks/trust-openbao-restore.md)
+alongside the [Trust Pi rebuild checklist](#trust-pi-rebuild-checklist).
+It covers independent recovery prerequisites, the retained ZFS pool and Zot
+claim, a fresh Raft claim, and the order for restoring traffic and schedules.
 
-1. **Before wiping Trust**, finalize the production restore procedure below,
-   identify a completed scheduled backup, and
-   record the restic snapshot ID and Raft digest. Verify that the read-only
-   R2 credential, restic password, original OpenBao unseal and recovery
-   material, wrapped Talos and KMS records, and encrypted OpenTofu state can
-   be recovered independently of Trust. Keep the encrypted copies and
-   previous state revisions available. During the outage, Backup's KMS
-   endpoint is unavailable, so account for any Backup reboot.
-2. From the workstation, request a graceful shutdown of the running Trust node.
-
-   ```sh
-   make -C clusters/trust shutdown
-   ```
-
-   The command returns when Talos accepts the shutdown request. Wait for
-   Talos to halt before disconnecting both ZFS data drives. Reinstall using
-   the [Trust Pi rebuild checklist](#trust-pi-rebuild-checklist).
-   After installing the ZFS extension and recovering the original pool key,
-   import the existing pool without
-   creating a new one. Decide how to handle retained Raft datasets before
-   deploying OpenBao.
-3. Restore and review the encrypted state for both OpenTofu roots, then
-   plan infrastructure before [workloads](trust-openbao.md#plan-and-apply).
-   Review the plans against the rebuilt API and retained storage before
-   applying. Resolve missing Kubernetes objects or retained PV identity
-   mismatches before using the workload plan.
-4. Restore the selected Raft snapshot into fresh OpenBao using its
-   corresponding version and original unseal material. Production restore
-   ordering and commands still need to be finalized before the wipe.
-   The [isolated restore procedure](trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
-   and the [emergency recovery guide](../emergency-recovery-guide.md#restore-trust-and-openbao)
-   document the available checks and prerequisites.
-5. Record the restored snapshot ID, Raft digest and sealed state. Unseal
-   OpenBao and verify representative recovered data, workload secret
-   access, required Transit key versions, and the Backup KMS endpoint.
-   Record the results before resuming the Backup installation.
+The production restore passed on 2026-12-08. The
+[experiment record](../experiments/trust/openbao-restore.md) identifies the
+scheduled R2 snapshot and records the seal transitions, restored workload
+data, Zot image pull, Backup Transit v1 check, and KMS endpoint verification.
 
 ## Follow-up work
 
-- [ ] Prepare and verify the clean reinstall and scheduled R2 recovery procedure.
+- [ ] Check the first post-recovery scheduled OpenBao backup and restore, and
+  verify Backup volume unlock through the recovered adapter.
 - [ ] Evaluate Talos [RegistryMirrorConfig](https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/images-container-runtime/pull-through-cache),
   including upstream selection, pre-seeding, fallback and Trust bootstrap
   recovery. Decide whether other clusters share Trust's Zot or run their

@@ -61,8 +61,9 @@ successful import into the rehearsal OpenBao release. Its success receipt
 includes the restic ID, Raft digest, original snapshot timestamp, and sealed
 status. Production remains online throughout the rehearsal. The operator can
 pause the restore schedule, unseal the instance using the wrapped share, and
-inspect the restored data with the OpenBao CLI. This is the sole OpenBao
-disaster recovery rehearsal.
+inspect the restored data with the OpenBao CLI. The
+[production restore runbook](../../runbooks/trust-openbao-restore.md)
+covers recovery after a Trust rebuild.
 
 The restore release uses a separate Raft claim, a loopback TLS listener,
 and a namespace-local CA. Backup and restore credentials are separate and

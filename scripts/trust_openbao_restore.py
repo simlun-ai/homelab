@@ -1,7 +1,7 @@
 """Import the selected R2 snapshot into the rebuilt Trust OpenBao instance."""
 
 import argparse
-import getpass
+import base64
 import hashlib
 import json
 import os
@@ -10,10 +10,9 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-ROOT = Path(__file__).resolve().parents[4]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trust_openbao as trust  # noqa: E402
 
 HOLD_LABEL = "homelab.simlun.se/openbao-restore"
@@ -46,21 +45,10 @@ def run(
     return result.stdout
 
 
-def restic_reader() -> tuple[list[str], bytes]:
-    repository = os.environ.get("R2_REPOSITORY") or getpass.getpass(
-        "Private R2 repository URL: "
-    )
-    if not re.fullmatch(
-        r"s3:https://[a-f0-9]{32}(?:\.eu)?\.r2\.cloudflarestorage\.com/"
-        r"[a-z0-9-]+(?:/[A-Za-z0-9_-]+)+",
-        repository,
-    ):
-        raise ValueError("Expected the existing private R2 restic repository URL.")
-    unwrap = trust.secrets.executable(
-        Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
-    )
+def restic_reader(unwrap: str) -> tuple[list[str], bytes]:
     secrets: dict[str, bytes] = {}
     with trust.secrets.hsm_progress_terminal() as tty:
+        repository = trust.recover_repository(unwrap, tty)
         for name in ("r2-reader", "restic-password"):
             record, key_id = trust.BACKUP_RECORDS[name]
             trust.secrets.require_private_repository(record=record)
@@ -78,7 +66,7 @@ def restic_reader() -> tuple[list[str], bytes]:
     if any(not field or b"\n" in field or b"\r" in field for field in fields):
         raise ValueError("Invalid R2 recovery input.")
     image = json.loads(
-        (ROOT / "clusters/trust/tofu-workload/openbao-jobs-tools.json").read_text()
+        (trust.tofu.SCOPE / "tofu-workload/openbao-jobs-tools.json").read_text()
     )["restic"]["image"]
     argv = [
         "docker",
@@ -99,8 +87,14 @@ def restic_reader() -> tuple[list[str], bytes]:
     return argv, b"\n".join(fields) + b"\n"
 
 
-def download(snapshot: str, digest: str, created_at: int, version: str) -> bytes:
-    argv, credentials = restic_reader()
+def download(
+    unwrap: str,
+    version: str,
+    snapshot: str | None,
+    expected_digest: str | None = None,
+    expected_created_at: int | None = None,
+) -> tuple[str, bytes]:
+    argv, credentials = restic_reader(unwrap)
 
     def restic(*args: str) -> bytes:
         return run(
@@ -110,44 +104,87 @@ def download(snapshot: str, digest: str, created_at: int, version: str) -> bytes
             timeout=120,
         )
 
-    rows = json.loads(restic("snapshots", "--json", snapshot))
-    if (
-        len(rows) != 1
-        or rows[0]["id"] != snapshot
-        or rows[0]["hostname"] != "trust-openbao"
-        or "trust-openbao-complete" not in rows[0]["tags"]
-    ):
-        raise ValueError("Snapshot does not match the completed Trust backup receipt.")
-    metadata = json.loads(restic("dump", snapshot, "/metadata.json"))
-    if (
-        metadata["created_at"] != created_at
-        or metadata["sha256"] != digest
-        or metadata["openbao_version"].removeprefix("v") != version
-    ):
-        raise ValueError(
-            "Snapshot metadata differs from the receipt or target version."
+    selector = (
+        (snapshot,)
+        if snapshot
+        else (
+            "--host",
+            "trust-openbao",
+            "--tag",
+            "trust-openbao-complete",
+            "--latest",
+            "1",
         )
+    )
+    rows = json.loads(restic("snapshots", "--json", *selector))
+    if not isinstance(rows, list):
+        raise ValueError("Expected one completed Trust backup.")
+    candidates = cast(list[object], rows)
+    if len(candidates) != 1:
+        raise ValueError("Expected one completed Trust backup.")
+    row = candidates[0]
+    if not isinstance(row, dict):
+        raise ValueError("Expected a Trust backup receipt.")
+    receipt = cast(dict[str, object], row)
+    selected = receipt.get("id")
+    tags = receipt.get("tags")
+    if not (
+        isinstance(selected, str)
+        and re.fullmatch(r"[a-f0-9]{64}", selected)
+        and (snapshot is None or selected == snapshot)
+        and receipt.get("hostname") == "trust-openbao"
+        and isinstance(tags, list)
+        and "trust-openbao-complete" in cast(list[object], tags)
+    ):
+        raise ValueError("Snapshot does not match a completed Trust backup.")
+    snapshot = selected
+    metadata = json.loads(restic("dump", snapshot, "/metadata.json"))
+    match metadata:
+        case {
+            "created_at": int(created_at),
+            "sha256": str(digest),
+            "openbao_version": str(source),
+        } if (
+            type(created_at) is int
+            and 0 < created_at <= time.time()
+            and re.fullmatch(r"[a-f0-9]{64}", digest)
+            and source.removeprefix("v") == version
+            and (expected_digest is None or digest == expected_digest)
+            and (expected_created_at is None or created_at == expected_created_at)
+        ):
+            pass
+        case _:
+            raise ValueError(
+                "Snapshot metadata differs from the receipt or target version."
+            )
     raft = restic("dump", snapshot, "/raft.snap")
     if hashlib.sha256(raft).hexdigest() != digest:
         raise ValueError("Raft snapshot SHA-256 mismatch.")
     print(
-        f"Verified R2 snapshot {snapshot} sha256={digest} OpenBao={version}.",
+        f"Verified R2 snapshot {snapshot} sha256={digest} "
+        f"created_at={created_at} OpenBao={version}.",
         flush=True,
     )
-    return raft
+    return snapshot, raft
 
 
 def kube_json(kube: list[str], fd: int, *args: str) -> Any:
     return json.loads(run([*kube, *args, "-o", "json"], "Kubernetes lookup", fd=fd))
 
 
-def target(kube: list[str], fd: int, volume: str) -> dict[str, str]:
+def target(kube: list[str], fd: int) -> tuple[str, dict[str, str]]:
     claim = kube_json(kube, fd, "-n", "openbao", "get", "pvc", RAFT_CLAIM)
+    volume = claim["spec"].get("volumeName")
+    if (
+        not isinstance(volume, str)
+        or not re.fullmatch(r"pvc-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", volume)
+        or volume == OLD_VOLUME
+    ):
+        raise ValueError("Expected a new provisioned production Raft PV.")
     pv = kube_json(kube, fd, "get", "pv", volume)["spec"]
     pod = kube_json(kube, fd, "-n", "openbao", "get", "pod", "openbao-0")
     if (
         claim["status"]["phase"] != "Bound"
-        or claim["spec"]["volumeName"] != volume
         or pv["claimRef"]["uid"] != claim["metadata"]["uid"]
         or pv["storageClassName"] != "trust-zfs-retain"
         or pv["persistentVolumeReclaimPolicy"] != "Retain"
@@ -164,7 +201,7 @@ def target(kube: list[str], fd: int, volume: str) -> dict[str, str]:
         raise ValueError(
             "The production pod does not use the selected fresh Raft volume."
         )
-    return dict(pod["metadata"]["labels"])
+    return volume, dict(pod["metadata"]["labels"])
 
 
 def hold_workloads(kube: list[str], fd: int, labels: dict[str, str]) -> None:
@@ -192,7 +229,7 @@ def hold_workloads(kube: list[str], fd: int, labels: dict[str, str]) -> None:
             raise ValueError(f"Wait for active jobs in {namespace}/{name} to finish.")
 
     services = kube_json(kube, fd, "-n", "openbao", "get", "services")["items"]
-    held = set()
+    held: set[str] = set()
     for service in services:
         selector = service["spec"].get("selector", {})
         if not selector or not all(
@@ -234,7 +271,7 @@ def hold_workloads(kube: list[str], fd: int, labels: dict[str, str]) -> None:
     raise ValueError("OpenBao Services still have endpoints.")
 
 
-def restore(kube: list[str], fd: int, volume: str, version: str, raft: bytes) -> None:
+def restore(kube: list[str], fd: int, version: str, snapshot: str, raft: bytes) -> None:
     command = [*kube, "-n", "openbao", "exec", "pod/openbao-0", "-c", "openbao"]
     tls = trust.TLS_OPTIONS
     state = json.loads(
@@ -254,7 +291,7 @@ def restore(kube: list[str], fd: int, volume: str, version: str, raft: bytes) ->
         raise ValueError(
             "Expected a sealed, uninitialized Shamir target at the pinned version."
         )
-    labels = target(kube, fd, volume)
+    volume, labels = target(kube, fd)
     if HOLD_LABEL in labels:
         raise ValueError("The OpenBao pod carries the Service hold label.")
     run(
@@ -269,6 +306,20 @@ def restore(kube: list[str], fd: int, volume: str, version: str, raft: bytes) ->
         "Check OpenBao pod tmpfs",
         fd=fd,
     )
+    with (
+        open("/dev/tty", encoding="utf-8") as terminal,
+        open("/dev/tty", "w", encoding="utf-8") as prompt,
+    ):
+        print(
+            f"Restore {snapshot} into fresh Raft PV {volume}? Type yes: ",
+            end="",
+            file=prompt,
+            flush=True,
+        )
+        if terminal.readline().strip() != "yes":
+            raise ValueError("Restore confirmation was not given.")
+    if target(kube, fd) != (volume, labels):
+        raise ValueError("The production Raft target changed during confirmation.")
     hold_workloads(kube, fd, labels)
     print(f"Initializing fresh production Raft volume {volume}.", flush=True)
     share, token = trust.parse_initialization(
@@ -330,33 +381,100 @@ bao operator raft snapshot restore -force "$@" "$file"
     raise ValueError("Restored production OpenBao did not become sealed.")
 
 
+def verify(kube: list[str], fd: int, unwrap: str) -> None:
+    record, key_id = trust.ROOT_TOKEN
+    trust.secrets.require_private_repository(record=record)
+    print("Touch the YubiKey to recover the OpenBao bootstrap token.", flush=True)
+    with trust.secrets.hsm_progress_terminal() as tty:
+        token = trust.secrets.recover_bundle(
+            unwrap, record=record, key_id=key_id, stderr=tty
+        )
+    command = [
+        *kube,
+        "-n",
+        "openbao",
+        "exec",
+        "-i",
+        "pod/openbao-0",
+        "-c",
+        "openbao",
+        "--",
+        "sh",
+        "-ec",
+    ]
+    fixture = base64.b64encode(b"Trust production restore check").decode("ascii")
+    run(
+        [
+            *command,
+            """
+IFS= read -r BAO_TOKEN
+export BAO_TOKEN
+fixture=$1
+shift
+bao token lookup "$@" >/dev/null
+bao read "$@" workload-kv/data/trust/zot/publisher-password >/dev/null
+ciphertext=$(bao write "$@" -field=ciphertext transit/encrypt/talos-backup "plaintext=$fixture" key_version=1)
+case "$ciphertext" in
+    vault:v1:*) ;;
+    *) exit 1 ;;
+esac
+recovered=$(bao write "$@" -field=plaintext transit/decrypt/talos-backup "ciphertext=$ciphertext")
+test "$recovered" = "$fixture"
+""",
+            "verify",
+            fixture,
+            *trust.TLS_OPTIONS,
+        ],
+        "Verify restored OpenBao bootstrap token, Zot secret and Backup Transit v1",
+        data=token + b"\n",
+        fd=fd,
+        timeout=45,
+    )
+    print(
+        "PASS: Restored bootstrap token, Zot publisher secret and Backup Transit v1 verified."
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--snapshot", required=True)
-    parser.add_argument("--sha256", required=True)
-    parser.add_argument("--created-at", required=True, type=int)
-    parser.add_argument("--fresh-volume", required=True)
+    parser.add_argument("action", choices=("plan", "production", "verify"))
+    parser.add_argument(
+        "--snapshot", default=os.environ.get("OPENBAO_RESTORE_SNAPSHOT") or None
+    )
+    parser.add_argument("--sha256")
+    parser.add_argument("--created-at", type=int)
+    parser.add_argument("--ram-root", type=Path, default=Path("/dev/shm"))
     args = parser.parse_args()
     if not all(
-        re.fullmatch(r"[a-f0-9]{64}", value) for value in (args.snapshot, args.sha256)
+        value is None or re.fullmatch(r"[a-f0-9]{64}", value)
+        for value in (args.snapshot, args.sha256)
     ):
         parser.error("Specify a full restic snapshot ID and SHA-256.")
-    if (
-        not re.fullmatch(r"pvc-[0-9a-f-]{36}", args.fresh_volume)
-        or args.fresh_volume == OLD_VOLUME
-    ):
-        parser.error("Specify the new provisioned Raft PV name.")
     try:
         trust.secrets.harden()
+        unwrap = trust.secrets.executable(
+            Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
+        )
         version = json.loads(
-            (ROOT / "clusters/trust/tofu-workload/openbao.json").read_text()
+            (trust.tofu.SCOPE / "tofu-workload/openbao.json").read_text()
         )["app_version"]
-        raft = download(args.snapshot, args.sha256, args.created_at, version)
-        kubeconfig = trust.tofu.get_kubeconfig(Path("/dev/shm"))
+        selected = None
+        if args.action != "verify":
+            selected = download(
+                unwrap, version, args.snapshot, args.sha256, args.created_at
+            )
+            if args.action == "plan":
+                return 0
+        kubeconfig = trust.tofu.get_kubeconfig(args.ram_root)
         kubectl = trust.secrets.executable(trust.tofu.SCOPE / "bin/kubectl", "kubectl")
         with trust.tofu.recovery.config.memory_file(kubeconfig) as fd:
             kube = [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}"]
-            restore(kube, fd, args.fresh_volume, version, raft)
+            if selected is None:
+                verify(kube, fd, unwrap)
+                return 0
+            snapshot, raft = selected
+            restore(kube, fd, version, snapshot, raft)
+        print(f"PASS: production Raft restored from {snapshot}, sealed=true.")
     except trust.secrets.PreflightError as exc:
         print(f"Recovery preflight failed. {exc}", file=sys.stderr)
         return 1
@@ -370,7 +488,6 @@ def main() -> int:
                 file=sys.stderr,
             )
         return 1
-    print(f"PASS: production Raft restored from {args.snapshot}, sealed=true.")
     return 0
 
 

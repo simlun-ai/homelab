@@ -1,0 +1,355 @@
+# Restore production OpenBao on Trust
+
+Run these commands from the homelab repository root on the Trust operator
+workstation. The [December 2026 recovery record](../docs/experiments/trust/openbao-restore.md)
+contains the restore receipt and results. Use the
+[Trust Pi checklist](../docs/installation/02-trust.md#trust-pi-rebuild-checklist)
+for the Talos install.
+
+## Prepare independent recovery
+
+Initialize the pinned submodules and tools. The pinned `secrets/wrapped`
+revision supplies `trust-openbao-r2-repository-r1.json`. The recovery and
+job credential commands unwrap that record with the YubiKey. Use the
+designated sibling `../homelab-opentofu-state` checkout with both encrypted
+Trust state files.
+
+```sh
+git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
+  make -C support/hsm tools &&
+  make -C clusters/trust tools tofu-tools &&
+  git rev-parse HEAD &&
+  git -C ../homelab-opentofu-state status --short --branch &&
+  docker pull "$(python3 -c 'import json; print(json.load(open("clusters/trust/tofu-workload/openbao-jobs-tools.json"))["restic"]["image"])')"
+```
+
+Ensure the wrapped Talos, coordinator KMS, ZFS, OpenBao and R2 records are
+available independently of the running cluster.
+
+Verify the latest completed backup using the wrapped locator, reader and
+restic password. This command works with Trust offline and prints the full
+snapshot ID, Raft digest, source timestamp and OpenBao version.
+
+```sh
+make -C clusters/trust openbao-restore-plan
+```
+
+Record the receipt and verify it covers the Transit key versions required by
+the existing disks. The production restore selects the latest completed backup
+again and presents the exact ID before initialization. To restore an earlier
+backup, enter its full ID at a local prompt:
+
+```sh
+(
+  printf '%s' 'Full restic snapshot ID: '
+  IFS= read -r OPENBAO_RESTORE_SNAPSHOT && test -n "$OPENBAO_RESTORE_SNAPSHOT" || exit 1
+  export OPENBAO_RESTORE_SNAPSHOT
+  make -C clusters/trust openbao-restore-plan
+)
+```
+
+Before shutdown, record both retained claims, their CSI handles, and the
+matching datasets. Compare the output with the
+[Zot registration manifest](../clusters/trust/recovery/zot-retained.yaml)
+and [old Raft registration manifest](../clusters/trust/recovery/openbao-rollback.yaml).
+Update the recovery inventory and manifests if the bindings have changed.
+
+```sh
+make -C clusters/trust trust-kubectl KUBECTL_ARGS='get pvc,pv -A -o wide'
+make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n openebs-zfs get zfsvolumes'
+```
+
+Keep Backup running during the Trust outage. Shut down Trust and wait for it
+to halt before disconnecting both data drives. Preserve the previous OS mirror
+when using a replacement pair.
+
+```sh
+make -C clusters/trust shutdown
+```
+
+## Rebuild Trust and prepare storage
+
+Install Talos and bootstrap the replacement Kubernetes API using the
+[Trust Pi checklist](../docs/installation/02-trust.md#trust-pi-rebuild-checklist).
+With the new API ready, install the original pool key on encrypted
+`EPHEMERAL` and shut down:
+
+```sh
+make -C clusters/trust zfs-key-install &&
+  make -C clusters/trust shutdown
+```
+
+Reconnect both retained data drives while the Pi is off. Open the window,
+power on the Pi, and wait for the Talos dashboard.
+
+```sh
+make -C clusters/trust kms-window-open
+```
+
+Wait for Kubernetes readiness, then close the coordinator KMS window.
+
+```sh
+make -C clusters/trust trust-kubectl KUBECTL_ARGS='wait --for=condition=Ready node/trust-cp1 --timeout=5m' &&
+  make -C clusters/trust kms-window-lock &&
+  make -C clusters/trust kms-window-status
+```
+
+Check automatic pool import and key loading before any manual intervention.
+Expect `trust-data` and both mirror members `ONLINE` with zero errors, and
+`keystatus=available`.
+
+```sh
+"${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B -c '
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path("scripts").resolve()))
+import trust_talos_admin as admin
+from homelab.talos.maintenance import python_image
+
+scope = Path("clusters/trust").resolve()
+admin.secrets.harden()
+admin.run_on_node(
+    str(scope / "bin/talosctl"),
+    str(Path(sys.executable).with_name("homelab-unwrap")),
+    Path("/dev/shm"),
+    [
+        "debug", "--namespace", "cri",
+        "--args", "/bin/sh,-ec,"
+        "/usr/sbin/chroot /host /usr/local/sbin/zpool status -P trust-data && "
+        "/usr/sbin/chroot /host /usr/local/sbin/zfs get keystatus trust-data && "
+        "/usr/sbin/chroot /host /usr/local/sbin/zfs get keylocation trust-data",
+        python_image(scope),
+    ],
+)
+'
+```
+
+If the pool or key is unavailable, inspect the
+[existing pool and key](../docs/installation/02-trust.md#verify-trust-data-storage-after-a-reboot)
+before continuing. With the pool online, review the infrastructure plan
+against the rebuilt API. Review any proposed replacement or destroy before
+confirming apply.
+
+```sh
+make -C clusters/trust tofu-plan
+```
+
+```sh
+make -C clusters/trust tofu-apply
+```
+
+Verify the encrypted state envelope and publish the infrastructure checkpoint.
+
+```sh
+python3 - ../homelab-opentofu-state/trust-infrastructure.tfstate <<'PY' &&
+import json
+import sys
+from pathlib import Path
+
+state = json.loads(Path(sys.argv[1]).read_bytes())
+if not all(state.get(key) for key in ("encrypted_data", "encryption_version", "meta")):
+    raise SystemExit("Missing encrypted state envelope. Commit skipped.")
+print("Encrypted infrastructure state serial", state["serial"])
+PY
+git -C ../homelab-opentofu-state commit --only -m 'Update Trust infrastructure state after rebuild' -- trust-infrastructure.tfstate &&
+git -C ../homelab-opentofu-state push origin main
+```
+
+Verify the node label and the retained datasets using the handles in the
+reviewed manifests.
+
+```sh
+make -C clusters/trust trust-kubectl KUBECTL_ARGS='get nodes -l openebs.io/nodeid=trust-cp1'
+make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n openebs-zfs exec daemonset/zfs-localpv-node -c openebs-zfs-plugin -- /sbin/zfs get -r -H -o name,property,value encryptionroot,keystatus trust-data'
+```
+
+Register the existing Zot dataset before applying workloads.
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS="create -f '$PWD/clusters/trust/recovery/zot-retained.yaml'"
+```
+
+```sh
+make -C clusters/trust tofu-workload-plan
+```
+
+```sh
+make -C clusters/trust tofu-workload-apply
+```
+
+Suspend both CronJobs and check that they have zero active runs. Verify Zot
+binds to its retained PV and `openbao/data-openbao-0` binds to a fresh
+`trust-zfs-retain` PV. Keep production OpenBao uninitialized and preserve
+the old Raft dataset.
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS="-n openbao patch cronjob openbao-backup --type=merge -p '{\"spec\":{\"suspend\":true}}'" &&
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS="-n openbao-restore patch cronjob openbao-restore --type=merge -p '{\"spec\":{\"suspend\":true}}'" &&
+make -C clusters/trust trust-kubectl KUBECTL_ARGS='get pvc,cronjobs -A'
+```
+
+## Import and unseal
+
+This selects the latest completed snapshot and reads the Raft PV from the live
+claim. Confirm the snapshot and fresh PV printed at the prompt. The helper
+checks the snapshot receipt, digest, OpenBao version, uninitialized claim and
+pod tmpfs. It suspends jobs and holds the Services before initialization.
+
+```sh
+make -C clusters/trust openbao-restore-production
+```
+
+If you selected an earlier backup above, use this command instead and enter
+the same full ID:
+
+```sh
+(
+  printf '%s' 'Full restic snapshot ID: '
+  IFS= read -r OPENBAO_RESTORE_SNAPSHOT && test -n "$OPENBAO_RESTORE_SNAPSHOT" || exit 1
+  export OPENBAO_RESTORE_SNAPSHOT
+  make -C clusters/trust openbao-restore-production
+)
+```
+
+After the helper reports `sealed=true`, unseal with the original wrapped share.
+Verify the bootstrap token, Zot publisher secret and Backup Transit v1 from
+inside the pod while the Services are held.
+
+```sh
+make -C clusters/trust openbao-unseal &&
+  make -C clusters/trust openbao-restore-verify
+```
+
+## Restore service and scheduled jobs
+
+Remove the hold selector from the Services reported by the helper. The
+verified set was `openbao`, `openbao-https` and `openbao-internal`.
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS="-n openbao patch service openbao openbao-https openbao-internal --type=merge -p '{\"spec\":{\"selector\":{\"homelab.simlun.se/openbao-restore\":null}}}'"
+```
+
+Wait for Zot's ExternalSecret. If the wait fails, inspect the associated
+events.
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS='-n zot wait --for=condition=Ready externalsecret/zot-publisher --timeout=5m'
+```
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS='-n zot get events --field-selector involvedObject.kind=ExternalSecret,involvedObject.name=zot-publisher --sort-by=.lastTimestamp'
+```
+
+Pull the pinned Backup KMS image into Talos on Trust.
+
+```sh
+"${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B - <<'PY'
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path("scripts").resolve()))
+import trust_talos_admin as admin
+
+scope = Path("clusters/trust").resolve()
+image = json.loads((scope / "tofu-workload/talos-kms.json").read_text())["image"]
+admin.secrets.harden()
+admin.run_on_node(
+    str(scope / "bin/talosctl"),
+    str(Path(sys.executable).with_name("homelab-unwrap")),
+    Path("/dev/shm"),
+    ["image", "pull", "--namespace", "cri", image],
+)
+print(f"PASS: Trust pulled {image}")
+PY
+```
+
+Verify the Backup KMS deployment, certificate and live TLS endpoint.
+Confirm Backup's actual volume unlock separately during a controlled boot.
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS='-n talos-kms get deployment/talos-backup service/talos-backup certificate/talos-backup' &&
+python3 - <<'PY'
+import json
+import socket
+import ssl
+from pathlib import Path
+
+pins = json.loads(Path("clusters/trust/tofu-workload/talos-kms.json").read_text())
+backup = pins["clusters"]["backup"]
+host = backup["hostname"]
+context = ssl.create_default_context()
+context.set_alpn_protocols(["h2"])
+with socket.create_connection((host, 443), timeout=10) as connection:
+    with context.wrap_socket(connection, server_hostname=host) as tls:
+        peer = tls.getpeername()[0]
+        if peer != backup["serviceIP"] or tls.selected_alpn_protocol() != "h2":
+            raise SystemExit("Unexpected Backup KMS address or TLS protocol.")
+print(f"PASS: {host} reached {peer}:443 with verified TLS and h2.")
+PY
+```
+
+Recreate the backup writer and restore reader Secrets from the wrapped
+records. Then resume the schedules.
+
+```sh
+make -C clusters/trust openbao-jobs-credentials
+```
+
+```sh
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS="-n openbao patch cronjob openbao-backup --type=merge -p '{\"spec\":{\"suspend\":false}}'" &&
+make -C clusters/trust trust-kubectl \
+  KUBECTL_ARGS="-n openbao-restore patch cronjob openbao-restore --type=merge -p '{\"spec\":{\"suspend\":false}}'" &&
+make -C clusters/trust trust-kubectl KUBECTL_ARGS='get cronjobs,jobs -A'
+```
+
+Review a clean workload plan before publishing the workload state.
+
+```sh
+make -C clusters/trust tofu-workload-plan
+```
+
+```sh
+python3 - ../homelab-opentofu-state/trust-workload.tfstate <<'PY' &&
+import json
+import sys
+from pathlib import Path
+
+state = json.loads(Path(sys.argv[1]).read_bytes())
+if not all(state.get(key) for key in ("encrypted_data", "encryption_version", "meta")):
+    raise SystemExit("Missing encrypted state envelope. Commit skipped.")
+print("Encrypted workload state serial", state["serial"])
+PY
+git -C ../homelab-opentofu-state commit --only -m 'Update Trust workload state after OpenBao recovery' -- trust-workload.tfstate &&
+git -C ../homelab-opentofu-state push origin main
+```
+
+Use the [scheduled backup and restore checks](../docs/installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
+to compare the first post-recovery snapshot and digest receipts.
+
+## Stop or roll back
+
+If the helper stops after initialization, keep the Services and CronJobs
+held. Check the last helper stage and inspect the seal state before another
+import or unseal.
+
+```sh
+make -C clusters/trust openbao-status
+make -C clusters/trust trust-kubectl KUBECTL_ARGS='get pvc,pv -A -o wide'
+```
+
+If a retry needs an empty instance, quiesce OpenBao and verify the exact
+fresh claim and CSI handle before recreating that claim. Preserve both Raft
+datasets and their volume metadata. To switch back to the old claim, review
+the [rollback manifest](../clusters/trust/recovery/openbao-rollback.yaml)
+against the retained dataset and binding. Keep client traffic and scheduled
+jobs held until the chosen instance is unsealed and verified.

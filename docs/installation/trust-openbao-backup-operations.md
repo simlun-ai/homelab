@@ -33,11 +33,25 @@ make -C clusters/trust tofu-workload-apply
 
 ## Configure the backup repository
 
+For the existing Trust repository, use the locator, password, and R2 access
+records from the pinned private submodule. The wrapped locator takes precedence
+over a legacy `R2_REPOSITORY` setting. This recreates both Kubernetes Secrets
+and leaves the existing restic repository in place.
+
+```sh
+git submodule update --init -- secrets/wrapped &&
+  make -C clusters/trust openbao-jobs-credentials
+```
+
+Expect `Configured openbao/openbao-backup-r2.` and
+`Configured openbao-restore/openbao-restore-r2.`
+
+### Provision a new repository
+
 In Cloudflare R2, create a dedicated private bucket and two bucket-scoped
 S3 credentials. Give the writer Object Read & Write and the reader Object
-Read only. Record the endpoint, bucket, and repository path in the recovery
-guide. Use three independently recoverable wrapped records for the two key
-pairs and the restic repository password.
+Read only. Wrap the repository locator, both key pairs, and the restic
+password so recovery can work independently of Trust.
 
 Create the password once. If the repository already exists, use its existing
 password.
@@ -87,13 +101,45 @@ git -C secrets/wrapped add -- trust-openbao-restic-password-r1.json \
   git push origin HEAD
 ```
 
-Replace the account and bucket in the URL, then configure the separate
-Kubernetes Secrets and bootstrap the snapshot-only OpenBao identity. The
-wrapped initial root token is used solely during this policy setup.
+### Enroll the R2 locator
+
+Use this one-time procedure for a new repository or when migrating a
+deployment that has yet to pin a wrapped locator.
+
+For an existing deployment with a working `openbao-restore-r2` Secret,
+capture and wrap its exact locator on the operator workstation. The value
+stays in memory during the operation.
 
 ```sh
-make -C clusters/trust openbao-jobs-credentials \
-  R2_REPOSITORY='s3:https://ACCOUNT_ID.r2.cloudflarestorage.com/BUCKET/trust-openbao'
+make -C clusters/trust openbao-jobs-repository-capture
+```
+
+For initial setup or if the existing Secret is unavailable, enter the R2
+bucket URL at the hidden prompt. The helper adds `/trust-openbao` to a bare
+bucket URL. Enter the complete restic URL if your repository uses a different
+path. Both commands verify the wrapped record by recovering it with the
+YubiKey.
+
+```sh
+make -C clusters/trust openbao-jobs-repository-enroll
+```
+
+Publish only the ciphertext to the private wrapped-record repository. Include
+the updated submodule pointer in a homelab PR after the private commit is on
+`main`.
+
+```sh
+git -C secrets/wrapped add -- trust-openbao-r2-repository-r1.json &&
+  git -C secrets/wrapped commit --only -m 'Wrap the Trust R2 repository locator' -- trust-openbao-r2-repository-r1.json &&
+  git -C secrets/wrapped push origin main &&
+  git add -- secrets/wrapped
+```
+
+After pinning the records for a new deployment, run the
+[credential setup above](#configure-the-backup-repository) and bootstrap
+the snapshot-only OpenBao identity.
+
+```sh
 make -C clusters/trust openbao-backup-auth
 ```
 
@@ -107,10 +153,9 @@ make -C clusters/trust trust-kubectl \
 
 ## Verify a scheduled backup and restore
 
-The next planned end-to-end OpenBao recovery check is the
-[clean Trust reinstall](02-trust.md#clean-reinstall-and-openbao-recovery).
-Use the scheduled backup as the recovery source. The job checks below apply
-when inspecting the existing scheduled backup and rehearsal restore.
+Use the checks below to inspect a scheduled backup and its isolated rehearsal
+restore. The [production restore runbook](../../runbooks/trust-openbao-restore.md)
+covers restoring a completed scheduled backup after rebuilding Trust.
 
 After 05:00 Europe/Stockholm, find the Jobs created by the 03:00 backup
 and 05:00 restore schedules.

@@ -23,10 +23,10 @@ memory, and submits it to OpenBao over verified TLS. Follow the
 [memory-only handling policy](security.md#secret-handling-boundary).
 This is manual, operator-driven unseal; no auto-unseal is planned.
 
-Preserve the corresponding unseal material for retained snapshots.
-Validate restoration into a disposable second OpenBao instance on Trust
-using that material. The exact initialization, restore, and unseal sequence
-remains pending in [recovery procedures](recovery-procedures.md).
+Preserve the corresponding unseal material for retained snapshots. The
+[production restore runbook](../../runbooks/trust-openbao-restore.md) records
+the verified initialization, import, and original-share unseal sequence
+after a Trust rebuild.
 
 ## Recovery administration
 
@@ -49,10 +49,10 @@ of the task. The initial root token does not expire and grants unrestricted
 OpenBao access.
 
 Use dedicated, scoped credentials for the R2 backup job, External Secrets
-Operator, and Talos KMS adapter. Revisit revoking the initial root token after
-the R2 snapshot and restore rehearsal establishes a verified recovery path.
-OpenBao supports generating a fresh root token with the unseal share for
-emergency access. The recovery administration design remains open.
+Operator, and Talos KMS adapter. The wrapped initial root token authenticated
+after the production restore. Revisit revoking it when the separate recovery
+administration path has been designed and verified. OpenBao supports
+generating a fresh root token with the unseal share for emergency access.
 
 See [OpenBao token guidance](https://openbao.org/docs/concepts/tokens/) and
 the [snapshot and restore milestone](../installation/trust-openbao-backups.md).
@@ -61,4 +61,3 @@ the [snapshot and restore milestone](../installation/trust-openbao-backups.md).
 
 - Implement and verify unseal through every token and the software fallback.
 - Select and test recovery administration access.
-- Test snapshot restoration with the corresponding unseal material.

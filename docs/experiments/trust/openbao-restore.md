@@ -1,8 +1,9 @@
 # Trust clean reinstall and OpenBao restore experiment
 
-**Status:** In preparation. The manual R2 backup and isolated Raft import
-passed on 2026-11-22. This exercise will verify recovery into production
-OpenBao after a clean Trust reinstall from a reviewed commit on `main`.
+**Status:** Production Raft restore verified on 2026-12-08. The manual R2
+backup and isolated Raft import passed on 2026-11-22. See the
+[production restore runbook](../../../runbooks/trust-openbao-restore.md)
+for the repeatable procedure.
 
 Work through one checkpoint at a time. Record the exact commands that worked,
 the checkout revision, and a short result at each checkpoint. Keep tokens,
@@ -28,11 +29,10 @@ from `BACKUP COMPLETE`. Record the matching scheduled isolated restore receipt
 if available. The selected backup must contain the Backup Transit key versions
 used by the existing disks.
 
-**Result:** Snapshot selection pending. The latest scheduled job,
-`openbao-backup-29931960`, failed before taking a snapshot. Its OpenBao
-seal-status request received a connection refusal and the logs had no
-`BACKUP COMPLETE` receipt. The previous job, `openbao-backup-29930520`,
-completed. Its backup, retention, and repository checks passed.
+**Result:** Selected `openbao-backup-29930520`. Its backup, retention, and
+repository checks passed. The later job `openbao-backup-29931960` failed
+before taking a snapshot when its OpenBao seal-status request received a
+connection refusal. The logs had no `BACKUP COMPLETE` receipt.
 
 | Receipt field | Value |
 | --- | --- |
@@ -188,8 +188,9 @@ a connection to Kubernetes or OpenBao and kept decrypted files in memory.
 The first attempt stopped at URL validation. While Trust was reachable, the
 operator loaded the exact `repository` field from the
 `openbao-restore-r2` Secret into `R2_REPOSITORY` without displaying it.
-Keep that locator in private recovery notes so it is available during an
-outage. The first dump then failed with the source directory in the paths.
+The locator is now wrapped and pinned in `secrets/wrapped`; the production
+helper recovers it independently of the cluster. The first dump then failed
+with the source directory in the paths.
 The working command uses `/metadata.json` and `/raft.snap` from the root
 of the restic snapshot.
 
@@ -355,7 +356,7 @@ Kubernetes API before the workload state. Record the reviewed OpenTofu plans.
 After importing and unlocking `trust-data` and applying the infrastructure
 root, confirm the Zot dataset is present and the OpenEBS node label matches
 its PV affinity. Before applying the workload root, create the
-[Zot reattachment manifest](openbao-restore/zot-retained.yaml) on the rebuilt API.
+[Zot reattachment manifest](../../../clusters/trust/recovery/zot-retained.yaml) on the rebuilt API.
 It reconstructs the `ZFSVolume` and creates a `Retain` PV reserved for Zot's
 StatefulSet claim. Its CSI handle points at the existing dataset. The volume
 record starts in the captured `Ready` state. Kubernetes assigns the new
@@ -363,7 +364,7 @@ claim UID when the StatefulSet creates its claim.
 
 ```sh
 make -C clusters/trust trust-kubectl \
-  KUBECTL_ARGS='create -f docs/experiments/trust/openbao-restore/zot-retained.yaml'
+  KUBECTL_ARGS="create -f '$PWD/clusters/trust/recovery/zot-retained.yaml'"
 ```
 
 After workload apply, expect `zot/zot-pvc-zot-0` to bind to the retained
@@ -379,29 +380,34 @@ Bring up OpenBao 2.7.3 on a newly provisioned Raft claim. Verify
 `pvc-587ad968-6542-4a8c-92ae-70dd09902cb6` before initializing it. Keep
 the old dataset on `trust-data` and record the new handle.
 
-Keep the [old OpenBao volume manifest](openbao-restore/openbao-rollback.yaml)
+Keep the [old OpenBao volume manifest](../../../clusters/trust/recovery/openbao-rollback.yaml)
 for rollback. Use it only if deliberately switching the StatefulSet back
 to its old claim after quiescing OpenBao and preserving the fresh dataset.
 Keep both datasets and the captured volume metadata during recovery.
 Keep `openbao` and `openbao-https` Services away from the new pod and hold
 the scheduled backup and restore jobs until production verification passes.
 
-**Result:** Pending.
+**Result (2026-12-08):** The post-rebuild recovery checkout was `30eeb6b`.
+Trust returned `Ready` on Talos v1.14.6. The coordinator KMS window was
+locked with zero remaining time and an empty authorization list.
+`trust-data` imported automatically, both mirror members were `ONLINE`
+with zero errors, and the original key loaded from
+`file:///var/lib/trust-zfs/keys/data.key`.
+
+Each OpenTofu root recreated 12 resources with zero changes or destroys.
+The OpenEBS node label and both retained datasets were verified. Zot bound
+to the retained PV `pvc-b0e2387c-8c9e-4056-869e-7180ed1980c6`. Production
+OpenBao bound to fresh PV `pvc-b18cff96-5b7e-4934-9563-d30b354a4e05`, and
+the previous Raft dataset remained available for rollback. Both CronJobs
+were suspended with zero active runs before the import. The encrypted
+infrastructure state was published at serial 13 in state commit `23a3574`.
 
 ## 4. Restore and validate production OpenBao
 
-From the workstation, set `NEW_RAFT_PV` to the newly bound production claim's
-PV name recorded in step 3. Run the experiment helper with the selected
-scheduled snapshot receipt. It prompts for the private R2 repository locator
-if `R2_REPOSITORY` is absent.
-
-```sh
-"${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B \
-  docs/experiments/trust/openbao-restore/restore-production.py \
-  --snapshot ccaf1b10c57524b7f12e4d693998b60b399c7ad88dfafa9fca330f16e552f9f1 \
-  --sha256 7be5a34ca34a24022c27c6341f72c62e01c4e545bfc40eb4bf01106f3e8ff952 \
-  --created-at 1795831212 --fresh-volume "${NEW_RAFT_PV:?set the fresh Raft PV name}"
-```
+For the first production restore, the operator supplied the scheduled
+snapshot receipt and the newly bound PV from step 3. The operational
+[import command](../../../runbooks/trust-openbao-restore.md#import-and-unseal)
+now derives those inputs from restic and the live claim.
 
 The helper revalidates the receipt and digest and reads the snapshot in memory.
 It checks the new PV, the uninitialized OpenBao version, and the server's
@@ -434,12 +440,31 @@ adapter endpoint. Recreate the [backup job credentials](../../installation/trust
 and resume the two CronJobs. Record the snapshot ID, Raft digest, seal
 transitions, and downstream checks.
 
-**Result:** Pending.
+**Result (2026-12-08):** The helper verified the selected restic ID and
+Raft SHA-256 from the [scheduled backup receipt](#1-select-the-scheduled-backup)
+and the source version, OpenBao 2.7.3. It held `openbao`, `openbao-https`
+and `openbao-internal`, imported into the fresh PV, and reported
+`sealed=true`. The original wrapped share unsealed production. Before
+reopening traffic, the original bootstrap token authenticated in the pod
+and read the restored Zot publisher entry without printing its value.
+
+After all three Services were reopened, the Zot SecretStore became valid
+and the ExternalSecret reached `Ready` on reconciliation. `trust-cp1`
+pulled the pinned Zot image by digest. Restored `talos-backup` Transit v1
+encrypted and decrypted a test fixture. The `talos-backup` deployment was
+`1/1`, its certificate was `Ready`, and the Backup KMS hostname reached
+`10.10.0.202:443` with verified TLS and HTTP/2. A Backup cold boot or unlock
+through the recovered adapter remains unverified.
+
+The wrapped R2 credentials recreated both Secrets. At the time, the operator
+supplied the complete restic locator, including the repository path after
+the bucket. Both schedules were resumed and showed `SUSPEND=False`. The first
+post-recovery scheduled backup and isolated restore receipts remain pending.
+The workload plan reported no changes, and encrypted workload state was
+published at serial 19 in state commit `0d566c5`.
 
 ## 5. Publish the proven restore runbook
 
-After the production restore and downstream checks pass, write
-`runbooks/trust-openbao-restore.md` using the verified commands, prerequisites,
-expected outputs, and rollback steps. Link it from the Trust rebuild and backup
-operations docs. Keep failed attempts, troubleshooting history, and test
-receipts in this experiment record.
+The [production restore runbook](../../../runbooks/trust-openbao-restore.md)
+records the prerequisites, commands, expected outputs, and rollback steps.
+Keep troubleshooting history and test receipts in this experiment record.
