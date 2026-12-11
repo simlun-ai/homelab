@@ -129,6 +129,20 @@ make -C clusters/backup install-status
 Expect `STATE: ready (LUKS2)` and `EPHEMERAL: ready (LUKS2)`. Record the
 result before proceeding to Kubernetes bootstrap.
 
+## Smoke test the running installation
+
+From the operator workstation on the Backup LAN, use the [scoped Talos
+client](#review-and-validate-the-config) and the [HSM environment and wrapped
+Backup identity](#enroll-and-validate-the-backup-identity). Touch the YubiKey
+when prompted.
+
+```sh
+make -C clusters/backup smoke-test
+```
+
+The read-only checks report pass or fail individually. A nonzero exit status
+means verification did not pass.
+
 ## Upgrade Talos
 
 Use the [shared Talos upgrade runbook](../../runbooks/talos-upgrade.md).

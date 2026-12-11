@@ -27,6 +27,7 @@ extraPaths = [
     "scripts",
     "tests",
     "clusters/common",
+    "clusters/backup/smoke-tests",
     "clusters/trust/smoke-tests",
     "tools/homelab-hsm/homelab_secrets/src",
 ]

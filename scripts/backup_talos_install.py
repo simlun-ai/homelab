@@ -109,9 +109,21 @@ def check_install_target(talosctl: str, machine: bytes) -> None:
     print(f"Verified Backup UUID and both OS disks at {NODE}.", flush=True)
 
 
-def check_volumes(talosctl: str, bundle: bytes, ram_root: Path) -> bool:
+def recover_identity(unwrap: str) -> bytes:
+    print("Touch the YubiKey when prompted to recover the Backup identity.", flush=True)
+    with bootstrap.hsm_progress_terminal() as terminal:
+        return bootstrap.recover_bundle(
+            unwrap, record=RECORD, key_id=KEY_ID, stderr=terminal
+        )
+
+
+def issue_client(talosctl: str, bundle: bytes, ram_root: Path) -> bytes:
     ca, key = authority.talos_ca(bundle)
-    client = credentials.issue(talosctl, ca, key, ram_root, context="backup", node=NODE)
+    return credentials.issue(talosctl, ca, key, ram_root, context="backup", node=NODE)
+
+
+def check_volumes(talosctl: str, bundle: bytes, ram_root: Path) -> bool:
+    client = issue_client(talosctl, bundle, ram_root)
     ready = True
     with config.memory_file(client) as fd:
         for name in ("STATE", "EPHEMERAL"):
@@ -161,17 +173,15 @@ def main() -> int:
         bootstrap.require_private_repository(root=ROOT, record=RECORD)
         talosctl = bootstrap.executable(args.talosctl, "talosctl")
         hsm_tool = bootstrap.executable(args.hsm_tool, "homelab-wrap/unwrap")
-        with bootstrap.hsm_progress_terminal() as terminal:
-            if args.action == "enroll":
-                if os.path.lexists(RECORD):
-                    raise bootstrap.PreflightError(
-                        "Backup bootstrap record already exists"
-                    )
-                stage = "Backup identity generation and wrapping"
-                print(
-                    "Touch the YubiKey when prompted to enroll the Backup identity.",
-                    flush=True,
-                )
+        if args.action == "enroll":
+            if os.path.lexists(RECORD):
+                raise bootstrap.PreflightError("Backup bootstrap record already exists")
+            stage = "Backup identity generation and wrapping"
+            print(
+                "Touch the YubiKey when prompted to enroll the Backup identity.",
+                flush=True,
+            )
+            with bootstrap.hsm_progress_terminal() as terminal:
                 bootstrap.wrap_bundle(
                     bootstrap.generate_secrets(
                         talosctl, bootstrap.cluster_version("talos", SCOPE)
@@ -181,19 +191,13 @@ def main() -> int:
                     key_id=KEY_ID,
                     stderr=terminal,
                 )
-                print("Verified encrypted Backup bootstrap record created.")
-                return 0
-            stage = "Backup identity recovery"
-            if args.action == "status":
-                with credentials.ram_directory(args.ram_root):
-                    pass
-            print(
-                "Touch the YubiKey when prompted to recover the Backup identity.",
-                flush=True,
-            )
-            bundle = bootstrap.recover_bundle(
-                hsm_tool, record=RECORD, key_id=KEY_ID, stderr=terminal
-            )
+            print("Verified encrypted Backup bootstrap record created.")
+            return 0
+        stage = "Backup identity recovery"
+        if args.action == "status":
+            with credentials.ram_directory(args.ram_root):
+                pass
+        bundle = recover_identity(hsm_tool)
         if args.action == "status":
             stage = "authenticated encrypted volume status"
             return 0 if check_volumes(talosctl, bundle, args.ram_root) else 1

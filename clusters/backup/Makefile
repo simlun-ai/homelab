@@ -8,7 +8,7 @@ TALOSCTL := "$(SCOPE)/bin/talosctl"
 KUBERNETES_VERSION := $(shell awk '/^kubernetes:$$/ {getline; print $$2}' "$(SCOPE)/versions.yaml")
 
 .PHONY: help tools check-tools validate schematic-id installer-image iso iso-write
-.PHONY: secrets-init install-config-validate install-config-apply install-status
+.PHONY: secrets-init install-config-validate install-config-apply install-status smoke-test
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
 	@printf '%s\n' 'tools / check-tools: install or verify the pinned Backup talosctl' \
@@ -19,11 +19,17 @@ help:
 	  'iso-write DEVICE=/dev/sda: overwrite a USB disk with the verified ISO' \
 	  'secrets-init: generate and wrap the Backup Talos identity once' \
 	  'install-config-validate / install-config-apply: validate or install using the wrapped identity' \
-	  'install-status: verify the encrypted system volumes with an in-memory Talos client'
+	  'install-status: verify the encrypted system volumes with an in-memory Talos client' \
+	  'smoke-test: run read-only checks against the live Backup installation'
 tools:
 	@$(PYTHON) -I -B $(TOOLING) install --tool talosctl --scope "$(SCOPE)"
 check-tools:
 	@$(PYTHON) -I -B $(TOOLING) check --tool talosctl --scope "$(SCOPE)"
+
+smoke-test: check-tools
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/smoke-tests/run_backup_smoke_tests.py" \
+	  --talosctl $(TALOSCTL) --unwrap "$(HSM_VENV)/bin/homelab-unwrap" --ram-root "$(RAM_ROOT)"
+
 validate: check-tools
 	@bash -e -o pipefail -c 'release=$$("$$4" -I -B "$$5" "$$3" "$$3/talos/backup-cp1.schematic.yaml"); \
 	  read -r version image <<< "$$release"; \
