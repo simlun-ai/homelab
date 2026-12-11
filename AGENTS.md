@@ -14,6 +14,7 @@ These instructions apply to the entire homelab repository.
 
 ## Keep task worklogs
 
+- Before planning tasks, fetch the upstream branches and review `.worklog/` on `main` and every active branch. Include upstream branches with unmerged work, open GitHub PR heads including drafts, and local branches with unpublished work. Compare worklogs and PR status to find branch-only tasks and reuse existing logs.
 - Keep queued tasks in `.worklog/todo/<short-task-description>.md` in the repository root. When work starts, move the log to `.worklog/doing/` with the same filename. For work that starts immediately, create the log in `.worklog/doing/`.
 - Keep the goal, current plan, and next step in the active log. Update it as steps finish, plans change, or results affect what comes next. Write enough for someone to resume without the original session, and keep secrets out of the log.
 - Use one worklog per task across branches and PRs. Commit the active log on the task branch for handoffs. When a task spans several PRs, keep the same unnumbered file in `.worklog/doing/` through intermediate PRs and link related PRs in it. For successive PRs, continue from the log on updated `main` after the previous PR merges. For overlapping PRs, coordinate log edits in one PR at a time.

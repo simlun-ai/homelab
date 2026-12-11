@@ -16,6 +16,10 @@ Active logs live in `doing/` and stay unnumbered through intermediate PRs.
 The final PR moves the log to a numbered filename in `done/`. The
 repository layout links to those rules.
 
+Task planning includes worklogs on active upstream branches, open PRs, and
+local branches with unpublished work. This catches tasks that only exist
+on a branch before a second log is created.
+
 ## Verification and follow-up
 
 Checked the Markdown diff, the link from the layout, and all three
