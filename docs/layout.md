@@ -26,6 +26,7 @@ Keep details in their owning document and link from other documents. The recover
 | --- | --- |
 | `/README.md` | Brief overview, dependency order, and links to cluster READMEs, docs, and runbooks. |
 | `/AGENTS.md` | Repository editing rules. |
+| `/.worklog/{todo,doing,done}/` | Queued tasks, active worklogs, and numbered completion records. See the [worklog rules](../AGENTS.md#keep-task-worklogs). |
 | `/Makefile` | Help, explicit scope dispatch, and root `make ci` validation. |
 | `/.gitignore` | Downloaded tools and non-secret caches; subject to [secret-handling rules](security/security.md#secret-handling-boundary). |
 | `/pyproject.toml` | Shared Python helper package/development configuration; locking format TBD. |
