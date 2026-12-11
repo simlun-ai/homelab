@@ -458,8 +458,7 @@ through the recovered adapter remains unverified.
 
 The wrapped R2 credentials recreated both Secrets. At the time, the operator
 supplied the complete restic locator, including the repository path after
-the bucket. Both schedules were resumed and showed `SUSPEND=False`. The first
-post-recovery scheduled backup and isolated restore receipts remain pending.
+the bucket. Both schedules were resumed and showed `SUSPEND=False`.
 The workload plan reported no changes, and encrypted workload state was
 published at serial 19 in state commit `0d566c5`.
 
@@ -468,3 +467,28 @@ published at serial 19 in state commit `0d566c5`.
 The [production restore runbook](../../../runbooks/trust-openbao-restore.md)
 records the prerequisites, commands, expected outputs, and rollback steps.
 Keep troubleshooting history and test receipts in this experiment record.
+
+## 6. Verify backups after the rebuild
+
+The December 9–11 backup pods were evicted because their `tools` volume
+exceeded 128 MiB. The December 11 snapshot was already published and the
+scheduled isolated restore validated it. [PR #88](https://github.com/simlun-ai/homelab/pull/88)
+raised the limit to 256 MiB. Both live CronJob templates showed `256Mi`
+and `SUSPEND=False`. The workload plan was clean, and encrypted workload
+state was published at serial 20 in state commit `4940989`.
+
+On 2026-12-11, the operator created a one-off Job from each updated
+CronJob, waiting for the backup Job to complete before starting the
+restore. The backup reported `BACKUP COMPLETE`, `RESTIC RETENTION PASSED`,
+and `RESTIC CHECK PASSED`. The isolated restore reported `RESTORE PASSED`
+and `sealed=true` with the same snapshot ID, source timestamp, and digest.
+
+| Receipt field | Value |
+| --- | --- |
+| Backup Job | `openbao-backup-manual-20261211-195247` |
+| Restore Job | `openbao-restore-manual-20261211-195401` |
+| Source Unix timestamp | `1797018781` |
+| Restic snapshot ID | `d3f2979bef01fbb7be7c721661fa9a627aea456b18c1aec7fffad280b1f635ef` |
+| Raft SHA-256 | `743774f0b4a769b3452f309c5b6e66c78fa7cf10afd384744fc1661d0cd1b918` |
+
+The first scheduled pair with the larger tools volume remains to be checked.
