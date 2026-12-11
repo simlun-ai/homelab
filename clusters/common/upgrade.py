@@ -140,10 +140,18 @@ class Talos:
         )
 
     def check_node(self, node: Node) -> None:
-        if str(UUID(string(self.spec("systeminformation"), "uuid"))) != node.uuid:
+        self.check_node_identity(node.uuid)
+        self.check_system_mirror()
+        if not self.encrypted_volumes_ready():
+            raise ValueError("STATE and EPHEMERAL must be ready with LUKS2")
+
+    def check_node_identity(self, uuid: str) -> None:
+        if str(UUID(string(self.spec("systeminformation"), "uuid"))) != uuid:
             raise ValueError(
                 "The responding node UUID differs from the upgrade profile"
             )
+
+    def check_system_mirror(self) -> None:
         disk = self.spec("SystemDisks.block.talos.dev", "system-disk")
         device = string(disk, "diskID")
         if not pi_efi.MD_DEVICE.fullmatch(device):
@@ -155,17 +163,17 @@ class Talos:
                     f"The OS RAID1 mirror {device} must be healthy and idle "
                     f"({attribute} must be {expected})"
                 )
-        if not self.encrypted_volumes_ready():
-            raise ValueError("STATE and EPHEMERAL must be ready with LUKS2")
+
+    def encrypted_volume_ready(self, name: str) -> bool:
+        volume = self.spec("volumestatus", name)
+        if string(volume, "phase") != "ready":
+            return False
+        if string(volume, "encryptionProvider") != "luks2":
+            raise ValueError(f"{name} must use LUKS2")
+        return True
 
     def encrypted_volumes_ready(self) -> bool:
-        for name in ("STATE", "EPHEMERAL"):
-            volume = self.spec("volumestatus", name)
-            if string(volume, "phase") != "ready":
-                return False
-            if string(volume, "encryptionProvider") != "luks2":
-                raise ValueError(f"{name} must use LUKS2")
-        return True
+        return all(self.encrypted_volume_ready(name) for name in ("STATE", "EPHEMERAL"))
 
 
 def debug_efi(

@@ -1,6 +1,9 @@
 # Include validation files only, even with an initialized private submodule.
 **
 !pyproject.toml
+!clusters/backup/smoke-tests/*.py
+!clusters/backup/talos/backup-cp1.schematic.id
+!clusters/backup/talos/release.json
 !clusters/trust/Makefile
 !clusters/trust/versions.yaml
 !clusters/trust/render.py

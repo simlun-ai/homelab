@@ -2,13 +2,13 @@
 
 import json
 import sys
-import unittest
 from contextlib import ExitStack
 from pathlib import Path
 from typing import cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 import trust_tofu as tofu  # noqa: E402
+from homelab.smoke import SmokeCase  # noqa: E402
 
 CLUSTER_NODE = "trust-cp1"
 TIMEOUT = 8
@@ -96,8 +96,4 @@ class TrustSession:
         return mapping(json.loads(self.kubectl("get", *args, "-o", "json")))
 
 
-class TrustCase(unittest.TestCase):
-    def __init__(self, method: str, session: TrustSession) -> None:
-        super().__init__(method)
-        self.session = session
-        self.detail = ""
+TrustCase = SmokeCase[TrustSession]
