@@ -58,7 +58,7 @@ configuration and reload behavior are part of the Backup rollout.
 
 ## Backup
 
-Single-node cluster on the [Lenovo ThinkCentre M93p Tiny](inventory.md#backup). Its installed RAID1 OS mirror passed the [encrypted boot check after Trust recovery](installation/03-backup.md#verify-backup-kms-after-trust-recovery). Kubernetes bootstrap and manual commissioning of the encrypted ZFS data mirror are pending. Garage is planned for backup storage and will receive its TLS certificate from Trust's [certificate factory](#certificate-factory). Backup clients, retention, and storage integration remain TBD in the [backup design](backup-and-restore.md#other-backup-coverage).
+Single-node cluster on the [Lenovo ThinkCentre M93p Tiny](inventory.md#backup). Its installed RAID1 OS mirror passed the [encrypted boot check after Trust recovery](installation/03-backup.md#verify-backup-kms-after-trust-recovery). [Kubernetes bootstrap and readiness](installation/03-backup.md#bootstrap-kubernetes) passed on 2026-12-11. Manual commissioning of the encrypted ZFS data mirror is pending. Garage is planned for backup storage and will receive its TLS certificate from Trust's [certificate factory](#certificate-factory). Backup clients, retention, and storage integration remain TBD in the [backup design](backup-and-restore.md#other-backup-coverage).
 
 ## Shared infrastructure
 

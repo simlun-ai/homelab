@@ -3,7 +3,7 @@
 The first milestone was a cold boot of `backup-cp1` with encrypted `STATE` and
 `EPHEMERAL` unlocked through [Trust's KMS adapter](trust-talos-kms.md).
 The [post-recovery KMS check](#verify-backup-kms-after-trust-recovery) passed.
-Kubernetes bootstrap, the data pool, and workloads are next.
+Kubernetes is bootstrapped and healthy. The data pool and workloads are next.
 Add the pool health and encryption-key smoke checks when commissioning the
 Backup data mirror.
 
@@ -176,6 +176,27 @@ make -C clusters/backup cluster-health
 
 Talos checks etcd and Kubernetes readiness for up to five minutes. Record
 the result before commissioning the encrypted data mirror.
+
+**Result (2026-12-11):** Talos accepted bootstrap for `backup-cp1`. The
+health check completed successfully after etcd, the control plane, the node,
+kube-proxy, and CoreDNS came online. Talos also confirmed node schedulability.
+
+## Inventory the data disks
+
+From the operator workstation on the Backup LAN, run the read-only inventory
+and touch the YubiKey when prompted.
+
+```sh
+make -C clusters/backup storage-inventory
+```
+
+Match the two 8 TB Seagate enclosures by their [stable links and exact
+capacities](../inventory.md#disk-identities). Use the discovered volumes to
+identify any existing partitions or signatures before deciding how to
+prepare the disks. Check the running extensions for ZFS. The current
+[Backup schematic](../../clusters/backup/talos/backup-cp1.schematic.yaml)
+does not include ZFS, so prepare a ZFS-enabled installer before creating the
+mirror.
 
 ## Upgrade Talos
 

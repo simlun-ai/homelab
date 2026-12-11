@@ -8,11 +8,15 @@ passed on 2026-12-11. After the cold boot of `backup-cp1`,
 All six Backup smoke checks passed on the same boot.
 The [bootstrap PR](https://github.com/simlun-ai/homelab/pull/95) records the
 verification and adds the bootstrap and readiness targets.
+Kubernetes bootstrap and cluster health passed on 2026-12-11, including
+node readiness, schedulability, kube-proxy, and CoreDNS.
 
 ## Next step
 
-Use the [Backup Kubernetes bootstrap procedure](../../docs/installation/03-backup.md#bootstrap-kubernetes)
-to initialize etcd on the fresh installation and verify cluster health.
+Use the [read-only storage inventory](../../docs/installation/03-backup.md#inventory-the-data-disks)
+to verify the two Seagate disks and running extensions. Prepare the
+ZFS-enabled installer and key enrollment using Trust's data mirror as the
+reference.
 
 ## Expected follow-ups
 
