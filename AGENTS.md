@@ -12,6 +12,11 @@ These instructions apply to the entire homelab repository.
 - Distinguish **planned**, **configured**, and **deployed** infrastructure. Do not present a proposed configuration as already running.
 - Do not invent hardware details, network settings, installed versions, capacities, or deployment status. Use `TBD` or explicitly note unknowns when appropriate.
 
+## Keep cluster smoke tests current
+
+- Review smoke-test coverage for every affected cluster whenever you add, change, or remove a feature. Add or update practical checks in the same change, and remove checks that cover only retired features.
+- Aim to cover every deployed feature in every cluster wherever a simple, read-only check can verify its current behavior. Use the [Trust smoke suite](clusters/trust/smoke-tests/) and its `smoke-test` Make target as a reference.
+
 ## Keep documentation synchronized
 
 **Cross-document consistency is a requirement of every change, not an optional cleanup.**
