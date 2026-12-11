@@ -6,6 +6,8 @@ These instructions apply to the entire homelab repository.
 
 - Treat the current GitHub repository as the source of truth for the homelab. Read the relevant files before editing; do not rely solely on prior conversation or assumptions about the current state.
 - Make focused, minimal changes that preserve existing content and conventions unless the user requests a broader reorganization.
+- Keep operator commands, workflows, and design patterns consistent across clusters wherever their requirements align. Use the same Make target names and arguments for equivalent operations.
+- Share helpers and configuration where they serve multiple clusters. Make focused refactors across affected clusters as part of the current task when they improve consistency. Preserve cluster-specific requirements and verify the affected workflows.
 - When a workflow needs a new local executable, add it to that scope's Make tooling installation and offline checks. Wire the check into the target that uses it and document the Make setup command in the runbook.
 - Omit CPU requests and limits from Kubernetes workloads by default. Add them only for a concrete workload requirement and document the reason.
 - Implement requested repository changes directly when authorized, and report which files changed and the resulting commit or pull request.
