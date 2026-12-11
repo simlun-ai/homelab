@@ -193,10 +193,31 @@ make -C clusters/backup storage-inventory
 Match the two 8 TB Seagate enclosures by their [stable links and exact
 capacities](../inventory.md#disk-identities). Use the discovered volumes to
 identify any existing partitions or signatures before deciding how to
-prepare the disks. Check the running extensions for ZFS. The current
-[Backup schematic](../../clusters/backup/talos/backup-cp1.schematic.yaml)
-does not include ZFS, so prepare a ZFS-enabled installer before creating the
-mirror.
+prepare the disks. Check the running extensions for ZFS.
+
+**Result (2026-12-11):** Both assigned Seagate disks matched the inventory
+and reported 8,001,563,221,504 bytes each. Both first partitions had a ZFS
+signature with label `aa02abdcc641df36`. Talos listed only the schematic
+extension status. The [running schematic](../../clusters/backup/talos/backup-cp1.schematic.yaml)
+omits the ZFS extension.
+
+## Identify the existing ZFS pool
+
+Attach only the two Seagate enclosures to a Linux workstation with OpenZFS
+and automatic pool import disabled. Scan the two member partitions by
+stable ID. This invocation lists matching pools, member layout, and status
+without importing a pool.
+
+```zsh
+sudo zpool import \
+  -d /dev/disk/by-id/usb-Seagate_Expansion_HDD_00000000NAC6HP6W-0:0-part1 \
+  -d /dev/disk/by-id/usb-Seagate_Expansion_SW_00000000NAC85XEH-0:0-part1
+```
+
+Confirm the pool's identity and how to handle its contents before
+commissioning these disks. Leave them detached from Backup if testing a
+ZFS-enabled installer in the meantime. [Talos's ZFS extension](https://github.com/siderolabs/extensions)
+includes a service that imports available pools at startup.
 
 ## Upgrade Talos
 

@@ -140,6 +140,12 @@ Talos also reported `wwn-0x55cd2e404bd49897` for the Intel SSD and
 links identify the attached enclosures. The SanDisk installer was
 `/dev/sdc` during this boot. The `/dev/sd*` names can change between boots.
 
+The [live inventory on 2026-12-11](installation/03-backup.md#inventory-the-data-disks)
+confirmed both Seagate links and capacities. They appeared as `/dev/sdb`
+and `/dev/sdc`, and both first partitions reported the ZFS label
+`aa02abdcc641df36`. The Intel and Intenso OS disks appeared as `/dev/sda`
+and `/dev/sdd` in the `talos:boot` mirror.
+
 The Intenso USB bridge (`152d:0579`) bound to `usb-storage` with the one-time
 installer argument `usb-storage.quirks=152d:0579:u`. The disk remained visible
 in maintenance mode with no USB resets or I/O errors in the captured log.

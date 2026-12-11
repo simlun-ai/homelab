@@ -10,13 +10,16 @@ The [bootstrap PR](https://github.com/simlun-ai/homelab/pull/95) records the
 verification and adds the bootstrap and readiness targets.
 Kubernetes bootstrap and cluster health passed on 2026-12-11, including
 node readiness, schedulability, kube-proxy, and CoreDNS.
+The [live storage inventory](../../docs/installation/03-backup.md#inventory-the-data-disks)
+matched both Seagate drives. Talos detected an existing ZFS signature with
+the same label on each drive. The running image has no ZFS extension.
 
 ## Next step
 
-Use the [read-only storage inventory](../../docs/installation/03-backup.md#inventory-the-data-disks)
-to verify the two Seagate disks and running extensions. Prepare the
-ZFS-enabled installer and key enrollment using Trust's data mirror as the
-reference.
+Use the [read-only pool scan](../../docs/installation/03-backup.md#identify-the-existing-zfs-pool)
+to identify the existing pool and its members before deciding whether to
+preserve, recover, or repurpose the disks. Keep the two drives detached
+from Backup if testing the ZFS-enabled installer before that decision.
 
 ## Expected follow-ups
 
