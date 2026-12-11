@@ -2,21 +2,21 @@
 
 ## Status
 
-In progress. Track the rollout in successive PRs from `main`, beginning
-with the post-recovery KMS check.
+In progress. The [post-recovery KMS check](../../docs/installation/03-backup.md#verify-backup-kms-after-trust-recovery)
+passed on 2026-12-11. After the cold boot of `backup-cp1`,
+`install-status` reported `STATE` and `EPHEMERAL` ready with LUKS2.
 
 ## Next step
 
-Run the documented controlled cold boot of `backup-cp1` from its installed
-mirror. Verify that the recovered Trust adapter unlocks Backup's `STATE`
-and `EPHEMERAL` volumes, then record the result. The first encrypted boot
-passed before the Trust recovery exercise. The exercise verified Transit and
-the adapter endpoint, with a Backup unlock still to verify.
+Run the [Backup smoke suite](../../docs/installation/03-backup.md#smoke-test-the-running-installation)
+to verify the enrolled node, running Talos release and schematic, and OS
+mirror. Prepare the Backup Kubernetes bootstrap and readiness procedure.
 
 ## Expected follow-ups
 
-- Bootstrap Backup Kubernetes and manually commission its encrypted ZFS data
-  mirror. Add the pool and key checks to Backup's smoke suite.
+- Bootstrap Backup Kubernetes, verify readiness, and manually commission
+  its encrypted ZFS data mirror. Add the pool and key checks to Backup's
+  smoke suite.
 - Deploy and verify Garage before Pi workloads start accumulating data you
   want to keep. Use disposable data to test S3 upload and readback. Verify
   initial delivery from Trust's certificate factory. At the first renewal,

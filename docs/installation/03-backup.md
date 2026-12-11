@@ -2,9 +2,8 @@
 
 The first milestone was a cold boot of `backup-cp1` with encrypted `STATE` and
 `EPHEMERAL` unlocked through [Trust's KMS adapter](trust-talos-kms.md).
-With the Trust recovery exercise complete, resume Backup with the
-[post-recovery KMS check](#verify-backup-kms-after-trust-recovery) before
-Kubernetes bootstrap, the data pool, and workloads.
+The [post-recovery KMS check](#verify-backup-kms-after-trust-recovery) passed.
+Kubernetes bootstrap, the data pool, and workloads are next.
 Add the pool health and encryption-key smoke checks when commissioning the
 Backup data mirror.
 
@@ -130,6 +129,12 @@ make -C clusters/backup install-status
 
 Expect `STATE: ready (LUKS2)` and `EPHEMERAL: ready (LUKS2)`. Record the
 result before proceeding to Kubernetes bootstrap.
+
+**Result (2026-12-11):** After the operator cold-booted `backup-cp1`,
+`make -C clusters/backup install-status` completed using the pinned
+`talosctl` v1.14.5 and reported `STATE: ready (LUKS2)` and
+`EPHEMERAL: ready (LUKS2)`. Both system volumes unlocked through the
+recovered Trust KMS adapter.
 
 ## Smoke test the running installation
 

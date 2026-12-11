@@ -895,8 +895,8 @@ namespace was deleted.
 - The adapter core passed a local TLS gRPC round trip with disposable OpenBao 2.7.3, including node binding, key rotation, and backend failure.
 - [x] **Deployed:** The [Trust-hosted Talos KMS adapter for Backup](../../installation/trust-talos-kms.md) applied as one new Helm release. The `talos-backup` Deployment rolled out and MetalLB assigned `10.10.0.202:443`. The follow-up plan showed no changes and [encrypted workload state serial 10 was published](https://github.com/simlun-ai/homelab-opentofu-state/commit/66c6160). See the encrypted cold-boot result below.
 - [x] **Verified (2026-11-28):** [Backup’s first encrypted cold boot](../../installation/03-backup.md#first-encrypted-boot) reached `10.10.0.15` from the installed OS mirror. Both `STATE` and `EPHEMERAL` were ready with LUKS2 using the configured Trust KMS endpoint.
-- [ ] Return to the remaining Trust installation work after this boot passes. Defer the rest of the Backup installation and the Pi and Metal adapter rollouts.
 - [x] **Verified (2026-11-28):** [Trust certificate publication](../../installation/trust-cert-manager.md#cross-cluster-certificate-delivery) advanced the OpenBao KV entry from version 1 to 2 after cert-manager reissued a staging certificate. Garage delivery remains part of the Backup rollout.
+- [x] **Verified (2026-12-11):** After the Trust recovery exercise, [Backup cold-booted and unlocked both encrypted system volumes](../../installation/03-backup.md#verify-backup-kms-after-trust-recovery) through the recovered adapter. Backup Kubernetes bootstrap follows.
 
 - [ ] Evaluate Talos [`RegistryMirrorConfig`](https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/images-container-runtime/pull-through-cache), including upstream selection, pre-seeding, fallback and Trust bootstrap recovery. Decide whether Backup, Pi, and Metal share Trust's Zot or run cluster-local instances based on storage and outage requirements.
 

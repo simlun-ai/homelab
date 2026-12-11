@@ -15,13 +15,14 @@ Independent, single-node foundation. All other clusters depend on its services. 
 | Ingress | Traefik. Trust's [MetalLB Layer 2 configuration](installation/trust-metallb.md) covers `10.10.0.200`–`10.10.0.209`. The [OpenBao workload](installation/trust-openbao.md) requests `10.10.0.200` for its HTTPS Service. The [HTTPS listener](installation/trust-openbao-network.md) passed the client test from the operator workstation. Pi and Metal client checks are deferred until their VLANs are set up. |
 | Storage | Local persistent volumes via ZFS LocalPV on the [Trust data mirror](inventory.md#trust), separate from the OS mirror. |
 | Observability | Metrics will go to [Pi's monitoring stack](#central-monitoring). |
-| Secrets | OpenBao for application/service secrets and transit-backed disk-key wrapping; planned Python Talos KMS adapter. |
+| Secrets | OpenBao for application/service secrets and Transit-backed disk-key wrapping through the deployed Backup Talos KMS adapter. |
 | Image registry | [Zot](installation/trust-zot.md) is deployed on Trust's encrypted ZFS data mirror and serves the ARM64 KMS adapter. |
 | Certificates | [cert-manager with Let's Encrypt and Cloudflare DNS-01](installation/trust-cert-manager.md) is installed in Trust infrastructure, with both issuers ready and staging DNS-01 issuance verified. Cross-cluster delivery is planned through the [certificate factory](#certificate-factory). |
 
-Trust Kubernetes will host separate [Talos KMS adapter deployments](security/security.md#talos-kms-adapter)
-for Backup, Pi, and Metal. All three use the shared OpenBao Transit backend
-for system-volume unlock. Trust uses its independent
+Trust Kubernetes hosts the [Backup Talos KMS adapter](installation/trust-talos-kms.md).
+Separate [adapters](security/security.md#talos-kms-adapter) for Pi and Metal
+will use the same OpenBao Transit backend for system-volume unlock. Trust
+uses its independent
 [YubiKey-backed KMS](security/security.md#trust-bootstrap-kms) on `ups-aux`.
 
 Trust's OS and data mirrors are planned. The [inventory](inventory.md#mirror-assignments)
@@ -57,11 +58,11 @@ configuration and reload behavior are part of the Backup rollout.
 
 ## Backup
 
-Single-node cluster on the [Lenovo ThinkCentre M93p Tiny](inventory.md#backup), with a planned RAID1 OS mirror and a manually prepared ZFS data mirror. Depends on Trust. Garage is planned for backup storage and will receive its TLS certificate from Trust's [certificate factory](#certificate-factory). Backup clients, retention, and storage integration remain TBD in the [backup design](backup-and-restore.md#other-backup-coverage).
+Single-node cluster on the [Lenovo ThinkCentre M93p Tiny](inventory.md#backup). Its installed RAID1 OS mirror passed the [encrypted boot check after Trust recovery](installation/03-backup.md#verify-backup-kms-after-trust-recovery). Kubernetes bootstrap and manual commissioning of the encrypted ZFS data mirror are pending. Garage is planned for backup storage and will receive its TLS certificate from Trust's [certificate factory](#certificate-factory). Backup clients, retention, and storage integration remain TBD in the [backup design](backup-and-restore.md#other-backup-coverage).
 
 ## Shared infrastructure
 
-Trust and Backup share the [UPS and shutdown coordinator](inventory.md#shared-infrastructure). It hosts Trust's [bootstrap KMS](security/security.md#trust-bootstrap-kms) and will host Backup's separate OpenBao-backed adapter.
+Trust and Backup share the [UPS and shutdown coordinator](inventory.md#shared-infrastructure). It hosts Trust's [bootstrap KMS](security/security.md#trust-bootstrap-kms).
 
 ## Pi
 
