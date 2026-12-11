@@ -176,7 +176,7 @@ def recover_cloudflare_token() -> str:
     return token.decode("ascii")
 
 
-def get_kubeconfig(ram_root: Path) -> bytes:
+def get_talos_client(ram_root: Path) -> bytes:
     secrets = recovery.secrets
     talosctl = secrets.executable(SCOPE / "bin/talosctl", "talosctl")
     unwrap = secrets.executable(
@@ -189,26 +189,35 @@ def get_kubeconfig(ram_root: Path) -> bytes:
             unwrap, record=secrets.RECORD, key_id=secrets.KEY_ID, stderr=terminal
         )
     ca, key = recovery.talos_ca(bundle)
-    client = recovery.credentials.issue(
+    return recovery.credentials.issue(
         talosctl, ca, key, ram_root, context="trust", node=NODE
     )
-    with recovery.config.memory_file(client) as fd:
-        return secrets.capture_bundle(
-            [
-                talosctl,
-                "kubeconfig",
-                "-",
-                "--merge=false",
-                "--talosconfig",
-                f"/proc/self/fd/{fd}",
-                "--endpoints",
-                NODE,
-                "--nodes",
-                NODE,
-            ],
-            timeout=30,
-            pass_fds=(fd,),
-        )
+
+
+def kubeconfig_from_talos_client(fd: int) -> bytes:
+    secrets = recovery.secrets
+    talosctl = secrets.executable(SCOPE / "bin/talosctl", "talosctl")
+    return secrets.capture_bundle(
+        [
+            talosctl,
+            "kubeconfig",
+            "-",
+            "--merge=false",
+            "--talosconfig",
+            f"/proc/self/fd/{fd}",
+            "--endpoints",
+            NODE,
+            "--nodes",
+            NODE,
+        ],
+        timeout=30,
+        pass_fds=(fd,),
+    )
+
+
+def get_kubeconfig(ram_root: Path) -> bytes:
+    with recovery.config.memory_file(get_talos_client(ram_root)) as fd:
+        return kubeconfig_from_talos_client(fd)
 
 
 @contextmanager

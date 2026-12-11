@@ -29,6 +29,19 @@ See the [hardware inventory](../inventory.md#trust) and the
   Garage certificate delivery and the Pi and Metal adapter rollouts are
   still pending.
 
+## Smoke test the running installation
+
+From the operator workstation on the Trust LAN, use the [scoped tools and
+HSM environment](#prepare-the-operator-workstation) and the existing wrapped
+Trust identity. Touch the YubiKey when prompted.
+
+```sh
+make -C clusters/trust smoke-test
+```
+
+The read-only checks report pass or fail individually. A nonzero exit status
+means at least one check failed.
+
 ## Trust Pi rebuild checklist
 
 | Situation | Recovery path |
