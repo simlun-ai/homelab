@@ -10,9 +10,10 @@ without the service or host being recovered.
 ## Expected follow-ups
 
 - Set storage targets, retention, schedules, and recovery procedures for
-  each approved scope. Garage-dependent rollout follows the [Backup
-  installation](verify-backup-kms-after-trust-recovery.md).
-- Rehearse restores on the relevant targets and update the
+  each approved scope. [Set up and verify Garage](set-up-backup-and-garage.md)
+  with disposable data first.
+- Once persistent workloads are running, configure their backup clients and
+  rehearse restores of representative data. Update the
   [independent recovery guide work](prepare-independent-recovery.md) with
   verified inputs and results.
 

@@ -1,7 +1,7 @@
 # TODO
 
 1. [Verify scheduled Trust OpenBao backups after the tools-volume fix](verify-openbao-scheduled-backups.md)
-2. [Verify Backup KMS after Trust recovery](verify-backup-kms-after-trust-recovery.md)
+2. [Set up Backup and Garage](set-up-backup-and-garage.md)
 3. [Finish Trust coordinator authorization](finish-trust-coordinator-authorization.md)
 4. [Prepare the independent recovery environment](prepare-independent-recovery.md)
 5. [Plan backup coverage beyond OpenBao](plan-other-backup-coverage.md)

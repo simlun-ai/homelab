@@ -14,6 +14,9 @@ using the existing Backup adapter deployment as the reference.
 - Validate and deploy Pi's Piraeus storage after the [shared storage
   design](design-piraeus-storage.md) is settled. Install home automation
   workloads, Headlamp, and the smoke tests for the services actually deployed.
+- Aim to have [Garage verified on Backup](set-up-backup-and-garage.md) before
+  putting persistent Pi workloads into use. Use real workload data to verify
+  backups and restores once those workloads are running.
 - Deploy central monitoring with replicated storage and notifications. Then
   add Trust and Backup collectors and prove that Pi receives their metrics.
   Revisit Loki once the monitoring stack is running.

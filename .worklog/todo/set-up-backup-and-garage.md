@@ -1,4 +1,4 @@
-# Verify Backup KMS after Trust recovery
+# Set up Backup and Garage
 
 ## Next step
 
@@ -12,11 +12,13 @@ the adapter endpoint, with a Backup unlock still to verify.
 
 - Bootstrap Backup Kubernetes and manually commission its encrypted ZFS data
   mirror. Add the pool and key checks to Backup's smoke suite.
-- Deploy Garage and the certificate consumer. Verify initial delivery from
-  Trust's certificate factory and that Garage serves the renewed certificate.
-- Add Headlamp and smoke checks as services come online. Verify backup clients,
-  retention, and restores after Garage is available. The coverage plan is
-  tracked separately in [Plan other backup coverage](plan-other-backup-coverage.md).
+- Deploy and verify Garage before Pi workloads start accumulating data you
+  want to keep. Use disposable data to test S3 upload and readback. Verify
+  initial delivery from Trust's certificate factory. At the first renewal,
+  confirm Garage serves the renewed certificate.
+- Add Headlamp and smoke checks as services come online. Once there are
+  persistent workloads, configure their backup clients and verify retention
+  and real restores under the [backup coverage plan](plan-other-backup-coverage.md).
 
 ## Sources
 
