@@ -192,7 +192,12 @@ def run_cluster_action(
             print("PASS: Talos accepted the bootstrap request for backup-cp1.")
         else:
             subprocess.run(
-                [*command, "health", f"--control-plane-nodes={NODE}", "--wait-timeout=5m"],
+                [
+                    *command,
+                    "health",
+                    f"--control-plane-nodes={NODE}",
+                    "--wait-timeout=5m",
+                ],
                 pass_fds=(fd,),
                 check=True,
                 timeout=315,
