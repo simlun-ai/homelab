@@ -175,7 +175,8 @@ With repository maintenance deployed, the backup also logs
 failure marks the Job failed even if `BACKUP COMPLETE` was already logged.
 The published snapshot remains available to the restore Job.
 
-The backup stages `bao`, `jq`, and optional `s5cmd` in its 256 MiB `tools` volume.
+Both jobs have a 256 MiB `tools` volume. The backup stages `bao`, `jq`, and
+optional `s5cmd` there.
 An eviction mentioning `tools` can stop the Job after it publishes a
 snapshot. Check the pod's `status.message` when its container logs are
 unavailable.
