@@ -20,11 +20,14 @@ See the [hardware inventory](../inventory.md#trust) and the
 - The manual R2 backup and isolated Raft restore passed on 2026-11-22.
   The [clean reinstall](#clean-reinstall-and-openbao-recovery) restored
   production OpenBao from a scheduled backup on 2026-12-08. Both CronJobs
-  were re-enabled. The first post-recovery scheduled run is pending.
+  were re-enabled. A [one-off backup and isolated restore](../experiments/trust/openbao-restore.md#6-verify-backups-after-the-rebuild)
+  passed on 2026-12-11 after the job tools volume limit was raised, completing
+  the Trust recovery exercise.
 - [Backup's first encrypted cold boot](03-backup.md#first-encrypted-boot)
-  successfully used Trust's KMS adapter. Finish Trust before resuming
-  Backup. Garage certificate delivery and the Pi and Metal adapter rollouts
-  are still pending.
+  successfully used Trust's KMS adapter. Resume Backup with the
+  [post-recovery KMS check](03-backup.md#verify-backup-kms-after-trust-recovery).
+  Garage certificate delivery and the Pi and Metal adapter rollouts are
+  still pending.
 
 ## Trust Pi rebuild checklist
 
@@ -583,8 +586,6 @@ data, Zot image pull, Backup Transit v1 check, and KMS endpoint verification.
 
 ## Follow-up work
 
-- [ ] Check the first post-recovery scheduled OpenBao backup and restore, and
-  verify Backup volume unlock through the recovered adapter.
 - [ ] Evaluate Talos [RegistryMirrorConfig](https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/images-container-runtime/pull-through-cache),
   including upstream selection, pre-seeding, fallback and Trust bootstrap
   recovery. Decide whether other clusters share Trust's Zot or run their

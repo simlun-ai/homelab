@@ -272,7 +272,8 @@ PY
 ```
 
 Verify the Backup KMS deployment, certificate and live TLS endpoint.
-Confirm Backup's actual volume unlock separately during a controlled boot.
+Use the [Backup KMS check](../docs/installation/03-backup.md#verify-backup-kms-after-trust-recovery)
+to verify encrypted volume unlock when resuming Backup.
 
 ```sh
 make -C clusters/trust trust-kubectl \
@@ -333,8 +334,9 @@ git -C ../homelab-opentofu-state commit --only -m 'Update Trust workload state a
 git -C ../homelab-opentofu-state push origin main
 ```
 
-Use the [scheduled backup and restore checks](../docs/installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
-to compare the first post-recovery snapshot and digest receipts.
+Use the [backup and restore checks](../docs/installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
+to compare post-recovery snapshot and digest receipts. Use scheduled Jobs or
+run a one-off backup and isolated restore from the current CronJob templates.
 
 ## Stop or roll back
 
