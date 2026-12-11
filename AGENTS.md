@@ -12,6 +12,12 @@ These instructions apply to the entire homelab repository.
 - Distinguish **planned**, **configured**, and **deployed** infrastructure. Do not present a proposed configuration as already running.
 - Do not invent hardware details, network settings, installed versions, capacities, or deployment status. Use `TBD` or explicitly note unknowns when appropriate.
 
+## Keep task worklogs
+
+- Start each task with `.worklog/<short-task-description>.md` in the repository root. Capture the goal, current plan, and next step. Update the log as steps finish, plans change, or results affect what comes next. Write enough for someone to resume without the original session, and keep secrets out of the log.
+- Use one worklog per task across branches and PRs. Commit the active log on the task branch for handoffs. When a task spans several PRs, keep the same unnumbered file through intermediate PRs and link related PRs in it. For successive PRs, continue from the log on updated `main` after the previous PR merges. For overlapping PRs, coordinate log edits in one PR at a time.
+- In the final PR for a task, record the outcome, verification, and any follow-ups. Move the log to `.worklog/NNNN-<short-task-description>.md`, using the next four-digit number after the highest completed log on the latest `main`. Start at `0001`. Recheck the number before merging if other worklogs are closing in parallel.
+
 ## Keep cluster smoke tests current
 
 - Review smoke-test coverage for every affected cluster whenever you add, change, or remove a feature. Add or update practical checks in the same change, and remove checks that cover only retired features.
