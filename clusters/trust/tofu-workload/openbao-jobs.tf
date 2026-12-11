@@ -25,6 +25,7 @@ resource "helm_release" "openbao_jobs" {
     restoreNamespace    = kubernetes_namespace_v1.openbao_restore.metadata[0].name
     backupScriptSha256  = filesha256("${path.module}/openbao-jobs/scripts/backup.sh")
     restoreScriptSha256 = filesha256("${path.module}/openbao-jobs/scripts/restore.sh")
+    jobsTemplateSha256  = filesha256("${path.module}/openbao-jobs/templates/jobs.yaml")
     backupSuspend       = false
     restoreSuspend      = false
     sourceVersion       = local.openbao.app_version
