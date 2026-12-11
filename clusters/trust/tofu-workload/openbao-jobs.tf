@@ -27,6 +27,7 @@ resource "helm_release" "openbao_jobs" {
     restoreScriptSha256 = filesha256("${path.module}/openbao-jobs/scripts/restore.sh")
     backupSuspend       = false
     restoreSuspend      = false
+    backupToolsSizeLimit = "256Mi"
     sourceVersion       = local.openbao.app_version
     restoreVersion      = local.restore_pin.app_version
     baoImage            = local.openbao.cli_image

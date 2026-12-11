@@ -175,6 +175,11 @@ With repository maintenance deployed, the backup also logs
 failure marks the Job failed even if `BACKUP COMPLETE` was already logged.
 The published snapshot remains available to the restore Job.
 
+The backup stages `bao`, `jq`, and optional `s5cmd` in its 256 MiB `tools` volume.
+An eviction mentioning `tools` can stop the Job after it publishes a
+snapshot. Check the pod's `status.message` when its container logs are
+unavailable.
+
 `R2 BUCKET SIZE` logs the total bytes of current objects in the dedicated
 R2 bucket before and after pruning, including objects outside the restic
 prefix. The listing uses the existing writer credential. If a measurement

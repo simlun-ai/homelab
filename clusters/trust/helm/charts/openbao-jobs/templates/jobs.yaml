@@ -153,7 +153,11 @@ spec:
                 sizeLimit: 256Mi
             - name: tools
               emptyDir:
+                {{- if $restore }}
                 sizeLimit: 128Mi
+                {{- else }}
+                sizeLimit: {{ required "backupToolsSizeLimit is required" $.Values.backupToolsSizeLimit | quote }}
+                {{- end }}
             - name: scripts
               configMap:
                 name: {{ $name }}-scripts
