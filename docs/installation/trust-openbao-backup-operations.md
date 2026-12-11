@@ -103,33 +103,25 @@ git -C secrets/wrapped add -- trust-openbao-restic-password-r1.json \
 
 ### Enroll the R2 locator
 
-When provisioning a new repository, enter the complete restic locator at
-the hidden prompt. Include the repository path after the bucket. Touch the
-YubiKey when it flashes to wrap the locator using the shared HSM helper.
+Use this one-time procedure for a new repository or when migrating a
+deployment that has yet to pin a wrapped locator.
+
+For an existing deployment with a working `openbao-restore-r2` Secret,
+capture and wrap its exact locator on the operator workstation. The value
+stays in memory during the operation.
 
 ```sh
-"${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B - <<'PY'
-import getpass
-import sys
-from pathlib import Path
+make -C clusters/trust openbao-jobs-repository-capture
+```
 
-sys.path.insert(0, str(Path("scripts").resolve()))
-from trust_openbao import R2_REPOSITORY_RECORD, repository_locator, secrets
+For initial setup or if the existing Secret is unavailable, enter the R2
+bucket URL at the hidden prompt. The helper adds `/trust-openbao` to a bare
+bucket URL. Enter the complete restic URL if your repository uses a different
+path. Both commands verify the wrapped record by recovering it with the
+YubiKey.
 
-secrets.harden()
-record, key_id = R2_REPOSITORY_RECORD
-secrets.require_private_repository(record=record)
-wrap = secrets.executable(
-    Path(sys.executable).with_name("homelab-wrap"), "homelab-wrap"
-)
-with open("/dev/tty", "w", encoding="utf-8") as terminal:
-    entered = getpass.getpass("Private restic locator: ", stream=terminal)
-    locator = repository_locator(entered.strip())
-    secrets.wrap_bundle(
-        locator.encode("ascii"), wrap, record=record, key_id=key_id, stderr=terminal.fileno()
-    )
-print(f"Wrote wrapped locator {record.name}.")
-PY
+```sh
+make -C clusters/trust openbao-jobs-repository-enroll
 ```
 
 Publish only the ciphertext to the private wrapped-record repository. Include
@@ -137,11 +129,9 @@ the updated submodule pointer in a homelab PR after the private commit is on
 `main`.
 
 ```sh
-git -C secrets/wrapped fetch origin main &&
-  git -C secrets/wrapped switch --detach FETCH_HEAD &&
-  git -C secrets/wrapped add -- trust-openbao-r2-repository-r1.json &&
+git -C secrets/wrapped add -- trust-openbao-r2-repository-r1.json &&
   git -C secrets/wrapped commit --only -m 'Wrap the Trust R2 repository locator' -- trust-openbao-r2-repository-r1.json &&
-  git -C secrets/wrapped push origin HEAD:main &&
+  git -C secrets/wrapped push origin main &&
   git add -- secrets/wrapped
 ```
 
