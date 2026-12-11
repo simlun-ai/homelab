@@ -2,9 +2,8 @@
 
 The first milestone was a cold boot of `backup-cp1` with encrypted `STATE` and
 `EPHEMERAL` unlocked through [Trust's KMS adapter](trust-talos-kms.md).
-With the Trust recovery exercise complete, resume Backup with the
-[post-recovery KMS check](#verify-backup-kms-after-trust-recovery) before
-Kubernetes bootstrap, the data pool, and workloads.
+The [post-recovery KMS check](#verify-backup-kms-after-trust-recovery) passed.
+Kubernetes is bootstrapped and healthy. The data pool and workloads are next.
 Add the pool health and encryption-key smoke checks when commissioning the
 Backup data mirror.
 
@@ -131,6 +130,12 @@ make -C clusters/backup install-status
 Expect `STATE: ready (LUKS2)` and `EPHEMERAL: ready (LUKS2)`. Record the
 result before proceeding to Kubernetes bootstrap.
 
+**Result (2026-12-11):** After the operator cold-booted `backup-cp1`,
+`make -C clusters/backup install-status` completed using the pinned
+`talosctl` v1.14.5 and reported `STATE: ready (LUKS2)` and
+`EPHEMERAL: ready (LUKS2)`. Both system volumes unlocked through the
+recovered Trust KMS adapter.
+
 ## Smoke test the running installation
 
 From the operator workstation on the Backup LAN, use the [scoped Talos
@@ -144,6 +149,123 @@ make -C clusters/backup smoke-test
 
 The read-only checks report pass or fail individually. A nonzero exit status
 means verification did not pass.
+
+**Result (2026-12-11):** All six checks passed on the post-recovery boot.
+The authenticated hardware UUID, running Talos version, and boot schematic
+matched the install record. The OS RAID1 mirror was healthy, and both
+encrypted system volumes were ready.
+
+## Bootstrap Kubernetes
+
+On the operator workstation, run the bootstrap target once for a fresh
+Backup installation with empty etcd. Use the existing wrapped Backup
+identity and touch the YubiKey when prompted. The target verifies the
+enrolled hardware UUID at `10.10.0.15` before requesting bootstrap.
+
+```sh
+make -C clusters/backup bootstrap
+```
+
+After Talos accepts the request, run the read-only health check. If the
+bootstrap command timed out or was interrupted, use this check to determine
+whether Kubernetes came up before considering another bootstrap attempt.
+
+```sh
+make -C clusters/backup cluster-health
+```
+
+Talos checks etcd and Kubernetes readiness for up to five minutes. Record
+the result before commissioning the encrypted data mirror.
+
+**Result (2026-12-11):** Talos accepted bootstrap for `backup-cp1`. The
+health check completed successfully after etcd, the control plane, the node,
+kube-proxy, and CoreDNS came online. Talos also confirmed node schedulability.
+
+## Inventory the data disks
+
+From the operator workstation on the Backup LAN, run the read-only inventory
+and touch the YubiKey when prompted.
+
+```sh
+make -C clusters/backup storage-inventory
+```
+
+Match the two 8 TB Seagate enclosures by their [stable links and exact
+capacities](../inventory.md#disk-identities). Use the discovered volumes to
+identify any existing partitions or signatures before deciding how to
+prepare the disks. Check the running extensions for ZFS.
+
+**Result (2026-12-11):** Both assigned Seagate disks matched the inventory
+and reported 8,001,563,221,504 bytes each. Both first partitions had a ZFS
+signature with label `aa02abdcc641df36`. Talos listed only the schematic
+extension status. The [running schematic](../../clusters/backup/talos/backup-cp1.schematic.yaml)
+omits the ZFS extension.
+
+## Identify the existing ZFS pool
+
+Attach only the two Seagate enclosures to a Linux workstation with OpenZFS
+and automatic pool import disabled. Scan the two member partitions by
+stable ID. This invocation lists matching pools, member layout, and status
+without importing a pool.
+
+```zsh
+sudo zpool import \
+  -d /dev/disk/by-id/usb-Seagate_Expansion_HDD_00000000NAC6HP6W-0:0-part1 \
+  -d /dev/disk/by-id/usb-Seagate_Expansion_SW_00000000NAC85XEH-0:0-part1
+```
+
+Use this scan when the disposition of the disks is unknown. Keep any disks
+that need inspection detached from Backup while testing a ZFS-enabled
+installer. [Talos's ZFS extension](https://github.com/siderolabs/extensions)
+includes a service that imports available pools at startup.
+
+## Clear the old data disk signatures
+
+The operator confirmed on 2026-12-11 that the existing contents of both
+assigned Seagates can be discarded. On a Linux workstation with automatic
+pool import disabled, attach the two Seagate enclosures. Check the exact
+device links and capacities, then remove the known partition signatures
+before clearing each GPT. [util-linux wipefs manual](https://man7.org/linux/man-pages/man8/wipefs.8.html)
+
+```zsh
+(
+  set -o pipefail
+  (
+    set -e
+    disks=(
+      /dev/disk/by-id/usb-Seagate_Expansion_HDD_00000000NAC6HP6W-0:0
+      /dev/disk/by-id/usb-Seagate_Expansion_SW_00000000NAC85XEH-0:0
+    )
+    for disk in "${disks[@]}"; do
+      if [[ ! -b "$disk" || "$(lsblk -bdnro TYPE,SIZE -- "$disk")" != "disk 8001563221504" ]]; then
+        printf 'Expected an 8 TB Seagate at %s\n' "$disk" >&2
+        exit 1
+      fi
+      mounts=$(lsblk -nro MOUNTPOINTS -- "$disk")
+      if [[ -n "${mounts//[[:space:]]/}" ]]; then
+        printf 'Device or partition is mounted: %s\n' "$disk" >&2
+        exit 1
+      fi
+    done
+    sudo -v
+    for disk in "${disks[@]}"; do
+      for partition in "$disk"-part1 "$disk"-part9; do
+        if [[ -b "$partition" ]]; then
+          sudo wipefs --all -- "$partition"
+        fi
+      done
+      sudo wipefs --all -- "$disk"
+    done
+    lsblk -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS -- "${disks[@]}"
+    sudo wipefs --output DEVICE,TYPE,OFFSET -- "${disks[@]}"
+  ) 2>&1 | tee /dev/stderr | pbcopy
+)
+```
+
+Expect two whole disks with empty filesystem and mountpoint columns,
+without child partitions or any signatures listed by the last command.
+Reconnect the disks to Backup and rerun `storage-inventory` before
+commissioning the new pool.
 
 ## Upgrade Talos
 

@@ -24,8 +24,9 @@ See the [hardware inventory](../inventory.md#trust) and the
   passed on 2026-12-11 after the job tools volume limit was raised, completing
   the Trust recovery exercise.
 - [Backup's first encrypted cold boot](03-backup.md#first-encrypted-boot)
-  successfully used Trust's KMS adapter. Resume Backup with the
-  [post-recovery KMS check](03-backup.md#verify-backup-kms-after-trust-recovery).
+  successfully used Trust's KMS adapter. The
+  [post-recovery KMS check](03-backup.md#verify-backup-kms-after-trust-recovery)
+  verified unlock of both Backup system volumes on 2026-12-11.
   Garage certificate delivery and the Pi and Metal adapter rollouts are
   still pending.
 

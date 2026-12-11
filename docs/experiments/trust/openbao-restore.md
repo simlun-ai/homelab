@@ -453,8 +453,9 @@ and the ExternalSecret reached `Ready` on reconciliation. `trust-cp1`
 pulled the pinned Zot image by digest. Restored `talos-backup` Transit v1
 encrypted and decrypted a test fixture. The `talos-backup` deployment was
 `1/1`, its certificate was `Ready`, and the Backup KMS hostname reached
-`10.10.0.202:443` with verified TLS and HTTP/2. A Backup cold boot or unlock
-through the recovered adapter remains unverified.
+`10.10.0.202:443` with verified TLS and HTTP/2. On 2026-12-11, a
+[separate Backup cold boot](../../installation/03-backup.md#verify-backup-kms-after-trust-recovery)
+verified that both encrypted system volumes unlocked through the recovered adapter.
 
 The wrapped R2 credentials recreated both Secrets. At the time, the operator
 supplied the complete restic locator, including the repository path after

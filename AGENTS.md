@@ -6,6 +6,8 @@ These instructions apply to the entire homelab repository.
 
 - Treat the current GitHub repository as the source of truth for the homelab. Read the relevant files before editing; do not rely solely on prior conversation or assumptions about the current state.
 - Make focused, minimal changes that preserve existing content and conventions unless the user requests a broader reorganization.
+- Keep operator commands, workflows, and design patterns consistent across clusters wherever their requirements align. Use the same Make target names and arguments for equivalent operations.
+- Share helpers and configuration where they serve multiple clusters. Make focused refactors across affected clusters as part of the current task when they improve consistency. Preserve cluster-specific requirements and verify the affected workflows.
 - When a workflow needs a new local executable, add it to that scope's Make tooling installation and offline checks. Wire the check into the target that uses it and document the Make setup command in the runbook.
 - Omit CPU requests and limits from Kubernetes workloads by default. Add them only for a concrete workload requirement and document the reason.
 - Implement requested repository changes directly when authorized, and report which files changed and the resulting commit or pull request.
@@ -16,9 +18,22 @@ These instructions apply to the entire homelab repository.
 
 - Before planning tasks, fetch the upstream branches and review `.worklog/` on `main` and every active branch. Include upstream branches with unmerged work, open GitHub PR heads including drafts, and local branches with unpublished work. Compare worklogs and PR status to find branch-only tasks and reuse existing logs.
 - Keep queued tasks in `.worklog/todo/<short-task-description>.md` in the repository root. Record the start on `main` by moving the log to `.worklog/doing/` with the same filename, or creating it there for work that starts immediately. Land this status update before the first implementation PR so `main` shows which tasks are underway.
+- Open a draft PR early for active worklog tasks. Commit and push meaningful checkpoints frequently so the operator can review progress and GitHub Actions can run CI as the work progresses. Check the CI results for each pushed checkpoint.
 - Keep the goal, current plan, and next step in the active log. Update it as steps finish, plans change, or results affect what comes next. Write enough for someone to resume without the original session, and keep secrets out of the log.
 - Use one worklog per task across branches and PRs. Commit the active log on the task branch for handoffs. When a task spans several PRs, keep the same unnumbered file in `.worklog/doing/` through intermediate PRs and link related PRs in it. For successive PRs, continue from the log on updated `main` after the previous PR merges. For overlapping PRs, coordinate log edits in one PR at a time.
 - In the final PR for a task, record the outcome, verification, and any follow-ups. Move the log to `.worklog/done/NNNN-<short-task-description>.md`. Use the next four-digit number after the highest completed log in `.worklog/done/` on the latest `main`, starting at `0001`. Recheck the number before merging if other worklogs are closing in parallel.
+
+## Work with the operator
+
+- When a step needs the operator workstation, physical hardware, or YubiKey touch, give the operator a copy/paste command and say where to run it. The operator runs it and pastes the output back.
+- Format interactive commands for zsh. When the output is safe to share, send both streams to the terminal and clipboard using this pattern. The subshell preserves the command's failure status without changing the operator's shell options.
+
+  ```zsh
+  (
+    set -o pipefail
+    make -C clusters/backup smoke-test 2>&1 | tee /dev/stderr | pbcopy
+  )
+  ```
 
 ## Keep cluster smoke tests current
 

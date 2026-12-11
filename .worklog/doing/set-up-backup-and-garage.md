@@ -2,21 +2,30 @@
 
 ## Status
 
-In progress. Track the rollout in successive PRs from `main`, beginning
-with the post-recovery KMS check.
+In progress. The [post-recovery KMS check](../../docs/installation/03-backup.md#verify-backup-kms-after-trust-recovery)
+passed on 2026-12-11. After the cold boot of `backup-cp1`,
+`install-status` reported `STATE` and `EPHEMERAL` ready with LUKS2.
+All six Backup smoke checks passed on the same boot.
+The [bootstrap PR](https://github.com/simlun-ai/homelab/pull/95) records the
+verification and adds the bootstrap and readiness targets.
+Kubernetes bootstrap and cluster health passed on 2026-12-11, including
+node readiness, schedulability, kube-proxy, and CoreDNS.
+The [live storage inventory](../../docs/installation/03-backup.md#inventory-the-data-disks)
+matched both Seagate drives. Talos detected an existing ZFS signature with
+the same label on each drive. The running image has no ZFS extension.
+The operator confirmed the contents of both assigned Seagates can be
+discarded and requested that the disks be wiped before continuing.
 
 ## Next step
 
-Run the documented controlled cold boot of `backup-cp1` from its installed
-mirror. Verify that the recovered Trust adapter unlocks Backup's `STATE`
-and `EPHEMERAL` volumes, then record the result. The first encrypted boot
-passed before the Trust recovery exercise. The exercise verified Transit and
-the adapter endpoint, with a Backup unlock still to verify.
+Use the [manual signature wipe](../../docs/installation/03-backup.md#clear-the-old-data-disk-signatures)
+and verify that the two Seagates have no discovered partitions or
+signatures. Then prepare the ZFS-enabled installer.
 
 ## Expected follow-ups
 
-- Bootstrap Backup Kubernetes and manually commission its encrypted ZFS data
-  mirror. Add the pool and key checks to Backup's smoke suite.
+- Manually commission Backup's encrypted ZFS data mirror. Add the pool and
+  key checks to Backup's smoke suite.
 - Deploy and verify Garage before Pi workloads start accumulating data you
   want to keep. Use disposable data to test S3 upload and readback. Verify
   initial delivery from Trust's certificate factory. At the first renewal,

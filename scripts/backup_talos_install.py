@@ -1,8 +1,9 @@
-"""Enroll the Backup Talos identity and install or check the encrypted OS."""
+"""Install and bootstrap Backup using the wrapped Talos identity."""
 
 import argparse
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import cast
@@ -122,6 +123,18 @@ def issue_client(talosctl: str, bundle: bytes, ram_root: Path) -> bytes:
     return credentials.issue(talosctl, ca, key, ram_root, context="backup", node=NODE)
 
 
+def authenticated_command(talosctl: str, fd: int) -> list[str]:
+    return [
+        talosctl,
+        "--talosconfig",
+        f"/proc/self/fd/{fd}",
+        "--nodes",
+        NODE,
+        "--endpoints",
+        NODE,
+    ]
+
+
 def check_volumes(talosctl: str, bundle: bytes, ram_root: Path) -> bool:
     client = issue_client(talosctl, bundle, ram_root)
     ready = True
@@ -129,16 +142,10 @@ def check_volumes(talosctl: str, bundle: bytes, ram_root: Path) -> bool:
         for name in ("STATE", "EPHEMERAL"):
             report = bootstrap.capture_bundle(
                 [
-                    talosctl,
+                    *authenticated_command(talosctl, fd),
                     "get",
                     "volumestatus",
                     name,
-                    "--talosconfig",
-                    f"/proc/self/fd/{fd}",
-                    "--nodes",
-                    NODE,
-                    "--endpoints",
-                    NODE,
                     "-o",
                     "yaml",
                 ],
@@ -160,9 +167,67 @@ def check_volumes(talosctl: str, bundle: bytes, ram_root: Path) -> bool:
     return ready
 
 
+def run_cluster_action(
+    talosctl: str, bundle: bytes, ram_root: Path, action: str
+) -> None:
+    client = issue_client(talosctl, bundle, ram_root)
+    with config.memory_file(client) as fd:
+        command = authenticated_command(talosctl, fd)
+        if action == "bootstrap":
+            report = bootstrap.capture_bundle(
+                [*command, "get", "systeminformation", "-o", "yaml"],
+                timeout=20,
+                pass_fds=(fd,),
+            )
+            observed = authority.field(
+                authority.field(yaml.safe_load(report), "spec"), "uuid"
+            )
+            if not isinstance(observed, str) or observed.lower() != NODE_UUID:
+                raise bootstrap.PreflightError(
+                    "Responding node does not match the verified Backup UUID"
+                )
+            subprocess.run(
+                [*command, "bootstrap"], pass_fds=(fd,), check=True, timeout=60
+            )
+            print("PASS: Talos accepted the bootstrap request for backup-cp1.")
+        elif action == "health":
+            subprocess.run(
+                [
+                    *command,
+                    "health",
+                    f"--control-plane-nodes={NODE}",
+                    "--wait-timeout=5m",
+                ],
+                pass_fds=(fd,),
+                check=True,
+                timeout=315,
+            )
+        else:
+            for label, arguments in (
+                ("Disks and stable device links", ("get", "disks", "-o", "yaml")),
+                ("Discovered volumes and signatures", ("get", "discoveredvolumes")),
+                ("Running Talos extensions", ("get", "extensions")),
+            ):
+                print(label, flush=True)
+                subprocess.run(
+                    [*command, *arguments], pass_fds=(fd,), check=True, timeout=20
+                )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("enroll", "validate", "apply", "status"))
+    parser.add_argument(
+        "action",
+        choices=(
+            "enroll",
+            "validate",
+            "apply",
+            "status",
+            "bootstrap",
+            "health",
+            "storage-inventory",
+        ),
+    )
     parser.add_argument("--talosctl", type=Path, required=True)
     parser.add_argument("--hsm-tool", type=Path, required=True)
     parser.add_argument("--ram-root", type=Path, default=Path("/dev/shm"))
@@ -194,13 +259,17 @@ def main() -> int:
             print("Verified encrypted Backup bootstrap record created.")
             return 0
         stage = "Backup identity recovery"
-        if args.action == "status":
+        if args.action in ("status", "bootstrap", "health", "storage-inventory"):
             with credentials.ram_directory(args.ram_root):
                 pass
         bundle = recover_identity(hsm_tool)
         if args.action == "status":
             stage = "authenticated encrypted volume status"
             return 0 if check_volumes(talosctl, bundle, args.ram_root) else 1
+        if args.action in ("bootstrap", "health", "storage-inventory"):
+            stage = f"authenticated {args.action}"
+            run_cluster_action(talosctl, bundle, args.ram_root, args.action)
+            return 0
         stage = "in-memory configuration generation and strict validation"
         machine = generate(talosctl, bundle)
         config.validate_machine(talosctl, machine)
@@ -218,7 +287,7 @@ def main() -> int:
         return 1
     except (Exception, KeyboardInterrupt):
         print(
-            f"Backup operation failed during {stage}. Native output suppressed.",
+            f"Backup operation failed during {stage}.",
             file=sys.stderr,
         )
         return 1

@@ -1,6 +1,7 @@
-"""Check that maintenance discovery protects Backup's install targets."""
+"""Check that node discovery protects Backup's install and bootstrap targets."""
 
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import backup_talos_install as install
@@ -45,3 +46,31 @@ class BackupInstallTargetTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "verified Backup UUID"):
                 install.check_install_target("/talosctl", MACHINE)
         query.assert_called_once_with("/talosctl", "systeminformation")
+
+    def test_bootstrap_rejects_a_different_authenticated_node(self) -> None:
+        with (
+            patch.object(install, "issue_client", return_value=b"test-client"),
+            patch.object(install.bootstrap, "capture_bundle", return_value=SYSTEM_INFO),
+            patch.object(install.subprocess, "run") as run,
+        ):
+            with self.assertRaisesRegex(ValueError, "verified Backup UUID"):
+                install.run_cluster_action(
+                    "/talosctl", b"test-identity", Path("/dev/shm"), "bootstrap"
+                )
+        run.assert_not_called()
+
+    def test_bootstrap_targets_only_the_enrolled_node(self) -> None:
+        with (
+            patch.object(install, "NODE_UUID", UUID),
+            patch.object(install, "issue_client", return_value=b"test-client"),
+            patch.object(install.bootstrap, "capture_bundle", return_value=SYSTEM_INFO),
+            patch.object(install.subprocess, "run") as run,
+        ):
+            install.run_cluster_action(
+                "/talosctl", b"test-identity", Path("/dev/shm"), "bootstrap"
+            )
+        args = run.call_args.args[0]
+        self.assertEqual(
+            args[-5:],
+            ["--nodes", install.NODE, "--endpoints", install.NODE, "bootstrap"],
+        )
