@@ -1,4 +1,4 @@
 talos:
-  version: v1.14.5
+  version: v1.14.8
 kubernetes:
   version: v1.37.1

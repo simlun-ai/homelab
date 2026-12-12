@@ -22,9 +22,9 @@ showed both whole disks with empty signature fields and no child partitions.
 
 ## Next step
 
-Use the [ZFS-enabled installer](../../docs/installation/03-backup.md#boot-the-zfs-enabled-image)
-to boot Backup with the extension, then verify cluster health. Load the ZFS
-kernel module and prepare key enrollment before commissioning the mirror.
+Use the [ZFS-enabled v1.14.8 installer](../../docs/installation/03-backup.md#boot-the-zfs-enabled-image)
+to upgrade Backup and verify cluster health. Load the ZFS kernel module
+and prepare key enrollment before commissioning the mirror.
 
 ## Expected follow-ups
 

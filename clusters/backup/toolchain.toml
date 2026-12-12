@@ -2,5 +2,5 @@
 [talosctl]
 url = "https://github.com/siderolabs/talos/releases/download/{version}/talosctl-linux-{arch}"
 [talosctl.sha256]
-amd64 = "ff432b68986709e6b69c563a08a2ced4232d5196b0dccd6d2e783e9d714d7d7d"
-arm64 = "dfd3aa33c3159810e216fc39afb685d4d120c8f2728e017d8c7f7635d3139382"
+amd64 = "cb13f4841d9c41763bf5e95a8a069bfac5d5e914bb99d4d0f3d53ce3b63a7ece"
+arm64 = "8ccbb38dce92262f72f1f520b19c64c1f74cae9f21e3419f86aaf170cb0083b0"

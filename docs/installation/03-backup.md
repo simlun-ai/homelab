@@ -29,8 +29,8 @@ endpoint is `https://10.10.0.15:6443`.
 
 ## Prepare the boot assets
 
-Use the public [Image Factory schematic](../../clusters/backup/talos/backup-cp1.schematic.yaml)
-for both the amd64 ISO and the installer. It configures static networking
+Use the public [maintenance schematic](../../clusters/backup/talos/backup-cp1.schematic.yaml)
+for the amd64 ISO and its matching installer artifact. It configures static networking
 before Talos opens `STATE`. Early DNS uses the gateway, and Talos defaults to
 `time.cloudflare.com` for time synchronization.
 
@@ -38,9 +38,10 @@ When updating Backup's maintenance boot assets, use Make to register the
 public YAML and verify the amd64 installer manifest at the `versions.yaml`
 pin. Commit the regenerated `.id` and `.amd64.image` files and refresh the
 [ISO checksum](../../clusters/backup/talos/backup-cp1.schematic.amd64.iso.sha256).
-The full install config reads its version and digest from
-[`talos/release.json`](../../clusters/backup/talos/release.json), which
-the upgrade target refreshes after verification.
+Backup pins v1.14.8 for the maintenance ISO and workstation client. The
+full install config reads its installer version and digest from the last
+verified boot in [`talos/release.json`](../../clusters/backup/talos/release.json).
+The upgrade target refreshes that record after verification.
 
 ```sh
 make -C clusters/backup installer-image SCHEMATIC=talos/backup-cp1.schematic.yaml
@@ -250,11 +251,12 @@ partitions.
 The [ZFS schematic](../../clusters/backup/talos/backup-cp1-zfs.schematic.yaml)
 keeps the early address and Intenso USB storage quirk and adds
 `siderolabs/zfs`. Keep Trust's adapter and its OpenBao backend available
-during the reboot. From the operator workstation, run the shared upgrade
-at the same Talos release, then check Kubernetes health.
+during the reboot. From the operator workstation, install the pinned
+v1.14.8 client, run the shared upgrade, and check Kubernetes health.
 
 ```zsh
-make -C clusters/backup upgrade TALOS_VERSION=v1.14.5 &&
+make -C clusters/backup tools &&
+  make -C clusters/backup upgrade TALOS_VERSION=v1.14.8 &&
   make -C clusters/backup cluster-health
 ```
 
