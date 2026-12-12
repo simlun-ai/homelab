@@ -143,3 +143,33 @@ spec: {type: partition, parent: sdd, partitionNumber: 1}
             with self.assertRaisesRegex(ValueError, "Unexpected data disk"):
                 install.wipe_data_disks(["/talosctl"], 7)
         run.assert_not_called()
+
+    def test_zfs_module_patch_targets_the_enrolled_node_without_reboot(self) -> None:
+        with (
+            patch.object(install, "NODE_UUID", UUID),
+            patch.object(install, "issue_client", return_value=b"test-client"),
+            patch.object(install.bootstrap, "capture_bundle", return_value=SYSTEM_INFO),
+            patch.object(install.subprocess, "run") as run,
+        ):
+            install.run_cluster_action(
+                "/talosctl", b"test-identity", Path("/dev/shm"), "zfs-module-apply"
+            )
+        args = run.call_args.args[0]
+        self.assertEqual(
+            args[-9:],
+            [
+                "--nodes",
+                install.NODE,
+                "--endpoints",
+                install.NODE,
+                "patch",
+                "machineconfig",
+                "--mode=no-reboot",
+                "--patch",
+                f"@{install.ZFS_MODULE_PATCH}",
+            ],
+        )
+        self.assertEqual(
+            yaml.safe_load(install.ZFS_MODULE_PATCH.read_bytes()),
+            {"apiVersion": "v1alpha1", "kind": "KernelModuleConfig", "name": "zfs"},
+        )

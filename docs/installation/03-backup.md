@@ -252,18 +252,38 @@ The [ZFS schematic](../../clusters/backup/talos/backup-cp1-zfs.schematic.yaml)
 keeps the early address and Intenso USB storage quirk and adds
 `siderolabs/zfs`. Keep Trust's adapter and its OpenBao backend available
 during the reboot. From the operator workstation, install the pinned
-v1.14.8 client, run the shared upgrade, and check Kubernetes health.
+v1.14.8 client, apply the [ZFS module configuration](../../clusters/backup/talos/patches/zfs-module.yaml),
+run the shared upgrade, and check Kubernetes health.
 
 ```zsh
 make -C clusters/backup tools &&
+  make -C clusters/backup zfs-module-apply &&
   make -C clusters/backup upgrade TALOS_VERSION=v1.14.8 &&
   make -C clusters/backup cluster-health
 ```
 
 Touch the YubiKey when prompted. The upgrade verifies the running schematic,
 ZFS extension, healthy OS mirror, and encrypted system volumes. Review the
-generated `talos/release.json` diff after verification. Loading the ZFS
-kernel module and commissioning the encrypted pool follow this checkpoint.
+generated `talos/release.json` diff after verification. Commissioning the
+encrypted pool follows this checkpoint.
+
+### Recover a boot waiting on the ZFS service
+
+The v1.14.8 [ZFS service](https://github.com/siderolabs/extensions/blob/v1.14.8/storage/zfs/zfs-service.yaml)
+waits for `/dev/zfs`. On 2026-12-12, Backup reached
+`startAllServices` and repeatedly reported that `ext-zfs-service` had
+not started. The machine configuration lacked a ZFS module document.
+Apply it through the authenticated Talos API without rebooting.
+
+```zsh
+make -C clusters/backup zfs-module-apply &&
+  make -C clusters/backup cluster-health
+```
+
+Once cluster health passes, check whether the original upgrade recorded
+`talos/release.json`. If it exited early, rerun the shared upgrade command
+to verify the running image and record it. If the patch cannot reach the
+Talos API, capture the console and command output before another reboot.
 
 ## Upgrade Talos
 

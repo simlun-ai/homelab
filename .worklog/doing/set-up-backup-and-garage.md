@@ -19,12 +19,15 @@ The first Talos wipe attempt stopped during preflight before sending a wipe
 request. The helper now accepts whole-disk entries without a parent.
 On 2026-12-12, the retry cleared both Seagates. A fresh Talos inventory
 showed both whole disks with empty signature fields and no child partitions.
+The first v1.14.8 ZFS-enabled boot waited on `ext-zfs-service`. The
+machine configuration lacked the ZFS kernel module document required by
+the service's `/dev/zfs` dependency.
 
 ## Next step
 
-Use the [ZFS-enabled v1.14.8 installer](../../docs/installation/03-backup.md#boot-the-zfs-enabled-image)
-to upgrade Backup and verify cluster health. Load the ZFS kernel module
-and prepare key enrollment before commissioning the mirror.
+Apply the [ZFS kernel module patch](../../docs/installation/03-backup.md#recover-a-boot-waiting-on-the-zfs-service)
+through the running Talos API. Verify cluster health and record the booted
+v1.14.8 image before preparing key enrollment.
 
 ## Expected follow-ups
 

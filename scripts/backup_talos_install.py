@@ -16,6 +16,7 @@ from homelab.talos import authority, bootstrap, config, credentials, install_rel
 ROOT = Path(__file__).resolve().parents[1]
 SCOPE = ROOT / "clusters/backup"
 PATCH = SCOPE / "talos/backup-cp1.yaml"
+ZFS_MODULE_PATCH = SCOPE / "talos/patches/zfs-module.yaml"
 RECORD = ROOT / "secrets/wrapped/backup-talos-bootstrap.json"
 KEY_ID = "homelab/v1/backup/talos/bootstrap/r1"
 NODE = "10.10.0.15"
@@ -282,6 +283,21 @@ def run_cluster_action(
         elif action == "storage-wipe":
             verify_backup_node(command, fd)
             wipe_data_disks(command, fd)
+        elif action == "zfs-module-apply":
+            verify_backup_node(command, fd)
+            subprocess.run(
+                [
+                    *command,
+                    "patch",
+                    "machineconfig",
+                    "--mode=no-reboot",
+                    "--patch",
+                    f"@{ZFS_MODULE_PATCH}",
+                ],
+                pass_fds=(fd,),
+                check=True,
+                timeout=60,
+            )
         else:
             for label, arguments in (
                 ("Disks and stable device links", ("get", "disks", "-o", "yaml")),
@@ -307,6 +323,7 @@ def main() -> int:
             "health",
             "storage-inventory",
             "storage-wipe",
+            "zfs-module-apply",
         ),
     )
     parser.add_argument("--talosctl", type=Path, required=True)
@@ -340,7 +357,13 @@ def main() -> int:
             print("Verified encrypted Backup bootstrap record created.")
             return 0
         stage = "Backup identity recovery"
-        cluster_actions = ("bootstrap", "health", "storage-inventory", "storage-wipe")
+        cluster_actions = (
+            "bootstrap",
+            "health",
+            "storage-inventory",
+            "storage-wipe",
+            "zfs-module-apply",
+        )
         if args.action == "status" or args.action in cluster_actions:
             with credentials.ram_directory(args.ram_root):
                 pass
