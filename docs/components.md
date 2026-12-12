@@ -6,10 +6,11 @@ Cluster entries are **planned** placements at the catalog version, not deployed 
 
 Trust ran ZFS extension `2.4.4-v1.14.5` and loaded the kernel module on
 2026-11-17. See the [verification record](experiments/trust/bootstrap-notes.md#zfs-extension-and-module-verification-2026-11-17).
+Backup verified the extension in its [v1.14.8 boot](installation/03-backup.md#boot-the-zfs-enabled-image).
 
 | Component | Latest version | Trust | Backup | Pi | Metal |
 | --- | --- | --- | --- | --- | --- |
-| Talos | [v1.14.8](https://github.com/siderolabs/talos/releases/tag/v1.14.8) | [v1.14.6](../clusters/trust/talos/release.json) | [v1.14.8](../clusters/backup/versions.yaml) | v1.14.2 | v1.14.2 |
+| Talos | [v1.14.8](https://github.com/siderolabs/talos/releases/tag/v1.14.8) | [v1.14.6](../clusters/trust/talos/release.json) | [v1.14.8](../clusters/backup/talos/release.json) | v1.14.2 | v1.14.2 |
 | Piraeus Operator | v2.12.0 |  |  | v2.12.0 | v2.12.0 |
 | ZFS (Talos system extension) | v2.4.4 | v2.4.4 | v2.4.4 | v2.4.4 | v2.4.4 |
 | Cilium | v1.20.2 |  |  | v1.20.2 | v1.20.2 |

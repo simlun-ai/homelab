@@ -39,6 +39,7 @@ def responses() -> dict[tuple[str, ...], bytes]:
             "yaml",
         ): f"spec: {{schematicId: {schematic}}}".encode(),
         ("get", "extensions", "-o", "yaml"): b"spec: {metadata: {name: zfs}}",
+        ("read", "/sys/module/zfs/initstate"): b"live\n",
         (
             "get",
             "SystemDisks.block.talos.dev",
@@ -86,8 +87,8 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 6)
-        self.assertEqual(output.count("PASS"), 6)
+        self.assertEqual(result.testsRun, 7)
+        self.assertEqual(output.count("PASS"), 7)
 
     def test_degraded_mirror_and_unencrypted_volume_report_separate_failures(
         self,

@@ -45,6 +45,8 @@ def generate(talosctl: str, bundle: bytes) -> bytes:
             image,
             "--config-patch-control-plane",
             f"@{PATCH}",
+            "--config-patch-control-plane",
+            f"@{ZFS_MODULE_PATCH}",
         ],
     )
 

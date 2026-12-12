@@ -43,6 +43,7 @@ validate: check-tools
 	  --talos-version "$$version" --kubernetes-version "$$2" \
 	  --install-disk /dev/REHEARSAL-DO-NOT-INSTALL \
 	  --install-image "$$image" --config-patch-control-plane "@$$3/talos/backup-cp1.yaml" \
+	  --config-patch-control-plane "@$$3/talos/patches/zfs-module.yaml" \
 	  --with-docs=false --with-examples=false --output-types controlplane --output - | \
 	  "$$1" validate --mode metal --strict --config /dev/stdin' \
 	  bash $(TALOSCTL) "$(KUBERNETES_VERSION)" "$(SCOPE)" "$(PYTHON)" "$(SCOPE)/../../scripts/homelab/talos/install_release.py"

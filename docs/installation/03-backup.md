@@ -267,13 +267,20 @@ ZFS extension, healthy OS mirror, and encrypted system volumes. Review the
 generated `talos/release.json` diff after verification. Commissioning the
 encrypted pool follows this checkpoint.
 
+**Result (2026-12-12):** Backup booted v1.14.8 with the ZFS schematic
+after the upgrade client reconnected. The upgrade verified the extension,
+OS RAID1 mirror, and both encrypted system volumes. All Kubernetes health
+checks passed. The verified image is recorded in
+[`talos/release.json`](../../clusters/backup/talos/release.json). The install
+and validation targets include the ZFS kernel module configuration.
+
 ### Recover a boot waiting on the ZFS service
 
 The v1.14.8 [ZFS service](https://github.com/siderolabs/extensions/blob/v1.14.8/storage/zfs/zfs-service.yaml)
 waits for `/dev/zfs`. On 2026-12-12, Backup reached
-`startAllServices` and repeatedly reported that `ext-zfs-service` had
-not started. The machine configuration lacked a ZFS module document.
-Apply it through the authenticated Talos API without rebooting.
+`startAllServices` and waited for `ext-zfs-service` before eventually
+completing boot. If the machine configuration lacks the ZFS module
+document, apply it through the authenticated Talos API without rebooting.
 
 ```zsh
 make -C clusters/backup zfs-module-apply &&

@@ -12,22 +12,22 @@ Kubernetes bootstrap and cluster health passed on 2026-12-11, including
 node readiness, schedulability, kube-proxy, and CoreDNS.
 The [live storage inventory](../../docs/installation/03-backup.md#inventory-the-data-disks)
 matched both Seagate drives. Talos detected an existing ZFS signature with
-the same label on each drive. The running image has no ZFS extension.
+the same label on each drive. That image had no ZFS extension.
 The operator confirmed the contents of both assigned Seagates can be
 discarded and requested that the disks be wiped before continuing.
 The first Talos wipe attempt stopped during preflight before sending a wipe
 request. The helper now accepts whole-disk entries without a parent.
 On 2026-12-12, the retry cleared both Seagates. A fresh Talos inventory
 showed both whole disks with empty signature fields and no child partitions.
-The first v1.14.8 ZFS-enabled boot waited on `ext-zfs-service`. The
-machine configuration lacked the ZFS kernel module document required by
-the service's `/dev/zfs` dependency.
+The first v1.14.8 ZFS-enabled boot waited on `ext-zfs-service`. The upgrade
+client reconnected, verified the booted image and encrypted OS mirror, and
+wrote the reinstall record. All Kubernetes health checks passed.
 
 ## Next step
 
-Apply the [ZFS kernel module patch](../../docs/installation/03-backup.md#recover-a-boot-waiting-on-the-zfs-service)
-through the running Talos API. Verify cluster health and record the booted
-v1.14.8 image before preparing key enrollment.
+Ensure the [ZFS kernel module configuration](../../docs/installation/03-backup.md#recover-a-boot-waiting-on-the-zfs-service)
+is persisted on the running node and verify the loaded module with
+`smoke-test`. Then prepare key enrollment for the encrypted mirror.
 
 ## Expected follow-ups
 

@@ -33,3 +33,10 @@ class BackupTalosNode(SmokeCase[Talos]):
                 self.session.check_extensions(node.required_extensions)
             except ValueError as exc:
                 self.fail(str(exc))
+
+    def test_zfs_kernel_module_is_live(self) -> None:
+        self.assertEqual(
+            self.session.read("read", "/sys/module/zfs/initstate").strip(),
+            b"live",
+            "The ZFS kernel module must be live",
+        )
