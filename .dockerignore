@@ -3,7 +3,10 @@
 !pyproject.toml
 !clusters/backup/smoke-tests/*.py
 !clusters/backup/talos/backup-cp1.schematic.id
+!clusters/backup/talos/backup-cp1-zfs.schematic.id
+!clusters/backup/talos/backup-cp1-zfs.schematic.yaml
 !clusters/backup/talos/release.json
+!clusters/backup/talos/upgrade.yaml
 !clusters/trust/Makefile
 !clusters/trust/versions.yaml
 !clusters/trust/render.py
