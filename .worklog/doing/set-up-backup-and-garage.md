@@ -17,12 +17,14 @@ The operator confirmed the contents of both assigned Seagates can be
 discarded and requested that the disks be wiped before continuing.
 The first Talos wipe attempt stopped during preflight before sending a wipe
 request. The helper now accepts whole-disk entries without a parent.
+On 2026-12-12, the retry cleared both Seagates. A fresh Talos inventory
+showed both whole disks with empty signature fields and no child partitions.
 
 ## Next step
 
-Use the [manual signature wipe](../../docs/installation/03-backup.md#clear-the-old-data-disk-signatures)
-and verify that the two Seagates have no discovered partitions or
-signatures. Then prepare the ZFS-enabled installer.
+Use the [ZFS-enabled installer](../../docs/installation/03-backup.md#boot-the-zfs-enabled-image)
+to boot Backup with the extension, then verify cluster health. Load the ZFS
+kernel module and prepare key enrollment before commissioning the mirror.
 
 ## Expected follow-ups
 

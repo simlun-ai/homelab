@@ -47,6 +47,7 @@ class Node:
     uuid: str
     schematic: Path
     role: str
+    required_extensions: tuple[str, ...] = ()
 
 
 def string(value: object, key: str) -> str:
@@ -62,12 +63,21 @@ def profile(scope: Path) -> list[Node]:
     if not isinstance(rows, list) or not rows:
         raise ValueError("The upgrade profile must list the installed nodes")
     nodes: list[Node] = []
-    for row in cast(list[object], rows):
+    for node_config in cast(list[object], rows):
+        if not isinstance(node_config, dict):
+            raise ValueError("Expected an upgrade node mapping")
+        row = cast(dict[str, object], node_config)
+        extensions = row.get("required_extensions", [])
+        if not isinstance(extensions, list) or not all(
+            isinstance(name, str) and name for name in cast(list[object], extensions)
+        ):
+            raise ValueError("Expected a list of required Talos extension names")
         node = Node(
             str(ipaddress.ip_address(string(row, "address"))),
             str(UUID(string(row, "uuid"))),
             (scope / "talos" / string(row, "schematic")).resolve(),
             string(row, "role"),
+            tuple(cast(list[str], extensions)),
         )
         if (
             not node.schematic.is_relative_to(scope / "talos")
@@ -138,6 +148,21 @@ class Talos:
         return string(
             self.spec(SCHEMATIC_TYPE, "image-factory-schematic"), "schematicId"
         )
+
+    def check_extensions(self, required: tuple[str, ...]) -> None:
+        if not required:
+            return
+        rows: list[object] = list(
+            yaml.safe_load_all(self.read("get", "extensions", "-o", "yaml"))
+        )
+        installed = {
+            string(authority.field(authority.field(row, "spec"), "metadata"), "name")
+            for row in rows
+            if row is not None
+        }
+        missing = sorted(set(required) - installed)
+        if missing:
+            raise ValueError(f"Missing Talos extensions: {', '.join(missing)}")
 
     def check_node(self, node: Node) -> None:
         self.check_node_identity(node.uuid)
@@ -280,6 +305,7 @@ def upgrade(
         raise ValueError(f"Unsupported upgrade from {current} to {release}")
     arch = "arm64" if efi_image is not None else "amd64"
     if current == release and talos.schematic_id() == identifier:
+        talos.check_extensions(node.required_extensions)
         recorded, image = "", ""
         try:
             recorded, image = install_release.read(scope, node.schematic)
@@ -363,24 +389,7 @@ def upgrade(
         raise ValueError("The node returned on an unexpected version or schematic")
     if target and talos.efi("LoaderEntrySelected").lower() != target.lower():
         raise ValueError("The Pi booted an unexpected EFI entry")
-    if scope.name == "trust":
-        extensions: list[object] = list(
-            yaml.safe_load_all(
-                talos.read(
-                    "get",
-                    "extensions",
-                    "-o",
-                    "yaml",
-                )
-            )
-        )
-        if not any(
-            string(authority.field(authority.field(item, "spec"), "metadata"), "name")
-            == "zfs"
-            for item in extensions
-            if item is not None
-        ):
-            raise ValueError("Trust came back without the ZFS extension")
+    talos.check_extensions(node.required_extensions)
     print(f"PASS: {node.address} booted {release} ({identifier}).")
     return image
 

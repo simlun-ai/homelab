@@ -21,8 +21,8 @@ from homelab import smoke  # noqa: E402
 
 
 def responses() -> dict[tuple[str, ...], bytes]:
-    version, _ = install.install_release.read(install.SCOPE, install.SCHEMATIC)
-    schematic = upgrade.schematic.read_id(install.SCHEMATIC)
+    version, image = install.install_release.read(install.SCOPE)
+    schematic = install.install_release.installer_schematic(image)
     return {
         ("version",): f"Client:\n  Tag: v0.0.0\nServer:\n  Tag: {version}\n".encode(),
         (
@@ -38,6 +38,7 @@ def responses() -> dict[tuple[str, ...], bytes]:
             "-o",
             "yaml",
         ): f"spec: {{schematicId: {schematic}}}".encode(),
+        ("get", "extensions", "-o", "yaml"): b"spec: {metadata: {name: zfs}}",
         (
             "get",
             "SystemDisks.block.talos.dev",
@@ -102,3 +103,18 @@ class BackupSmokeTests(unittest.TestCase):
         self.assertIn("degraded must be 0", output)
         self.assertIn("STATE must use LUKS2", output)
         self.assertIn("PASS  BackupStorage / ephemeral volume ready with luks2", output)
+
+    def test_running_upgrade_schematic_requires_its_extensions(self) -> None:
+        (node,) = upgrade.profile(install.SCOPE)
+        identifier = upgrade.schematic.read_id(node.schematic)
+        image = f"factory.talos.dev/metal-installer/{identifier}@sha256:{'2' * 64}"
+        with patch.object(
+            install.install_release, "read", return_value=("v1.14.5", image)
+        ):
+            replies = responses()
+            replies["get", "extensions", "-o", "yaml"] = (
+                b"spec: {metadata: {name: schematic}}"
+            )
+            result, output = run_with(replies)
+        self.assertFalse(result.wasSuccessful())
+        self.assertIn("Missing Talos extensions: zfs", output)

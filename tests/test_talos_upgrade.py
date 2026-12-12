@@ -27,6 +27,7 @@ class TalosUpgradeTests(unittest.TestCase):
             "00d03115-0000-0000-1000-000089261f6e",
             Path("schematic.yaml"),
             "controlplane",
+            ("zfs",),
         )
         self.talos = MagicMock(spec=upgrade.Talos)
         self.talos.version.side_effect = ["v1.14.5", "v1.14.6"]
@@ -87,10 +88,7 @@ class TalosUpgradeTests(unittest.TestCase):
             TARGET,
             TARGET.lower(),
         ]
-        self.talos.read.side_effect = [
-            b"previous boot",
-            b"spec: {metadata: {name: zfs}}",
-        ]
+        self.talos.read.return_value = b"previous boot"
         operations = MagicMock()
         operations.attach_mock(self.talos.run, "talos")
         with (
@@ -124,6 +122,16 @@ class TalosUpgradeTests(unittest.TestCase):
         )
         self.talos.run.assert_called_with("reboot", "--mode=powercycle", "--wait=false")
         self.talos.efi.assert_called_with("LoaderEntrySelected")
+        self.talos.check_extensions.assert_called_once_with(("zfs",))
+
+    def test_requires_reported_extensions(self) -> None:
+        talos = upgrade.Talos([], -1)
+        with patch.object(
+            upgrade.Talos, "read", return_value=b"spec: {metadata: {name: zfs}}"
+        ):
+            talos.check_extensions(("zfs",))
+            with self.assertRaisesRegex(ValueError, "Missing Talos extensions: other"):
+                talos.check_extensions(("zfs", "other"))
 
     def test_failed_efi_write_never_reboots(self) -> None:
         self.talos.efi.side_effect = [
@@ -193,6 +201,29 @@ class TalosUpgradeTests(unittest.TestCase):
         )
         self.talos.efi.assert_not_called()
 
+    def test_pc_upgrades_to_a_new_schematic_at_the_running_version(self) -> None:
+        self.talos.version.side_effect = ["v1.14.5", "v1.14.5"]
+        self.talos.schematic_id.side_effect = ["2" * 64, SCHEMATIC]
+        self.talos.read.return_value = b"previous boot"
+        with (
+            patch.object(
+                upgrade.schematic, "resolve_installer_image", return_value=INSTALLER
+            ) as resolve,
+            patch.object(upgrade, "wait_for_boot"),
+        ):
+            result = upgrade.upgrade(
+                Path("backup"),
+                self.node,
+                self.talos,
+                "v1.14.5",
+                SCHEMATIC,
+                rolling=False,
+                efi_image=None,
+            )
+        self.assertEqual(result, INSTALLER)
+        resolve.assert_called_once_with(SCHEMATIC, arch="amd64", release="v1.14.5")
+        self.talos.check_extensions.assert_called_once_with(("zfs",))
+
     def test_disk_preference_preserves_other_settings_and_is_idempotent(self) -> None:
         original = "# systemd-boot configuration\n\ntimeout 10\npreferred old.efi\n"
         result = pi_efi.disk_preference(original, TARGET)
@@ -231,6 +262,10 @@ class InstallReleaseTests(unittest.TestCase):
                 self.assertEqual(path, scope / "talos/release.json")
                 self.assertEqual(
                     upgrade.install_release.read(scope, schematic), (version, image)
+                )
+                self.assertEqual(upgrade.install_release.read(scope), (version, image))
+                self.assertEqual(
+                    upgrade.install_release.installer_schematic(image), SCHEMATIC
                 )
             schematic.with_suffix(".id").write_text("3" * 64 + "\n")
             with self.assertRaisesRegex(

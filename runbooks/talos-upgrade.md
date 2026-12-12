@@ -25,8 +25,9 @@ cluster's enrolled schematic and the requested release. Each node must match
 its registered hardware UUID and report healthy encrypted system volumes
 and a healthy, idle two-member RAID1 on the Talos system disk. The flow
 supports patch upgrades and adjacent minor releases within the same major
-version. It checks the booted release, schematic and volumes after reboot.
-A node already running the requested release and schematic passes without rebooting.
+version. It checks the booted release, schematic, volumes, and required
+extensions after reboot. A node already running the requested release and
+schematic passes the checks without rebooting.
 
 After every enrolled node and the final health check pass, Make updates the
 cluster's `talos/release.json` in the working tree. Review and commit that
@@ -73,8 +74,9 @@ verification.
 
 An installed cluster supplies checked-in client pins and
 `talos/upgrade.yaml` under its own scope. List the provisioned node IPs,
-hardware UUIDs, roles (`controlplane` or `worker`) and public schematic
-paths relative to `talos/`. Commit each generated schematic ID alongside
+hardware UUIDs, roles (`controlplane` or `worker`), and public schematic
+paths relative to `talos/`. Set `required_extensions` for names the running
+image must report after boot. Commit each generated schematic ID alongside
 its source. Trust and Backup provide [examples](../clusters/trust/talos/upgrade.yaml).
 
 Keep all nodes in the profile. For a multi-node profile, Make checks Talos

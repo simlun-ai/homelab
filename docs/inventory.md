@@ -145,6 +145,8 @@ confirmed both Seagate links and capacities. They appeared as `/dev/sdb`
 and `/dev/sdc`, and both first partitions reported the ZFS label
 `aa02abdcc641df36`. The Intel and Intenso OS disks appeared as `/dev/sda`
 and `/dev/sdd` in the `talos:boot` mirror.
+The [post-wipe inventory on 2026-12-12](installation/03-backup.md#clear-the-old-data-disk-signatures)
+showed both Seagates with no detected signatures or partitions.
 
 The Intenso USB bridge (`152d:0579`) bound to `usb-storage` with the one-time
 installer argument `usb-storage.quirks=152d:0579:u`. The disk remained visible

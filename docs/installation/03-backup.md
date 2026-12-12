@@ -198,7 +198,7 @@ prepare the disks. Check the running extensions for ZFS.
 **Result (2026-12-11):** Both assigned Seagate disks matched the inventory
 and reported 8,001,563,221,504 bytes each. Both first partitions had a ZFS
 signature with label `aa02abdcc641df36`. Talos listed only the schematic
-extension status. The [running schematic](../../clusters/backup/talos/backup-cp1.schematic.yaml)
+extension status. The [original running schematic](../../clusters/backup/talos/backup-cp1.schematic.yaml)
 omits the ZFS extension.
 
 ## Identify the existing ZFS pool
@@ -239,6 +239,29 @@ disks. Talos checks that the targets are unused. The inventory should show
 the two assigned disks with no detected signatures or child partitions.
 If the wipe is interrupted, check the inventory before retrying.
 [Talos v1.14.5 storage API](https://github.com/siderolabs/talos/blob/v1.14.5/internal/app/storaged/server.go)
+
+**Result (2026-12-12):** The authenticated wipe cleared the partition and
+whole-disk signatures on both assigned Seagates. The follow-up Talos
+inventory showed both 8 TB disks with empty signature fields and no child
+partitions.
+
+## Boot the ZFS-enabled image
+
+The [ZFS schematic](../../clusters/backup/talos/backup-cp1-zfs.schematic.yaml)
+keeps the early address and Intenso USB storage quirk and adds
+`siderolabs/zfs`. Keep Trust's adapter and its OpenBao backend available
+during the reboot. From the operator workstation, run the shared upgrade
+at the same Talos release, then check Kubernetes health.
+
+```zsh
+make -C clusters/backup upgrade TALOS_VERSION=v1.14.5 &&
+  make -C clusters/backup cluster-health
+```
+
+Touch the YubiKey when prompted. The upgrade verifies the running schematic,
+ZFS extension, healthy OS mirror, and encrypted system volumes. Review the
+generated `talos/release.json` diff after verification. Loading the ZFS
+kernel module and commissioning the encrypted pool follow this checkpoint.
 
 ## Upgrade Talos
 

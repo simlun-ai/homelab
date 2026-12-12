@@ -1,0 +1,8 @@
+# Early boot networking, the Intenso USB storage quirk, and ZFS for Backup.
+customization:
+  extraKernelArgs:
+    - ip=10.10.0.15::10.10.0.1:255.255.255.0::eno1:off:10.10.0.1
+    - usb-storage.quirks=152d:0579:u
+  systemExtensions:
+    officialExtensions:
+      - siderolabs/zfs

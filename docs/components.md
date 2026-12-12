@@ -9,7 +9,7 @@ Trust ran ZFS extension `2.4.4-v1.14.5` and loaded the kernel module on
 
 | Component | Latest version | Trust | Backup | Pi | Metal |
 | --- | --- | --- | --- | --- | --- |
-| Talos | v1.14.6 | [v1.14.6](../clusters/trust/talos/release.json) | v1.14.2 | v1.14.2 | v1.14.2 |
+| Talos | v1.14.6 | [v1.14.6](../clusters/trust/talos/release.json) | [v1.14.5](../clusters/backup/talos/release.json) | v1.14.2 | v1.14.2 |
 | Piraeus Operator | v2.12.0 |  |  | v2.12.0 | v2.12.0 |
 | ZFS (Talos system extension) | v2.4.4 | v2.4.4 | v2.4.4 | v2.4.4 | v2.4.4 |
 | Cilium | v1.20.2 |  |  | v1.20.2 | v1.20.2 |

@@ -16,7 +16,6 @@ from homelab.talos import authority, bootstrap, config, credentials, install_rel
 ROOT = Path(__file__).resolve().parents[1]
 SCOPE = ROOT / "clusters/backup"
 PATCH = SCOPE / "talos/backup-cp1.yaml"
-SCHEMATIC = SCOPE / "talos/backup-cp1.schematic.yaml"
 RECORD = ROOT / "secrets/wrapped/backup-talos-bootstrap.json"
 KEY_ID = "homelab/v1/backup/talos/bootstrap/r1"
 NODE = "10.10.0.15"
@@ -31,7 +30,7 @@ DATA_DISK_BYTES = 8_001_563_221_504
 
 
 def generate(talosctl: str, bundle: bytes) -> bytes:
-    version, image = install_release.read(SCOPE, SCHEMATIC)
+    version, image = install_release.read(SCOPE)
     return config.generate_machine_config(
         talosctl,
         bundle,

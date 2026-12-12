@@ -35,7 +35,7 @@ smoke-test: check-tools
 	  --talosctl $(TALOSCTL) --unwrap "$(HSM_VENV)/bin/homelab-unwrap" --ram-root "$(RAM_ROOT)"
 
 validate: check-tools
-	@bash -e -o pipefail -c 'release=$$("$$4" -I -B "$$5" "$$3" "$$3/talos/backup-cp1.schematic.yaml"); \
+	@bash -e -o pipefail -c 'release=$$("$$4" -I -B "$$5" "$$3"); \
 	  read -r version image <<< "$$release"; \
 	  "$$1" gen config backup https://10.10.0.15:6443 \
 	  --talos-version "$$version" --kubernetes-version "$$2" \
