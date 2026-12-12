@@ -23,6 +23,11 @@ NODE = "10.10.0.15"
 # Verified in Talos maintenance mode and used for the KMS registration.
 NODE_UUID = "038e1b94-a0f6-11e4-9c0a-9d5496c01100"
 ENDPOINT = f"https://{NODE}:6443"
+DATA_DISK_LINKS = (
+    "/dev/disk/by-id/usb-Seagate_Expansion_HDD_00000000NAC6HP6W-0:0",
+    "/dev/disk/by-id/usb-Seagate_Expansion_SW_00000000NAC85XEH-0:0",
+)
+DATA_DISK_BYTES = 8_001_563_221_504
 
 
 def generate(talosctl: str, bundle: bytes) -> bytes:
@@ -167,6 +172,70 @@ def check_volumes(talosctl: str, bundle: bytes, ram_root: Path) -> bool:
     return ready
 
 
+def authenticated_resource(command: list[str], fd: int, resource: str) -> bytes:
+    return bootstrap.capture_bundle(
+        [*command, "get", resource, "-o", "yaml"], timeout=20, pass_fds=(fd,)
+    )
+
+
+def verify_backup_node(command: list[str], fd: int) -> None:
+    report = authenticated_resource(command, fd, "systeminformation")
+    observed = authority.field(authority.field(yaml.safe_load(report), "spec"), "uuid")
+    if not isinstance(observed, str) or observed.lower() != NODE_UUID:
+        raise bootstrap.PreflightError(
+            "Responding node does not match the verified Backup UUID"
+        )
+
+
+def wipe_data_disks(command: list[str], fd: int) -> None:
+    report = authenticated_resource(command, fd, "disks")
+    disks: list[object] = list(yaml.safe_load_all(report))
+    targets: list[str] = []
+    for link in DATA_DISK_LINKS:
+        matches: list[str] = []
+        for disk in disks:
+            spec = authority.field(disk, "spec")
+            links = authority.field(spec, "symlinks")
+            if not isinstance(links, list) or link not in cast(list[object], links):
+                continue
+            name = authority.field(authority.field(disk, "metadata"), "id")
+            if (
+                not isinstance(name, str)
+                or not re.fullmatch(r"sd[a-z]+", name)
+                or authority.field(spec, "dev_path") != f"/dev/{name}"
+                or authority.field(spec, "size") != DATA_DISK_BYTES
+                or authority.field(spec, "transport") != "usb"
+            ):
+                raise bootstrap.PreflightError(f"Unexpected data disk at {link}")
+            matches.append(name)
+        if len(matches) != 1 or matches[0] in targets:
+            raise bootstrap.PreflightError(f"Expected one distinct data disk at {link}")
+        targets.append(matches[0])
+
+    partition_report = authenticated_resource(command, fd, "blockdevices")
+    partitions: list[str] = []
+    device_rows: list[object] = list(yaml.safe_load_all(partition_report))
+    for device in device_rows:
+        spec = authority.field(device, "spec")
+        parent = authority.field(spec, "parent")
+        if parent not in targets or authority.field(spec, "type") != "partition":
+            continue
+        number = authority.field(spec, "partitionNumber")
+        name = authority.field(authority.field(device, "metadata"), "id")
+        if type(number) is not int or number < 1 or name != f"{parent}{number}":
+            raise bootstrap.PreflightError(f"Unexpected data partition on {parent}")
+        partitions.append(f"{parent}{number}")
+
+    # Talos resolves kernel names, so keep the enclosures connected throughout.
+    wipe = [*command, "wipe", "disk", "--method=FAST"]
+    if partitions:
+        print(f"Clearing partition signatures on {', '.join(partitions)}", flush=True)
+        subprocess.run([*wipe, *partitions], pass_fds=(fd,), check=True, timeout=60)
+    print(f"Clearing disk signatures on {', '.join(targets)}", flush=True)
+    subprocess.run([*wipe, *targets], pass_fds=(fd,), check=True, timeout=60)
+    print("PASS: Talos completed the signature wipe on both Seagate disks.")
+
+
 def run_cluster_action(
     talosctl: str, bundle: bytes, ram_root: Path, action: str
 ) -> None:
@@ -174,18 +243,7 @@ def run_cluster_action(
     with config.memory_file(client) as fd:
         command = authenticated_command(talosctl, fd)
         if action == "bootstrap":
-            report = bootstrap.capture_bundle(
-                [*command, "get", "systeminformation", "-o", "yaml"],
-                timeout=20,
-                pass_fds=(fd,),
-            )
-            observed = authority.field(
-                authority.field(yaml.safe_load(report), "spec"), "uuid"
-            )
-            if not isinstance(observed, str) or observed.lower() != NODE_UUID:
-                raise bootstrap.PreflightError(
-                    "Responding node does not match the verified Backup UUID"
-                )
+            verify_backup_node(command, fd)
             subprocess.run(
                 [*command, "bootstrap"], pass_fds=(fd,), check=True, timeout=60
             )
@@ -202,6 +260,9 @@ def run_cluster_action(
                 check=True,
                 timeout=315,
             )
+        elif action == "storage-wipe":
+            verify_backup_node(command, fd)
+            wipe_data_disks(command, fd)
         else:
             for label, arguments in (
                 ("Disks and stable device links", ("get", "disks", "-o", "yaml")),
@@ -226,6 +287,7 @@ def main() -> int:
             "bootstrap",
             "health",
             "storage-inventory",
+            "storage-wipe",
         ),
     )
     parser.add_argument("--talosctl", type=Path, required=True)
@@ -259,14 +321,15 @@ def main() -> int:
             print("Verified encrypted Backup bootstrap record created.")
             return 0
         stage = "Backup identity recovery"
-        if args.action in ("status", "bootstrap", "health", "storage-inventory"):
+        cluster_actions = ("bootstrap", "health", "storage-inventory", "storage-wipe")
+        if args.action == "status" or args.action in cluster_actions:
             with credentials.ram_directory(args.ram_root):
                 pass
         bundle = recover_identity(hsm_tool)
         if args.action == "status":
             stage = "authenticated encrypted volume status"
             return 0 if check_volumes(talosctl, bundle, args.ram_root) else 1
-        if args.action in ("bootstrap", "health", "storage-inventory"):
+        if args.action in cluster_actions:
             stage = f"authenticated {args.action}"
             run_cluster_action(talosctl, bundle, args.ram_root, args.action)
             return 0

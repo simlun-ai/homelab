@@ -8,7 +8,7 @@ TALOSCTL := "$(SCOPE)/bin/talosctl"
 KUBERNETES_VERSION := $(shell awk '/^kubernetes:$$/ {getline; print $$2}' "$(SCOPE)/versions.yaml")
 
 .PHONY: help tools check-tools validate schematic-id installer-image iso iso-write
-.PHONY: secrets-init install-config-validate install-config-apply install-status smoke-test bootstrap cluster-health storage-inventory
+.PHONY: secrets-init install-config-validate install-config-apply install-status smoke-test bootstrap cluster-health storage-inventory storage-wipe
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
 	@printf '%s\n' 'tools / check-tools: install or verify the pinned Backup talosctl' \
@@ -23,7 +23,8 @@ help:
 	  'smoke-test: run read-only checks against the live Backup installation' \
 	  'bootstrap: initialize etcd on the fresh Backup installation' \
 	  'cluster-health: check Backup Kubernetes readiness' \
-	  'storage-inventory: list live disk IDs, volume signatures, and Talos extensions'
+	  'storage-inventory: list live disk IDs, volume signatures, and Talos extensions' \
+	  'storage-wipe: erase signatures on the two assigned Seagate disks'
 tools:
 	@$(PYTHON) -I -B $(TOOLING) install --tool talosctl --scope "$(SCOPE)"
 check-tools:
@@ -70,8 +71,9 @@ install-status: INSTALL_ACTION := status
 bootstrap: INSTALL_ACTION := bootstrap
 cluster-health: INSTALL_ACTION := health
 storage-inventory: INSTALL_ACTION := storage-inventory
-install-config-validate install-config-apply install-status bootstrap cluster-health storage-inventory: HSM_TOOL := homelab-unwrap
-secrets-init install-config-validate install-config-apply install-status bootstrap cluster-health storage-inventory: check-tools
+storage-wipe: INSTALL_ACTION := storage-wipe
+install-config-validate install-config-apply install-status bootstrap cluster-health storage-inventory storage-wipe: HSM_TOOL := homelab-unwrap
+secrets-init install-config-validate install-config-apply install-status bootstrap cluster-health storage-inventory storage-wipe: check-tools
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/backup_talos_install.py" \
 	  $(INSTALL_ACTION) --talosctl $(TALOSCTL) --hsm-tool "$(HSM_VENV)/bin/$(HSM_TOOL)" \
 	  --ram-root "$(RAM_ROOT)"

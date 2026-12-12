@@ -4,6 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import yaml
+
 import backup_talos_install as install
 
 MACHINE = b"""version: v1alpha1
@@ -19,6 +21,28 @@ DISK_FIRST = b"spec: {dev_path: /dev/sda, symlinks: [/dev/disk/by-id/first]}"
 DISK_SECOND = b"spec: {dev_path: /dev/sdb, symlinks: [/dev/disk/by-id/second]}"
 UUID = "11111111-1111-4111-8111-111111111111"
 SYSTEM_INFO = f"spec: {{uuid: {UUID}}}".encode()
+
+
+def data_disk_report(second_size: int = install.DATA_DISK_BYTES) -> bytes:
+    return yaml.safe_dump_all(
+        [
+            {
+                "metadata": {"id": name},
+                "spec": {
+                    "dev_path": f"/dev/{name}",
+                    "size": size,
+                    "transport": "usb",
+                    "symlinks": [link],
+                },
+            }
+            for name, link, size in zip(
+                ("sdb", "sdc"),
+                install.DATA_DISK_LINKS,
+                (install.DATA_DISK_BYTES, second_size),
+                strict=True,
+            )
+        ]
+    ).encode()
 
 
 class BackupInstallTargetTests(unittest.TestCase):
@@ -74,3 +98,41 @@ class BackupInstallTargetTests(unittest.TestCase):
             args[-5:],
             ["--nodes", install.NODE, "--endpoints", install.NODE, "bootstrap"],
         )
+
+    def test_wipes_only_assigned_partitions_and_disks_in_order(self) -> None:
+        partition_report = b"""metadata: {id: sdc1}
+spec: {type: partition, parent: sdc, partitionNumber: 1}
+---
+metadata: {id: sdb9}
+spec: {type: partition, parent: sdb, partitionNumber: 9}
+---
+metadata: {id: sdd1}
+spec: {type: partition, parent: sdd, partitionNumber: 1}
+"""
+        with (
+            patch.object(
+                install,
+                "authenticated_resource",
+                side_effect=[data_disk_report(), partition_report],
+            ),
+            patch.object(install.subprocess, "run") as run,
+        ):
+            install.wipe_data_disks(["/talosctl"], 7)
+        self.assertEqual(
+            [call.args[0] for call in run.call_args_list],
+            [
+                ["/talosctl", "wipe", "disk", "--method=FAST", "sdc1", "sdb9"],
+                ["/talosctl", "wipe", "disk", "--method=FAST", "sdb", "sdc"],
+            ],
+        )
+
+    def test_wipe_checks_both_disk_capacities_before_writing(self) -> None:
+        with (
+            patch.object(
+                install, "authenticated_resource", return_value=data_disk_report(128)
+            ),
+            patch.object(install.subprocess, "run") as run,
+        ):
+            with self.assertRaisesRegex(ValueError, "Unexpected data disk"):
+                install.wipe_data_disks(["/talosctl"], 7)
+        run.assert_not_called()

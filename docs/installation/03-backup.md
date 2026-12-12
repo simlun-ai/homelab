@@ -222,50 +222,23 @@ includes a service that imports available pools at startup.
 ## Clear the old data disk signatures
 
 The operator confirmed on 2026-12-11 that the existing contents of both
-assigned Seagates can be discarded. On a Linux workstation with automatic
-pool import disabled, attach the two Seagate enclosures. Check the exact
-device links and capacities, then remove the known partition signatures
-before clearing each GPT. [util-linux wipefs manual](https://man7.org/linux/man-pages/man8/wipefs.8.html)
+assigned Seagates can be discarded. Keep both enclosures connected to
+`backup-cp1` throughout the operation. From the operator workstation on the
+Backup LAN, run the manual wipe and then inspect the live inventory. Touch
+the YubiKey when prompted for each command.
 
 ```zsh
-(
-  set -o pipefail
-  (
-    set -e
-    disks=(
-      /dev/disk/by-id/usb-Seagate_Expansion_HDD_00000000NAC6HP6W-0:0
-      /dev/disk/by-id/usb-Seagate_Expansion_SW_00000000NAC85XEH-0:0
-    )
-    for disk in "${disks[@]}"; do
-      if [[ ! -b "$disk" || "$(lsblk -bdnro TYPE,SIZE -- "$disk")" != "disk 8001563221504" ]]; then
-        printf 'Expected an 8 TB Seagate at %s\n' "$disk" >&2
-        exit 1
-      fi
-      mounts=$(lsblk -nro MOUNTPOINTS -- "$disk")
-      if [[ -n "${mounts//[[:space:]]/}" ]]; then
-        printf 'Device or partition is mounted: %s\n' "$disk" >&2
-        exit 1
-      fi
-    done
-    sudo -v
-    for disk in "${disks[@]}"; do
-      for partition in "$disk"-part1 "$disk"-part9; do
-        if [[ -b "$partition" ]]; then
-          sudo wipefs --all -- "$partition"
-        fi
-      done
-      sudo wipefs --all -- "$disk"
-    done
-    lsblk -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS -- "${disks[@]}"
-    sudo wipefs --output DEVICE,TYPE,OFFSET -- "${disks[@]}"
-  ) 2>&1 | tee /dev/stderr | pbcopy
-)
+make -C clusters/backup storage-wipe &&
+  make -C clusters/backup storage-inventory
 ```
 
-Expect two whole disks with empty filesystem and mountpoint columns,
-without child partitions or any signatures listed by the last command.
-Reconnect the disks to Backup and rerun `storage-inventory` before
-commissioning the new pool.
+The wipe verifies Backup's UUID, both exact Seagate links, and capacities
+before resolving live disk and partition names. It calls Talos's authenticated
+`wipe disk --method=FAST` on their partitions first, then on the whole
+disks. Talos checks that the targets are unused. The inventory should show
+the two assigned disks with no detected signatures or child partitions.
+If the wipe is interrupted, check the inventory before retrying.
+[Talos v1.14.5 storage API](https://github.com/siderolabs/talos/blob/v1.14.5/internal/app/storaged/server.go)
 
 ## Upgrade Talos
 
