@@ -173,9 +173,15 @@ def check_volumes(talosctl: str, bundle: bytes, ram_root: Path) -> bool:
 
 
 def authenticated_resource(command: list[str], fd: int, resource: str) -> bytes:
-    return bootstrap.capture_bundle(
-        [*command, "get", resource, "-o", "yaml"], timeout=20, pass_fds=(fd,)
-    )
+    try:
+        return bootstrap.capture_bundle(
+            [*command, "get", resource, "-o", "yaml"],
+            timeout=20,
+            pass_fds=(fd,),
+            stderr=2,
+        )
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+        raise bootstrap.PreflightError(f"Unable to read Backup {resource}") from exc
 
 
 def verify_backup_node(command: list[str], fd: int) -> None:
@@ -194,17 +200,20 @@ def wipe_data_disks(command: list[str], fd: int) -> None:
     for link in DATA_DISK_LINKS:
         matches: list[str] = []
         for disk in disks:
-            spec = authority.field(disk, "spec")
-            links = authority.field(spec, "symlinks")
+            value = authority.field(disk, "spec")
+            if not isinstance(value, dict):
+                raise bootstrap.PreflightError("Unexpected Backup disk inventory entry")
+            spec = cast(dict[str, object], value)
+            links = spec.get("symlinks")
             if not isinstance(links, list) or link not in cast(list[object], links):
                 continue
             name = authority.field(authority.field(disk, "metadata"), "id")
             if (
                 not isinstance(name, str)
                 or not re.fullmatch(r"sd[a-z]+", name)
-                or authority.field(spec, "dev_path") != f"/dev/{name}"
-                or authority.field(spec, "size") != DATA_DISK_BYTES
-                or authority.field(spec, "transport") != "usb"
+                or spec.get("dev_path") != f"/dev/{name}"
+                or spec.get("size") != DATA_DISK_BYTES
+                or spec.get("transport") != "usb"
             ):
                 raise bootstrap.PreflightError(f"Unexpected data disk at {link}")
             matches.append(name)
@@ -212,15 +221,26 @@ def wipe_data_disks(command: list[str], fd: int) -> None:
             raise bootstrap.PreflightError(f"Expected one distinct data disk at {link}")
         targets.append(matches[0])
 
-    partition_report = authenticated_resource(command, fd, "blockdevices")
+    partition_report = authenticated_resource(
+        command, fd, "BlockDevices.block.talos.dev"
+    )
     partitions: list[str] = []
     device_rows: list[object] = list(yaml.safe_load_all(partition_report))
     for device in device_rows:
-        spec = authority.field(device, "spec")
-        parent = authority.field(spec, "parent")
-        if parent not in targets or authority.field(spec, "type") != "partition":
+        value = authority.field(device, "spec")
+        if not isinstance(value, dict):
+            raise bootstrap.PreflightError("Unexpected Backup block device entry")
+        spec = cast(dict[str, object], value)
+        if spec.get("type") != "partition":
             continue
-        number = authority.field(spec, "partitionNumber")
+        parent = spec.get("parent")
+        if not isinstance(parent, str) or not parent:
+            raise bootstrap.PreflightError(
+                "Talos reported a partition without a parent"
+            )
+        if parent not in targets:
+            continue
+        number = spec.get("partitionNumber")
         name = authority.field(authority.field(device, "metadata"), "id")
         if type(number) is not int or number < 1 or name != f"{parent}{number}":
             raise bootstrap.PreflightError(f"Unexpected data partition on {parent}")

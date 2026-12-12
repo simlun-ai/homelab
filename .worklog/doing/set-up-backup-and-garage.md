@@ -15,6 +15,8 @@ matched both Seagate drives. Talos detected an existing ZFS signature with
 the same label on each drive. The running image has no ZFS extension.
 The operator confirmed the contents of both assigned Seagates can be
 discarded and requested that the disks be wiped before continuing.
+The first Talos wipe attempt stopped during preflight before sending a wipe
+request. The helper now accepts whole-disk entries without a parent.
 
 ## Next step
 

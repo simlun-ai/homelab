@@ -100,7 +100,10 @@ class BackupInstallTargetTests(unittest.TestCase):
         )
 
     def test_wipes_only_assigned_partitions_and_disks_in_order(self) -> None:
-        partition_report = b"""metadata: {id: sdc1}
+        partition_report = b"""metadata: {id: sdb}
+spec: {type: disk, devicePath: /dev/sdb}
+---
+metadata: {id: sdc1}
 spec: {type: partition, parent: sdc, partitionNumber: 1}
 ---
 metadata: {id: sdb9}
@@ -113,7 +116,11 @@ spec: {type: partition, parent: sdd, partitionNumber: 1}
             patch.object(
                 install,
                 "authenticated_resource",
-                side_effect=[data_disk_report(), partition_report],
+                side_effect=[
+                    b"metadata: {id: loop0}\nspec: {dev_path: /dev/loop0}\n---\n"
+                    + data_disk_report(),
+                    partition_report,
+                ],
             ),
             patch.object(install.subprocess, "run") as run,
         ):
