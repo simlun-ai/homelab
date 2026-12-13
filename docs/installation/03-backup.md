@@ -472,6 +472,9 @@ existing record, run `tofu-key-verify`. Commit and push
 `backup-opentofu-state-r1.json` in the private wrapped-record checkout and
 update the parent pin before using the key. [Wrapped Backup state key](../security/yubikey.md#opentofu-state-keys)
 
+The operator validated the root, enrolled the key, and verified independent
+YubiKey recovery. The wrapped record is pinned at private commit `0b93c74`.
+
 As on Trust, the only node runs the control plane and workloads. For an
 existing installation, run `make -C clusters/backup scheduling-preview`
 and verify the change removes only the `node-role.kubernetes.io/control-plane`

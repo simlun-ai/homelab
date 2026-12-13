@@ -5,9 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Enroll and publish the wrapped Backup infrastructure state key. The
-[Backup ZFS LocalPV rollout](../../docs/installation/03-backup.md#install-and-verify-backup-zfs-localpv)
-uses Trust's OpenTofu workflow and its own encrypted state file.
+Run the workload scheduling preview on `backup-cp1`. Review the Talos
+patch output before applying it or proceeding to the
+[Backup ZFS LocalPV plan](../../docs/installation/03-backup.md#install-and-verify-backup-zfs-localpv).
 
 ## Plan
 
@@ -28,7 +28,9 @@ Update this checklist as results and operator decisions change the work.
 ### Garage storage and deployment
 
 - [x] Decide where Garage's metadata and object data will live on `backup-data`. Define how Kubernetes will mount and retain them. [Garage storage design](../../docs/installation/03-backup.md#garage-storage-design)
-- [ ] Enroll and publish the Backup infrastructure state key. Verify workload scheduling, review the OpenTofu plan, and apply the LocalPV driver and retained StorageClass.
+- [x] Enroll the Backup infrastructure state key, verify independent recovery, and pin the private wrapped record.
+- [ ] Preview the Backup workload scheduling patch and apply it if needed.
+- [ ] Review the OpenTofu plan and apply the LocalPV driver and retained StorageClass.
 - [ ] Verify the driver and StorageClass with the Backup smoke test and publish the encrypted infrastructure state.
 - [ ] Define Garage's client endpoint, DNS, and network exposure, along with scoped administrative and S3 credentials.
 - [ ] Deploy Garage through Backup's OpenTofu workload root. Verify its mounts, encryption inheritance, service readiness, and persistence of metadata and objects.
@@ -88,6 +90,11 @@ key available automatically.
 Trust and Backup now share a read-only [ZFS status report](../../docs/installation/03-backup.md#inspect-zfs-storage)
 for pool health, capacity, datasets, and snapshots. Live report output is
 pending operator verification.
+
+Backup's OpenTofu configuration validated with the locked providers and
+the pinned LocalPV chart. The operator wrapped the infrastructure state key
+and independently recovered it with the YubiKey. Private `main` contains
+the wrapped record at `0b93c74`, and the parent pins that commit.
 
 ## Sources
 
