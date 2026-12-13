@@ -459,7 +459,7 @@ S3 test object after replacing its pod.
 
 The Backup [OpenTofu infrastructure root](../../clusters/backup/tofu/) owns
 the `openebs-zfs` namespace, `zfs-localpv` Helm release, and
-`backup-zfs-retain` StorageClass. It uses Trust's chart pin and the same
+`backup-zfs-retain` StorageClass. It uses the shared chart pin and the same
 provider versions and RAM-only workflow. Use the existing private
 `../homelab-opentofu-state` checkout. Backup's encrypted state is stored in
 `backup-infrastructure.tfstate` with a separate wrapped key.
@@ -503,7 +503,7 @@ published the state to the private repository.
 
 ## Install and verify Backup MetalLB
 
-Backup's infrastructure root uses [Trust's MetalLB chart pin](../../clusters/trust/tofu/metallb.json)
+Backup's infrastructure root uses [the shared MetalLB chart pin](../../clusters/common/helm/pins/metallb.json)
 and native Layer 2 speaker configuration. The speaker can advertise from
 `backup-cp1` with its control-plane load-balancer exclusion label. The
 `backup-services` pool reserves `10.10.0.210–10.10.0.219` on VLAN 10

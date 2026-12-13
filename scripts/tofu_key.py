@@ -12,8 +12,9 @@ from enum import StrEnum
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import trust_talos_secrets as secrets  # noqa: E402
+from homelab.talos import bootstrap as secrets  # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[1]
 KEY_BYTES = 32
 
 
@@ -38,7 +39,7 @@ class StateScope(StrEnum):
     def record(self) -> Path:
         workload = "-workload" if self is StateScope.WORKLOAD else ""
         name = f"{self.cluster}-opentofu{workload}-state-r1.json"
-        return secrets.ROOT / "secrets/wrapped" / name
+        return ROOT / "secrets/wrapped" / name
 
 
 def recover(unwrap: str, scope: StateScope) -> bytes:
@@ -95,7 +96,7 @@ def main() -> int:
         if args.socket is not None:
             provide(args.socket, scope)
             return 0
-        secrets.require_private_repository(record=scope.record)
+        secrets.require_private_repository(root=ROOT, record=scope.record)
         bin_dir = Path(sys.executable).parent
         unwrap = secrets.executable(bin_dir / "homelab-unwrap", "homelab-unwrap")
         if args.action == "verify":

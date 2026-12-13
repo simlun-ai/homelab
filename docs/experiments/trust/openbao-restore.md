@@ -74,6 +74,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path("scripts").resolve()))
+import trust_clients
 import trust_openbao as trust
 
 trust.secrets.harden()
@@ -82,13 +83,13 @@ trust.secrets.require_private_repository(record=record)
 unwrap = trust.secrets.executable(
     Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
 )
-kubectl = trust.secrets.executable(trust.tofu.SCOPE / "bin/kubectl", "kubectl")
-kubeconfig = trust.tofu.get_kubeconfig(Path("/dev/shm"))
+kubectl = trust.secrets.executable(trust_clients.SCOPE / "bin/kubectl", "kubectl")
+kubeconfig = trust_clients.get_kubeconfig(Path("/dev/shm"))
 with trust.secrets.hsm_progress_terminal() as tty:
     print("Touch the YubiKey to recover the OpenBao bootstrap token.", flush=True)
     token = trust.secrets.recover_bundle(unwrap, record=record, key_id=key_id, stderr=tty)
 
-with trust.tofu.recovery.config.memory_file(kubeconfig) as fd:
+with trust_clients.recovery.config.memory_file(kubeconfig) as fd:
     def transit(namespace, tls_options, operation, payload):
         result = subprocess.run(
             [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}", "-n", namespace,

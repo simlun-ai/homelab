@@ -147,6 +147,19 @@ def issue_client(talosctl: str, bundle: bytes, ram_root: Path) -> bytes:
     return credentials.issue(talosctl, ca, key, ram_root, context="backup", node=NODE)
 
 
+def get_kubeconfig(ram_root: Path) -> bytes:
+    bootstrap.require_private_repository(root=ROOT, record=RECORD)
+    talosctl = bootstrap.executable(SCOPE / "bin/talosctl", "talosctl")
+    unwrap = bootstrap.executable(
+        Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
+    )
+    client = issue_client(talosctl, recover_identity(unwrap), ram_root)
+    with config.memory_file(client) as fd:
+        command = authenticated_command(talosctl, fd)
+        verify_backup_node(command, fd)
+        return config.kubernetes_client(command, fd)
+
+
 def authenticated_command(talosctl: str, fd: int) -> list[str]:
     return [
         talosctl,

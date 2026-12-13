@@ -5,7 +5,6 @@ No secret-bearing machine configuration or apply functionality is provided here.
 
 import argparse
 import os
-import stat
 import sys
 from pathlib import Path
 
@@ -21,6 +20,7 @@ harden = bootstrap.harden
 hsm_progress_terminal = bootstrap.hsm_progress_terminal
 recover_bundle = bootstrap.recover_bundle
 wrap_bundle = bootstrap.wrap_bundle
+require_pipe = bootstrap.require_pipe
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORD = ROOT / "secrets/wrapped/trust-talos-bootstrap.json"
@@ -55,12 +55,6 @@ def initialize(talosctl: str, wrap_cli: str) -> None:
     with hsm_progress_terminal() as terminal:
         wrap_bundle(plaintext, wrap_cli, record=RECORD, key_id=KEY_ID, stderr=terminal)
     print("Verified encrypted Trust bootstrap record created.", file=sys.stderr)
-
-
-def require_pipe() -> None:
-    mode = os.fstat(sys.stdout.fileno()).st_mode
-    if not (stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)):
-        raise ValueError("Plaintext recovery requires a pipe or socket")
 
 
 def recover(unwrap_cli: str) -> None:

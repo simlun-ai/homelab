@@ -128,18 +128,18 @@ include $(SCOPE)/../common/tofu.mk
 
 .PHONY: tofu-workload-key-enroll tofu-workload-key-verify
 tofu-workload-key-enroll tofu-workload-key-verify:
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_tofu_key.py" \
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/tofu_key.py" \
 	  $(patsubst tofu-workload-key-%,%,$@) --scope workload
 
 .PHONY: tofu-workload-validate tofu-workload-plan tofu-workload-apply tofu-workload-state-recover
 tofu-workload-plan tofu-workload-apply: check-tools
 tofu-workload-validate tofu-workload-plan tofu-workload-apply: tofu-check
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_tofu.py" \
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/tofu.py" \
 	  $(patsubst tofu-workload-%,%,$@) --scope workload --ram-root "$(RAM_ROOT)"
 
 tofu-workload-state-recover: tofu-check
 	@test -n "$$TOFU_RECOVERY_FILE" || { echo 'Set TOFU_RECOVERY_FILE to the retained RAM recovery file.' >&2; exit 2; }
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_tofu.py" \
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/tofu.py" \
 	  state-recover --scope workload --ram-root "$(RAM_ROOT)" --recovery-file "$$TOFU_RECOVERY_FILE"
 
 .PHONY: bootstrap reboot shutdown scheduling-preview scheduling-apply

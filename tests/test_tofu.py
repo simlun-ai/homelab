@@ -1,4 +1,4 @@
-"""Test Trust OpenTofu chart downloads and secret handling."""
+"""Test OpenTofu chart downloads and secret handling."""
 
 import hashlib
 import json
@@ -9,16 +9,39 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-import trust_tofu
+import tofu
+import tofu_roots
+import trust_clients
 
 
-class TrustTofuTests(unittest.TestCase):
+class TofuTests(unittest.TestCase):
+    def test_backup_stages_shared_pins_and_its_own_charts(self) -> None:
+        scope = tofu.tofu_key.StateScope.BACKUP_INFRASTRUCTURE
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            tofu_roots.stage_inputs(scope, work)
+            for name in ("metallb.json", "zfs-localpv.json"):
+                self.assertEqual(
+                    (work / name).read_bytes(),
+                    (tofu_roots.SHARED_PINS / name).read_bytes(),
+                )
+            self.assertIn("backup-cp1", (work / "zfs-localpv-values.yaml").read_text())
+            self.assertTrue((work / "backup-metallb-config/Chart.yaml").is_file())
+            self.assertFalse((work / "trust-metallb-config").exists())
+
+    def test_only_trust_infrastructure_loads_cert_manager_credentials(self) -> None:
+        for scope in tofu.tofu_key.StateScope:
+            profile = tofu_roots.PROFILES[scope]
+            needs_token = scope is tofu.tofu_key.StateScope.INFRASTRUCTURE
+            self.assertEqual(profile.check_credentials is not None, needs_token)
+            self.assertEqual(profile.load_environment is not None, needs_token)
+
     def test_backup_state_key_matches_manifest_and_uses_its_own_state_file(
         self,
     ) -> None:
-        backup = trust_tofu.tofu_key.StateScope.BACKUP_INFRASTRUCTURE
-        trust = trust_tofu.tofu_key.StateScope.INFRASTRUCTURE
-        manifest = json.loads((trust_tofu.ROOT / "secrets/manifest.json").read_text())
+        backup = tofu.tofu_key.StateScope.BACKUP_INFRASTRUCTURE
+        trust = tofu.tofu_key.StateScope.INFRASTRUCTURE
+        manifest = json.loads((tofu.ROOT / "secrets/manifest.json").read_text())
         self.assertIn(
             {
                 "key_id": backup.key_id,
@@ -29,21 +52,21 @@ class TrustTofuTests(unittest.TestCase):
         )
         with (
             TemporaryDirectory() as directory,
-            patch.object(trust_tofu, "STATE_REPO", Path(directory)),
-            patch.object(trust_tofu.subprocess, "run") as run,
+            patch.object(tofu, "STATE_REPO", Path(directory)),
+            patch.object(tofu.subprocess, "run") as run,
         ):
             run.side_effect = (
-                trust_tofu.subprocess.CompletedProcess([], 0, stdout=directory),
-                trust_tofu.subprocess.CompletedProcess([], 1),
+                tofu.subprocess.CompletedProcess([], 0, stdout=directory),
+                tofu.subprocess.CompletedProcess([], 1),
             ) * 2
             self.assertEqual(
-                trust_tofu.state_path(backup).name, "backup-infrastructure.tfstate"
+                tofu.state_path(backup).name, "backup-infrastructure.tfstate"
             )
             self.assertEqual(
-                trust_tofu.state_path(trust).name, "trust-infrastructure.tfstate"
+                tofu.state_path(trust).name, "trust-infrastructure.tfstate"
             )
         with (
-            patch.object(trust_tofu.tofu_key.secrets, "require_pipe"),
+            patch.object(tofu.tofu_key.secrets, "require_pipe"),
             patch(
                 "sys.stdin",
                 StringIO(json.dumps({"external_data": {"key_id": trust.key_id}})),
@@ -53,7 +76,7 @@ class TrustTofuTests(unittest.TestCase):
                 ValueError, "Unexpected OpenTofu state key metadata"
             ),
         ):
-            trust_tofu.tofu_key.provide(Path("/unused.sock"), backup)
+            tofu.tofu_key.provide(Path("/unused.sock"), backup)
 
     def test_oci_chart_verifies_manifest_and_layer(self) -> None:
         repository = "oci://registry.example/charts/test"
@@ -62,11 +85,11 @@ class TrustTofuTests(unittest.TestCase):
         manifest = json.dumps(
             {
                 "schemaVersion": 2,
-                "config": {"mediaType": trust_tofu.HELM_CONFIG},
+                "config": {"mediaType": tofu.HELM_CONFIG},
                 "layers": [
                     {"mediaType": "application/vnd.cncf.helm.chart.provenance.v1.prov"},
                     {
-                        "mediaType": trust_tofu.HELM_CHART,
+                        "mediaType": tofu.HELM_CHART,
                         "digest": digest,
                         "size": len(archive),
                     },
@@ -75,12 +98,10 @@ class TrustTofuTests(unittest.TestCase):
         ).encode()
         manifest_digest = f"sha256:{hashlib.sha256(manifest).hexdigest()}"
         with patch(
-            "trust_tofu.urllib.request.urlopen",
+            "tofu.urllib.request.urlopen",
             side_effect=(BytesIO(manifest), BytesIO(archive)),
         ) as fetch:
-            self.assertEqual(
-                trust_tofu.fetch_oci_chart(repository, manifest_digest), archive
-            )
+            self.assertEqual(tofu.fetch_oci_chart(repository, manifest_digest), archive)
             self.assertEqual(
                 fetch.call_args_list[0].args[0].full_url,
                 f"https://registry.example/v2/charts/test/manifests/{manifest_digest}",
@@ -91,50 +112,48 @@ class TrustTofuTests(unittest.TestCase):
             )
 
         with patch(
-            "trust_tofu.urllib.request.urlopen", return_value=BytesIO(manifest + b" ")
+            "tofu.urllib.request.urlopen", return_value=BytesIO(manifest + b" ")
         ) as fetch:
             with self.assertRaisesRegex(ValueError, "manifest digest mismatch"):
-                trust_tofu.fetch_oci_chart(repository, manifest_digest)
+                tofu.fetch_oci_chart(repository, manifest_digest)
             fetch.assert_called_once()
 
         with patch(
-            "trust_tofu.urllib.request.urlopen",
+            "tofu.urllib.request.urlopen",
             side_effect=(BytesIO(manifest), BytesIO(b"wrong chart bytes")),
         ):
             with self.assertRaisesRegex(ValueError, "content digest or size mismatch"):
-                trust_tofu.fetch_oci_chart(repository, manifest_digest)
+                tofu.fetch_oci_chart(repository, manifest_digest)
 
     def test_key_session_reuses_one_recovery_for_multiple_provider_requests(
         self,
     ) -> None:
         key = bytes(range(32))
-        scope = trust_tofu.tofu_key.StateScope.INFRASTRUCTURE
+        scope = tofu.tofu_key.StateScope.INFRASTRUCTURE
         with (
             TemporaryDirectory() as directory,
             patch.object(
-                trust_tofu.recovery.secrets,
+                tofu.bootstrap,
                 "executable",
                 return_value="/disposable/homelab-unwrap",
             ),
-            patch.object(trust_tofu.tofu_key, "recover", return_value=key) as recover,
+            patch.object(tofu.tofu_key, "recover", return_value=key) as recover,
         ):
             address = Path(directory) / "key.sock"
             try:
-                with trust_tofu.key_session(address, scope):
+                with tofu.key_session(address, scope):
                     for _ in range(4):
-                        self.assertEqual(
-                            trust_tofu.tofu_key.read_session_key(address), key
-                        )
+                        self.assertEqual(tofu.tofu_key.read_session_key(address), key)
             except PermissionError:
                 if address.exists():
                     raise
                 self.skipTest("This environment forbids local Unix sockets")
             recover.assert_called_once_with("/disposable/homelab-unwrap", scope)
             with self.assertRaises(ConnectionRefusedError):
-                trust_tofu.tofu_key.read_session_key(address)
+                tofu.tofu_key.read_session_key(address)
 
     def test_workload_key_provider_rejects_infrastructure_state_metadata(self) -> None:
-        key_provider = trust_tofu.tofu_key
+        key_provider = tofu.tofu_key
         infrastructure_metadata = {
             "external_data": {
                 "key_id": "homelab/v1/trust/opentofu/state/infrastructure/r1"
@@ -179,28 +198,29 @@ class TrustTofuTests(unittest.TestCase):
     def test_cert_manager_token_recovery_uses_dedicated_record(self) -> None:
         with (
             patch.object(
-                trust_tofu.recovery.secrets,
+                trust_clients.recovery.secrets,
                 "executable",
                 return_value="/disposable/homelab-unwrap",
             ),
             patch.object(
-                trust_tofu.recovery.secrets,
+                trust_clients.recovery.secrets,
                 "hsm_progress_terminal",
                 return_value=nullcontext(2),
             ),
             patch.object(
-                trust_tofu.recovery.secrets,
+                trust_clients.recovery.secrets,
                 "recover_bundle",
                 side_effect=(b"disposable-token", b"malformed\nrecord"),
             ) as recover,
         ):
-            self.assertEqual(trust_tofu.recover_cloudflare_token(), "disposable-token")
+            self.assertEqual(
+                trust_clients.recover_cloudflare_token(), "disposable-token"
+            )
             recover.assert_called_once_with(
                 "/disposable/homelab-unwrap",
-                record=trust_tofu.ROOT
-                / "secrets/wrapped/trust-cert-manager-cloudflare.json",
+                record=tofu.ROOT / "secrets/wrapped/trust-cert-manager-cloudflare.json",
                 key_id="homelab/v1/trust/cert-manager/dns-api/cloudflare/r1",
                 stderr=2,
             )
-            with self.assertRaises(trust_tofu.recovery.secrets.PreflightError):
-                trust_tofu.recover_cloudflare_token()
+            with self.assertRaises(trust_clients.recovery.secrets.PreflightError):
+                trust_clients.recover_cloudflare_token()

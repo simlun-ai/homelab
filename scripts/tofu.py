@@ -12,28 +12,20 @@ import subprocess
 import sys
 import tempfile
 import threading
-import tomllib
 import urllib.request
 from collections.abc import Generator
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import cast
 
-import yaml
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import backup_talos_install as backup  # noqa: E402
-import trust_talos_recovery as recovery  # noqa: E402
-import trust_tofu_key as tofu_key  # noqa: E402
-from homelab import helm  # noqa: E402
-from homelab.talos import config as talos_config  # noqa: E402
+import tofu_key
+import tofu_roots
+from homelab import helm
+from homelab.talos import bootstrap, credentials
 
-ROOT = recovery.secrets.ROOT
-SCOPE = ROOT / "clusters/trust"
+ROOT = tofu_key.ROOT
 STATE_REPO = ROOT.parent / "homelab-opentofu-state"
-NODE = "10.10.0.10"
-CLOUDFLARE_RECORD = ROOT / "secrets/wrapped/trust-cert-manager-cloudflare.json"
-CLOUDFLARE_KEY_ID = "homelab/v1/trust/cert-manager/dns-api/cloudflare/r1"
 OCI_MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 HELM_CONFIG = "application/vnd.cncf.helm.config.v1+json"
 HELM_CHART = "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
@@ -44,9 +36,7 @@ MAX_CHART_BYTES = helm.MAX_CHART_BYTES
 def state_path(scope: tofu_key.StateScope) -> Path:
     name = f"{scope.cluster}-{scope.kind}.tfstate"
     if STATE_REPO.is_symlink() or not STATE_REPO.is_dir():
-        raise recovery.secrets.PreflightError(
-            "Initialize ../homelab-opentofu-state first"
-        )
+        raise bootstrap.PreflightError("Initialize ../homelab-opentofu-state first")
     result = subprocess.run(
         ["git", "-C", STATE_REPO, "rev-parse", "--show-toplevel"],
         check=False,
@@ -55,13 +45,11 @@ def state_path(scope: tofu_key.StateScope) -> Path:
         timeout=10,
     )
     if result.returncode or Path(result.stdout.strip()).resolve() != STATE_REPO:
-        raise recovery.secrets.PreflightError(
-            "The state checkout must be its own Git root"
-        )
+        raise bootstrap.PreflightError("The state checkout must be its own Git root")
     path = STATE_REPO / name
     for candidate in (path, path.with_suffix(".tfstate.backup")):
         if candidate.is_symlink() or (candidate.exists() and not candidate.is_file()):
-            raise recovery.secrets.PreflightError(
+            raise bootstrap.PreflightError(
                 "State and backup paths must be regular files"
             )
     if not path.exists():
@@ -72,9 +60,7 @@ def state_path(scope: tofu_key.StateScope) -> Path:
             timeout=10,
         )
         if tracked.returncode == 0 or path.with_suffix(".tfstate.backup").exists():
-            raise recovery.secrets.PreflightError(
-                "Restore the missing state before applying"
-            )
+            raise bootstrap.PreflightError("Restore the missing state before applying")
     return path
 
 
@@ -154,81 +140,10 @@ def acquire_chart(work: Path, chart: str) -> None:
     (work / name).write_bytes(archive)
 
 
-def recover_cloudflare_token() -> str:
-    secrets = recovery.secrets
-    unwrap = secrets.executable(
-        Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
-    )
-    print("Touch the YubiKey to recover the Trust cert-manager DNS token.", flush=True)
-    with secrets.hsm_progress_terminal() as terminal:
-        token = secrets.recover_bundle(
-            unwrap, record=CLOUDFLARE_RECORD, key_id=CLOUDFLARE_KEY_ID, stderr=terminal
-        )
-    if not re.fullmatch(rb"[!-~]{1,512}", token):
-        raise recovery.secrets.PreflightError(
-            "The wrapped cert-manager record must contain only the Cloudflare token"
-        )
-    return token.decode("ascii")
-
-
-def get_talos_client(ram_root: Path) -> bytes:
-    secrets = recovery.secrets
-    talosctl = secrets.executable(SCOPE / "bin/talosctl", "talosctl")
-    unwrap = secrets.executable(
-        Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
-    )
-    secrets.require_private_repository()
-    print("Touch the YubiKey to recover the Trust Talos identity.", flush=True)
-    with secrets.hsm_progress_terminal() as terminal:
-        bundle = secrets.recover_bundle(
-            unwrap, record=secrets.RECORD, key_id=secrets.KEY_ID, stderr=terminal
-        )
-    ca, key = recovery.talos_ca(bundle)
-    return recovery.credentials.issue(
-        talosctl, ca, key, ram_root, context="trust", node=NODE
-    )
-
-
-def kubeconfig_from_talos_client(fd: int) -> bytes:
-    secrets = recovery.secrets
-    talosctl = secrets.executable(SCOPE / "bin/talosctl", "talosctl")
-    return talos_config.kubernetes_client(
-        [
-            talosctl,
-            "--talosconfig",
-            f"/proc/self/fd/{fd}",
-            "--endpoints",
-            NODE,
-            "--nodes",
-            NODE,
-        ],
-        fd,
-    )
-
-
-def get_kubeconfig(ram_root: Path) -> bytes:
-    with recovery.config.memory_file(get_talos_client(ram_root)) as fd:
-        return kubeconfig_from_talos_client(fd)
-
-
-def get_backup_kubeconfig(ram_root: Path) -> bytes:
-    bootstrap = backup.bootstrap
-    bootstrap.require_private_repository(root=ROOT, record=backup.RECORD)
-    talosctl = bootstrap.executable(backup.SCOPE / "bin/talosctl", "talosctl")
-    unwrap = bootstrap.executable(
-        Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
-    )
-    client = backup.issue_client(talosctl, backup.recover_identity(unwrap), ram_root)
-    with talos_config.memory_file(client) as fd:
-        command = backup.authenticated_command(talosctl, fd)
-        backup.verify_backup_node(command, fd)
-        return talos_config.kubernetes_client(command, fd)
-
-
 @contextmanager
 def key_session(address: Path, scope: tofu_key.StateScope) -> Generator[None]:
     """Serve the state key for this invocation in the private RAM directory."""
-    unwrap = recovery.secrets.executable(
+    unwrap = bootstrap.executable(
         Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
     )
     print(
@@ -281,14 +196,14 @@ def recover_state(tofu: str, path: Path, work: Path, env: dict[str, str]) -> Non
     """Recover an emergency snapshot from verified tmpfs into the encrypted backend."""
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     with os.fdopen(fd, "rb") as source:
-        recovery.credentials.require_tmpfs(source.fileno())
+        credentials.require_tmpfs(source.fileno())
         info = os.fstat(source.fileno())
         if (
             not stat.S_ISREG(info.st_mode)
             or info.st_uid != os.geteuid()
             or info.st_mode & 0o077
         ):
-            raise recovery.secrets.PreflightError(
+            raise bootstrap.PreflightError(
                 "Recovery state must be a private operator-owned regular file on tmpfs"
             )
         envelope: object = json.load(source)
@@ -331,92 +246,35 @@ def run(
     *,
     scope: tofu_key.StateScope = tofu_key.StateScope.INFRASTRUCTURE,
 ) -> None:
-    is_backup = scope is tofu_key.StateScope.BACKUP_INFRASTRUCTURE
-    cluster_path = backup.SCOPE if is_backup else SCOPE
-    tofu = recovery.secrets.executable(cluster_path / "bin/tofu", "tofu")
+    profile = tofu_roots.PROFILES[scope]
+    cluster_path = ROOT / "clusters" / scope.cluster
+    tofu = bootstrap.executable(cluster_path / "bin/tofu", "tofu")
     state = None if action == "validate" else state_path(scope)
     needs_cluster = action in ("plan", "apply")
-    infrastructure = scope.kind == "infrastructure"
-    needs_cloudflare_token = (
-        needs_cluster and scope is tofu_key.StateScope.INFRASTRUCTURE
-    )
     if state is not None:
         record = scope.record
-        recovery.secrets.require_private_repository(record=record)
+        bootstrap.require_private_repository(root=ROOT, record=record)
         if record.is_symlink() or not record.is_file():
-            raise recovery.secrets.PreflightError(
+            raise bootstrap.PreflightError(
                 f"Enroll the wrapped {scope.cluster.title()} {scope.kind} OpenTofu key first"
             )
 
-    if needs_cloudflare_token:
-        recovery.secrets.require_private_repository(record=CLOUDFLARE_RECORD)
-        if CLOUDFLARE_RECORD.is_symlink() or not CLOUDFLARE_RECORD.is_file():
-            raise recovery.secrets.PreflightError(
-                "Enroll the Trust cert-manager DNS token first"
-            )
-
-    config = cluster_path / ("tofu" if infrastructure else "tofu-workload")
-    values = (
-        cluster_path
-        / "helm/values"
-        / ("infrastructure" if infrastructure else "workloads")
-    )
-    if is_backup:
-        charts = ("zfs-localpv", "metallb")
-        local_charts = ("backup-metallb-config",)
-        # Both infrastructure roots use the same reviewed LocalPV and MetalLB pins.
-        pin_root = SCOPE / "tofu"
-        load_kubeconfig = get_backup_kubeconfig
-    elif infrastructure:
-        charts = ("zfs-localpv", "cert-manager", "metallb", "metrics-server")
-        local_charts = ("trust-acme-issuers", "trust-metallb-config")
-        pin_root = config
-        load_kubeconfig = get_kubeconfig
-    else:
-        charts = (
-            "openbao",
-            "openbao-restore",
-            "external-secrets",
-            "zot",
-            "headlamp",
-        )
-        local_charts = ("openbao-jobs", "talos-kms")
-        pin_root = config
-        load_kubeconfig = get_kubeconfig
+    if needs_cluster and profile.check_credentials:
+        profile.check_credentials()
 
     provider_cache = cluster_path / "bin/tofu-provider-cache"
     if provider_cache.parent.is_symlink() or provider_cache.is_symlink():
-        raise recovery.secrets.PreflightError(
+        raise bootstrap.PreflightError(
             "The scoped provider cache must not be a symlink"
         )
     provider_cache.mkdir(mode=0o700, exist_ok=True)
 
-    with recovery.credentials.ram_directory(ram_root) as (anchored, _):
+    with credentials.ram_directory(ram_root) as (anchored, _):
         work = Path(os.readlink(anchored))
-        for source in config.glob("*.tf"):
-            shutil.copyfile(source, work / source.name)
-        shutil.copyfile(config / ".terraform.lock.hcl", work / ".terraform.lock.hcl")
-        for chart in charts:
-            shutil.copyfile(pin_root / f"{chart}.json", work / f"{chart}.json")
-            shutil.copyfile(values / f"{chart}.yaml", work / f"{chart}-values.yaml")
-            if recovery_file is None:
+        tofu_roots.stage_inputs(scope, work)
+        if recovery_file is None:
+            for chart in profile.charts:
                 acquire_chart(work, chart)
-        for chart in local_charts:
-            shutil.copytree(cluster_path / "helm/charts" / chart, work / chart)
-        if not infrastructure:
-            with (SCOPE / "toolchain.toml").open("rb") as source:
-                pin = tomllib.load(source)["kubectl"]
-            versions = yaml.safe_load((SCOPE / "versions.yaml").read_text())
-            version = versions["kubectl"]["version"]
-            url = pin["url"].format(version=version, arch="arm64")
-            checksum = pin["sha256"]["arm64"]
-            (work / "backup-kubectl.json").write_text(
-                json.dumps({"url": url, "sha256": checksum})
-            )
-            shutil.copyfile(
-                config / "openbao-jobs-tools.json", work / "openbao-jobs-tools.json"
-            )
-            shutil.copyfile(config / "talos-kms.json", work / "talos-kms.json")
         # Keep operational files off disk. Only public provider packages use the
         # executable cache because the RAM mount may be noexec.
         for name in ("tmp", "config", "cache", "data"):
@@ -460,14 +318,11 @@ def run(
                     print(f"PASS: recovered state persisted to {state}.", flush=True)
                     return
                 if needs_cluster:
-                    credential = load_kubeconfig(ram_root)
+                    credential = profile.load_kubeconfig(ram_root)
                     with (work / "kubeconfig").open("xb") as destination:
                         destination.write(credential)
-                if needs_cloudflare_token:
-                    # Keep this variable out of init and state-recovery environments.
-                    env["TF_VAR_cert_manager_cloudflare_token"] = (
-                        recover_cloudflare_token()
-                    )
+                    if profile.load_environment:
+                        env.update(profile.load_environment())
                 subprocess.run([tofu, action], cwd=work, env=env, check=True)
         finally:
             # OpenTofu can emit a state recovery file after a failed write.
@@ -475,7 +330,7 @@ def run(
             if failed_state.is_file():
                 rescue = Path(
                     tempfile.mkdtemp(
-                        prefix=f"{scope.cluster}-{config.name}-recovery-",
+                        prefix=f"{scope.cluster}-{profile.directory}-recovery-",
                         dir=work.parent,
                     )
                 )
@@ -506,7 +361,7 @@ def main() -> int:
         parser.error("--recovery-file is required only for state-recover")
     scope = tofu_key.StateScope(args.scope)
     try:
-        recovery.secrets.harden()
+        bootstrap.harden()
         os.umask(0o077)
         run(
             args.action,
@@ -514,7 +369,7 @@ def main() -> int:
             args.recovery_file,
             scope=scope,
         )
-    except recovery.secrets.PreflightError as exc:
+    except bootstrap.PreflightError as exc:
         print(
             f"{scope.cluster.title()} OpenTofu preflight failed: {exc}", file=sys.stderr
         )

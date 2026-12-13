@@ -34,7 +34,7 @@ Update this checklist as results and operator decisions change the work.
 - [x] Verify the driver and StorageClass with the Backup smoke test.
 - [x] Verify and publish the encrypted Backup infrastructure state.
 - [x] Choose the internal S3 endpoint, TLS termination, and credential scopes.
-- [x] Configure MetalLB in the Backup infrastructure root using Trust's chart pin.
+- [x] Configure MetalLB in the Backup infrastructure root using the shared chart pin.
 - [ ] Review the MetalLB plan, deploy the controller, speaker and L2 pool, verify readiness and publish the updated state.
 - [ ] Configure Traefik, local DNS and authorized network access for the Garage endpoint.
 - [ ] Provision separate Garage administration and RPC secrets and scoped S3 credentials.
@@ -121,6 +121,11 @@ with a local UniFi record and the factory certificate at
 `workload-kv/backup/garage/tls`. Keep administration, RPC and metrics internal.
 Use OpenBao and ESO for separate administration and RPC secrets, and
 per-client bucket permissions with ownership reserved for administrators.
+
+Trust and Backup use the shared OpenTofu runner and key helper.
+Root profiles select the chart inputs and cluster credentials. LocalPV and
+MetalLB pins live in `clusters/common/helm/pins/`. The first live Backup
+plan after the refactor is pending.
 
 ## Sources
 

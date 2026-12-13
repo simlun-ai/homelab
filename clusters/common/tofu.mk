@@ -8,16 +8,16 @@ tofu-check:
 	@$(PYTHON) -I -B "$(SCOPE)/../common/tooling.py" check --tool tofu --scope "$(SCOPE)"
 
 tofu-key-enroll tofu-key-verify:
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_tofu_key.py" \
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/tofu_key.py" \
 	  $(patsubst tofu-key-%,%,$@) --scope "$(TOFU_INFRA_SCOPE)"
 
 tofu-plan tofu-apply: check-tools
 tofu-validate tofu-plan tofu-apply: tofu-check
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_tofu.py" \
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/tofu.py" \
 	  $(patsubst tofu-%,%,$@) --scope "$(TOFU_INFRA_SCOPE)" --ram-root "$(RAM_ROOT)"
 
 export TOFU_RECOVERY_FILE
 tofu-state-recover: tofu-check
 	@test -n "$$TOFU_RECOVERY_FILE" || { echo 'Set TOFU_RECOVERY_FILE to the retained RAM recovery file.' >&2; exit 2; }
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_tofu.py" \
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/tofu.py" \
 	  state-recover --scope "$(TOFU_INFRA_SCOPE)" --ram-root "$(RAM_ROOT)" --recovery-file "$$TOFU_RECOVERY_FILE"

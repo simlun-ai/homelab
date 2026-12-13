@@ -18,7 +18,7 @@ from openbao_backups import SCHEDULED_AT, scheduled_job_result  # noqa: E402
 from run_smoke_tests import run_checks  # noqa: E402
 from smoke_support import TrustSession  # noqa: E402
 
-import trust_tofu as tofu  # noqa: E402
+import trust_clients  # noqa: E402
 
 NOW = datetime(2026, 12, 12, 10, tzinfo=UTC)
 CRONJOB: dict[str, object] = {
@@ -78,13 +78,15 @@ class RuntimeSmokeTests(unittest.TestCase):
     def test_one_talos_client_supplies_kubernetes_credentials(self) -> None:
         with (
             ExitStack() as stack,
-            patch.object(tofu.recovery.secrets, "harden"),
-            patch.object(tofu, "get_talos_client", return_value=b"talos") as issue,
+            patch.object(trust_clients.recovery.secrets, "harden"),
             patch.object(
-                tofu, "kubeconfig_from_talos_client", return_value=b"kube"
+                trust_clients, "get_talos_client", return_value=b"talos"
+            ) as issue,
+            patch.object(
+                trust_clients, "kubeconfig_from_talos_client", return_value=b"kube"
             ) as kubeconfig,
             patch.object(
-                tofu.recovery.secrets, "capture_bundle", return_value=b"ok"
+                trust_clients.recovery.secrets, "capture_bundle", return_value=b"ok"
             ) as run,
             redirect_stdout(StringIO()),
         ):

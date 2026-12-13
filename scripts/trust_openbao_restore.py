@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import trust_clients
 import trust_openbao as trust  # noqa: E402
 
 HOLD_LABEL = "homelab.simlun.se/openbao-restore"
@@ -66,7 +67,7 @@ def restic_reader(unwrap: str) -> tuple[list[str], bytes]:
     if any(not field or b"\n" in field or b"\r" in field for field in fields):
         raise ValueError("Invalid R2 recovery input.")
     image = json.loads(
-        (trust.tofu.SCOPE / "tofu-workload/openbao-jobs-tools.json").read_text()
+        (trust_clients.SCOPE / "tofu-workload/openbao-jobs-tools.json").read_text()
     )["restic"]["image"]
     argv = [
         "docker",
@@ -456,7 +457,7 @@ def main() -> int:
             Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
         )
         version = json.loads(
-            (trust.tofu.SCOPE / "tofu-workload/openbao.json").read_text()
+            (trust_clients.SCOPE / "tofu-workload/openbao.json").read_text()
         )["app_version"]
         selected = None
         if args.action != "verify":
@@ -465,9 +466,11 @@ def main() -> int:
             )
             if args.action == "plan":
                 return 0
-        kubeconfig = trust.tofu.get_kubeconfig(args.ram_root)
-        kubectl = trust.secrets.executable(trust.tofu.SCOPE / "bin/kubectl", "kubectl")
-        with trust.tofu.recovery.config.memory_file(kubeconfig) as fd:
+        kubeconfig = trust_clients.get_kubeconfig(args.ram_root)
+        kubectl = trust.secrets.executable(
+            trust_clients.SCOPE / "bin/kubectl", "kubectl"
+        )
+        with trust_clients.recovery.config.memory_file(kubeconfig) as fd:
             kube = [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}"]
             if selected is None:
                 verify(kube, fd, unwrap)

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-import trust_tofu as tofu  # noqa: E402
+import trust_clients  # noqa: E402
 from homelab.smoke import SmokeCase  # noqa: E402
 
 CLUSTER_NODE = "trust-cp1"
@@ -40,23 +40,25 @@ class TrustSession:
         self.cache_fd: int | None = None
 
     def connect(self, stack: ExitStack, ram_root: Path) -> None:
-        tofu.recovery.secrets.harden()
+        trust_clients.recovery.secrets.harden()
         self.talos_fd = stack.enter_context(
-            tofu.recovery.config.memory_file(tofu.get_talos_client(ram_root))
+            trust_clients.recovery.config.memory_file(
+                trust_clients.get_talos_client(ram_root)
+            )
         )
         _, self.cache_fd = stack.enter_context(
-            tofu.recovery.credentials.ram_directory(ram_root)
+            trust_clients.recovery.credentials.ram_directory(ram_root)
         )
         self.kube_fd = stack.enter_context(
-            tofu.recovery.config.memory_file(
-                tofu.kubeconfig_from_talos_client(self.talos_fd)
+            trust_clients.recovery.config.memory_file(
+                trust_clients.kubeconfig_from_talos_client(self.talos_fd)
             )
         )
 
     def read(self, tool: str, fds: tuple[int, ...], *args: str) -> bytes:
         try:
-            return tofu.recovery.secrets.capture_bundle(
-                [str(tofu.SCOPE / "bin" / tool), *args],
+            return trust_clients.recovery.secrets.capture_bundle(
+                [str(trust_clients.SCOPE / "bin" / tool), *args],
                 timeout=TIMEOUT + 2,
                 pass_fds=fds,
             )
@@ -72,9 +74,9 @@ class TrustSession:
             "--talosconfig",
             f"/proc/self/fd/{self.talos_fd}",
             "--endpoints",
-            tofu.NODE,
+            trust_clients.NODE,
             "--nodes",
-            tofu.NODE,
+            trust_clients.NODE,
             *args,
         )
 

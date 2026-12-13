@@ -54,9 +54,11 @@ class TrustOpenBaoTests(unittest.TestCase):
             patch.object(trust_openbao.secrets, "harden"),
             patch.object(trust_openbao.secrets, "executable", return_value="kubectl"),
             patch.object(trust_openbao.os, "umask"),
-            patch.object(trust_openbao.tofu, "get_kubeconfig", return_value=b"config"),
             patch.object(
-                trust_openbao.tofu.recovery.config,
+                trust_openbao.trust_clients, "get_kubeconfig", return_value=b"config"
+            ),
+            patch.object(
+                trust_openbao.trust_clients.recovery.config,
                 "memory_file",
                 return_value=nullcontext(7),
             ),

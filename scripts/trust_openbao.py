@@ -15,11 +15,11 @@ from pathlib import Path
 from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import trust_tofu as tofu  # noqa: E402
-import trust_tofu_key as tofu_key  # noqa: E402
+import tofu_key  # noqa: E402
+import trust_clients  # noqa: E402
 
-secrets = tofu.recovery.secrets
-RECORDS = tofu.ROOT / "secrets/wrapped"
+secrets = trust_clients.recovery.secrets
+RECORDS = trust_clients.ROOT / "secrets/wrapped"
 UNSEAL = (
     RECORDS / "trust-openbao-unseal-share-1-r1.json",
     "homelab/v1/trust/openbao-unseal/share-1/r1",
@@ -503,9 +503,9 @@ def main() -> int:
         if args.action in ("initialize", "unseal", "restore-unseal"):
             for record, _ in (UNSEAL, ROOT_TOKEN):
                 secrets.require_private_repository(record=record)
-        kubectl = secrets.executable(tofu.SCOPE / "bin/kubectl", "kubectl")
-        kubeconfig = tofu.get_kubeconfig(args.ram_root)
-        with tofu.recovery.config.memory_file(kubeconfig) as fd:
+        kubectl = secrets.executable(trust_clients.SCOPE / "bin/kubectl", "kubectl")
+        kubeconfig = trust_clients.get_kubeconfig(args.ram_root)
+        with trust_clients.recovery.config.memory_file(kubeconfig) as fd:
             kube = [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}"]
             if args.action == "jobs-repository-capture":
                 encoded = secrets.capture_bundle(
@@ -570,7 +570,7 @@ def main() -> int:
                         fd,
                         unwrap,
                         tty.fileno(),
-                        tofu.SCOPE
+                        trust_clients.SCOPE
                         / "helm/charts/openbao-jobs/scripts/bootstrap-auth.sh",
                     )
                     print(
@@ -588,7 +588,7 @@ def main() -> int:
                         fd,
                         unwrap,
                         tty.fileno(),
-                        tofu.SCOPE / "openbao-kms-bootstrap.sh",
+                        trust_clients.SCOPE / "openbao-kms-bootstrap.sh",
                         cluster,
                     )
                     print(
@@ -601,7 +601,7 @@ def main() -> int:
                         fd,
                         unwrap,
                         tty.fileno(),
-                        tofu.SCOPE / "openbao/bootstrap.sh",
+                        trust_clients.SCOPE / "openbao/bootstrap.sh",
                     )
                     print(
                         "Configured OpenBao workload KV and ESO access.",

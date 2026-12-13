@@ -121,7 +121,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path("scripts").resolve()))
-import trust_tofu as trust
+import trust_clients as trust
 
 trust.recovery.secrets.harden()
 kubeconfig = trust.get_kubeconfig(Path("/dev/shm"))

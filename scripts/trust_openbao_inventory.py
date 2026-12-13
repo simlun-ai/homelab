@@ -14,11 +14,12 @@ from pathlib import Path
 from typing import cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import trust_clients
 import trust_openbao  # noqa: E402
 
 HOST = "bao.k8s-aux.simlun.se"
 MOUNT = "workload-kv"
-INVENTORY = trust_openbao.tofu.SCOPE / "openbao/inventory.json"
+INVENTORY = trust_clients.SCOPE / "openbao/inventory.json"
 ZOT_PASSWORD = "trust/zot/publisher-password"
 ZOT_VERIFIER = "trust/zot/publisher-verifier"
 Api = Callable[[str, str, dict[str, object] | None], object]

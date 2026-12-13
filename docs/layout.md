@@ -83,6 +83,12 @@ Keep machine-readable node assignments synchronized with the inventory. A declar
 
 Plaintext secret-bearing kubeconfigs, talosconfigs, machine secrets, **complete secret-bearing rendered configurations**, tokens, and keys have no workstation-disk location. Public committed per-node patch bundles under `talos/rendered/` contain non-secret configuration only and must never include credentials. Wrapped credential records are permitted in `/secrets/wrapped/`. Trust uses sealed anonymous memory descriptors for offline configuration generation and verified tmpfs directories for native client signing; other runtime storage remains TBD under [security.md](security/security.md#secret-handling-boundary).
 
+The shared [OpenTofu runner](../scripts/tofu.py) stages each
+[root's inputs](../scripts/tofu_roots.py) in memory and uses the
+[scoped key helper](../scripts/tofu_key.py) for state and plan encryption.
+Trust and Backup share [LocalPV and MetalLB chart pins](../clusters/common/helm/pins/).
+Each cluster owns its Helm values and local charts.
+
 Trust uses `clusters/trust/tofu/` for LocalPV, StorageClasses, cert-manager,
 the shared ACME issuers, MetalLB, and Metrics Server. Cluster-specific chart values and
 upstream chart pins are kept with the Trust scope. Its encrypted state is
@@ -105,7 +111,7 @@ in the same private checkout using a separate wrapped key. [Backup LocalPV insta
 | `/make/tools.mk` | Install/verify scope pins. |
 | `/make/talos.mk` | Render, bootstrap, operate, upgrade nodes through supported Talos APIs/integrations. |
 | `/make/helm.mk` | Render/deploy selected releases. |
-| `/make/tofu.mk` | Operate the selected root/state. |
+| `/clusters/common/tofu.mk` | Operate the selected root/state. |
 | `/make/storage.mk` | Validate disks, coordinate assigned Piraeus preparation, inspect manual pools. |
 | `/scripts/homelab/` | Application consumers; shared wrapping/token access is imported from `tools/homelab-hsm/homelab_secrets`. Workstation unseal and the [Talos KMS adapter](security/security.md#talos-kms-adapter) remain planned. The [Trust KMS envelope/session core](security/trust-bootstrap-kms.md#implemented-software-core-and-its-limits) is implemented under `scripts/homelab/trust_kms/`; its daemon and deployment remain planned. |
 | `/scripts/bash/` | Small shell helpers. |
