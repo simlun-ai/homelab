@@ -115,7 +115,7 @@ All four clusters are independent, including Trust and Backup on VLAN 10. The CN
 | Pi | 11 | Multiple nodes | Cilium | Cilium | `10.130.0.0/16` | `10.242.0.0/16` |
 | Metal | 12 | Multiple nodes | Cilium | Cilium | `10.131.0.0/16` | `10.243.0.0/16` |
 
-On the shared VLAN, reserve `10.10.0.200`–`10.10.0.209` for Trust and `10.10.0.210`–`10.10.0.219` for Backup. Trust's [MetalLB configuration](installation/trust-metallb.md) puts its full reserved range in `trust-services` with automatic allocation disabled. OpenBao uses `10.10.0.200`. Zot and the Backup KMS adapter are configured to request `10.10.0.201` and `10.10.0.202`, respectively. The separate [Metal storage network](clusters.md#dedicated-storage-network) has its own addressing TBD.
+On the shared VLAN, reserve `10.10.0.200`–`10.10.0.209` for Trust and `10.10.0.210`–`10.10.0.219` for Backup. [Trust](installation/trust-metallb.md) uses `trust-services` and [Backup](installation/03-backup.md#install-and-verify-backup-metallb) uses `backup-services`. Both pools cover their respective reserved ranges with automatic allocation disabled. OpenBao uses `10.10.0.200`. Zot and the Backup KMS adapter are configured to request `10.10.0.201` and `10.10.0.202`, respectively. The separate [Metal storage network](clusters.md#dedicated-storage-network) has its own addressing TBD.
 
 ## Gateway and UPS outages
 

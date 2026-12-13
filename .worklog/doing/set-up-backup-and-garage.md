@@ -5,9 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Preview [Backup MetalLB](../../docs/installation/03-backup.md#install-and-verify-backup-metallb)
-against the published infrastructure state. Review the three proposed
-additions and confirm LocalPV has no drift before applying.
+Verify and publish the encrypted `backup-infrastructure.tfstate` from the
+successful [MetalLB retry](../../docs/installation/03-backup.md#install-and-verify-backup-metallb).
+Review webhook readiness for Trust and Backup before starting Traefik.
 
 ## Plan
 
@@ -35,7 +35,9 @@ Update this checklist as results and operator decisions change the work.
 - [x] Verify and publish the encrypted Backup infrastructure state.
 - [x] Choose the internal S3 endpoint, TLS termination, and credential scopes.
 - [x] Configure MetalLB in the Backup infrastructure root using the shared chart pin.
-- [ ] Review the MetalLB plan, deploy the controller, speaker and L2 pool, verify readiness and publish the updated state.
+- [x] Review the MetalLB plan, deploy the controller, speaker and L2 pool, and verify readiness.
+- [ ] Verify and publish the updated encrypted infrastructure state after the MetalLB retry.
+- [ ] Review MetalLB webhook readiness on first install for Trust and Backup.
 - [ ] Configure Traefik, local DNS and authorized network access for the Garage endpoint.
 - [ ] Provision separate Garage administration and RPC secrets and scoped S3 credentials.
 - [ ] Deploy Garage through Backup's OpenTofu workload root. Verify its mounts, encryption inheritance, service readiness, and persistence of metadata and objects.
@@ -125,7 +127,13 @@ per-client bucket permissions with ownership reserved for administrators.
 Trust and Backup use the shared OpenTofu runner and key helper.
 Root profiles select the chart inputs and cluster credentials. LocalPV and
 MetalLB pins live in `clusters/common/helm/pins/`. The first live Backup
-plan after the refactor is pending.
+plan after the refactor refreshed the LocalPV resources without drift.
+
+The first apply installed the namespace and MetalLB v0.16.2. The webhook
+refused connections and Helm rolled back the configuration release.
+The operator verified encrypted state serial 4 and replanned. The retry
+added only `backup-metallb-config`. All 10 smoke checks passed, including
+the controller, speaker, reserved pool, L2 advertisement and LocalPV.
 
 ## Sources
 

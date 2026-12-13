@@ -532,6 +532,12 @@ results. Verify and publish the updated encrypted state as in the
 [LocalPV procedure](#install-and-verify-backup-zfs-localpv). Verify actual
 LAN reachability once Traefik requests the service address.
 
+During installation the webhook refused connections while Helm was
+creating the pool and advertisement. Helm rolled back
+`backup-metallb-config`. The operator verified the encrypted state and
+ran `make -C clusters/backup tofu-plan` again. The retry created only the
+configuration release. All 10 smoke checks passed.
+
 ## Reconcile the running Talos configuration
 
 From the operator workstation, run `make -C clusters/backup config-preview`
