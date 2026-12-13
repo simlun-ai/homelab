@@ -16,7 +16,7 @@ disk identities against the patch before installing. The two Seagate drives
 are reserved for the manually managed data mirror.
 
 From the operator workstation, install Backup's checksum-verified
-`talosctl` and `kubectl`, then validate the configuration offline:
+`talosctl`, `kubectl`, and Helm, then validate the configuration offline:
 
 ```sh
 make -C clusters/backup tools
@@ -452,6 +452,32 @@ and the same claims retain their bytes after pod replacement. Confirm the
 scratch datasets remain after deleting their claims, following the [Trust
 retention rehearsal](../../runbooks/trust-opentofu-bootstrap.md#5-verify-the-production-retention-policy).
 [Garage v2.4.1 chart values](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/script/helm/garage/values.yaml)
+
+## Install and verify Backup ZFS LocalPV
+
+Run from the operator workstation with the wrapped Backup Talos record and
+the YubiKey available.
+
+```zsh
+make -C clusters/backup tools &&
+  make -C clusters/backup zfs-localpv-install &&
+  make -C clusters/backup zfs-localpv-rehearse
+```
+
+Both targets verify the Backup node and unlocked mirror before using an
+in-memory Kubernetes client. The install target verifies Trust's shared
+chart checksum, installs the release in `openebs-zfs`, and checks driver
+registration, readiness, and `backup-zfs-retain`.
+
+The rehearsal uses two 64 MiB claims. Expect passes for both writable,
+encrypted mounts, pod replacement, and retention after claim deletion.
+It prints both released scratch PVs and their corresponding ZFS datasets
+and removes the temporary namespace. The two retained datasets are the
+rehearsal evidence. Use the printed identities for deliberate cleanup
+following the [Trust retention procedure](../../runbooks/trust-opentofu-bootstrap.md#5-verify-the-production-retention-policy).
+If the rehearsal stops early, inspect the printed temporary namespace and
+claims before retrying. The Backup smoke suite checks the driver and
+StorageClass after installation.
 
 ## Upgrade Talos
 

@@ -100,6 +100,11 @@ def run_with(
         patch.object(
             install.maintenance, "debug_python", return_value=pool_report(key)
         ),
+        patch.object(install.bootstrap, "executable", return_value="/kubectl"),
+        patch.object(
+            install.config, "kubernetes_client", return_value=b"scoped fixture"
+        ),
+        patch.object(backup_storage_checks.localpv, "check_driver"),
         redirect_stdout(output),
     ):
         result = smoke.run_checks(
@@ -114,8 +119,8 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 8)
-        self.assertEqual(output.count("PASS"), 8)
+        self.assertEqual(result.testsRun, 9)
+        self.assertEqual(output.count("PASS"), 9)
 
     def test_running_pool_must_have_its_key_available(self) -> None:
         result, output = run_with(responses(), key="unavailable")

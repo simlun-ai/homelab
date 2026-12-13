@@ -38,6 +38,14 @@ def memory_file(content: bytes) -> Generator[int]:
         os.close(fd)
 
 
+def kubernetes_client(command: list[str], fd: int) -> bytes:
+    return bootstrap.capture_bundle(
+        [*command, "kubeconfig", "-", "--merge=false"],
+        timeout=30,
+        pass_fds=(fd,),
+    )
+
+
 def generate_machine_config(
     talosctl: str,
     bundle: bytes,

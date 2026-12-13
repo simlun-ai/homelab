@@ -2,6 +2,8 @@
 **
 !pyproject.toml
 !clusters/backup/smoke-tests/*.py
+!clusters/backup/helm/values/infrastructure/zfs-localpv.yaml
+!clusters/backup/manifests/zfs-localpv.yaml
 !clusters/backup/versions.yaml
 !clusters/backup/talos/backup-cp1.schematic.id
 !clusters/backup/talos/backup-cp1-zfs.schematic.id
@@ -16,6 +18,7 @@
 !clusters/common/*.mk
 !clusters/trust/tooling.py
 !clusters/trust/toolchain.toml
+!clusters/trust/tofu/zfs-localpv.json
 !clusters/trust/smoke-tests/*.py
 !clusters/trust/helm/charts/openbao-jobs/scripts/*.sh
 !clusters/trust/containers/talos-kms/Dockerfile

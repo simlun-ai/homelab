@@ -169,26 +169,18 @@ def main(scope: str | None = None) -> int:
             talosctl, ca, ca_key, args.ram_root, context=scope, node=node
         )
         with config.memory_file(client) as fd:
+            command = [
+                talosctl,
+                "--talosconfig",
+                f"/proc/self/fd/{fd}",
+                "--endpoints",
+                node,
+                "--nodes",
+                node,
+            ]
             if scope == "backup":
-                backup.verify_backup_node(
-                    backup.authenticated_command(talosctl, fd), fd
-                )
-            kubeconfig = secrets.capture_bundle(
-                [
-                    talosctl,
-                    "kubeconfig",
-                    "-",
-                    "--merge=false",
-                    "--talosconfig",
-                    f"/proc/self/fd/{fd}",
-                    "--endpoints",
-                    node,
-                    "--nodes",
-                    node,
-                ],
-                timeout=30,
-                pass_fds=(fd,),
-            )
+                backup.verify_backup_node(command, fd)
+            kubeconfig = config.kubernetes_client(command, fd)
         deliver(scope, kubectl, kubeconfig, unwrap, image, key)
     except secrets.PreflightError as exc:
         print(f"ZFS key delivery preflight failed: {exc}", file=sys.stderr)

@@ -24,6 +24,8 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trust_talos_recovery as recovery  # noqa: E402
 import trust_tofu_key as tofu_key  # noqa: E402
+from homelab import helm  # noqa: E402
+from homelab.talos import config as talos_config  # noqa: E402
 
 ROOT = recovery.secrets.ROOT
 SCOPE = ROOT / "clusters/trust"
@@ -35,7 +37,7 @@ OCI_MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 HELM_CONFIG = "application/vnd.cncf.helm.config.v1+json"
 HELM_CHART = "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
 SHA256_DIGEST = r"sha256:[0-9a-f]{64}"
-MAX_CHART_BYTES = 4 * 1024 * 1024
+MAX_CHART_BYTES = helm.MAX_CHART_BYTES
 
 
 def state_path(scope: tofu_key.StateScope) -> Path:
@@ -144,18 +146,10 @@ def acquire_chart(work: Path, chart: str) -> None:
         print(f"Fetching digest-pinned {chart} {release} OCI chart.", flush=True)
         archive = fetch_oci_chart(repository, str(pin.get("manifest_digest", "")))
     else:
-        checksum = str(pin.get("sha256", ""))
-        if not repository.startswith("https://") or not re.fullmatch(
-            r"[0-9a-f]{64}", checksum
-        ):
-            raise ValueError(f"Invalid {chart} chart pin")
         print(f"Fetching checksum-pinned {chart} {release} chart.", flush=True)
-        with urllib.request.urlopen(
-            f"{repository}/{upstream}-{release}.tgz", timeout=30
-        ) as response:
-            archive = response.read(MAX_CHART_BYTES + 1)
-        if hashlib.sha256(archive).hexdigest() != checksum:
-            raise ValueError(f"{chart} chart SHA-256 mismatch")
+        archive = helm.download_chart(
+            f"{repository}/{upstream}-{release}.tgz", str(pin.get("sha256", ""))
+        )
     (work / name).write_bytes(archive)
 
 
@@ -197,12 +191,9 @@ def get_talos_client(ram_root: Path) -> bytes:
 def kubeconfig_from_talos_client(fd: int) -> bytes:
     secrets = recovery.secrets
     talosctl = secrets.executable(SCOPE / "bin/talosctl", "talosctl")
-    return secrets.capture_bundle(
+    return talos_config.kubernetes_client(
         [
             talosctl,
-            "kubeconfig",
-            "-",
-            "--merge=false",
             "--talosconfig",
             f"/proc/self/fd/{fd}",
             "--endpoints",
@@ -210,8 +201,7 @@ def kubeconfig_from_talos_client(fd: int) -> bytes:
             "--nodes",
             NODE,
         ],
-        timeout=30,
-        pass_fds=(fd,),
+        fd,
     )
 
 

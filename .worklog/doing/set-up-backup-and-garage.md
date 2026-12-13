@@ -5,10 +5,10 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Configure Backup's ZFS LocalPV driver and `backup-zfs-retain` StorageClass.
-Use two small disposable claims to verify writable mounts, encryption
-inheritance, and data retention before deploying Garage. Follow the
-[Garage storage design](../../docs/installation/03-backup.md#garage-storage-design).
+Run the [Backup ZFS LocalPV install and rehearsal](../../docs/installation/03-backup.md#install-and-verify-backup-zfs-localpv).
+The configuration and test are ready for live verification. Use two small
+disposable claims to verify writable mounts, encryption inheritance, and
+data retention before deploying Garage.
 
 ## Plan
 
