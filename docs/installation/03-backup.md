@@ -3,9 +3,9 @@
 The first milestone was a cold boot of `backup-cp1` with encrypted `STATE` and
 `EPHEMERAL` unlocked through [Trust's KMS adapter](trust-talos-kms.md).
 The [post-recovery KMS check](#verify-backup-kms-after-trust-recovery) passed.
-Kubernetes is bootstrapped and healthy. The data pool and workloads are next.
-Add the pool health and encryption-key smoke checks when commissioning the
-Backup data mirror.
+Kubernetes is bootstrapped and healthy. The delivered ZFS key is verified.
+[Create the encrypted data mirror](#create-the-encrypted-backup-data-mirror)
+before deploying workloads.
 
 ## Review and validate the config
 
@@ -148,8 +148,8 @@ when prompted.
 make -C clusters/backup smoke-test
 ```
 
-The read-only checks report pass or fail individually. A nonzero exit status
-means verification did not pass.
+The read-only checks report pass or fail individually, including the health
+and encryption of `backup-data` once the pool is commissioned.
 
 **Result (2026-12-11):** All six checks passed on the post-recovery boot.
 The authenticated hardware UUID, running Talos version, and boot schematic
@@ -339,6 +339,35 @@ Expect `PASS: root-only ZFS key verified on encrypted EPHEMERAL.` and
 namespace deletion. After an interruption, inspect the temporary
 `backup-zfs-key-*` namespace. Repeating the target verifies the existing
 file against the wrapped key.
+
+**Result (2026-12-13):** The receiver verified the installed key matched
+the wrapped record and was root-owned with mode `0600` on encrypted
+`EPHEMERAL`. The helper deleted the temporary namespace.
+
+## Create the encrypted Backup data mirror
+
+Use this manual target once for initial creation, after both assigned
+Seagates have been cleared and the ZFS key has been installed. Leave both
+enclosures connected throughout. From the operator workstation on the
+Backup LAN, run the target and touch the YubiKey for the Talos identity.
+
+```zsh
+make -C clusters/backup zfs-pool-create
+```
+
+The target verifies Backup's UUID, both exact USB links and capacities,
+and the absence of signatures or child partitions. An authenticated Talos
+debug container rechecks the live disk mappings and the installed key
+before running OpenZFS. It creates one `ashift=12` mirror with an
+`aes-256-gcm` encryption root, `mountpoint=none`, and the local raw key.
+The target verifies both members are online without errors and the key is
+available. [OpenZFS pool creation](https://openzfs.github.io/openzfs-docs/man/8/zpool-create.8.html)
+
+After creation, run `make -C clusters/backup smoke-test` for the live checks.
+If the creation command is interrupted, run the smoke test and inspect
+`storage-inventory` before retrying. Existing disks after an OS reinstall
+need the original pool imported and unlocked with the original wrapped key.
+Pool import and key availability after reboot need separate verification.
 
 ## Upgrade Talos
 

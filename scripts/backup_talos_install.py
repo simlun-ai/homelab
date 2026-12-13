@@ -1,6 +1,7 @@
 """Install and bootstrap Backup using the wrapped Talos identity."""
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -11,7 +12,16 @@ from typing import cast
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from homelab.talos import authority, bootstrap, config, credentials, install_release
+import backup_zfs_host as data_pool
+from homelab.talos import (
+    authority,
+    bootstrap,
+    config,
+    credentials,
+    install_release,
+    maintenance,
+)
+from homelab.zfs_health import check_mirrored_pool
 
 ROOT = Path(__file__).resolve().parents[1]
 SCOPE = ROOT / "clusters/backup"
@@ -195,8 +205,7 @@ def verify_backup_node(command: list[str], fd: int) -> None:
         )
 
 
-def wipe_data_disks(command: list[str], fd: int) -> None:
-    report = authenticated_resource(command, fd, "disks")
+def data_disk_targets(report: bytes) -> list[str]:
     disks: list[object] = list(yaml.safe_load_all(report))
     targets: list[str] = []
     for link in DATA_DISK_LINKS:
@@ -222,7 +231,11 @@ def wipe_data_disks(command: list[str], fd: int) -> None:
         if len(matches) != 1 or matches[0] in targets:
             raise bootstrap.PreflightError(f"Expected one distinct data disk at {link}")
         targets.append(matches[0])
+    return targets
 
+
+def wipe_data_disks(command: list[str], fd: int) -> None:
+    targets = data_disk_targets(authenticated_resource(command, fd, "disks"))
     partition_report = authenticated_resource(
         command, fd, "BlockDevices.block.talos.dev"
     )
@@ -258,6 +271,102 @@ def wipe_data_disks(command: list[str], fd: int) -> None:
     print("PASS: Talos completed the signature wipe on both Seagate disks.")
 
 
+def check_blank_data_disks(report: bytes, targets: list[str]) -> None:
+    seen: set[str] = set()
+    for row in yaml.safe_load_all(report):
+        value = authority.field(row, "spec")
+        if not isinstance(value, dict):
+            raise bootstrap.PreflightError("Unexpected discovered volume entry")
+        spec = cast(dict[str, object], value)
+        if spec.get("parent") in targets:
+            raise bootstrap.PreflightError("A Backup data disk has existing partitions")
+        name = authority.field(authority.field(row, "metadata"), "id")
+        if not isinstance(name, str) or name not in targets:
+            continue
+        if (
+            name in seen
+            or spec.get("type") != "disk"
+            or spec.get("dev_path") != f"/dev/{name}"
+            or spec.get("size") != DATA_DISK_BYTES
+            or spec.get("name") != ""
+            or any(spec.get(field) for field in ("uuid", "label", "partition_uuid"))
+        ):
+            raise bootstrap.PreflightError(f"Expected a blank data disk at {name}")
+        seen.add(name)
+    if seen != set(targets):
+        raise bootstrap.PreflightError(
+            "Talos did not report both blank Backup data disks"
+        )
+
+
+def verify_data_pool(command: list[str], fd: int, *args: str) -> None:
+    try:
+        output = maintenance.debug_python(
+            command,
+            fd,
+            maintenance.python_image(SCOPE),
+            Path(data_pool.__file__),
+            *args,
+            namespace="cri",
+        )
+    except subprocess.CalledProcessError as exc:
+        if exc.output:
+            print(exc.output.decode(errors="replace").strip(), file=sys.stderr)
+        raise AssertionError("The authenticated Backup ZFS operation failed") from None
+    reports = [
+        line.removeprefix(data_pool.REPORT)
+        for line in output.decode().splitlines()
+        if line.startswith(data_pool.REPORT)
+    ]
+    if len(reports) != 1:
+        raise AssertionError("Backup did not return a ZFS verification report")
+    report: object = json.loads(reports[0])
+    status = authority.field(report, "status")
+    properties = authority.field(report, "properties")
+    if not isinstance(status, str) or not isinstance(properties, str):
+        raise AssertionError("Unexpected Backup ZFS status format")
+    first, second = DATA_DISK_LINKS
+    members = (Path(first).name + "-part1", Path(second).name + "-part1")
+    check_mirrored_pool(status.encode(), data_pool.POOL, members)
+    rows = dict(line.split("\t", 1) for line in properties.splitlines())
+    for name, value in {
+        "encryption": "aes-256-gcm",
+        "encryptionroot": data_pool.POOL,
+        "keyformat": "raw",
+        "keylocation": f"file://{data_pool.KEY}",
+        "keystatus": "available",
+        "mountpoint": "none",
+    }.items():
+        if rows.get(name) != value:
+            raise AssertionError(f"{data_pool.POOL} must report {name}={value}")
+
+
+def create_data_pool(command: list[str], fd: int) -> None:
+    targets = data_disk_targets(authenticated_resource(command, fd, "disks"))
+    check_blank_data_disks(
+        authenticated_resource(command, fd, "discoveredvolumes"), targets
+    )
+    arguments = ["create", str(DATA_DISK_BYTES)]
+    for link, disk in zip(DATA_DISK_LINKS, targets, strict=True):
+        print(f"Verified blank data disk {link} at /dev/{disk}.", flush=True)
+        arguments.extend((link, disk))
+    try:
+        verify_data_pool(command, fd, *arguments)
+    except (
+        AssertionError,
+        KeyError,
+        OSError,
+        ValueError,
+        subprocess.SubprocessError,
+    ) as exc:
+        raise bootstrap.PreflightError(
+            f"{exc}. Check the running pool with smoke-test and inspect storage-inventory before retrying"
+        ) from exc
+    print(
+        f"PASS: {data_pool.POOL} is online on both Seagates with its encryption key available."
+    )
+
+
 def run_cluster_action(
     talosctl: str, bundle: bytes, ram_root: Path, action: str
 ) -> None:
@@ -285,6 +394,9 @@ def run_cluster_action(
         elif action == "storage-wipe":
             verify_backup_node(command, fd)
             wipe_data_disks(command, fd)
+        elif action == "zfs-pool-create":
+            verify_backup_node(command, fd)
+            create_data_pool(command, fd)
         elif action == "zfs-module-apply":
             verify_backup_node(command, fd)
             subprocess.run(
@@ -326,6 +438,7 @@ def main() -> int:
             "storage-inventory",
             "storage-wipe",
             "zfs-module-apply",
+            "zfs-pool-create",
         ),
     )
     parser.add_argument("--talosctl", type=Path, required=True)
@@ -365,6 +478,7 @@ def main() -> int:
             "storage-inventory",
             "storage-wipe",
             "zfs-module-apply",
+            "zfs-pool-create",
         )
         if args.action == "status" or args.action in cluster_actions:
             with credentials.ram_directory(args.ram_root):

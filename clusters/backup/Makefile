@@ -9,7 +9,7 @@ KUBERNETES_VERSION := $(shell awk '/^kubernetes:$$/ {getline; print $$2}' "$(SCO
 
 .PHONY: help tools check-tools check-kubectl validate schematic-id installer-image iso iso-write
 .PHONY: secrets-init install-config-validate install-config-apply install-status smoke-test bootstrap cluster-health storage-inventory storage-wipe
-.PHONY: zfs-module-apply
+.PHONY: zfs-module-apply zfs-pool-create
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
 	@printf '%s\n' 'tools: install the pinned Backup talosctl and kubectl' \
@@ -29,7 +29,8 @@ help:
 	  'storage-wipe: erase signatures on the two assigned Seagate disks' \
 	  'zfs-module-apply: configure Talos to load the ZFS kernel module' \
 	  'zfs-key-enroll / zfs-key-verify: enroll or verify the wrapped Backup ZFS key' \
-	  'zfs-key-install: deliver the enrolled key to encrypted EPHEMERAL'
+	  'zfs-key-install: deliver the enrolled key to encrypted EPHEMERAL' \
+	  'zfs-pool-create: manually commission the encrypted data mirror on the two blank Seagates'
 tools:
 	@$(PYTHON) -I -B $(TOOLING) install --tool talosctl --scope "$(SCOPE)"
 	@$(PYTHON) -I -B $(TOOLING) install --tool kubectl --scope "$(SCOPE)"
@@ -84,8 +85,9 @@ cluster-health: INSTALL_ACTION := health
 storage-inventory: INSTALL_ACTION := storage-inventory
 storage-wipe: INSTALL_ACTION := storage-wipe
 zfs-module-apply: INSTALL_ACTION := zfs-module-apply
-install-config-validate install-config-apply install-status bootstrap cluster-health storage-inventory storage-wipe zfs-module-apply: HSM_TOOL := homelab-unwrap
-secrets-init install-config-validate install-config-apply install-status bootstrap cluster-health storage-inventory storage-wipe zfs-module-apply: check-tools
+zfs-pool-create: INSTALL_ACTION := zfs-pool-create
+install-config-validate install-config-apply install-status bootstrap cluster-health storage-inventory storage-wipe zfs-module-apply zfs-pool-create: HSM_TOOL := homelab-unwrap
+secrets-init install-config-validate install-config-apply install-status bootstrap cluster-health storage-inventory storage-wipe zfs-module-apply zfs-pool-create: check-tools
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/backup_talos_install.py" \
 	  $(INSTALL_ACTION) --talosctl $(TALOSCTL) --hsm-tool "$(HSM_VENV)/bin/$(HSM_TOOL)" \
 	  --ram-root "$(RAM_ROOT)"

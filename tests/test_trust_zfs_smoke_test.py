@@ -21,12 +21,15 @@ def pool_status(
     *,
     pool_state: str = "ONLINE",
     mirror_type: str = "mirror",
-    first_disk: str = zfs_pool.MEMBERS[0],
+    first_disk: str | None = None,
     first_state: str = "HEALTHY",
     first_checksum_errors: int = 0,
     data_errors: int = 0,
+    pool_name: str = zfs_pool.POOL,
+    members: tuple[str, str] = zfs_pool.MEMBERS,
 ) -> bytes:
-    second_disk = zfs_pool.MEMBERS[1]
+    first_disk = first_disk or members[0]
+    second_disk = members[1]
     disks = {
         first_disk: {
             "vdev_type": "disk",
@@ -47,7 +50,7 @@ def pool_status(
         "state": pool_state,
         "error_count": data_errors,
         "vdevs": {
-            zfs_pool.POOL: {
+            pool_name: {
                 **ZERO_ERRORS,
                 "vdevs": {
                     "mirror-0": {
@@ -60,7 +63,7 @@ def pool_status(
             },
         },
     }
-    return json.dumps({"pools": {zfs_pool.POOL: pool}}).encode()
+    return json.dumps({"pools": {pool_name: pool}}).encode()
 
 
 class TrustZfsSmokeTests(unittest.TestCase):

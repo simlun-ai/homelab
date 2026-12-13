@@ -1,7 +1,6 @@
 """Upgrade a registered homelab Talos node with a digest-pinned installer."""
 
 import argparse
-import base64
 import fcntl
 import ipaddress
 import json
@@ -204,27 +203,10 @@ class Talos:
 def debug_efi(
     talos: Talos, image: str, partuuid: str, running: str, target: str = ""
 ) -> None:
-    # The existing debug API supplies /host and a private mount namespace.
-    encoded = base64.b64encode((COMMON / "pi_efi.py").read_bytes()).decode("ascii")
-    program = f"exec(__import__('base64').b64decode('{encoded}'))"
-    arguments = ["/usr/local/bin/python3", "-I", "-B", "-c", program, partuuid, running]
-    if target:
-        arguments.append(target)
-    with subprocess.Popen(
-        [*talos.command, "debug", image, "--args", ",".join(arguments)],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        pass_fds=(talos.fd,),
-    ) as process:
-        # Keep the input pipe open until exit, as EOF cancels the debug stream.
-        try:
-            if process.wait(timeout=180):
-                raise RuntimeError("EFI diagnostic container failed")
-            assert process.stdout is not None
-            output = process.stdout.read().decode()
-        finally:
-            if process.poll() is None:
-                process.kill()
+    arguments = (partuuid, running, target) if target else (partuuid, running)
+    output = maintenance.debug_python(
+        talos.command, talos.fd, image, COMMON / "pi_efi.py", *arguments
+    ).decode()
     print(output.strip(), flush=True)
     if (pi_efi.WRITTEN if target else pi_efi.CHECKED) not in output.splitlines():
         raise RuntimeError("EFI operation did not return its verification report")

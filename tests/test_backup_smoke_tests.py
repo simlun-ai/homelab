@@ -1,5 +1,6 @@
 """Exercise the Backup smoke suite with disposable Talos responses."""
 
+import json
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -18,6 +19,7 @@ import upgrade  # noqa: E402
 
 import backup_talos_install as install  # noqa: E402
 from homelab import smoke  # noqa: E402
+from test_trust_zfs_smoke_test import pool_status  # noqa: E402
 
 
 def responses() -> dict[tuple[str, ...], bytes]:
@@ -68,13 +70,38 @@ def responses() -> dict[tuple[str, ...], bytes]:
     }
 
 
-def run_with(replies: dict[tuple[str, ...], bytes]) -> tuple[smoke.SmokeResult, str]:
+def pool_report(key: str = "available") -> bytes:
+    first, second = install.DATA_DISK_LINKS
+    status = pool_status(
+        pool_name="backup-data",
+        members=(Path(first).name + "-part1", Path(second).name + "-part1"),
+    )
+    properties = (
+        "encryption\taes-256-gcm\nencryptionroot\tbackup-data\nkeyformat\traw\n"
+        "keylocation\tfile:///var/lib/backup-zfs/keys/data.key\n"
+        f"keystatus\t{key}\nmountpoint\tnone\n"
+    )
+    report = json.dumps({"status": status.decode(), "properties": properties})
+    return (
+        f"10.10.0.15: pulled maintenance image\nBACKUP_ZFS_STATUS {report}\n".encode()
+    )
+
+
+def run_with(
+    replies: dict[tuple[str, ...], bytes], key: str = "available"
+) -> tuple[smoke.SmokeResult, str]:
     output = StringIO()
 
     def read(*args: str) -> bytes:
         return replies[args]
 
-    with patch.object(upgrade.Talos, "read", side_effect=read), redirect_stdout(output):
+    with (
+        patch.object(upgrade.Talos, "read", side_effect=read),
+        patch.object(
+            install.maintenance, "debug_python", return_value=pool_report(key)
+        ),
+        redirect_stdout(output),
+    ):
         result = smoke.run_checks(
             upgrade.Talos([], -1),
             backup_talos_checks.BackupTalosNode,
@@ -87,8 +114,14 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 7)
-        self.assertEqual(output.count("PASS"), 7)
+        self.assertEqual(result.testsRun, 8)
+        self.assertEqual(output.count("PASS"), 8)
+
+    def test_running_pool_must_have_its_key_available(self) -> None:
+        result, output = run_with(responses(), key="unavailable")
+        self.assertFalse(result.wasSuccessful())
+        self.assertEqual(len(result.failures), 1)
+        self.assertIn("backup-data must report keystatus=available", output)
 
     def test_degraded_mirror_and_unencrypted_volume_report_separate_failures(
         self,

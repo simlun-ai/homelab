@@ -1,5 +1,6 @@
 """Check that node discovery protects Backup's install and bootstrap targets."""
 
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -7,6 +8,7 @@ from unittest.mock import patch
 import yaml
 
 import backup_talos_install as install
+import backup_zfs_host as host
 
 MACHINE = b"""version: v1alpha1
 ---
@@ -43,6 +45,105 @@ def data_disk_report(second_size: int = install.DATA_DISK_BYTES) -> bytes:
             )
         ]
     ).encode()
+
+
+def blank_volumes() -> bytes:
+    return yaml.safe_dump_all(
+        [
+            {
+                "metadata": {"id": name},
+                "spec": {
+                    "type": "disk",
+                    "dev_path": f"/dev/{name}",
+                    "size": install.DATA_DISK_BYTES,
+                    "name": "",
+                },
+            }
+            for name in ("sdb", "sdc")
+        ]
+    ).encode()
+
+
+class BackupPoolCreationTests(unittest.TestCase):
+    def test_create_requires_fresh_blank_disk_discovery(self) -> None:
+        for report in (
+            blank_volumes().replace(b"name: ''", b"name: gpt", 1),
+            blank_volumes() + b"---\nmetadata: {id: sdc1}\nspec: {parent: sdc}\n",
+            b"[]\n",
+        ):
+            with (
+                self.subTest(report=report),
+                patch.object(
+                    install,
+                    "authenticated_resource",
+                    side_effect=[data_disk_report(), report],
+                ),
+                patch.object(install, "verify_data_pool") as operation,
+            ):
+                with self.assertRaises((ValueError, KeyError)):
+                    install.create_data_pool(["/talosctl"], 7)
+                operation.assert_not_called()
+
+    def test_create_passes_the_two_verified_disk_mappings(self) -> None:
+        with (
+            patch.object(
+                install,
+                "authenticated_resource",
+                side_effect=[data_disk_report(), blank_volumes()],
+            ),
+            patch.object(install, "verify_data_pool") as operation,
+        ):
+            install.create_data_pool(["/talosctl"], 7)
+        first, second = install.DATA_DISK_LINKS
+        operation.assert_called_once_with(
+            ["/talosctl"],
+            7,
+            "create",
+            str(install.DATA_DISK_BYTES),
+            first,
+            "sdb",
+            second,
+            "sdc",
+        )
+
+    def test_host_create_uses_stable_links_and_encryption_without_force(self) -> None:
+        first, second = install.DATA_DISK_LINKS
+        size = install.DATA_DISK_BYTES
+        with (
+            patch.object(
+                sys, "argv", ["host", "create", str(size), first, "sdb", second, "sdc"]
+            ),
+            patch.object(host, "check_disk") as check,
+            patch.object(host.subprocess, "run") as run,
+        ):
+            host.create_pool()
+        self.assertEqual(
+            [call.args for call in check.call_args_list],
+            [(first, "sdb", size), (second, "sdc", size)],
+        )
+        run.assert_called_once_with(
+            [
+                "/usr/sbin/chroot",
+                "/host",
+                "/usr/local/sbin/zpool",
+                "create",
+                "-o",
+                "ashift=12",
+                "-m",
+                "none",
+                "-O",
+                "encryption=aes-256-gcm",
+                "-O",
+                "keyformat=raw",
+                "-O",
+                "keylocation=file:///var/lib/backup-zfs/keys/data.key",
+                "backup-data",
+                "mirror",
+                first,
+                second,
+            ],
+            check=True,
+        )
 
 
 class BackupInstallTargetTests(unittest.TestCase):

@@ -27,17 +27,20 @@ present. All seven smoke checks passed, including the live ZFS module.
 The operator enrolled the `backup-data` root key and independently
 verified recovery with the YubiKey. Private `main` contains the wrapped
 record at `cb9b9f3`, and the parent pins that commit.
+On 2026-12-13, the [key delivery](../../docs/installation/03-backup.md#install-the-backup-zfs-key)
+verified the node copy matches the wrapped key, is root-owned with mode
+`0600`, and resides on encrypted `EPHEMERAL`. The temporary namespace was
+removed.
 
 ## Next step
 
-[Deliver the enrolled `backup-data` root key](../../docs/installation/03-backup.md#install-the-backup-zfs-key)
-to a root-only file on Backup's encrypted `EPHEMERAL` using the shared
-Trust and Backup workflow. Live delivery and verification are pending.
+[Create and verify the encrypted `backup-data` mirror](../../docs/installation/03-backup.md#create-the-encrypted-backup-data-mirror)
+with the manual target. The target checks the two blank Seagates before
+creation. The live creation and updated smoke test are pending.
 
 ## Expected follow-ups
 
-- Manually commission Backup's encrypted ZFS data mirror. Add the pool and
-  key checks to Backup's smoke suite.
+- Verify the pool is imported and its key available after a reboot.
 - Deploy and verify Garage before Pi workloads start accumulating data you
   want to keep. Use disposable data to test S3 upload and readback. Verify
   initial delivery from Trust's certificate factory. At the first renewal,
