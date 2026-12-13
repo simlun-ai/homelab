@@ -5,6 +5,8 @@
 !clusters/backup/render.py
 !clusters/backup/smoke-tests/*.py
 !clusters/backup/helm/values/infrastructure/zfs-localpv.yaml
+!clusters/backup/helm/values/infrastructure/metallb.yaml
+!clusters/backup/helm/charts/backup-metallb-config/**/*.yaml
 !clusters/backup/tofu/*.tf
 !clusters/backup/tofu/.terraform.lock.hcl
 !clusters/backup/versions.yaml
@@ -23,6 +25,7 @@
 !clusters/trust/tooling.py
 !clusters/trust/toolchain.toml
 !clusters/trust/tofu/zfs-localpv.json
+!clusters/trust/tofu/metallb.json
 !clusters/trust/smoke-tests/*.py
 !clusters/trust/helm/charts/openbao-jobs/scripts/*.sh
 !clusters/trust/containers/talos-kms/Dockerfile

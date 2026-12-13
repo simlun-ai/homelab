@@ -501,6 +501,37 @@ checks passed. The driver is ready on `backup-cp1`, and
 The operator verified the encrypted infrastructure state envelope and
 published the state to the private repository.
 
+## Install and verify Backup MetalLB
+
+Backup's infrastructure root uses [Trust's MetalLB chart pin](../../clusters/trust/tofu/metallb.json)
+and native Layer 2 speaker configuration. The speaker can advertise from
+`backup-cp1` with its control-plane load-balancer exclusion label. The
+`backup-services` pool reserves `10.10.0.210–10.10.0.219` on VLAN 10
+with automatic allocation disabled. The planned Traefik Service will
+explicitly request `10.10.0.210` for Garage HTTPS.
+
+From the operator workstation, preview the infrastructure changes.
+
+```zsh
+make -C clusters/backup tofu-plan
+```
+
+With LocalPV installed, expect three additions and zero changes or destroys.
+Review the `metallb-system` namespace, the `metallb` chart and the
+`backup-metallb-config` release. The latter installs the pool and
+advertisement after the controller and CRDs are ready.
+
+```zsh
+make -C clusters/backup tofu-apply &&
+  make -C clusters/backup smoke-test
+```
+
+Confirm the fresh plan at the apply prompt. Verify the controller, speaker,
+address range, allocation policy and Layer 2 advertisement in the smoke
+results. Verify and publish the updated encrypted state as in the
+[LocalPV procedure](#install-and-verify-backup-zfs-localpv). Verify actual
+LAN reachability once Traefik requests the service address.
+
 ## Reconcile the running Talos configuration
 
 From the operator workstation, run `make -C clusters/backup config-preview`

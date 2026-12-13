@@ -11,6 +11,7 @@ sys.path[:0] = [
     str(HERE.parents[2] / "scripts"),
     str(HERE.parents[1] / "common"),
 ]
+from backup_kubernetes_checks import BackupKubernetes  # noqa: E402
 from backup_storage_checks import BackupStorage  # noqa: E402
 from backup_talos_checks import BackupTalosNode  # noqa: E402
 from upgrade import Talos  # noqa: E402
@@ -59,7 +60,9 @@ def main() -> int:
                 ],
                 fd,
             )
-            result = smoke.run_checks(session, BackupTalosNode, BackupStorage)
+            result = smoke.run_checks(
+                session, BackupTalosNode, BackupStorage, BackupKubernetes
+            )
     except bootstrap.PreflightError as exc:
         print(f"Backup smoke-test preflight failed: {exc}", file=sys.stderr)
         return 1

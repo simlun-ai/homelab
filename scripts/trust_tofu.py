@@ -362,9 +362,9 @@ def run(
         / ("infrastructure" if infrastructure else "workloads")
     )
     if is_backup:
-        charts = ("zfs-localpv",)
-        local_charts = ()
-        # Both infrastructure roots use the same reviewed LocalPV release pin.
+        charts = ("zfs-localpv", "metallb")
+        local_charts = ("backup-metallb-config",)
+        # Both infrastructure roots use the same reviewed LocalPV and MetalLB pins.
         pin_root = SCOPE / "tofu"
         load_kubeconfig = get_backup_kubeconfig
     elif infrastructure:
@@ -402,7 +402,7 @@ def run(
             if recovery_file is None:
                 acquire_chart(work, chart)
         for chart in local_charts:
-            shutil.copytree(SCOPE / "helm/charts" / chart, work / chart)
+            shutil.copytree(cluster_path / "helm/charts" / chart, work / chart)
         if not infrastructure:
             with (SCOPE / "toolchain.toml").open("rb") as source:
                 pin = tomllib.load(source)["kubectl"]

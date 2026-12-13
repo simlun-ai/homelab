@@ -5,8 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Review Garage's client endpoint, DNS and network exposure, and the scopes
-for administrative and S3 credentials before defining the workload.
+Preview [Backup MetalLB](../../docs/installation/03-backup.md#install-and-verify-backup-metallb)
+against the published infrastructure state. Review the three proposed
+additions and confirm LocalPV has no drift before applying.
 
 ## Plan
 
@@ -32,7 +33,11 @@ Update this checklist as results and operator decisions change the work.
 - [x] Review the OpenTofu plan and apply the LocalPV driver and retained StorageClass.
 - [x] Verify the driver and StorageClass with the Backup smoke test.
 - [x] Verify and publish the encrypted Backup infrastructure state.
-- [ ] Define Garage's client endpoint, DNS, and network exposure, along with scoped administrative and S3 credentials.
+- [x] Choose the internal S3 endpoint, TLS termination, and credential scopes.
+- [x] Configure MetalLB in the Backup infrastructure root using Trust's chart pin.
+- [ ] Review the MetalLB plan, deploy the controller, speaker and L2 pool, verify readiness and publish the updated state.
+- [ ] Configure Traefik, local DNS and authorized network access for the Garage endpoint.
+- [ ] Provision separate Garage administration and RPC secrets and scoped S3 credentials.
 - [ ] Deploy Garage through Backup's OpenTofu workload root. Verify its mounts, encryption inheritance, service readiness, and persistence of metadata and objects.
 
 ### Certificate delivery and acceptance
@@ -109,6 +114,13 @@ checks passed, including CSI readiness and the retained StorageClass.
 The operator verified the encrypted envelope for
 `backup-infrastructure.tfstate`, serial 2, and published it to the private
 state repository's `main` at commit `87a9a9af9f1ca3ee6ddcb1e99f159a543a5eba04`.
+
+The operator approved path-style S3 at `https://s3.k8s-aux.simlun.se`
+(region `garage`). Plan for Traefik to terminate TLS at `10.10.0.210`
+with a local UniFi record and the factory certificate at
+`workload-kv/backup/garage/tls`. Keep administration, RPC and metrics internal.
+Use OpenBao and ESO for separate administration and RPC secrets, and
+per-client bucket permissions with ownership reserved for administrators.
 
 ## Sources
 

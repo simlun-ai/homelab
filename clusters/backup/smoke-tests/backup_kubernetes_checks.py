@@ -1,0 +1,101 @@
+"""Verify the infrastructure running on Backup Kubernetes."""
+
+import json
+import subprocess
+from typing import cast
+
+from upgrade import Talos
+
+import backup_talos_install as install
+from homelab.smoke import SmokeCase
+from homelab.talos import authority, bootstrap, config
+
+DRIVER = "zfs.csi.openebs.io"
+
+
+class BackupKubernetes(SmokeCase[Talos]):
+    def setUp(self) -> None:
+        self.session.check_node_identity(install.NODE_UUID)
+        self.kubectl = bootstrap.executable(install.SCOPE / "bin/kubectl", "kubectl")
+        kubeconfig = config.kubernetes_client(self.session.command, self.session.fd)
+        self.fd = self.enterContext(config.memory_file(kubeconfig))
+
+    def read(self, *args: str) -> object:
+        return json.loads(
+            subprocess.check_output(
+                [
+                    self.kubectl,
+                    "--kubeconfig",
+                    f"/proc/self/fd/{self.fd}",
+                    "get",
+                    *args,
+                    "-o",
+                    "json",
+                ],
+                pass_fds=(self.fd,),
+                timeout=15,
+            )
+        )
+
+    def check_ready(self, namespace: str, workload: str, field: str) -> None:
+        status = authority.field(self.read("-n", namespace, workload), "status")
+        self.assertEqual(
+            authority.field(status, field),
+            1,
+            f"{workload} must have one ready instance",
+        )
+
+    def test_metallb_ready_with_reserved_pool(self) -> None:
+        namespace = "metallb-system"
+        self.check_ready(
+            namespace, "deployment/metallb-controller", "availableReplicas"
+        )
+        self.check_ready(namespace, "daemonset/metallb-speaker", "numberReady")
+        pool = self.read("-n", namespace, "ipaddresspool/backup-services")
+        spec = authority.field(pool, "spec")
+        self.assertEqual(
+            authority.field(spec, "addresses"), ["10.10.0.210-10.10.0.219"]
+        )
+        self.assertIs(
+            authority.field(spec, "autoAssign"),
+            False,
+            "Automatic allocation must be disabled",
+        )
+        advert = self.read("-n", namespace, "l2advertisement/backup-services")
+        self.assertEqual(
+            authority.field(authority.field(advert, "spec"), "ipAddressPools"),
+            ["backup-services"],
+        )
+
+    def test_zfs_localpv_ready_with_retained_storage(self) -> None:
+        storage = self.read("storageclass", "backup-zfs-retain")
+        expected: dict[str, object] = {
+            "provisioner": DRIVER,
+            "reclaimPolicy": "Retain",
+            "volumeBindingMode": "WaitForFirstConsumer",
+            "parameters": {
+                "fstype": "zfs",
+                "poolname": "backup-data",
+                "compression": "lz4",
+            },
+        }
+        for field, value in expected.items():
+            self.assertEqual(
+                authority.field(storage, field),
+                value,
+                f"Unexpected {field} on backup-zfs-retain",
+            )
+        node = self.read("csinode", "backup-cp1")
+        drivers = authority.field(authority.field(node, "spec"), "drivers")
+        self.assertTrue(
+            isinstance(drivers, list)
+            and any(
+                authority.field(driver, "name") == DRIVER
+                for driver in cast(list[object], drivers)
+            ),
+            f"{DRIVER} must be registered on backup-cp1",
+        )
+        self.check_ready("openebs-zfs", "daemonset/zfs-localpv-node", "numberReady")
+        self.check_ready(
+            "openebs-zfs", "deployment/zfs-localpv-controller", "availableReplicas"
+        )

@@ -13,6 +13,7 @@ sys.path[:0] = [
     str(ROOT / "clusters/backup/smoke-tests"),
     str(ROOT / "clusters/common"),
 ]
+import backup_kubernetes_checks  # noqa: E402
 import backup_storage_checks  # noqa: E402
 import backup_talos_checks  # noqa: E402
 import upgrade  # noqa: E402
@@ -91,6 +92,7 @@ def run_with(
     replies: dict[tuple[str, ...], bytes],
     key: str = "available",
     reclaim: str = "Retain",
+    auto_assign: bool = False,
 ) -> tuple[smoke.SmokeResult, str]:
     output = StringIO()
 
@@ -98,6 +100,10 @@ def run_with(
         return replies[args]
 
     kube_responses = [
+        {"status": {"availableReplicas": 1}},
+        {"status": {"numberReady": 1}},
+        {"spec": {"addresses": ["10.10.0.210-10.10.0.219"], "autoAssign": auto_assign}},
+        {"spec": {"ipAddressPools": ["backup-services"]}},
         {
             "provisioner": "zfs.csi.openebs.io",
             "reclaimPolicy": reclaim,
@@ -123,7 +129,7 @@ def run_with(
             install.config, "kubernetes_client", return_value=b"scoped fixture"
         ),
         patch.object(
-            backup_storage_checks.subprocess,
+            backup_kubernetes_checks.subprocess,
             "check_output",
             side_effect=[json.dumps(reply).encode() for reply in kube_responses],
         ),
@@ -133,6 +139,7 @@ def run_with(
             upgrade.Talos([], -1),
             backup_talos_checks.BackupTalosNode,
             backup_storage_checks.BackupStorage,
+            backup_kubernetes_checks.BackupKubernetes,
         )
     return result, output.getvalue()
 
@@ -141,8 +148,13 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 9)
-        self.assertEqual(output.count("PASS"), 9)
+        self.assertEqual(result.testsRun, 10)
+        self.assertEqual(output.count("PASS"), 10)
+
+    def test_metallb_rejects_automatic_allocation(self) -> None:
+        result, output = run_with(responses(), auto_assign=True)
+        self.assertFalse(result.wasSuccessful())
+        self.assertIn("Automatic allocation must be disabled", output)
 
     def test_running_pool_must_have_its_key_available(self) -> None:
         result, output = run_with(responses(), key="unavailable")
