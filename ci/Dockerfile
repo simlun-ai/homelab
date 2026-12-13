@@ -98,9 +98,16 @@ ENV ANSIBLE_CONFIG="/project/support/ups/ansible.cfg" \
     ANSIBLE_LOCAL_TEMP="/project/support/ups/.ansible/tmp"
 RUN --network=none cd support/ups && ansible-lint --offline ansible inventory.yaml
 
-FROM base AS trust-render
-COPY --link clusters/ ./clusters/
-RUN --network=none make -C clusters/trust check-rendered && make -C clusters/backup check-rendered
+FROM base AS talos-render
+COPY --link clusters/common/ ./clusters/common/
+
+FROM talos-render AS trust-render
+COPY --link clusters/trust/ ./clusters/trust/
+RUN --network=none make -C clusters/trust check-rendered
+
+FROM talos-render AS backup-render
+COPY --link clusters/backup/ ./clusters/backup/
+RUN --network=none make -C clusters/backup check-rendered
 
 FROM base AS trust-tools
 COPY --link clusters/ ./clusters/
