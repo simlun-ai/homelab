@@ -1,5 +1,5 @@
 apiVersion: v2
 name: certificate-factory
-description: Issue one TLS certificate on Trust and publish it to OpenBao
+description: Issue and renew TLS certificates with cert-manager and publish them to OpenBao
 type: application
 version: 0.1.0

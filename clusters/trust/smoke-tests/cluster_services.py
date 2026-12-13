@@ -2,6 +2,8 @@
 
 from smoke_support import CLUSTER_NODE, TrustCase, condition, mapping, objects
 
+import trust_certificates
+
 
 class ClusterServices(TrustCase):
     def workloads_ready(self, namespace: str, *resources: str) -> None:
@@ -75,14 +77,22 @@ class ClusterServices(TrustCase):
                 f"{issuer} is not Ready",
             )
 
-    def test_garage_certificate_published(self) -> None:
+    def test_certificates_published(self) -> None:
+        for namespace, publisher in trust_certificates.publishers().items():
+            self.check_publication(namespace, publisher)
+
+    def check_publication(
+        self, namespace: str, publisher: trust_certificates.Publisher
+    ) -> None:
         def ready(resource: str) -> dict[str, object]:
-            result = self.session.get("-n", "cert-backup-garage", resource)
-            self.assertTrue(condition(result, "Ready"), f"{resource} is not Ready")
+            result = self.session.get("-n", namespace, resource)
+            self.assertTrue(
+                condition(result, "Ready"), f"{namespace}/{resource} is not Ready"
+            )
             return result
 
         spec = mapping(ready("certificate.cert-manager.io/endpoint").get("spec"))
-        self.assertEqual(spec.get("dnsNames"), ["s3.k8s-aux.simlun.se"])
+        self.assertEqual(spec.get("dnsNames"), publisher["dnsNames"])
         self.assertEqual(
             mapping(spec.get("issuerRef")).get("name"), "letsencrypt-production"
         )
@@ -90,8 +100,8 @@ class ClusterServices(TrustCase):
         push = ready("pushsecret.external-secrets.io/endpoint")
         synced = mapping(mapping(push.get("status")).get("syncedPushSecrets"))
         self.assertTrue(
-            "backup/garage/tls" in mapping(synced.get("SecretStore/openbao")),
-            "ESO has not reported publication to backup/garage/tls",
+            publisher["remoteKey"] in mapping(synced.get("SecretStore/openbao")),
+            f"ESO has not reported publication for {namespace}",
         )
 
     def test_external_secrets_ready(self) -> None:

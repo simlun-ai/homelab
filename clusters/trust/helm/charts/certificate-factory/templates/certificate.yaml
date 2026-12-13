@@ -5,7 +5,7 @@ metadata:
 spec:
   secretName: endpoint-tls
   dnsNames:
-    - {{ required "hostname is required" .Values.hostname | quote }}
+    {{- required "dnsNames is required" .Values.dnsNames | toYaml | nindent 4 }}
   issuerRef:
     name: letsencrypt-production
     kind: ClusterIssuer

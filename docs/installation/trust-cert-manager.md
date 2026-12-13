@@ -174,6 +174,14 @@ Garage serves the renewed certificate.
 
 ## Publish the Garage certificate
 
+Register each service in the [publisher inventory](../../clusters/trust/tofu-workload/certificate-publishers.json)
+with a cluster, service and list of DNS names. All names in an entry share a
+certificate. The same inventory drives OpenTofu, OpenBao bootstrap and the
+Trust smoke checks. Each entry gets its own namespace and role named
+`cert-<cluster>-<service>` and writes only to `workload-kv/<cluster>/<service>/tls`.
+Renaming or removing an entry requires explicit cleanup of the previous role,
+policy and retained KV entry.
+
 The [Trust workload root](../../clusters/trust/tofu-workload/certificate-factory.tf)
 creates a namespace and a local Helm release for each publisher. For Garage,
 both are named `cert-backup-garage`. The production issuer requests

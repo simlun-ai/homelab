@@ -114,8 +114,11 @@ class RuntimeSmokeTests(unittest.TestCase):
             "status": ready,
         }
         check = cluster_services.ClusterServices(
-            "test_garage_certificate_published", TrustSession()
+            "test_certificates_published", TrustSession()
         )
+        publisher = cluster_services.trust_certificates.publishers()[
+            "cert-backup-garage"
+        ]
         for path in ("backup/garage/tls", "other/tls"):
             push: dict[str, object] = {
                 "status": {
@@ -127,10 +130,10 @@ class RuntimeSmokeTests(unittest.TestCase):
                 TrustSession, "get", side_effect=[cert, {"status": ready}, push]
             ):
                 if path == "backup/garage/tls":
-                    check.test_garage_certificate_published()
+                    check.check_publication("cert-backup-garage", publisher)
                 else:
                     with self.assertRaisesRegex(AssertionError, "publication"):
-                        check.test_garage_certificate_published()
+                        check.check_publication("cert-backup-garage", publisher)
 
     def test_degraded_raid_fails(self) -> None:
         mdstat = b"md127 : active raid1 sda[0]\n  100 blocks [2/1] [U_]\n"

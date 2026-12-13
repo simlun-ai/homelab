@@ -10,6 +10,7 @@ from pathlib import Path
 import yaml
 
 import backup_talos_install
+import trust_certificates
 import trust_clients
 from homelab.talos import bootstrap
 from tofu_key import ROOT, StateScope
@@ -83,6 +84,9 @@ def stage_inputs(scope: StateScope, work: Path) -> None:
     for chart in profile.local_charts:
         shutil.copytree(cluster / "helm/charts" / chart, work / chart)
     if scope is StateScope.WORKLOAD:
+        (work / "certificate-publishers.generated.json").write_text(
+            json.dumps(trust_certificates.publishers())
+        )
         with (cluster / "toolchain.toml").open("rb") as source:
             pin = tomllib.load(source)["kubectl"]
         versions = yaml.safe_load((cluster / "versions.yaml").read_text())

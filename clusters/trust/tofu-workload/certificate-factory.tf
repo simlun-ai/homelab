@@ -1,10 +1,5 @@
 locals {
-  certificate_publishers = {
-    cert-backup-garage = {
-      hostname  = "s3.k8s-aux.simlun.se"
-      remoteKey = "backup/garage/tls"
-    }
-  }
+  certificate_publishers = jsondecode(file("${path.module}/certificate-publishers.generated.json"))
   certificate_factory_digest = sha256(join("", [
     for name in sort(tolist(fileset("${path.module}/certificate-factory", "**"))) :
     filesha256("${path.module}/certificate-factory/${name}")

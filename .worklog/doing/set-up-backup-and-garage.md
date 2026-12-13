@@ -48,7 +48,7 @@ Update this checklist as results and operator decisions change the work.
 
 ### Certificate delivery and acceptance
 
-- [x] Define the Trust certificate publisher, scoped OpenBao role and smoke check.
+- [x] Drive Trust certificate publishers, isolated OpenBao roles and smoke checks from a shared inventory. Garage is the first entry.
 - [ ] Review the Trust workload plan, bootstrap publisher access, apply and publish encrypted workload state.
 - [ ] Issue the Garage certificate on Trust and publish it to its scoped OpenBao path through the certificate factory.
 - [ ] Configure Backup's ESO access and TLS Secret. Verify the certificate served by Garage's HTTPS endpoint.

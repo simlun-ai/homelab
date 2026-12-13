@@ -20,6 +20,8 @@
 !clusters/backup/talos/release.json
 !clusters/backup/talos/upgrade.yaml
 !clusters/trust/Makefile
+!clusters/trust/tofu-workload/certificate-publishers.json
+!clusters/trust/openbao/bootstrap.sh
 !clusters/trust/versions.yaml
 !clusters/trust/render.py
 !clusters/common/*.py

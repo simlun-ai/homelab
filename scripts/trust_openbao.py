@@ -16,6 +16,7 @@ from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tofu_key  # noqa: E402
+import trust_certificates  # noqa: E402
 import trust_clients  # noqa: E402
 
 secrets = trust_clients.recovery.secrets
@@ -602,6 +603,7 @@ def main() -> int:
                         unwrap,
                         tty.fileno(),
                         trust_clients.SCOPE / "openbao/bootstrap.sh",
+                        *trust_certificates.policy_args(),
                     )
                     print(
                         "Configured OpenBao workload KV and ESO access.",
