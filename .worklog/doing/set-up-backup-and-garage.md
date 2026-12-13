@@ -6,7 +6,7 @@ backup target before relying on it for persistent Pi workloads.
 ## Next step
 
 Review the [Traefik plan](../../docs/installation/03-backup.md#install-and-verify-backup-traefik)
-for the `traefik` and `garage` namespaces and the Traefik release.
+for the `traefik` namespace and the shared Traefik release.
 
 ## Plan
 
@@ -37,7 +37,7 @@ Update this checklist as results and operator decisions change the work.
 - [x] Review the MetalLB plan, deploy the controller, speaker and L2 pool, and verify readiness.
 - [x] Verify and publish the updated encrypted infrastructure state after the MetalLB retry.
 - [x] Review MetalLB webhook readiness on first install for Trust and Backup.
-- [x] Configure Traefik in Backup’s infrastructure root with a dedicated HTTPS address.
+- [x] Configure Traefik in Backup’s infrastructure root with a shared HTTPS address.
 - [ ] Review and apply Traefik, verify LAN reachability and publish encrypted state.
 - [ ] Configure local DNS and authorized network access for the Garage endpoint.
 - [ ] Provision separate Garage administration and RPC secrets and scoped S3 credentials.
@@ -141,9 +141,9 @@ in commit `febbd2ec0f460e006ee474422401586dc605b6ef`.
 
 The MetalLB readiness check uses a ping while the webhook starts
 asynchronously. Keep the documented replan and retry procedure for first
-install. Traefik is configured for TCP 443 on `10.10.0.210`. Infrastructure
-owns the `garage` namespace for namespaced ingress permissions. The future
-workload root will use that namespace. Live verification is pending.
+install. Traefik is configured for TCP 443 on `10.10.0.210`. Workloads opt
+in with `spec.ingressClassName: traefik` and own their namespaces, routes
+and TLS Secrets. Garage is the first planned consumer. Live verification is pending.
 
 ## Sources
 

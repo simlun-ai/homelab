@@ -94,6 +94,7 @@ def run_with(
     reclaim: str = "Retain",
     auto_assign: bool = False,
     traefik_ip: str = "10.10.0.210",
+    default_class: str = "false",
 ) -> tuple[smoke.SmokeResult, str]:
     output = StringIO()
 
@@ -113,6 +114,14 @@ def run_with(
                 "ports": [{"port": 443, "protocol": "TCP"}],
             },
             "status": {"loadBalancer": {"ingress": [{"ip": traefik_ip}]}},
+        },
+        {
+            "spec": {"controller": "traefik.io/ingress-controller"},
+            "metadata": {
+                "annotations": {
+                    "ingressclass.kubernetes.io/is-default-class": default_class
+                }
+            },
         },
         {
             "provisioner": "zfs.csi.openebs.io",
@@ -170,6 +179,11 @@ class BackupSmokeTests(unittest.TestCase):
         result, output = run_with(responses(), traefik_ip="10.10.0.211")
         self.assertFalse(result.wasSuccessful())
         self.assertIn("10.10.0.210", output)
+
+    def test_traefik_requires_explicit_class_selection(self) -> None:
+        result, output = run_with(responses(), default_class="true")
+        self.assertFalse(result.wasSuccessful())
+        self.assertIn("FAIL  BackupKubernetes / traefik", output)
 
     def test_running_pool_must_have_its_key_available(self) -> None:
         result, output = run_with(responses(), key="unavailable")

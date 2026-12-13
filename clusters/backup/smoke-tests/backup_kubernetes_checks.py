@@ -80,6 +80,19 @@ class BackupKubernetes(SmokeCase[Talos]):
         ingress = self.single_entry(authority.field(status, "loadBalancer"), "ingress")
         self.assertEqual(authority.field(ingress, "ip"), "10.10.0.210")
 
+        ingress_class = self.read("ingressclass/traefik")
+        self.assertEqual(
+            authority.field(authority.field(ingress_class, "spec"), "controller"),
+            "traefik.io/ingress-controller",
+        )
+        annotations = authority.field(
+            authority.field(ingress_class, "metadata"), "annotations"
+        )
+        self.assertEqual(
+            authority.field(annotations, "ingressclass.kubernetes.io/is-default-class"),
+            "false",
+        )
+
     def single_entry(self, resource: object, field: str) -> object:
         entries = authority.field(resource, field)
         self.assertIsInstance(entries, list)

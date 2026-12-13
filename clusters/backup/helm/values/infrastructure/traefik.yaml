@@ -5,7 +5,9 @@ api:
   dashboard: false
 
 ingressClass:
-  enabled: false
+  enabled: true
+  name: traefik
+  isDefaultClass: false
 
 providers:
   kubernetesCRD:
@@ -13,14 +15,7 @@ providers:
   kubernetesIngress:
     ingressClass: traefik
     publishedService:
-      enabled: false
-    ingressEndpoint:
-      ip: "10.10.0.210"
-    namespaces:
-      - garage
-
-rbac:
-  namespaced: true
+      enabled: true
 
 ports:
   web:

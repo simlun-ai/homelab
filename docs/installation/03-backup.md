@@ -508,7 +508,7 @@ and native Layer 2 speaker configuration. The speaker can advertise from
 `backup-cp1` with its control-plane load-balancer exclusion label. The
 `backup-services` pool reserves `10.10.0.210–10.10.0.219` on VLAN 10
 with automatic allocation disabled. The planned Traefik Service will
-explicitly request `10.10.0.210` for Garage HTTPS.
+explicitly request `10.10.0.210` for shared HTTPS ingress.
 
 From the operator workstation, preview the infrastructure changes.
 
@@ -541,13 +541,17 @@ the encrypted state envelope and published serial 5 to the private state reposit
 
 ## Install and verify Backup Traefik
 
-The Backup infrastructure root owns the `traefik` and `garage` namespaces.
-The [pinned chart](../../clusters/backup/tofu/traefik.json) creates a Role
-and RoleBinding in each. Traefik watches Ingress resources in `garage`.
-The [values](../../clusters/backup/helm/values/infrastructure/traefik.yaml)
-disable cluster-wide resource discovery through namespaced RBAC.
-Use the `kubernetes.io/ingress.class: traefik` annotation and omit
-`spec.ingressClassName` on the future Garage Ingress.
+The infrastructure root owns the `traefik` namespace and the shared
+[Traefik Helm release](../../clusters/backup/tofu/traefik.tf). The
+[chart values](../../clusters/backup/helm/values/infrastructure/traefik.yaml)
+configure a non-default `traefik` IngressClass. The controller watches all
+namespaces and its ClusterRole grants read access to Secrets across Backup.
+It publishes the address assigned to the Traefik Service by MetalLB.
+
+Each workload owns its namespace, Service, Ingress and TLS Secret. Set
+`spec.ingressClassName: traefik` on the Ingress, reference the local TLS
+Secret and point the workload hostname at `10.10.0.210`. Garage is the
+first planned consumer.
 [Traefik Kubernetes Ingress provider](https://doc.traefik.io/traefik/reference/install-configuration/providers/kubernetes/kubernetes-ingress/)
 
 From the operator workstation, preview the infrastructure changes.
@@ -556,8 +560,8 @@ From the operator workstation, preview the infrastructure changes.
 make -C clusters/backup tofu-plan
 ```
 
-With MetalLB and LocalPV installed, expect three additions for the two
-namespaces and the Traefik Helm release. Review the fresh plan at apply.
+With MetalLB and LocalPV installed, expect two additions for the
+`traefik` namespace and the Traefik Helm release. Review the fresh plan at apply.
 
 ```zsh
 make -C clusters/backup tofu-apply &&
@@ -565,7 +569,7 @@ make -C clusters/backup tofu-apply &&
   nc -vz -w 5 10.10.0.210 443
 ```
 
-Check deployment readiness, the MetalLB address and the single TCP 443
+Check deployment readiness, the IngressClass, the MetalLB address and the single TCP 443
 Service port. The connection test checks LAN reachability. Verify and
 publish the updated encrypted state using the [LocalPV procedure](#install-and-verify-backup-zfs-localpv).
 Verify the certificate and S3 traffic after the Garage route and TLS
