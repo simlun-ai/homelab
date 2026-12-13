@@ -68,6 +68,7 @@ Every cluster follows this contract; optional directories appear only where need
 | `helm/values/{infrastructure,workloads}/` | Cluster-owned release values. |
 | `manifests/` | Resources outside Helm releases; secret references only. |
 | `tofu/` | Independent OpenTofu root/state boundary; split further only for distinct lifecycles. |
+| `tofu/backend.tf` | Local state backend and encryption settings. The OpenTofu wrapper supplies the state file path. |
 | `tofu/.terraform.lock.hcl` | Committed provider lock. |
 
 Trust and Backup use the same Talos renderer. Edit native patches, run
