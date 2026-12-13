@@ -24,12 +24,15 @@ client reconnected, verified the booted image and encrypted OS mirror, and
 wrote the reinstall record. All Kubernetes health checks passed.
 On 2026-12-13, Talos confirmed the ZFS module document was already
 present. All seven smoke checks passed, including the live ZFS module.
+The operator enrolled the `backup-data` root key and independently
+verified recovery with the YubiKey. Private `main` contains the wrapped
+record at `cb9b9f3`, and the parent pins that commit.
 
 ## Next step
 
-[Enroll and independently verify the `backup-data` root key](../../docs/installation/03-backup.md#enroll-the-backup-zfs-key).
-Publish its wrapped record and update the parent pointer before delivering
-the key to Backup and commissioning the mirror.
+Deliver the enrolled `backup-data` root key to a root-only file on
+Backup's encrypted `EPHEMERAL`. Reuse Trust's key delivery workflow and
+verify the destination before commissioning the mirror.
 
 ## Expected follow-ups
 
