@@ -539,6 +539,38 @@ ran `make -C clusters/backup tofu-plan` again. The retry created only the
 configuration release. All 10 smoke checks passed. The operator verified
 the encrypted state envelope and published serial 5 to the private state repository.
 
+## Install and verify Backup Traefik
+
+The Backup infrastructure root owns the `traefik` and `garage` namespaces.
+The [pinned chart](../../clusters/backup/tofu/traefik.json) creates a Role
+and RoleBinding in each. Traefik watches Ingress resources in `garage`.
+The [values](../../clusters/backup/helm/values/infrastructure/traefik.yaml)
+disable cluster-wide resource discovery through namespaced RBAC.
+Use the `kubernetes.io/ingress.class: traefik` annotation and omit
+`spec.ingressClassName` on the future Garage Ingress.
+[Traefik Kubernetes Ingress provider](https://doc.traefik.io/traefik/reference/install-configuration/providers/kubernetes/kubernetes-ingress/)
+
+From the operator workstation, preview the infrastructure changes.
+
+```zsh
+make -C clusters/backup tofu-plan
+```
+
+With MetalLB and LocalPV installed, expect three additions for the two
+namespaces and the Traefik Helm release. Review the fresh plan at apply.
+
+```zsh
+make -C clusters/backup tofu-apply &&
+  make -C clusters/backup smoke-test &&
+  nc -vz -w 5 10.10.0.210 443
+```
+
+Check deployment readiness, the MetalLB address and the single TCP 443
+Service port. The connection test checks LAN reachability. Verify and
+publish the updated encrypted state using the [LocalPV procedure](#install-and-verify-backup-zfs-localpv).
+Verify the certificate and S3 traffic after the Garage route and TLS
+Secret are deployed.
+
 ## Reconcile the running Talos configuration
 
 From the operator workstation, run `make -C clusters/backup config-preview`

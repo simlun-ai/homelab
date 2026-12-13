@@ -5,8 +5,8 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Review how Trust and Backup can verify MetalLB webhook readiness before
-creating the address pool and L2 advertisement on first install.
+Review the [Traefik plan](../../docs/installation/03-backup.md#install-and-verify-backup-traefik)
+for the `traefik` and `garage` namespaces and the Traefik release.
 
 ## Plan
 
@@ -36,8 +36,10 @@ Update this checklist as results and operator decisions change the work.
 - [x] Configure MetalLB in the Backup infrastructure root using the shared chart pin.
 - [x] Review the MetalLB plan, deploy the controller, speaker and L2 pool, and verify readiness.
 - [x] Verify and publish the updated encrypted infrastructure state after the MetalLB retry.
-- [ ] Review MetalLB webhook readiness on first install for Trust and Backup.
-- [ ] Configure Traefik, local DNS and authorized network access for the Garage endpoint.
+- [x] Review MetalLB webhook readiness on first install for Trust and Backup.
+- [x] Configure Traefik in Backup’s infrastructure root with a dedicated HTTPS address.
+- [ ] Review and apply Traefik, verify LAN reachability and publish encrypted state.
+- [ ] Configure local DNS and authorized network access for the Garage endpoint.
 - [ ] Provision separate Garage administration and RPC secrets and scoped S3 credentials.
 - [ ] Deploy Garage through Backup's OpenTofu workload root. Verify its mounts, encryption inheritance, service readiness, and persistence of metadata and objects.
 
@@ -136,6 +138,12 @@ the controller, speaker, reserved pool, L2 advertisement and LocalPV.
 The operator verified the encrypted envelope for `backup-infrastructure.tfstate`
 at serial 5 and pushed it to the private state repository's `main` branch
 in commit `febbd2ec0f460e006ee474422401586dc605b6ef`.
+
+The MetalLB readiness check uses a ping while the webhook starts
+asynchronously. Keep the documented replan and retry procedure for first
+install. Traefik is configured for TCP 443 on `10.10.0.210`. Infrastructure
+owns the `garage` namespace for namespaced ingress permissions. The future
+workload root will use that namespace. Live verification is pending.
 
 ## Sources
 

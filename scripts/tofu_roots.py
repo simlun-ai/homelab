@@ -57,7 +57,7 @@ PROFILES = {
     ),
     StateScope.BACKUP_INFRASTRUCTURE: RootProfile(
         "tofu",
-        ("zfs-localpv", "metallb"),
+        ("zfs-localpv", "metallb", "traefik"),
         ("backup-metallb-config",),
         backup_talos_install.get_kubeconfig,
     ),

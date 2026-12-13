@@ -93,6 +93,7 @@ def run_with(
     key: str = "available",
     reclaim: str = "Retain",
     auto_assign: bool = False,
+    traefik_ip: str = "10.10.0.210",
 ) -> tuple[smoke.SmokeResult, str]:
     output = StringIO()
 
@@ -104,6 +105,15 @@ def run_with(
         {"status": {"numberReady": 1}},
         {"spec": {"addresses": ["10.10.0.210-10.10.0.219"], "autoAssign": auto_assign}},
         {"spec": {"ipAddressPools": ["backup-services"]}},
+        {"status": {"availableReplicas": 1}},
+        {
+            "spec": {
+                "type": "LoadBalancer",
+                "allocateLoadBalancerNodePorts": False,
+                "ports": [{"port": 443, "protocol": "TCP"}],
+            },
+            "status": {"loadBalancer": {"ingress": [{"ip": traefik_ip}]}},
+        },
         {
             "provisioner": "zfs.csi.openebs.io",
             "reclaimPolicy": reclaim,
@@ -148,13 +158,18 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 10)
-        self.assertEqual(output.count("PASS"), 10)
+        self.assertEqual(result.testsRun, 11)
+        self.assertEqual(output.count("PASS"), 11)
 
     def test_metallb_rejects_automatic_allocation(self) -> None:
         result, output = run_with(responses(), auto_assign=True)
         self.assertFalse(result.wasSuccessful())
         self.assertIn("Automatic allocation must be disabled", output)
+
+    def test_traefik_requires_reserved_address(self) -> None:
+        result, output = run_with(responses(), traefik_ip="10.10.0.211")
+        self.assertFalse(result.wasSuccessful())
+        self.assertIn("10.10.0.210", output)
 
     def test_running_pool_must_have_its_key_available(self) -> None:
         result, output = run_with(responses(), key="unavailable")

@@ -67,6 +67,26 @@ class BackupKubernetes(SmokeCase[Talos]):
             ["backup-services"],
         )
 
+    def test_traefik_ready_on_reserved_https_address(self) -> None:
+        self.check_ready("traefik", "deployment/traefik", "availableReplicas")
+        service = self.read("-n", "traefik", "service/traefik")
+        spec = authority.field(service, "spec")
+        self.assertEqual(authority.field(spec, "type"), "LoadBalancer")
+        self.assertIs(authority.field(spec, "allocateLoadBalancerNodePorts"), False)
+        port = self.single_entry(spec, "ports")
+        self.assertEqual(authority.field(port, "port"), 443)
+        self.assertEqual(authority.field(port, "protocol"), "TCP")
+        status = authority.field(service, "status")
+        ingress = self.single_entry(authority.field(status, "loadBalancer"), "ingress")
+        self.assertEqual(authority.field(ingress, "ip"), "10.10.0.210")
+
+    def single_entry(self, resource: object, field: str) -> object:
+        entries = authority.field(resource, field)
+        self.assertIsInstance(entries, list)
+        items = cast(list[object], entries)
+        self.assertEqual(len(items), 1, f"Expected one entry in {field}")
+        return items[0]
+
     def test_zfs_localpv_ready_with_retained_storage(self) -> None:
         storage = self.read("storageclass", "backup-zfs-retain")
         expected: dict[str, object] = {

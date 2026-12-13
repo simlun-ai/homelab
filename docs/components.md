@@ -16,7 +16,7 @@ Backup verified the extension in its [v1.14.8 boot](installation/03-backup.md#bo
 | Cilium | v1.20.2 |  |  | v1.20.2 | v1.20.2 |
 | Flannel | v0.28.10 | v0.28.10 | v0.28.9 |  |  |
 | [MetalLB](installation/trust-metallb.md) | v0.16.2 | v0.16.2 | [v0.16.2](installation/03-backup.md#install-and-verify-backup-metallb) |  |  |
-| Traefik | v3.7.14 | v3.7.14 |  |  |  |
+| Traefik | [v3.8.1](https://github.com/traefik/traefik/releases/tag/v3.8.1) | v3.7.14 | [v3.8.1 planned, chart 43.2.0](installation/03-backup.md#install-and-verify-backup-traefik) |  |  |
 | kube-prometheus-stack (Helm chart) | v92.3.0 |  |  | v92.3.0 |  |
 | Loki | v3.7.8 |  |  | TBD (if deployed) |  |
 | ZFS LocalPV | v2.11.2 | v2.11.2 | [v2.11.2](installation/03-backup.md#install-and-verify-backup-zfs-localpv) |  |  |
