@@ -100,7 +100,7 @@ RUN --network=none cd support/ups && ansible-lint --offline ansible inventory.ya
 
 FROM base AS trust-render
 COPY --link clusters/ ./clusters/
-RUN --network=none make -C clusters/trust check-rendered
+RUN --network=none make -C clusters/trust check-rendered && make -C clusters/backup check-rendered
 
 FROM base AS trust-tools
 COPY --link clusters/ ./clusters/

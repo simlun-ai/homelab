@@ -1,6 +1,8 @@
 # Include validation files only, even with an initialized private submodule.
 **
 !pyproject.toml
+!clusters/backup/Makefile
+!clusters/backup/render.py
 !clusters/backup/smoke-tests/*.py
 !clusters/backup/helm/values/infrastructure/zfs-localpv.yaml
 !clusters/backup/tofu/*.tf
@@ -9,8 +11,8 @@
 !clusters/backup/talos/backup-cp1.schematic.id
 !clusters/backup/talos/backup-cp1-zfs.schematic.id
 !clusters/backup/talos/backup-cp1-zfs.schematic.yaml
-!clusters/backup/talos/patches/zfs-module.yaml
-!clusters/backup/talos/patches/workload-scheduling.yaml
+!clusters/backup/talos/patches/**/*.yaml
+!clusters/backup/talos/rendered/*.yaml
 !clusters/backup/talos/release.json
 !clusters/backup/talos/upgrade.yaml
 !clusters/trust/Makefile

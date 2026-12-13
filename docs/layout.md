@@ -59,7 +59,7 @@ Every cluster follows this contract; optional directories appear only where need
 | `cluster.yaml` | Optional only where needed for non-secret settings not expressed through native Talos patches. |
 | `nodes/` | Optional per-node metadata not already expressed by native Talos patches; Trust uses no custom node schema. |
 | `talos/patches/` | Authoritative, native Talos cluster, role and node configuration documents. |
-| `talos/rendered/` | Committed, deterministic, non-secret per-node patch bundles; CI checks exact regeneration. These are not complete machine configs. |
+| `talos/rendered/` | Committed, deterministic, non-secret per-node patch bundles. CI checks exact regeneration. |
 | `talos/image/` | Image Factory schematics or equivalent definitions/extensions. |
 | `network/` | Interface assignments and network settings. |
 | `storage/piraeus/` | Pool assignments, replica placement, StorageClasses where applicable. |
@@ -70,8 +70,13 @@ Every cluster follows this contract; optional directories appear only where need
 | `tofu/` | Independent OpenTofu root/state boundary; split further only for distinct lifecycles. |
 | `tofu/.terraform.lock.hcl` | Committed provider lock. |
 
-Trust implements the initial Linux amd64/arm64 `talosctl` and `kubectl` tooling
-and public-bundle validation; see its [operating instructions](../clusters/trust/README.md#scoped-tools-and-validation). Other tool scopes above remain proposed.
+Trust and Backup use the same Talos renderer. Edit native patches, run
+`make render`, and commit the regenerated bundle with its sources.
+`make check-rendered` detects stale bundles. Each node's committed bundle is
+the sole public patch input for generating its full machine configuration
+with recovered credentials in memory, then validating and applying it.
+See the [Trust operating instructions](../clusters/trust/README.md#scoped-tools-and-validation)
+and the [Backup runbook](installation/03-backup.md#review-and-validate-the-config).
 
 Keep machine-readable node assignments synchronized with the inventory. A declaration does not authorize disk initialization.
 

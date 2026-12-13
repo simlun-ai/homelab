@@ -1,0 +1,7 @@
+apiVersion: v1alpha1
+kind: UnattendedInstallConfig
+# The Make targets supply the generated digest-only AMD64 installer reference.
+installer: {}
+provisioning:
+  diskSelector:
+    match: '"/dev/disk/by-id/md-name-talos:boot" in disk.symlinks'

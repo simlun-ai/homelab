@@ -1,3 +1,20 @@
+apiVersion: v1alpha1
+kind: KubeNetworkConfig
+podSubnets:
+  - 10.129.0.0/16
+serviceSubnets:
+  - 10.241.0.0/16
+---
+apiVersion: v1alpha1
+kind: VolumeConfig
+name: EPHEMERAL
+encryption:
+  provider: luks2
+  keys:
+    - slot: 0
+      kms:
+        endpoint: https://kms-backup.k8s-aux.simlun.se:443
+---
 # Applying the complete machine config can write to the two selected OS disks.
 apiVersion: v1alpha1
 kind: HostnameConfig
@@ -14,18 +31,6 @@ routes:
   - gateway: 10.10.0.1
 ---
 apiVersion: v1alpha1
-kind: ResolverConfig
-nameservers:
-  - address: 10.10.0.1
----
-apiVersion: v1alpha1
-kind: KubeNetworkConfig
-podSubnets:
-  - 10.129.0.0/16
-serviceSubnets:
-  - 10.241.0.0/16
----
-apiVersion: v1alpha1
 kind: RAIDArrayConfig
 name: boot
 level: raid1
@@ -37,12 +42,9 @@ provisioning:
       "/dev/disk/by-id/usb-Intenso_Portable_SSD_20230210306DC-0:0" in disk.symlinks
 ---
 apiVersion: v1alpha1
-kind: UnattendedInstallConfig
-# The Make targets supply the generated digest-only AMD64 installer reference.
-installer: {}
-provisioning:
-  diskSelector:
-    match: '"/dev/disk/by-id/md-name-talos:boot" in disk.symlinks'
+kind: ResolverConfig
+nameservers:
+  - address: 10.10.0.1
 ---
 apiVersion: v1alpha1
 kind: VolumeConfig
@@ -55,11 +57,19 @@ encryption:
         endpoint: https://kms-backup.k8s-aux.simlun.se:443
 ---
 apiVersion: v1alpha1
-kind: VolumeConfig
-name: EPHEMERAL
-encryption:
-  provider: luks2
-  keys:
-    - slot: 0
-      kms:
-        endpoint: https://kms-backup.k8s-aux.simlun.se:443
+kind: UnattendedInstallConfig
+# The Make targets supply the generated digest-only AMD64 installer reference.
+installer: {}
+provisioning:
+  diskSelector:
+    match: '"/dev/disk/by-id/md-name-talos:boot" in disk.symlinks'
+---
+apiVersion: v1alpha1
+kind: KubeNodeConfig
+taints:
+  node-role.kubernetes.io/control-plane:
+    $patch: delete
+---
+apiVersion: v1alpha1
+kind: KernelModuleConfig
+name: zfs

@@ -22,7 +22,7 @@ Python dependencies, and pinned Trust CLI downloads during preparation.
 | `ansible-lint` | Pinned Ansible lint with the `safety` profile across UPS playbooks, tasks, role, and inventory. |
 | `helpers` | Offline hashed-wheel installation into `/opt/homelab-hsm`; `pip check`; parent unit/integration tests (including native OpenSSL production-certificate trust checks with public test fixtures, Trust KMS envelope vectors, controlled-clock sessions and in-flight race cases) and component unit tests through `make -C support/hsm test`. |
 | `ups` | Pinned Ansible environment, exact tool-version checks, inventory parsing, and all playbook syntax checks through the UPS Makefile. |
-| `trust-render` | Reproduces the committed public Trust node YAML from native patches and fails on drift, duplicate document identities, or obvious secret fields; does not validate a complete Talos machine configuration. |
+| `trust-render` | Reproduces the committed public Trust and Backup node bundles from native patches and fails on drift, duplicate document identities, or obvious secret fields. |
 | `trust-validate` | Acquires checksum-verified scoped clients, then runs `make -C clusters/trust validate` offline with native strict Talos validation after applying the public patches to a disposable control-plane configuration. |
 | `trust-native` | Offline native validation of the public and full install configurations, 24-hour credential issuance and reissuance, and inspection after recovery of a disposable wrapped identity. Uses the HSM library’s public fake responder and a dedicated tmpfs mount. |
 | `syntax` | Parent Python compilation and `bash -n`, including standalone support scripts. Checked scripts are not executed. |

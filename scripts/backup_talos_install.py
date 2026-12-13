@@ -25,9 +25,7 @@ from homelab.zfs_health import check_mirrored_pool
 
 ROOT = Path(__file__).resolve().parents[1]
 SCOPE = ROOT / "clusters/backup"
-PATCH = SCOPE / "talos/backup-cp1.yaml"
-ZFS_MODULE_PATCH = SCOPE / "talos/patches/zfs-module.yaml"
-SCHEDULING_PATCH = SCOPE / "talos/patches/workload-scheduling.yaml"
+RENDERED = SCOPE / "talos/rendered/backup-cp1.yaml"
 RECORD = ROOT / "secrets/wrapped/backup-talos-bootstrap.json"
 KEY_ID = "homelab/v1/backup/talos/bootstrap/r1"
 NODE = "10.10.0.15"
@@ -65,11 +63,7 @@ def generate(talosctl: str, bundle: bytes) -> bytes:
             "--install-image",
             image,
             "--config-patch-control-plane",
-            f"@{PATCH}",
-            "--config-patch-control-plane",
-            f"@{ZFS_MODULE_PATCH}",
-            "--config-patch-control-plane",
-            f"@{SCHEDULING_PATCH}",
+            f"@{RENDERED}",
         ],
     )
 

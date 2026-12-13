@@ -5,8 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Run the full Talos configuration preview on `backup-cp1`. Review the
-reported drift before applying it or proceeding to the
+Run the full Talos configuration preview on `backup-cp1` using its
+committed rendered bundle. Review the reported drift before applying
+the configuration or proceeding to the
 [Backup ZFS LocalPV plan](../../docs/installation/03-backup.md#install-and-verify-backup-zfs-localpv).
 
 ## Plan

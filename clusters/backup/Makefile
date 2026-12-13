@@ -7,14 +7,16 @@ TOOLING := "$(SCOPE)/../common/tooling.py"
 TALOSCTL := "$(SCOPE)/bin/talosctl"
 KUBERNETES_VERSION := $(shell awk '/^kubernetes:$$/ {getline; print $$2}' "$(SCOPE)/versions.yaml")
 
-.PHONY: help tools check-tools check-kubectl validate schematic-id installer-image iso iso-write
+.PHONY: help tools check-tools check-kubectl render check-rendered validate schematic-id installer-image iso iso-write
 .PHONY: secrets-init install-config-validate install-config-apply install-status smoke-test bootstrap reboot cluster-health storage-inventory storage-wipe
 .PHONY: zfs-pool-create config-preview config-apply
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
 	@printf '%s\n' 'tools: install the pinned Backup talosctl and kubectl' \
 	  'check-tools / check-kubectl: verify the pinned Backup clients' \
-	  'validate: validate the public Backup install patch offline with disposable credentials' \
+	  'render: regenerate committed public Talos YAML' \
+	  'check-rendered: verify committed YAML is current' \
+	  'validate: validate the rendered Backup YAML offline with disposable credentials' \
 	  'schematic-id SCHEMATIC=path: submit a public schematic and write its ID' \
 	  'installer-image SCHEMATIC=path: regenerate the ID and digest-only amd64 installer pin' \
 	  'iso: download or verify the pinned amd64 Factory ISO in boot/' \
@@ -51,15 +53,18 @@ smoke-test: check-tools check-kubectl
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/smoke-tests/run_backup_smoke_tests.py" \
 	  --talosctl $(TALOSCTL) --unwrap "$(HSM_VENV)/bin/homelab-unwrap" --ram-root "$(RAM_ROOT)"
 
-validate: check-tools
+render:
+	@$(PYTHON) "$(SCOPE)/render.py" render
+check-rendered:
+	@$(PYTHON) "$(SCOPE)/render.py" check
+
+validate: check-tools check-rendered
 	@bash -e -o pipefail -c 'release=$$("$$4" -I -B "$$5" "$$3"); \
 	  read -r version image <<< "$$release"; \
 	  "$$1" gen config backup https://10.10.0.15:6443 \
 	  --talos-version "$$version" --kubernetes-version "$$2" \
 	  --install-disk /dev/REHEARSAL-DO-NOT-INSTALL \
-	  --install-image "$$image" --config-patch-control-plane "@$$3/talos/backup-cp1.yaml" \
-	  --config-patch-control-plane "@$$3/talos/patches/zfs-module.yaml" \
-	  --config-patch-control-plane "@$$3/talos/patches/workload-scheduling.yaml" \
+	  --install-image "$$image" --config-patch-control-plane "@$$3/talos/rendered/backup-cp1.yaml" \
 	  --with-docs=false --with-examples=false --output-types controlplane --output - | \
 	  "$$1" validate --mode metal --strict --config /dev/stdin' \
 	  bash $(TALOSCTL) "$(KUBERNETES_VERSION)" "$(SCOPE)" "$(PYTHON)" "$(SCOPE)/../../scripts/homelab/talos/install_release.py"
@@ -81,6 +86,8 @@ iso-write:
 	@test -n "$$DEVICE" || { echo 'Set DEVICE to the whole USB disk to overwrite.' >&2; exit 2; }
 	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --write-iso="$$DEVICE" \
 	  --arch amd64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/backup-cp1.schematic.yaml"
+
+install-config-validate install-config-apply config-preview config-apply: check-rendered
 
 secrets-init: INSTALL_ACTION := enroll
 secrets-init: HSM_TOOL := homelab-wrap

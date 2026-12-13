@@ -1,0 +1,5 @@
+# Applying the complete machine config can write to the two selected OS disks.
+apiVersion: v1alpha1
+kind: HostnameConfig
+auto: off
+hostname: backup-cp1

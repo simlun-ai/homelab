@@ -9,11 +9,16 @@ verified automatic pool import and key availability.
 
 ## Review and validate the config
 
-The [public patch](../../clusters/backup/talos/backup-cp1.yaml) uses the two
+The [rendered bundle](../../clusters/backup/talos/rendered/backup-cp1.yaml) uses the two
 exact OS disk links in the [Backup inventory](../inventory.md#backup) as RAID1
 members and targets the named array for installation. Review the live Talos
-disk identities against the patch before installing. The two Seagate drives
+disk identities against the bundle before installing. The two Seagate drives
 are reserved for the manually managed data mirror.
+
+Edit the native [patch sources](../../clusters/backup/talos/patches/), run
+`make -C clusters/backup render`, and commit the regenerated bundle with
+the sources. `make -C clusters/backup check-rendered` verifies that the
+bundle matches the patches.
 
 From the operator workstation, install Backup's checksum-verified
 `talosctl` and `kubectl`, then validate the configuration offline:
@@ -23,7 +28,7 @@ make -C clusters/backup tools
 make -C clusters/backup validate
 ```
 
-Validation uses disposable credentials in a pipe and checks the public patch
+Validation uses disposable credentials in a pipe and checks the rendered bundle
 with its pinned installer reference. The planned single-node Kubernetes API
 endpoint is `https://10.10.0.15:6443`.
 
@@ -265,13 +270,12 @@ The [ZFS schematic](../../clusters/backup/talos/backup-cp1-zfs.schematic.yaml)
 keeps the early address and Intenso USB storage quirk and adds
 `siderolabs/zfs`. Keep Trust's adapter and its OpenBao backend available
 during the reboot. From the operator workstation, install the pinned
-v1.14.8 client, apply the [ZFS module configuration](../../clusters/backup/talos/patches/zfs-module.yaml),
-run the shared upgrade, and check Kubernetes health.
+v1.14.8 client with `make -C clusters/backup tools` and reconcile the
+[full Talos configuration](#reconcile-the-running-talos-configuration),
+including the ZFS module. Then run the shared upgrade and check Kubernetes health.
 
 ```zsh
-make -C clusters/backup tools &&
-  make -C clusters/backup config-apply &&
-  make -C clusters/backup upgrade TALOS_VERSION=v1.14.8 &&
+make -C clusters/backup upgrade TALOS_VERSION=v1.14.8 &&
   make -C clusters/backup cluster-health
 ```
 
@@ -494,9 +498,10 @@ actual claims during its deployment.
 ## Reconcile the running Talos configuration
 
 From the operator workstation, run `make -C clusters/backup config-preview`
-and touch the YubiKey for the Backup identity. The target renders the whole
-desired machine configuration from the pinned release, repository patches,
-and wrapped Talos identity. It checks the installed OS mirror, compares
+and touch the YubiKey for the Backup identity. The target checks that the
+committed bundle matches the patches, then generates the full machine
+configuration in memory from the bundle, pinned release, and recovered
+Talos identity. It checks the installed OS mirror, compares
 all configuration documents, and asks the running node to validate any
 changes in no-reboot dry-run mode. It summarizes changed fields without
 printing their values.
