@@ -104,6 +104,34 @@ class RuntimeSmokeTests(unittest.TestCase):
                 run.call_args_list[1].kwargs["pass_fds"], (session.talos_fd,)
             )
 
+    def test_certificate_requires_confirmed_publication_to_garage(self) -> None:
+        ready = {"conditions": [{"type": "Ready", "status": "True"}]}
+        cert = {
+            "spec": {
+                "dnsNames": ["s3.k8s-aux.simlun.se"],
+                "issuerRef": {"name": "letsencrypt-production"},
+            },
+            "status": ready,
+        }
+        check = cluster_services.ClusterServices(
+            "test_garage_certificate_published", TrustSession()
+        )
+        for path in ("backup/garage/tls", "other/tls"):
+            push: dict[str, object] = {
+                "status": {
+                    **ready,
+                    "syncedPushSecrets": {"SecretStore/openbao": {path: {}}},
+                }
+            }
+            with patch.object(
+                TrustSession, "get", side_effect=[cert, {"status": ready}, push]
+            ):
+                if path == "backup/garage/tls":
+                    check.test_garage_certificate_published()
+                else:
+                    with self.assertRaisesRegex(AssertionError, "publication"):
+                        check.test_garage_certificate_published()
+
     def test_degraded_raid_fails(self) -> None:
         mdstat = b"md127 : active raid1 sda[0]\n  100 blocks [2/1] [U_]\n"
         with patch.object(TrustSession, "talos", return_value=mdstat):

@@ -52,7 +52,7 @@ PROFILES = {
     StateScope.WORKLOAD: RootProfile(
         "tofu-workload",
         ("openbao", "openbao-restore", "external-secrets", "zot", "headlamp"),
-        ("openbao-jobs", "talos-kms"),
+        ("openbao-jobs", "talos-kms", "certificate-factory"),
         trust_clients.get_kubeconfig,
     ),
     StateScope.BACKUP_INFRASTRUCTURE: RootProfile(

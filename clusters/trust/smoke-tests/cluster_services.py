@@ -75,6 +75,25 @@ class ClusterServices(TrustCase):
                 f"{issuer} is not Ready",
             )
 
+    def test_garage_certificate_published(self) -> None:
+        def ready(resource: str) -> dict[str, object]:
+            result = self.session.get("-n", "cert-backup-garage", resource)
+            self.assertTrue(condition(result, "Ready"), f"{resource} is not Ready")
+            return result
+
+        spec = mapping(ready("certificate.cert-manager.io/endpoint").get("spec"))
+        self.assertEqual(spec.get("dnsNames"), ["s3.k8s-aux.simlun.se"])
+        self.assertEqual(
+            mapping(spec.get("issuerRef")).get("name"), "letsencrypt-production"
+        )
+        ready("secretstore.external-secrets.io/openbao")
+        push = ready("pushsecret.external-secrets.io/endpoint")
+        synced = mapping(mapping(push.get("status")).get("syncedPushSecrets"))
+        self.assertTrue(
+            "backup/garage/tls" in mapping(synced.get("SecretStore/openbao")),
+            "ESO has not reported publication to backup/garage/tls",
+        )
+
     def test_external_secrets_ready(self) -> None:
         self.workloads_ready(
             "external-secrets",

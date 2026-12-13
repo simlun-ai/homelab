@@ -172,6 +172,35 @@ Backup's Garage HTTPS endpoint will be the first consumer. Configure an
 `ExternalSecret` there to fetch the production certificate and verify that
 Garage serves the renewed certificate.
 
+## Publish the Garage certificate
+
+The [Trust workload root](../../clusters/trust/tofu-workload/certificate-factory.tf)
+creates a namespace and a local Helm release for each publisher. For Garage,
+both are named `cert-backup-garage`. The production issuer requests
+`s3.k8s-aux.simlun.se`. Only cert-manager and ESO handle the TLS contents
+during publication. OpenTofu manages the resource definitions.
+
+1. With the single-writer state checkout current, run
+   `make -C clusters/trust tofu-workload-plan`. For the first Garage rollout,
+   expect just the namespace and Helm release to be added.
+2. With OpenBao unsealed, run `make -C clusters/trust openbao-secrets-bootstrap`.
+   This reconciles the existing workload policies and binds the new role
+   to the namespace's `publisher` account and a dedicated audience. ESO can
+   request tokens for that account. The role allows token self-lookup and
+   read, create and update on only the Garage TLS data and metadata.
+3. Run `make -C clusters/trust tofu-workload-apply`, review the fresh plan,
+   then verify and publish encrypted `trust-workload.tfstate` following the
+   [Trust workload procedure](trust-openbao.md).
+4. Allow time for DNS-01 issuance and ESO reconciliation, then run
+   `make -C clusters/trust smoke-test`. The Garage check requires a ready
+   production Certificate, SecretStore and PushSecret, with ESO reporting
+   `backup/garage/tls` synced to the OpenBao store. It reads no Secret values.
+
+ESO checks every five minutes and writes both TLS fields together under
+`workload-kv/backup/garage/tls`. Removing the publisher leaves the KV entry
+in place. Retire the entry and access explicitly when decommissioning.
+Verify the served chain and renewal separately through Backup's Ingress.
+
 ## OpenBao network prerequisites
 
 OpenBao's future workload root will own its `Certificate` for

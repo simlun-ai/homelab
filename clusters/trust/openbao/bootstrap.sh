@@ -36,3 +36,13 @@ bao write auth/trust-eso/role/zot \
     bound_service_account_names=zot-secret-reader bound_service_account_namespaces=zot \
     audience=trust-eso-zot token_policies=trust-eso-zot \
     token_type=batch token_no_default_policy=true token_ttl=5m token_max_ttl=5m
+
+bao policy write trust-eso-cert-backup-garage - <<'POLICY'
+path "auth/token/lookup-self" { capabilities = ["read"] }
+path "workload-kv/data/backup/garage/tls" { capabilities = ["create", "read", "update"] }
+path "workload-kv/metadata/backup/garage/tls" { capabilities = ["create", "read", "update"] }
+POLICY
+bao write auth/trust-eso/role/cert-backup-garage \
+    bound_service_account_names=publisher bound_service_account_namespaces=cert-backup-garage \
+    audience=trust-eso-cert-backup-garage token_policies=trust-eso-cert-backup-garage \
+    token_type=batch token_no_default_policy=true token_ttl=5m token_max_ttl=5m

@@ -5,8 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Configure the local UniFi A record for `s3.k8s-aux.simlun.se` and verify
-that the gateway and operator workstation resolve it to `10.10.0.210`.
+Review the Trust workload plan for the `cert-backup-garage` namespace and
+Helm release. Reconcile OpenBao access before applying, then check issuance
+and publication on Trust before adding the Backup consumer.
 
 ## Plan
 
@@ -40,12 +41,15 @@ Update this checklist as results and operator decisions change the work.
 - [x] Configure Traefik in Backup’s infrastructure root with a shared HTTPS address.
 - [x] Review and apply Traefik and verify LAN reachability.
 - [x] Verify and publish the encrypted Backup infrastructure state after deploying Traefik.
-- [ ] Configure local DNS and authorized network access for the Garage endpoint.
+- [x] Verify UniFi DNS and TCP 443 from the operator workstation.
+- [ ] Verify endpoint access from the intended backup clients.
 - [ ] Provision separate Garage administration and RPC secrets and scoped S3 credentials.
 - [ ] Deploy Garage through Backup's OpenTofu workload root. Verify its mounts, encryption inheritance, service readiness, and persistence of metadata and objects.
 
 ### Certificate delivery and acceptance
 
+- [x] Define the Trust certificate publisher, scoped OpenBao role and smoke check.
+- [ ] Review the Trust workload plan, bootstrap publisher access, apply and publish encrypted workload state.
 - [ ] Issue the Garage certificate on Trust and publish it to its scoped OpenBao path through the certificate factory.
 - [ ] Configure Backup's ESO access and TLS Secret. Verify the certificate served by Garage's HTTPS endpoint.
 - [ ] Use a disposable bucket and scoped S3 credentials to upload and read back test data over HTTPS before using Garage for persistent Pi workloads.
@@ -152,6 +156,10 @@ to `10.10.0.210:443` over TCP. Garage routing and TLS verification are pending.
 The operator verified the encrypted envelope for `backup-infrastructure.tfstate`
 at serial 7 and published it to the private state repository's `main` branch
 in commit `5aa443d91ee18b5b76cb542d2e820354490d2a09`.
+
+The gateway resolver and workstation both returned `10.10.0.210` for
+`s3.k8s-aux.simlun.se`. The workstation reached TCP 443 by hostname.
+TLS and S3 requests remain unverified.
 
 ## Sources
 

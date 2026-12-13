@@ -54,7 +54,7 @@ Individual Pi and Metal node addresses and the addresses for `ups-pi` and `ups-m
 | A | `bao.k8s-aux.simlun.se` | `10.10.0.200` | Trust OpenBao HTTPS endpoint using Let's Encrypt DNS-01 | Configured in UniFi. Resolver `10.10.0.1` and workstation `simlun-x1` returned `10.10.0.200`, and HTTPS returned HTTP 200 on 2026-11-21. |
 | A | `headlamp-trust.k8s-aux.simlun.se` | `10.10.0.203` | Trust Headlamp HTTPS endpoint using Let's Encrypt DNS-01 | Local UniFi record resolved to `10.10.0.203` and HTTPS returned HTTP 200 from `simlun-x1` on 2026-11-28. |
 | A | `registry.k8s-aux.simlun.se` | `10.10.0.201` | Trust Zot HTTPS endpoint using Let's Encrypt DNS-01 | Verified from the operator workstation on 2026-11-22. |
-| A | `s3.k8s-aux.simlun.se` | `10.10.0.210` | Garage S3 HTTPS via Traefik on Backup | Planned local UniFi record. Permit TCP 443 from authorized clients. |
+| A | `s3.k8s-aux.simlun.se` | `10.10.0.210` | Garage S3 HTTPS via Traefik on Backup | UniFi resolver `10.10.0.1` and the operator workstation returned `10.10.0.210`. TCP 443 connected by name from the workstation. |
 
 ### Configure on the UniFi gateway
 

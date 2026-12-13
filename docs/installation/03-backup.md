@@ -581,6 +581,15 @@ The operator workstation connected to `10.10.0.210` on TCP port 443.
 The operator verified the encrypted state envelope and published serial 7
 to the private state repository.
 
+## Prepare Garage HTTPS
+
+Point the local UniFi A record for `s3.k8s-aux.simlun.se` at `10.10.0.210`.
+The gateway resolver and workstation returned that address, and TCP 443
+connected by hostname from the workstation. Follow the
+[Trust publisher procedure](trust-cert-manager.md#publish-the-garage-certificate)
+before configuring Backup ESO. Verify HTTPS separately once the Garage
+Ingress and local TLS Secret are in place.
+
 ## Reconcile the running Talos configuration
 
 From the operator workstation, run `make -C clusters/backup config-preview`
