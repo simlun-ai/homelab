@@ -5,9 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Run the [Backup ZFS LocalPV plan](../../docs/installation/03-backup.md#install-and-verify-backup-zfs-localpv).
-Review the proposed namespace, Helm release, and retained StorageClass
-before applying.
+Verify the encrypted state envelope and publish `backup-infrastructure.tfstate`
+to the private state repository. Then review Garage's endpoint, network
+exposure, and credential design.
 
 ## Plan
 
@@ -30,8 +30,9 @@ Update this checklist as results and operator decisions change the work.
 - [x] Decide where Garage's metadata and object data will live on `backup-data`. Define how Kubernetes will mount and retain them. [Garage storage design](../../docs/installation/03-backup.md#garage-storage-design)
 - [x] Enroll the Backup infrastructure state key, verify independent recovery, and pin the private wrapped record.
 - [x] Preview and reconcile the full Backup Talos configuration, including workload scheduling.
-- [ ] Review the OpenTofu plan and apply the LocalPV driver and retained StorageClass.
-- [ ] Verify the driver and StorageClass with the Backup smoke test and publish the encrypted infrastructure state.
+- [x] Review the OpenTofu plan and apply the LocalPV driver and retained StorageClass.
+- [x] Verify the driver and StorageClass with the Backup smoke test.
+- [ ] Verify and publish the encrypted Backup infrastructure state.
 - [ ] Define Garage's client endpoint, DNS, and network exposure, along with scoped administrative and S3 credentials.
 - [ ] Deploy Garage through Backup's OpenTofu workload root. Verify its mounts, encryption inheritance, service readiness, and persistence of metadata and objects.
 
@@ -101,6 +102,12 @@ The installer configuration was updated and the control-plane
 `NoSchedule` taint was removed. The post-apply check confirmed the live
 configuration matched the repository, and the health check confirmed
 `backup-cp1` was ready and schedulable.
+
+OpenTofu created the `openebs-zfs` namespace, deployed the ZFS LocalPV
+2.11.2 Helm release, and created `backup-zfs-retain`. The apply completed
+with three additions and zero changes or destroys. All nine Backup smoke
+checks passed, including CSI readiness and the retained StorageClass.
+The operator checkout has the new state file. Publication is pending.
 
 ## Sources
 

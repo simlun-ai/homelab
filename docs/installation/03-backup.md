@@ -495,6 +495,10 @@ Run `make -C clusters/backup smoke-test` after apply to verify registration,
 readiness, and the retained StorageClass. Verify PVC behavior with Garage's
 actual claims during its deployment.
 
+OpenTofu created the three planned resources, and all nine Backup smoke
+checks passed. The driver is ready on `backup-cp1`, and
+`backup-zfs-retain` targets the encrypted `backup-data` pool.
+
 ## Reconcile the running Talos configuration
 
 From the operator workstation, run `make -C clusters/backup config-preview`
