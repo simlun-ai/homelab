@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCOPE = ROOT / "clusters/backup"
 PATCH = SCOPE / "talos/backup-cp1.yaml"
 ZFS_MODULE_PATCH = SCOPE / "talos/patches/zfs-module.yaml"
+SCHEDULING_PATCH = SCOPE / "talos/patches/workload-scheduling.yaml"
 RECORD = ROOT / "secrets/wrapped/backup-talos-bootstrap.json"
 KEY_ID = "homelab/v1/backup/talos/bootstrap/r1"
 NODE = "10.10.0.15"
@@ -46,6 +47,8 @@ CLUSTER_ACTIONS = (
     "storage-wipe",
     "zfs-module-apply",
     "zfs-pool-create",
+    "scheduling-preview",
+    "scheduling-apply",
 )
 
 
@@ -66,6 +69,8 @@ def generate(talosctl: str, bundle: bytes) -> bytes:
             f"@{PATCH}",
             "--config-patch-control-plane",
             f"@{ZFS_MODULE_PATCH}",
+            "--config-patch-control-plane",
+            f"@{SCHEDULING_PATCH}",
         ],
     )
 
@@ -416,8 +421,12 @@ def run_cluster_action(
         elif action == "zfs-pool-create":
             verify_backup_node(command, fd)
             create_data_pool(command, fd)
-        elif action == "zfs-module-apply":
+        elif action in ("zfs-module-apply", "scheduling-preview", "scheduling-apply"):
             verify_backup_node(command, fd)
+            patch = (
+                ZFS_MODULE_PATCH if action == "zfs-module-apply" else SCHEDULING_PATCH
+            )
+            options = ["--dry-run"] if action == "scheduling-preview" else []
             subprocess.run(
                 [
                     *command,
@@ -425,7 +434,8 @@ def run_cluster_action(
                     "machineconfig",
                     "--mode=no-reboot",
                     "--patch",
-                    f"@{ZFS_MODULE_PATCH}",
+                    f"@{patch}",
+                    *options,
                 ],
                 pass_fds=(fd,),
                 check=True,

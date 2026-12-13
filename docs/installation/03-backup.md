@@ -16,7 +16,7 @@ disk identities against the patch before installing. The two Seagate drives
 are reserved for the manually managed data mirror.
 
 From the operator workstation, install Backup's checksum-verified
-`talosctl`, `kubectl`, and Helm, then validate the configuration offline:
+`talosctl` and `kubectl`, then validate the configuration offline:
 
 ```sh
 make -C clusters/backup tools
@@ -435,7 +435,7 @@ Count metadata snapshots when sizing the metadata claim if snapshots are
 enabled. Base the Garage node layout on the space available to the data
 claim. Garage recommends fast metadata storage. This layout puts both
 datasets on the assigned HDD mirror, so check metadata performance during
-the S3 rehearsal. Both claims depend on the same node and mirror.
+the first S3 test. Both claims depend on the same node and mirror.
 [Garage v2.4.1 storage settings](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/doc/book/reference-manual/configuration.md#metadata_dir-metadata_dir)
 
 Retain the claims when the StatefulSet is removed or scaled down. If a PVC
@@ -445,39 +445,49 @@ those records to recover and bind the original datasets before starting a
 replacement Garage instance. [StatefulSet claim retention](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#persistentvolumeclaim-retention)
 [PersistentVolume reclaim policy](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#retain)
 
-Before Garage is deployed, exercise the class with two small disposable
-claims and a pod using UID and GID `1000`, as in the chart. Verify that both
-mounts are writable, each backing dataset has encryption root `backup-data`,
-and the same claims retain their bytes after pod replacement. Confirm the
-scratch datasets remain after deleting their claims, following the [Trust
-retention rehearsal](../../runbooks/trust-opentofu-bootstrap.md#5-verify-the-production-retention-policy).
+During Garage deployment, verify that its two claims bind, both mounts
+are writable as UID and GID `1000`, and their backing datasets inherit
+encryption from `backup-data`. Confirm that Garage can read the disposable
+S3 test object after replacing its pod.
 [Garage v2.4.1 chart values](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/script/helm/garage/values.yaml)
 
 ## Install and verify Backup ZFS LocalPV
 
-Run from the operator workstation with the wrapped Backup Talos record and
-the YubiKey available.
+The Backup [OpenTofu infrastructure root](../../clusters/backup/tofu/) owns
+the `openebs-zfs` namespace, `zfs-localpv` Helm release, and
+`backup-zfs-retain` StorageClass. It uses Trust's chart pin and the same
+provider versions and RAM-only workflow. Use the existing private
+`../homelab-opentofu-state` checkout. Backup's encrypted state is stored in
+`backup-infrastructure.tfstate` with a separate wrapped key.
+[Trust OpenTofu bootstrap](../../runbooks/trust-opentofu-bootstrap.md)
 
 ```zsh
-make -C clusters/backup tools &&
-  make -C clusters/backup zfs-localpv-install &&
-  make -C clusters/backup zfs-localpv-rehearse
+make -C clusters/backup tools tofu-tools &&
+  make -C clusters/backup tofu-validate &&
+  make -C clusters/backup tofu-key-enroll
 ```
 
-Both targets verify the Backup node and unlocked mirror before using an
-in-memory Kubernetes client. The install target verifies Trust's shared
-chart checksum, installs the release in `openebs-zfs`, and checks driver
-registration, readiness, and `backup-zfs-retain`.
+Touch the YubiKey for wrapping and again for independent recovery. For an
+existing record, run `tofu-key-verify`. Commit and push
+`backup-opentofu-state-r1.json` in the private wrapped-record checkout and
+update the parent pin before using the key. [Wrapped Backup state key](../security/yubikey.md#opentofu-state-keys)
 
-The rehearsal uses two 64 MiB claims. Expect passes for both writable,
-encrypted mounts, pod replacement, and retention after claim deletion.
-It prints both released scratch PVs and their corresponding ZFS datasets
-and removes the temporary namespace. The two retained datasets are the
-rehearsal evidence. Use the printed identities for deliberate cleanup
-following the [Trust retention procedure](../../runbooks/trust-opentofu-bootstrap.md#5-verify-the-production-retention-policy).
-If the rehearsal stops early, inspect the printed temporary namespace and
-claims before retrying. The Backup smoke suite checks the driver and
-StorageClass after installation.
+As on Trust, the only node runs the control plane and workloads. For an
+existing installation, run `make -C clusters/backup scheduling-preview`
+and verify the change removes only the `node-role.kubernetes.io/control-plane`
+taint. Then run `make -C clusters/backup scheduling-apply` if the patch is
+needed. Both use `no-reboot`.
+
+With `backup-data` online and unlocked, run `make -C clusters/backup tofu-plan`.
+Expect three additions on a fresh install and review any existing resources
+before applying. Run `make -C clusters/backup tofu-apply` and review its
+confirmation prompt. Each operation recovers the OpenTofu state key and
+the Backup Talos identity. Verify and publish only the encrypted
+`backup-infrastructure.tfstate` using the [Trust state procedure](../../runbooks/trust-opentofu-bootstrap.md#3-validate-plan-and-install).
+
+Run `make -C clusters/backup smoke-test` after apply to verify registration,
+readiness, and the retained StorageClass. Verify PVC behavior with Garage's
+actual claims during its deployment.
 
 ## Upgrade Talos
 

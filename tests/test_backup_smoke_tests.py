@@ -88,12 +88,30 @@ def pool_report(key: str = "available") -> bytes:
 
 
 def run_with(
-    replies: dict[tuple[str, ...], bytes], key: str = "available"
+    replies: dict[tuple[str, ...], bytes],
+    key: str = "available",
+    reclaim: str = "Retain",
 ) -> tuple[smoke.SmokeResult, str]:
     output = StringIO()
 
     def read(*args: str) -> bytes:
         return replies[args]
+
+    kube_responses = [
+        {
+            "provisioner": "zfs.csi.openebs.io",
+            "reclaimPolicy": reclaim,
+            "volumeBindingMode": "WaitForFirstConsumer",
+            "parameters": {
+                "fstype": "zfs",
+                "poolname": "backup-data",
+                "compression": "lz4",
+            },
+        },
+        {"spec": {"drivers": [{"name": "zfs.csi.openebs.io"}]}},
+        {"status": {"numberReady": 1}},
+        {"status": {"availableReplicas": 1}},
+    ]
 
     with (
         patch.object(upgrade.Talos, "read", side_effect=read),
@@ -104,7 +122,11 @@ def run_with(
         patch.object(
             install.config, "kubernetes_client", return_value=b"scoped fixture"
         ),
-        patch.object(backup_storage_checks.localpv, "check_driver"),
+        patch.object(
+            backup_storage_checks.subprocess,
+            "check_output",
+            side_effect=[json.dumps(reply).encode() for reply in kube_responses],
+        ),
         redirect_stdout(output),
     ):
         result = smoke.run_checks(
@@ -127,6 +149,12 @@ class BackupSmokeTests(unittest.TestCase):
         self.assertFalse(result.wasSuccessful())
         self.assertEqual(len(result.failures), 1)
         self.assertIn("backup-data must report keystatus=available", output)
+
+    def test_running_localpv_class_must_retain_datasets(self) -> None:
+        result, output = run_with(responses(), reclaim="Delete")
+        self.assertFalse(result.wasSuccessful())
+        self.assertEqual(len(result.failures), 1)
+        self.assertIn("Unexpected reclaimPolicy on backup-zfs-retain", output)
 
     def test_degraded_mirror_and_unencrypted_volume_report_separate_failures(
         self,

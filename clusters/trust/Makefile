@@ -124,27 +124,7 @@ iso-write:
 
 include $(SCOPE)/../common/zfs.mk
 
-.PHONY: tofu-tools tofu-key-enroll tofu-key-verify tofu-validate tofu-plan tofu-apply tofu-check
-tofu-tools:
-	@$(PYTHON) -I -B "$(SCOPE)/tooling.py" install --tool tofu
-
-tofu-check:
-	@$(PYTHON) -I -B "$(SCOPE)/tooling.py" check --tool tofu
-
-tofu-key-enroll tofu-key-verify:
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_tofu_key.py" $(patsubst tofu-key-%,%,$@)
-
-tofu-plan tofu-apply: check-tools
-tofu-validate tofu-plan tofu-apply: tofu-check
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_tofu.py" \
-	  $(patsubst tofu-%,%,$@) --ram-root "$(RAM_ROOT)"
-
-export TOFU_RECOVERY_FILE
-.PHONY: tofu-state-recover
-tofu-state-recover: tofu-check
-	@test -n "$$TOFU_RECOVERY_FILE" || { echo 'Set TOFU_RECOVERY_FILE to the retained RAM recovery file.' >&2; exit 2; }
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_tofu.py" \
-	  state-recover --ram-root "$(RAM_ROOT)" --recovery-file "$$TOFU_RECOVERY_FILE"
+include $(SCOPE)/../common/tofu.mk
 
 .PHONY: tofu-workload-key-enroll tofu-workload-key-verify
 tofu-workload-key-enroll tofu-workload-key-verify:

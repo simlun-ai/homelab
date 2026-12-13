@@ -13,6 +13,48 @@ import trust_tofu
 
 
 class TrustTofuTests(unittest.TestCase):
+    def test_backup_state_key_matches_manifest_and_uses_its_own_state_file(
+        self,
+    ) -> None:
+        backup = trust_tofu.tofu_key.StateScope.BACKUP_INFRASTRUCTURE
+        trust = trust_tofu.tofu_key.StateScope.INFRASTRUCTURE
+        manifest = json.loads((trust_tofu.ROOT / "secrets/manifest.json").read_text())
+        self.assertIn(
+            {
+                "key_id": backup.key_id,
+                "root_key": "golden-1",
+                "file": f"wrapped/{backup.record.name}",
+            },
+            manifest["records"],
+        )
+        with (
+            TemporaryDirectory() as directory,
+            patch.object(trust_tofu, "STATE_REPO", Path(directory)),
+            patch.object(trust_tofu.subprocess, "run") as run,
+        ):
+            run.side_effect = (
+                trust_tofu.subprocess.CompletedProcess([], 0, stdout=directory),
+                trust_tofu.subprocess.CompletedProcess([], 1),
+            ) * 2
+            self.assertEqual(
+                trust_tofu.state_path(backup).name, "backup-infrastructure.tfstate"
+            )
+            self.assertEqual(
+                trust_tofu.state_path(trust).name, "trust-infrastructure.tfstate"
+            )
+        with (
+            patch.object(trust_tofu.tofu_key.secrets, "require_pipe"),
+            patch(
+                "sys.stdin",
+                StringIO(json.dumps({"external_data": {"key_id": trust.key_id}})),
+            ),
+            redirect_stdout(StringIO()),
+            self.assertRaisesRegex(
+                ValueError, "Unexpected OpenTofu state key metadata"
+            ),
+        ):
+            trust_tofu.tofu_key.provide(Path("/unused.sock"), backup)
+
     def test_oci_chart_verifies_manifest_and_layer(self) -> None:
         repository = "oci://registry.example/charts/test"
         archive = b"valid chart bytes"

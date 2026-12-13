@@ -3,12 +3,14 @@
 !pyproject.toml
 !clusters/backup/smoke-tests/*.py
 !clusters/backup/helm/values/infrastructure/zfs-localpv.yaml
-!clusters/backup/manifests/zfs-localpv.yaml
+!clusters/backup/tofu/*.tf
+!clusters/backup/tofu/.terraform.lock.hcl
 !clusters/backup/versions.yaml
 !clusters/backup/talos/backup-cp1.schematic.id
 !clusters/backup/talos/backup-cp1-zfs.schematic.id
 !clusters/backup/talos/backup-cp1-zfs.schematic.yaml
 !clusters/backup/talos/patches/zfs-module.yaml
+!clusters/backup/talos/patches/workload-scheduling.yaml
 !clusters/backup/talos/release.json
 !clusters/backup/talos/upgrade.yaml
 !clusters/trust/Makefile

@@ -1,4 +1,4 @@
-"""Enroll the Trust OpenTofu AES key and serve OpenTofu external key requests."""
+"""Enroll scoped OpenTofu AES keys and serve OpenTofu external key requests."""
 
 import argparse
 import base64
@@ -20,18 +20,24 @@ KEY_BYTES = 32
 class StateScope(StrEnum):
     INFRASTRUCTURE = "infrastructure"
     WORKLOAD = "workload"
+    BACKUP_INFRASTRUCTURE = "backup-infrastructure"
+
+    @property
+    def cluster(self) -> str:
+        return "backup" if self is StateScope.BACKUP_INFRASTRUCTURE else "trust"
+
+    @property
+    def kind(self) -> str:
+        return "workload" if self is StateScope.WORKLOAD else "infrastructure"
 
     @property
     def key_id(self) -> str:
-        return f"homelab/v1/trust/opentofu/state/{self.value}/r1"
+        return f"homelab/v1/{self.cluster}/opentofu/state/{self.kind}/r1"
 
     @property
     def record(self) -> Path:
-        name = (
-            "trust-opentofu-state-r1.json"
-            if self is StateScope.INFRASTRUCTURE
-            else "trust-opentofu-workload-state-r1.json"
-        )
+        workload = "-workload" if self is StateScope.WORKLOAD else ""
+        name = f"{self.cluster}-opentofu{workload}-state-r1.json"
         return secrets.ROOT / "secrets/wrapped" / name
 
 
@@ -93,9 +99,12 @@ def main() -> int:
         bin_dir = Path(sys.executable).parent
         unwrap = secrets.executable(bin_dir / "homelab-unwrap", "homelab-unwrap")
         if args.action == "verify":
-            print("Touch the YubiKey to recover the Trust OpenTofu key.", flush=True)
+            print(
+                f"Touch the YubiKey to recover the {scope.cluster.title()} OpenTofu key.",
+                flush=True,
+            )
             recover(unwrap, scope)
-            print("PASS: wrapped Trust OpenTofu AES key recovered.")
+            print(f"PASS: wrapped {scope.cluster.title()} OpenTofu AES key recovered.")
         else:
             wrap = secrets.executable(bin_dir / "homelab-wrap", "homelab-wrap")
             key = os.urandom(KEY_BYTES)
@@ -107,14 +116,19 @@ def main() -> int:
             print("Touch the YubiKey again for independent recovery.", flush=True)
             if not hmac.compare_digest(key, recover(unwrap, scope)):
                 raise ValueError("Independently recovered OpenTofu key did not match")
-            print("PASS: Trust OpenTofu AES key wrapped and independently recovered.")
+            print(
+                f"PASS: {scope.cluster.title()} OpenTofu AES key wrapped and independently recovered."
+            )
     except FileExistsError:
         print(
             "Record already exists. Run the matching key verification.", file=sys.stderr
         )
         return 1
     except secrets.PreflightError as exc:
-        print(f"Trust OpenTofu key preflight failed: {exc}", file=sys.stderr)
+        print(
+            f"{scope.cluster.title()} OpenTofu key preflight failed: {exc}",
+            file=sys.stderr,
+        )
         return 1
     except (
         OSError,
@@ -124,7 +138,7 @@ def main() -> int:
         KeyboardInterrupt,
     ):
         print(
-            "Trust OpenTofu key operation failed. Check the wrapped record and YubiKey.",
+            f"{scope.cluster.title()} OpenTofu key operation failed. Check the wrapped record and YubiKey.",
             file=sys.stderr,
         )
         return 1

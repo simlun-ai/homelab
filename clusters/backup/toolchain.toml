@@ -12,12 +12,12 @@ url = "https://dl.k8s.io/release/{version}/bin/linux/{arch}/kubectl"
 amd64 = "65691ff77eb6fa44c908b77a1082c9f092c3b9733b5cefabec0d1104890e21a8"
 arm64 = "ff749f4b78d9c4f1ec87307df9b50119ed819e2094aa9810cb9acffc3286c8c7"
 
-# Helm archive hashes are from get.helm.sh, with the binary hashed after extraction.
-[helm]
-url = "https://get.helm.sh/helm-{version}-linux-{arch}.tar.gz"
-[helm.archive_sha256]
-amd64 = "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656"
-arm64 = "4df87b2eb63600185b960efb3eb16524e4cc50a0165555943639fae4ca462637"
-[helm.sha256]
-amd64 = "aa3a2a5e06dce2711845f61255956373a7360ab3ce4f961e164d15d4e5485d5a"
-arm64 = "a75b5d2deddfc9219d80b2e56c224216843d8137ba4e005862072d2c51ba12bb"
+# Same OpenTofu release and checksums as Trust.
+[tofu]
+url = "https://github.com/opentofu/opentofu/releases/download/{version}/tofu_{release}_linux_{arch}.zip"
+[tofu.sha256]
+amd64 = "9ce9173bf161f6466ef57dab7edebe8f55089fdf81caa967415323c25d004990"
+arm64 = "aeb19f94f41268f14bbb4771ece083e91ee871a77221b126048166864426d9d3"
+[tofu.archive_sha256]
+amd64 = "bc44eb6b06446ba83bd4072114891987f590f66cca712737a7f1147c50c539ce"
+arm64 = "04f7c93828b859d420269ed30f923ffebf09157b5d7fb95bf8d88a4d208b7fa3"

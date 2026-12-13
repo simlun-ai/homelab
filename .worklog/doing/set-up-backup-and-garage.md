@@ -5,10 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Run the [Backup ZFS LocalPV install and rehearsal](../../docs/installation/03-backup.md#install-and-verify-backup-zfs-localpv).
-The configuration and test are ready for live verification. Use two small
-disposable claims to verify writable mounts, encryption inheritance, and
-data retention before deploying Garage.
+Enroll and publish the wrapped Backup infrastructure state key. The
+[Backup ZFS LocalPV rollout](../../docs/installation/03-backup.md#install-and-verify-backup-zfs-localpv)
+uses Trust's OpenTofu workflow and its own encrypted state file.
 
 ## Plan
 
@@ -29,9 +28,10 @@ Update this checklist as results and operator decisions change the work.
 ### Garage storage and deployment
 
 - [x] Decide where Garage's metadata and object data will live on `backup-data`. Define how Kubernetes will mount and retain them. [Garage storage design](../../docs/installation/03-backup.md#garage-storage-design)
-- [ ] Configure the chosen storage and verify encryption inheritance. Check the mounts and data retention by replacing a disposable pod.
+- [ ] Enroll and publish the Backup infrastructure state key. Verify workload scheduling, review the OpenTofu plan, and apply the LocalPV driver and retained StorageClass.
+- [ ] Verify the driver and StorageClass with the Backup smoke test and publish the encrypted infrastructure state.
 - [ ] Define Garage's client endpoint, DNS, and network exposure, along with scoped administrative and S3 credentials.
-- [ ] Deploy Garage on Backup, configure its layout, and verify service readiness and persistence of metadata and objects.
+- [ ] Deploy Garage through Backup's OpenTofu workload root. Verify its mounts, encryption inheritance, service readiness, and persistence of metadata and objects.
 
 ### Certificate delivery and acceptance
 

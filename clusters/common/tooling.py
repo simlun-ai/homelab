@@ -8,14 +8,13 @@ import re
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import tomllib
 import urllib.request
 import zipfile
 from pathlib import Path
 
-PINS = {"talosctl": "talos", "kubectl": "kubectl", "tofu": "opentofu", "helm": "helm"}
+PINS = {"talosctl": "talos", "kubectl": "kubectl", "tofu": "opentofu"}
 
 MAX_DOWNLOAD = 256 * 1024 * 1024
 
@@ -83,29 +82,13 @@ def verified(path: Path, checksum: str, url: str) -> bool:
     return matches
 
 
-def binary_from_archive(tool: str, path: Path, arch: str) -> bytes:
-    if tool == "helm":
-        with tarfile.open(path, "r:gz") as package:
-            member = package.getmember(f"linux-{arch}/helm")
-            if not member.isfile() or not 0 < member.size <= MAX_DOWNLOAD:
-                raise ValueError("Invalid Helm binary in the verified archive")
-            source = package.extractfile(member)
-            if source is None:
-                raise ValueError("Missing Helm binary in the verified archive")
-            with source:
-                return source.read(MAX_DOWNLOAD + 1)
-    with zipfile.ZipFile(path) as package, package.open(tool) as source:
-        return source.read(MAX_DOWNLOAD + 1)
-
-
 def install(tool: str, url: str, checksum: str, scope: Path) -> None:
     archive = None
-    if tool in ("helm", "tofu"):
-        arch = architecture()
+    if tool == "tofu":
         with (scope / "toolchain.toml").open("rb") as source:
-            archive = tomllib.load(source)[tool]["archive_sha256"][arch]
+            archive = tomllib.load(source)["tofu"]["archive_sha256"][architecture()]
         if not isinstance(archive, str) or not re.fullmatch(r"[0-9a-f]{64}", archive):
-            raise ValueError(f"Invalid archive SHA-256 for {tool}/{arch}")
+            raise ValueError("Invalid OpenTofu ZIP SHA-256")
     directory = scope / "bin"
     if directory.is_symlink():
         raise ValueError("Tool directory must not be a symlink")
@@ -139,12 +122,16 @@ def install(tool: str, url: str, checksum: str, scope: Path) -> None:
             raise ValueError(f"SHA-256 verification failed: {tool}")
         executable = temporary
         if archive is not None:
-            progress(f"Extracting and verifying {tool} from the checked archive")
-            with tempfile.NamedTemporaryFile(
-                dir=directory, prefix=f".{tool}-", delete=False
-            ) as target:
+            progress(f"Extracting and verifying {tool} from the checked ZIP")
+            with (
+                zipfile.ZipFile(temporary) as package,
+                package.open(tool) as source,
+                tempfile.NamedTemporaryFile(
+                    dir=directory, prefix=f".{tool}-", delete=False
+                ) as target,
+            ):
                 extracted = Path(target.name)
-                data = binary_from_archive(tool, temporary, architecture())
+                data = source.read(MAX_DOWNLOAD + 1)
                 if (
                     len(data) > MAX_DOWNLOAD
                     or hashlib.sha256(data).hexdigest() != checksum
@@ -250,7 +237,6 @@ def main(default_scope: Path | None = None, default_tools: tuple[str, ...] = ())
         ValueError,
         KeyError,
         subprocess.CalledProcessError,
-        tarfile.TarError,
         zipfile.BadZipFile,
     ) as exc:
         print(f"Cluster tooling failed: {exc}", file=sys.stderr)
