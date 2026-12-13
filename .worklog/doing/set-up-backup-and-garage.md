@@ -5,9 +5,8 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Verify the encrypted state envelope and publish `backup-infrastructure.tfstate`
-to the private state repository. Then review Garage's endpoint, network
-exposure, and credential design.
+Review Garage's client endpoint, DNS and network exposure, and the scopes
+for administrative and S3 credentials before defining the workload.
 
 ## Plan
 
@@ -32,7 +31,7 @@ Update this checklist as results and operator decisions change the work.
 - [x] Preview and reconcile the full Backup Talos configuration, including workload scheduling.
 - [x] Review the OpenTofu plan and apply the LocalPV driver and retained StorageClass.
 - [x] Verify the driver and StorageClass with the Backup smoke test.
-- [ ] Verify and publish the encrypted Backup infrastructure state.
+- [x] Verify and publish the encrypted Backup infrastructure state.
 - [ ] Define Garage's client endpoint, DNS, and network exposure, along with scoped administrative and S3 credentials.
 - [ ] Deploy Garage through Backup's OpenTofu workload root. Verify its mounts, encryption inheritance, service readiness, and persistence of metadata and objects.
 
@@ -107,7 +106,9 @@ OpenTofu created the `openebs-zfs` namespace, deployed the ZFS LocalPV
 2.11.2 Helm release, and created `backup-zfs-retain`. The apply completed
 with three additions and zero changes or destroys. All nine Backup smoke
 checks passed, including CSI readiness and the retained StorageClass.
-The operator checkout has the new state file. Publication is pending.
+The operator verified the encrypted envelope for
+`backup-infrastructure.tfstate`, serial 2, and published it to the private
+state repository's `main` at commit `87a9a9af9f1ca3ee6ddcb1e99f159a543a5eba04`.
 
 ## Sources
 

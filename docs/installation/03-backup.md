@@ -498,6 +498,8 @@ actual claims during its deployment.
 OpenTofu created the three planned resources, and all nine Backup smoke
 checks passed. The driver is ready on `backup-cp1`, and
 `backup-zfs-retain` targets the encrypted `backup-data` pool.
+The operator verified the encrypted infrastructure state envelope and
+published the state to the private repository.
 
 ## Reconcile the running Talos configuration
 
