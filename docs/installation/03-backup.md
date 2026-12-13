@@ -536,7 +536,8 @@ During installation the webhook refused connections while Helm was
 creating the pool and advertisement. Helm rolled back
 `backup-metallb-config`. The operator verified the encrypted state and
 ran `make -C clusters/backup tofu-plan` again. The retry created only the
-configuration release. All 10 smoke checks passed.
+configuration release. All 10 smoke checks passed. The operator verified
+the encrypted state envelope and published serial 5 to the private state repository.
 
 ## Reconcile the running Talos configuration
 

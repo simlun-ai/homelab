@@ -5,9 +5,8 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Verify and publish the encrypted `backup-infrastructure.tfstate` from the
-successful [MetalLB retry](../../docs/installation/03-backup.md#install-and-verify-backup-metallb).
-Review webhook readiness for Trust and Backup before starting Traefik.
+Review how Trust and Backup can verify MetalLB webhook readiness before
+creating the address pool and L2 advertisement on first install.
 
 ## Plan
 
@@ -36,7 +35,7 @@ Update this checklist as results and operator decisions change the work.
 - [x] Choose the internal S3 endpoint, TLS termination, and credential scopes.
 - [x] Configure MetalLB in the Backup infrastructure root using the shared chart pin.
 - [x] Review the MetalLB plan, deploy the controller, speaker and L2 pool, and verify readiness.
-- [ ] Verify and publish the updated encrypted infrastructure state after the MetalLB retry.
+- [x] Verify and publish the updated encrypted infrastructure state after the MetalLB retry.
 - [ ] Review MetalLB webhook readiness on first install for Trust and Backup.
 - [ ] Configure Traefik, local DNS and authorized network access for the Garage endpoint.
 - [ ] Provision separate Garage administration and RPC secrets and scoped S3 credentials.
@@ -134,6 +133,9 @@ refused connections and Helm rolled back the configuration release.
 The operator verified encrypted state serial 4 and replanned. The retry
 added only `backup-metallb-config`. All 10 smoke checks passed, including
 the controller, speaker, reserved pool, L2 advertisement and LocalPV.
+The operator verified the encrypted envelope for `backup-infrastructure.tfstate`
+at serial 5 and pushed it to the private state repository's `main` branch
+in commit `febbd2ec0f460e006ee474422401586dc605b6ef`.
 
 ## Sources
 
