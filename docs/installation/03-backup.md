@@ -411,6 +411,48 @@ eight smoke checks passed on that boot. The OS RAID1 mirror was healthy,
 `STATE` and `EPHEMERAL` were ready with LUKS2, and `backup-data` imported
 with its key available automatically.
 
+## Garage storage design
+
+Garage storage is planned. Use the same OpenEBS ZFS LocalPV release and
+Talos integration as Trust, scoped to `backup-cp1`. Define a non-default
+`backup-zfs-retain` StorageClass with `poolname=backup-data`, `fstype=zfs`,
+`compression=lz4`, `WaitForFirstConsumer`, and `Retain`. LocalPV will
+provision a child ZFS filesystem per claim, each inheriting encryption
+from `backup-data`. Pool creation and repair remain manual.
+[Trust storage configuration](../../clusters/trust/tofu/zfs-localpv.tf)
+[OpenEBS StorageClass parameters](https://openebs.io/docs/user-guides/local-storage-user-guide/local-pv-zfs/configuration/zfs-storageclass-parameters)
+
+Run one Garage StatefulSet replica with separate `ReadWriteOnce` claims.
+Use the chart's claim templates and mount paths. [Garage v2.4.1 workload template](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/script/helm/garage/templates/workload.yaml)
+
+| Claim template | Mount in Garage | Initial request | Contents |
+| --- | --- | ---: | --- |
+| `meta` | `/mnt/meta` | `64Gi` | Node identity, bucket and key metadata, and the object index |
+| `data` | `/mnt/data` | `6Ti` | Object blocks |
+
+Check usable capacity and pool headroom before provisioning these requests.
+Count metadata snapshots when sizing the metadata claim if snapshots are
+enabled. Base the Garage node layout on the space available to the data
+claim. Garage recommends fast metadata storage. This layout puts both
+datasets on the assigned HDD mirror, so check metadata performance during
+the S3 rehearsal. Both claims depend on the same node and mirror.
+[Garage v2.4.1 storage settings](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/doc/book/reference-manual/configuration.md#metadata_dir-metadata_dir)
+
+Retain the claims when the StatefulSet is removed or scaled down. If a PVC
+is deleted, the PV and its dataset are retained for manual recovery. Record
+the claim, PV, CSI volume handle, and backing dataset for each mount. Use
+those records to recover and bind the original datasets before starting a
+replacement Garage instance. [StatefulSet claim retention](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#persistentvolumeclaim-retention)
+[PersistentVolume reclaim policy](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#retain)
+
+Before Garage is deployed, exercise the class with two small disposable
+claims and a pod using UID and GID `1000`, as in the chart. Verify that both
+mounts are writable, each backing dataset has encryption root `backup-data`,
+and the same claims retain their bytes after pod replacement. Confirm the
+scratch datasets remain after deleting their claims, following the [Trust
+retention rehearsal](../../runbooks/trust-opentofu-bootstrap.md#5-verify-the-production-retention-policy).
+[Garage v2.4.1 chart values](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/script/helm/garage/values.yaml)
+
 ## Upgrade Talos
 
 Use the [shared Talos upgrade runbook](../../runbooks/talos-upgrade.md).

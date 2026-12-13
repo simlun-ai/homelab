@@ -5,9 +5,10 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Review Garage's storage layout on `backup-data` and how Kubernetes will
-mount it. Settle the dataset layout and retention behavior before deploying
-the workload.
+Configure Backup's ZFS LocalPV driver and `backup-zfs-retain` StorageClass.
+Use two small disposable claims to verify writable mounts, encryption
+inheritance, and data retention before deploying Garage. Follow the
+[Garage storage design](../../docs/installation/03-backup.md#garage-storage-design).
 
 ## Plan
 
@@ -27,7 +28,7 @@ Update this checklist as results and operator decisions change the work.
 
 ### Garage storage and deployment
 
-- [ ] Decide where Garage's metadata and object data will live on `backup-data`. Define how Kubernetes will mount the storage and how it will be retained when workloads are replaced.
+- [x] Decide where Garage's metadata and object data will live on `backup-data`. Define how Kubernetes will mount and retain them. [Garage storage design](../../docs/installation/03-backup.md#garage-storage-design)
 - [ ] Configure the chosen storage and verify encryption inheritance. Check the mounts and data retention by replacing a disposable pod.
 - [ ] Define Garage's client endpoint, DNS, and network exposure, along with scoped administrative and S3 credentials.
 - [ ] Deploy Garage on Backup, configure its layout, and verify service readiness and persistence of metadata and objects.
