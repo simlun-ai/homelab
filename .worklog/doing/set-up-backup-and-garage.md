@@ -41,8 +41,9 @@ pending operator verification.
 
 ## Next step
 
-When the operator resumes commissioning, verify that Backup automatically
-imports the pool and makes the key available after a controlled reboot.
+Run the [controlled reboot and smoke test](../../docs/installation/03-backup.md#verify-the-backup-data-mirror-after-reboot)
+to verify that Backup automatically imports the pool and makes its key
+available. Live verification is pending.
 
 ## Expected follow-ups
 

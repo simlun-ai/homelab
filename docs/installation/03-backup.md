@@ -386,6 +386,26 @@ Pool import and key availability after reboot need separate verification.
 Seagates with its encryption key available. All eight Backup smoke checks
 passed on the same boot.
 
+## Verify the Backup data mirror after reboot
+
+Keep the [Trust-hosted KMS adapter](trust-talos-kms.md) and its unsealed
+OpenBao backend available. Leave both Seagate enclosures connected and keep
+the Backup console visible. From the operator workstation, run both targets
+and touch the YubiKey when each requests the Talos identity.
+
+```zsh
+make -C clusters/backup reboot &&
+  make -C clusters/backup smoke-test
+```
+
+The reboot target checks the enrolled node and asks Talos to power-cycle
+through firmware and wait for a fresh boot. The smoke test verifies both
+encrypted system volumes and checks that `backup-data` is online and its
+key is available. If the pool or key check fails, capture the result before
+any manual import or unlock. A lost connection can leave the reboot in
+progress. Check the console before issuing another reboot request.
+[Talos reboot tracking](https://github.com/siderolabs/talos/blob/v1.14.8/cmd/talosctl/cmd/talos/reboot.go)
+
 ## Upgrade Talos
 
 Use the [shared Talos upgrade runbook](../../runbooks/talos-upgrade.md).

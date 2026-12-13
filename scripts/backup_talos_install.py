@@ -38,6 +38,15 @@ DATA_DISK_LINKS = (
     "/dev/disk/by-id/usb-Seagate_Expansion_SW_00000000NAC85XEH-0:0",
 )
 DATA_DISK_BYTES = 8_001_563_221_504
+CLUSTER_ACTIONS = (
+    "bootstrap",
+    "reboot",
+    "health",
+    "storage-inventory",
+    "storage-wipe",
+    "zfs-module-apply",
+    "zfs-pool-create",
+)
 
 
 def generate(talosctl: str, bundle: bytes) -> bytes:
@@ -379,6 +388,16 @@ def run_cluster_action(
                 [*command, "bootstrap"], pass_fds=(fd,), check=True, timeout=60
             )
             print("PASS: Talos accepted the bootstrap request for backup-cp1.")
+        elif action == "reboot":
+            verify_backup_node(command, fd)
+            print("Requesting a power-cycle reboot of backup-cp1.", flush=True)
+            subprocess.run(
+                [*command, "reboot", "--mode=powercycle", "--wait", "--timeout=20m"],
+                pass_fds=(fd,),
+                check=True,
+                timeout=1230,
+            )
+            print("PASS: Talos verified a fresh boot of backup-cp1.")
         elif action == "health":
             subprocess.run(
                 [
@@ -428,18 +447,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=(
-            "enroll",
-            "validate",
-            "apply",
-            "status",
-            "bootstrap",
-            "health",
-            "storage-inventory",
-            "storage-wipe",
-            "zfs-module-apply",
-            "zfs-pool-create",
-        ),
+        choices=("enroll", "validate", "apply", "status", *CLUSTER_ACTIONS),
     )
     parser.add_argument("--talosctl", type=Path, required=True)
     parser.add_argument("--hsm-tool", type=Path, required=True)
@@ -472,23 +480,17 @@ def main() -> int:
             print("Verified encrypted Backup bootstrap record created.")
             return 0
         stage = "Backup identity recovery"
-        cluster_actions = (
-            "bootstrap",
-            "health",
-            "storage-inventory",
-            "storage-wipe",
-            "zfs-module-apply",
-            "zfs-pool-create",
-        )
-        if args.action == "status" or args.action in cluster_actions:
+        if args.action == "status" or args.action in CLUSTER_ACTIONS:
             with credentials.ram_directory(args.ram_root):
                 pass
         bundle = recover_identity(hsm_tool)
         if args.action == "status":
             stage = "authenticated encrypted volume status"
             return 0 if check_volumes(talosctl, bundle, args.ram_root) else 1
-        if args.action in cluster_actions:
+        if args.action in CLUSTER_ACTIONS:
             stage = f"authenticated {args.action}"
+            if args.action == "reboot":
+                stage += ". Check the console and run smoke-test before retrying"
             run_cluster_action(talosctl, bundle, args.ram_root, args.action)
             return 0
         stage = "in-memory configuration generation and strict validation"

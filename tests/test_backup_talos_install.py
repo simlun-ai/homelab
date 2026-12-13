@@ -172,16 +172,20 @@ class BackupInstallTargetTests(unittest.TestCase):
                 install.check_install_target("/talosctl", MACHINE)
         query.assert_called_once_with("/talosctl", "systeminformation")
 
-    def test_bootstrap_rejects_a_different_authenticated_node(self) -> None:
+    def test_bootstrap_and_reboot_reject_a_different_authenticated_node(self) -> None:
         with (
             patch.object(install, "issue_client", return_value=b"test-client"),
             patch.object(install.bootstrap, "capture_bundle", return_value=SYSTEM_INFO),
             patch.object(install.subprocess, "run") as run,
         ):
-            with self.assertRaisesRegex(ValueError, "verified Backup UUID"):
-                install.run_cluster_action(
-                    "/talosctl", b"test-identity", Path("/dev/shm"), "bootstrap"
-                )
+            for action in ("bootstrap", "reboot"):
+                with (
+                    self.subTest(action=action),
+                    self.assertRaisesRegex(ValueError, "verified Backup UUID"),
+                ):
+                    install.run_cluster_action(
+                        "/talosctl", b"test-identity", Path("/dev/shm"), action
+                    )
         run.assert_not_called()
 
     def test_bootstrap_targets_only_the_enrolled_node(self) -> None:
@@ -199,6 +203,32 @@ class BackupInstallTargetTests(unittest.TestCase):
             args[-5:],
             ["--nodes", install.NODE, "--endpoints", install.NODE, "bootstrap"],
         )
+
+    def test_reboot_waits_for_a_fresh_boot_of_the_enrolled_node(self) -> None:
+        with (
+            patch.object(install, "NODE_UUID", UUID),
+            patch.object(install, "issue_client", return_value=b"test-client"),
+            patch.object(install.bootstrap, "capture_bundle", return_value=SYSTEM_INFO),
+            patch.object(install.subprocess, "run") as run,
+        ):
+            install.run_cluster_action(
+                "/talosctl", b"test-identity", Path("/dev/shm"), "reboot"
+            )
+        args = run.call_args.args[0]
+        self.assertEqual(
+            args[-8:],
+            [
+                "--nodes",
+                install.NODE,
+                "--endpoints",
+                install.NODE,
+                "reboot",
+                "--mode=powercycle",
+                "--wait",
+                "--timeout=20m",
+            ],
+        )
+        self.assertTrue(run.call_args.kwargs["check"])
 
     def test_wipes_only_assigned_partitions_and_disks_in_order(self) -> None:
         partition_report = b"""metadata: {id: sdb}
