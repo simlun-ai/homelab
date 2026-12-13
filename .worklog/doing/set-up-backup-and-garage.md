@@ -5,8 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Review the [Traefik plan](../../docs/installation/03-backup.md#install-and-verify-backup-traefik)
-for the `traefik` namespace and the shared Traefik release.
+Verify and publish the updated encrypted `backup-infrastructure.tfstate`
+after the [Traefik deployment](../../docs/installation/03-backup.md#install-and-verify-backup-traefik).
+Then configure and verify the UniFi record for `s3.k8s-aux.simlun.se`.
 
 ## Plan
 
@@ -38,7 +39,8 @@ Update this checklist as results and operator decisions change the work.
 - [x] Verify and publish the updated encrypted infrastructure state after the MetalLB retry.
 - [x] Review MetalLB webhook readiness on first install for Trust and Backup.
 - [x] Configure Traefik in Backup’s infrastructure root with a shared HTTPS address.
-- [ ] Review and apply Traefik, verify LAN reachability and publish encrypted state.
+- [x] Review and apply Traefik and verify LAN reachability.
+- [ ] Verify and publish the encrypted Backup infrastructure state after deploying Traefik.
 - [ ] Configure local DNS and authorized network access for the Garage endpoint.
 - [ ] Provision separate Garage administration and RPC secrets and scoped S3 credentials.
 - [ ] Deploy Garage through Backup's OpenTofu workload root. Verify its mounts, encryption inheritance, service readiness, and persistence of metadata and objects.
@@ -143,7 +145,11 @@ The MetalLB readiness check uses a ping while the webhook starts
 asynchronously. Keep the documented replan and retry procedure for first
 install. Traefik is configured for TCP 443 on `10.10.0.210`. Workloads opt
 in with `spec.ingressClassName: traefik` and own their namespaces, routes
-and TLS Secrets. Garage is the first planned consumer. Live verification is pending.
+and TLS Secrets. Garage is the first planned consumer.
+
+OpenTofu created the Traefik namespace and Helm release with no other
+changes. All 11 smoke checks passed, and the operator workstation connected
+to `10.10.0.210:443` over TCP. Garage routing and TLS verification are pending.
 
 ## Sources
 

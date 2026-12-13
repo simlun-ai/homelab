@@ -507,8 +507,8 @@ Backup's infrastructure root uses [the shared MetalLB chart pin](../../clusters/
 and native Layer 2 speaker configuration. The speaker can advertise from
 `backup-cp1` with its control-plane load-balancer exclusion label. The
 `backup-services` pool reserves `10.10.0.210–10.10.0.219` on VLAN 10
-with automatic allocation disabled. The planned Traefik Service will
-explicitly request `10.10.0.210` for shared HTTPS ingress.
+with automatic allocation disabled. The Traefik Service
+explicitly requests `10.10.0.210` for shared HTTPS ingress.
 
 From the operator workstation, preview the infrastructure changes.
 
@@ -574,6 +574,10 @@ Service port. The connection test checks LAN reachability. Verify and
 publish the updated encrypted state using the [LocalPV procedure](#install-and-verify-backup-zfs-localpv).
 Verify the certificate and S3 traffic after the Garage route and TLS
 Secret are deployed.
+
+OpenTofu created the namespace and installed Traefik chart 43.2.0. All
+11 smoke checks passed, including the IngressClass and Service checks.
+The operator workstation connected to `10.10.0.210` on TCP port 443.
 
 ## Reconcile the running Talos configuration
 
