@@ -22,12 +22,14 @@ showed both whole disks with empty signature fields and no child partitions.
 The first v1.14.8 ZFS-enabled boot waited on `ext-zfs-service`. The upgrade
 client reconnected, verified the booted image and encrypted OS mirror, and
 wrote the reinstall record. All Kubernetes health checks passed.
+On 2026-12-13, Talos confirmed the ZFS module document was already
+present. All seven smoke checks passed, including the live ZFS module.
 
 ## Next step
 
-Ensure the [ZFS kernel module configuration](../../docs/installation/03-backup.md#recover-a-boot-waiting-on-the-zfs-service)
-is persisted on the running node and verify the loaded module with
-`smoke-test`. Then prepare key enrollment for the encrypted mirror.
+[Enroll and independently verify the `backup-data` root key](../../docs/installation/03-backup.md#enroll-the-backup-zfs-key).
+Publish its wrapped record and update the parent pointer before delivering
+the key to Backup and commissioning the mirror.
 
 ## Expected follow-ups
 

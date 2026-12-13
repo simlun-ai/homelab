@@ -121,14 +121,7 @@ iso-write:
 	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --write-iso="$$DEVICE" \
 	  --arch arm64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/trust-cp1-early-network.schematic.yaml"
 
-.PHONY: zfs-key-enroll zfs-key-verify
-zfs-key-enroll:
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_zfs_key.py" enroll \
-	  --wrap "$(HSM_VENV)/bin/homelab-wrap" --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
-
-zfs-key-verify:
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_zfs_key.py" verify \
-	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
+include $(SCOPE)/../common/zfs-key.mk
 
 .PHONY: zfs-key-install
 zfs-key-install: check-tools

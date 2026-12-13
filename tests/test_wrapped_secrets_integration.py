@@ -14,6 +14,8 @@ from cryptography.exceptions import InvalidTag
 from homelab_secrets import wrapping
 from homelab_secrets.cli import FAKE_ROOT, fake_responder
 
+import trust_zfs_key
+import zfs_key
 from homelab import coordinator_password as passwords
 from homelab import coordinator_ssh as ssh
 from submodule_fixture import prepare_store
@@ -76,6 +78,24 @@ class WrappedSecretsIntegrationTests(unittest.TestCase):
                         ),
                         plaintext,
                     )
+
+    def test_zfs_key_contexts_match_manifest_and_preserve_trust(self) -> None:
+        trust = zfs_key.key_for("trust")
+        backup = zfs_key.key_for("backup")
+        for key in (trust, backup):
+            with self.subTest(key_id=key.key_id):
+                self.assertIn(
+                    {
+                        "key_id": key.key_id,
+                        "root_key": "golden-1",
+                        "file": str(key.record.relative_to(zfs_key.ROOT / "secrets")),
+                    },
+                    self.manifest,
+                )
+        self.assertNotEqual(trust.record, backup.record)
+        self.assertNotEqual(trust.key_id, backup.key_id)
+        self.assertEqual(trust_zfs_key.RECORD, trust.record)
+        self.assertEqual(trust_zfs_key.KEY_ID, trust.key_id)
 
     def test_wrong_context_and_malformed_record_fail_before_response(self) -> None:
         key_id = self.manifest[0]["key_id"]

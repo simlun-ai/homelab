@@ -26,7 +26,8 @@ help:
 	  'cluster-health: check Backup Kubernetes readiness' \
 	  'storage-inventory: list live disk IDs, volume signatures, and Talos extensions' \
 	  'storage-wipe: erase signatures on the two assigned Seagate disks' \
-	  'zfs-module-apply: configure Talos to load the ZFS kernel module'
+	  'zfs-module-apply: configure Talos to load the ZFS kernel module' \
+	  'zfs-key-enroll / zfs-key-verify: enroll or verify the wrapped Backup ZFS key'
 tools:
 	@$(PYTHON) -I -B $(TOOLING) install --tool talosctl --scope "$(SCOPE)"
 check-tools:
@@ -83,3 +84,4 @@ secrets-init install-config-validate install-config-apply install-status bootstr
 	  --ram-root "$(RAM_ROOT)"
 
 include $(SCOPE)/../common/upgrade.mk
+include $(SCOPE)/../common/zfs-key.mk

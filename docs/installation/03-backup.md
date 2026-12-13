@@ -292,6 +292,30 @@ Once cluster health passes, check whether the original upgrade recorded
 to verify the running image and record it. If the patch cannot reach the
 Talos API, capture the console and command output before another reboot.
 
+**Result (2026-12-13):** Talos reported that the module patch matched the
+running configuration. All seven Backup smoke checks passed, including the
+live ZFS kernel module.
+
+## Enroll the Backup ZFS key
+
+The planned `backup-data` mirror uses one raw 32-byte key for its encrypted
+root dataset, following Trust's key enrollment workflow. [OpenZFS key format](https://openzfs.github.io/openzfs-docs/man/master/7/zfsprops.7.html#keyformat)
+
+On the operator workstation, prepare the [private wrapped-record checkout](../security/encrypted-record-storage.md)
+on its up-to-date `main` branch. Run enrollment from the homelab root.
+
+```zsh
+make -C clusters/backup zfs-key-enroll
+```
+
+Touch the YubiKey when prompted for wrapping and for independent recovery.
+The helper compares the recovered bytes with the generated key in memory
+and writes the wrapped record to `secrets/wrapped/backup-data-zfs-r1.json`.
+If the record already exists or enrollment was interrupted after writing
+it, recover the same record with `make -C clusters/backup zfs-key-verify`.
+Commit and push the private record and update the parent pointer before
+delivering the key to Backup.
+
 ## Upgrade Talos
 
 Use the [shared Talos upgrade runbook](../../runbooks/talos-upgrade.md).
