@@ -578,6 +578,8 @@ Secret are deployed.
 OpenTofu created the namespace and installed Traefik chart 43.2.0. All
 11 smoke checks passed, including the IngressClass and Service checks.
 The operator workstation connected to `10.10.0.210` on TCP port 443.
+The operator verified the encrypted state envelope and published serial 7
+to the private state repository.
 
 ## Reconcile the running Talos configuration
 

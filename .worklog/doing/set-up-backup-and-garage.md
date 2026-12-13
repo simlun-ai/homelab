@@ -5,9 +5,8 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Verify and publish the updated encrypted `backup-infrastructure.tfstate`
-after the [Traefik deployment](../../docs/installation/03-backup.md#install-and-verify-backup-traefik).
-Then configure and verify the UniFi record for `s3.k8s-aux.simlun.se`.
+Configure the local UniFi A record for `s3.k8s-aux.simlun.se` and verify
+that the gateway and operator workstation resolve it to `10.10.0.210`.
 
 ## Plan
 
@@ -40,7 +39,7 @@ Update this checklist as results and operator decisions change the work.
 - [x] Review MetalLB webhook readiness on first install for Trust and Backup.
 - [x] Configure Traefik in Backup’s infrastructure root with a shared HTTPS address.
 - [x] Review and apply Traefik and verify LAN reachability.
-- [ ] Verify and publish the encrypted Backup infrastructure state after deploying Traefik.
+- [x] Verify and publish the encrypted Backup infrastructure state after deploying Traefik.
 - [ ] Configure local DNS and authorized network access for the Garage endpoint.
 - [ ] Provision separate Garage administration and RPC secrets and scoped S3 credentials.
 - [ ] Deploy Garage through Backup's OpenTofu workload root. Verify its mounts, encryption inheritance, service readiness, and persistence of metadata and objects.
@@ -150,6 +149,9 @@ and TLS Secrets. Garage is the first planned consumer.
 OpenTofu created the Traefik namespace and Helm release with no other
 changes. All 11 smoke checks passed, and the operator workstation connected
 to `10.10.0.210:443` over TCP. Garage routing and TLS verification are pending.
+The operator verified the encrypted envelope for `backup-infrastructure.tfstate`
+at serial 7 and published it to the private state repository's `main` branch
+in commit `5aa443d91ee18b5b76cb542d2e820354490d2a09`.
 
 ## Sources
 
