@@ -17,7 +17,7 @@ Independent, single-node foundation. All other clusters depend on its services. 
 | Observability | Metrics will go to [Pi's monitoring stack](#central-monitoring). |
 | Secrets | OpenBao for application/service secrets and Transit-backed disk-key wrapping through the deployed Backup Talos KMS adapter. |
 | Image registry | [Zot](installation/trust-zot.md) is deployed on Trust's encrypted ZFS data mirror and serves the ARM64 KMS adapter. |
-| Certificates | [cert-manager with Let's Encrypt and Cloudflare DNS-01](installation/trust-cert-manager.md) is installed in Trust infrastructure, with both issuers ready and staging DNS-01 issuance verified. Cross-cluster delivery is planned through the [certificate factory](#certificate-factory). |
+| Certificates | [cert-manager with Let's Encrypt and Cloudflare DNS-01](installation/trust-cert-manager.md) is installed in Trust infrastructure, with both issuers ready and staging DNS-01 issuance verified. The [certificate factory](#certificate-factory) published the production Garage certificate to OpenBao. |
 
 Trust Kubernetes hosts the [Backup Talos KMS adapter](installation/trust-talos-kms.md).
 Separate [adapters](security/security.md#talos-kms-adapter) for Pi and Metal
@@ -32,8 +32,9 @@ OpenBao storage, backups, and recovery are specified in [backup-and-restore.md](
 
 ### Certificate factory
 
-Trust is the central DNS-01 certificate issuer for the homelab. Publishing to
-OpenBao is [verified with a staging certificate](installation/trust-cert-manager.md#cross-cluster-certificate-delivery).
+Trust is the central DNS-01 certificate issuer for the homelab. Trust
+[verified production publication](installation/trust-cert-manager.md#first-production-publication)
+for `s3.k8s-aux.simlun.se` on 2026-12-13.
 For each certificate needed in another cluster:
 
 1. A cert-manager `Certificate` in Trust requests issuance through the shared
@@ -50,15 +51,13 @@ HTTPS certificate comes directly from cert-manager in Trust so that bringing
 up OpenBao does not depend on reading from it. The coordinator KMS certificate
 continues to use its independent [Certbot flow](installation/trust-kms-cloudflare.md).
 
-The delivery rollout will define OpenBao paths and access policies so that
-each consumer can read only the certificate material it needs. For Garage,
-verify initial delivery and that a renewal reaches Backup and is served by the
-HTTPS endpoint. ESO and OpenBao are running on Trust. Garage's consumer-side
-configuration and reload behavior are part of the Backup rollout.
+The Garage publisher has its own role scoped to `workload-kv/backup/garage/tls`.
+Backup still needs read-only access to this entry. Verify both initial
+delivery and the first renewal at the Traefik HTTPS endpoint.
 
 ## Backup
 
-Single-node cluster on the [Lenovo ThinkCentre M93p Tiny](inventory.md#backup). Its installed RAID1 OS mirror passed the [encrypted boot check after Trust recovery](installation/03-backup.md#verify-backup-kms-after-trust-recovery). [Kubernetes bootstrap and readiness](installation/03-backup.md#bootstrap-kubernetes) passed on 2026-12-11. The [encrypted `backup-data` ZFS mirror](installation/03-backup.md#verify-the-backup-data-mirror-after-reboot) imported and unlocked automatically after reboot on 2026-12-13. [ZFS LocalPV](installation/03-backup.md#install-and-verify-backup-zfs-localpv) is ready with a retained StorageClass backed by `backup-data`. Garage is planned to use separate filesystems for metadata and objects through that class. The shared [Traefik ingress](installation/03-backup.md#install-and-verify-backup-traefik) is reachable from the operator workstation on TCP port 443 at `10.10.0.210`. Garage will be the first consumer at `s3.k8s-aux.simlun.se`. Its HTTPS certificate will come from Trust's [certificate factory](#certificate-factory). Backup clients and backup-data retention schedules remain TBD. [Garage storage design](installation/03-backup.md#garage-storage-design) · [Backup coverage](backup-and-restore.md#other-backup-coverage)
+Single-node cluster on the [Lenovo ThinkCentre M93p Tiny](inventory.md#backup). Its installed RAID1 OS mirror passed the [encrypted boot check after Trust recovery](installation/03-backup.md#verify-backup-kms-after-trust-recovery). [Kubernetes bootstrap and readiness](installation/03-backup.md#bootstrap-kubernetes) passed on 2026-12-11. The [encrypted `backup-data` ZFS mirror](installation/03-backup.md#verify-the-backup-data-mirror-after-reboot) imported and unlocked automatically after reboot on 2026-12-13. [ZFS LocalPV](installation/03-backup.md#install-and-verify-backup-zfs-localpv) is ready with a retained StorageClass backed by `backup-data`. Garage is planned to use separate filesystems for metadata and objects through that class. The shared [Traefik ingress](installation/03-backup.md#install-and-verify-backup-traefik) is reachable from the operator workstation on TCP port 443 at `10.10.0.210`. Garage will be the first consumer at `s3.k8s-aux.simlun.se`. Trust's [certificate factory](#certificate-factory) has published its HTTPS certificate. Delivery to Backup is pending. Backup clients and backup-data retention schedules remain TBD. [Garage storage design](installation/03-backup.md#garage-storage-design) · [Backup coverage](backup-and-restore.md#other-backup-coverage)
 
 ## Shared infrastructure
 

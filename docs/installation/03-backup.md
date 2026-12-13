@@ -585,10 +585,12 @@ to the private state repository.
 
 Point the local UniFi A record for `s3.k8s-aux.simlun.se` at `10.10.0.210`.
 The gateway resolver and workstation returned that address, and TCP 443
-connected by hostname from the workstation. Follow the
-[Trust publisher procedure](trust-cert-manager.md#publish-the-garage-certificate)
-before configuring Backup ESO. Verify HTTPS separately once the Garage
-Ingress and local TLS Secret are in place.
+connected by hostname from the workstation.
+
+Trust [published the production certificate](trust-cert-manager.md#first-production-publication)
+to `workload-kv/backup/garage/tls` on 2026-12-13. Backup still needs ESO
+to read that entry and maintain a local TLS Secret. Once the Garage
+Ingress references it, verify the chain and hostname served by Traefik.
 
 ## Reconcile the running Talos configuration
 

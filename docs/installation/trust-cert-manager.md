@@ -209,6 +209,15 @@ ESO checks every five minutes and writes both TLS fields together under
 in place. Retire the entry and access explicitly when decommissioning.
 Verify the served chain and renewal separately through Backup's Ingress.
 
+### First production publication
+
+On 2026-12-13 Let's Encrypt verified `s3.k8s-aux.simlun.se` via DNS-01.
+The first smoke checks ran during issuance and reconciliation. The
+PushSecret initially reported `could not get source secret` while cert-manager
+was creating `endpoint-tls`. ESO reported `Ready=True` and `Synced` for
+`backup/garage/tls` 2 minutes and 7 seconds after PushSecret creation.
+All 24 Trust checks then passed without a reapply.
+
 ## OpenBao network prerequisites
 
 OpenBao's future workload root will own its `Certificate` for

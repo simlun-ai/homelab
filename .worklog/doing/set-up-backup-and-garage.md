@@ -5,9 +5,8 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Review the Trust workload plan for the `cert-backup-garage` namespace and
-Helm release. Reconcile OpenBao access before applying, then check issuance
-and publication on Trust before adding the Backup consumer.
+Plan Backup's ESO deployment and read-only access to the Garage TLS entry.
+Review how Backup will authenticate to Trust before implementing the consumer.
 
 ## Plan
 
@@ -49,9 +48,10 @@ Update this checklist as results and operator decisions change the work.
 ### Certificate delivery and acceptance
 
 - [x] Drive Trust certificate publishers, isolated OpenBao roles and smoke checks from a shared inventory. Garage is the first entry.
-- [ ] Review the Trust workload plan, bootstrap publisher access, apply and publish encrypted workload state.
-- [ ] Issue the Garage certificate on Trust and publish it to its scoped OpenBao path through the certificate factory.
-- [ ] Configure Backup's ESO access and TLS Secret. Verify the certificate served by Garage's HTTPS endpoint.
+- [x] Review the Trust workload plan, bootstrap publisher access, apply and publish encrypted workload state.
+- [x] Issue the Garage certificate on Trust and publish it to its scoped OpenBao path through the certificate factory.
+- [ ] Configure Backup ESO with read-only access to the Garage entry and verify the local TLS Secret.
+- [ ] Verify the production certificate served by Traefik for Garage's HTTPS endpoint.
 - [ ] Use a disposable bucket and scoped S3 credentials to upload and read back test data over HTTPS before using Garage for persistent Pi workloads.
 - [ ] Verify on the first renewal that the replacement certificate reaches Backup and Garage serves it on the live endpoint.
 
@@ -160,6 +160,17 @@ in commit `5aa443d91ee18b5b76cb542d2e820354490d2a09`.
 The gateway resolver and workstation both returned `10.10.0.210` for
 `s3.k8s-aux.simlun.se`. The workstation reached TCP 443 by hostname.
 TLS and S3 requests remain unverified.
+
+### Trust certificate publication
+
+On 2026-12-13 the operator reconciled OpenBao publisher access. Trust
+OpenTofu created only the `cert-backup-garage` namespace and Helm release.
+Let's Encrypt validated `s3.k8s-aux.simlun.se` via DNS-01 and issued the
+production certificate. ESO reported synchronization to
+`workload-kv/backup/garage/tls` at 23:43:41 UTC. All 24 Trust checks passed.
+The operator verified the encrypted `trust-workload.tfstate` envelope at
+serial 21 and pushed commit `83c482f1b77da6c4a022e3a20e2fd1fb809363ee`
+to `main` in `homelab-opentofu-state`.
 
 ## Sources
 

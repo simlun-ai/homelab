@@ -16,7 +16,9 @@ See the [hardware inventory](../inventory.md#trust) and the
   [Zot](trust-zot.md), [the Backup KMS adapter](trust-talos-kms.md), and
   [Headlamp](trust-headlamp.md). Headlamp node metrics were verified on
   2026-11-28. The [staging certificate publication check](trust-cert-manager.md#cross-cluster-certificate-delivery)
-  advanced the OpenBao KV entry after reissuance.
+  advanced the OpenBao KV entry after reissuance. On 2026-12-13 Trust
+  [published the production Garage certificate](trust-cert-manager.md#first-production-publication)
+  to OpenBao and passed all 24 smoke checks.
 - The manual R2 backup and isolated Raft restore passed on 2026-11-22.
   The [clean reinstall](#clean-reinstall-and-openbao-recovery) restored
   production OpenBao from a scheduled backup on 2026-12-08. Both CronJobs
