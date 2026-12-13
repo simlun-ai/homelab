@@ -3,9 +3,9 @@
 The first milestone was a cold boot of `backup-cp1` with encrypted `STATE` and
 `EPHEMERAL` unlocked through [Trust's KMS adapter](trust-talos-kms.md).
 The [post-recovery KMS check](#verify-backup-kms-after-trust-recovery) passed.
-Kubernetes is bootstrapped and healthy. The delivered ZFS key is verified.
-[Create the encrypted data mirror](#create-the-encrypted-backup-data-mirror)
-before deploying workloads.
+Kubernetes is bootstrapped and healthy. The [encrypted data mirror](#create-the-encrypted-backup-data-mirror)
+is online and unlocked. Pool import and key availability after reboot remain
+to be verified before deploying workloads.
 
 ## Review and validate the config
 
@@ -149,12 +149,25 @@ make -C clusters/backup smoke-test
 ```
 
 The read-only checks report pass or fail individually, including the health
-and encryption of `backup-data` once the pool is commissioned.
+and encryption of `backup-data`.
 
 **Result (2026-12-11):** All six checks passed on the post-recovery boot.
 The authenticated hardware UUID, running Talos version, and boot schematic
 matched the install record. The OS RAID1 mirror was healthy, and both
 encrypted system volumes were ready.
+
+## Inspect ZFS storage
+
+Run the read-only report from the operator workstation and touch the
+YubiKey when prompted for the Backup Talos identity.
+
+```zsh
+make -C clusters/backup zfs-status
+```
+
+This uses the [same report as Trust](02-trust.md#inspect-zfs-storage) and
+queries all imported pools on Backup. It prints raw OpenZFS output first,
+then summarizes pool health and capacity, filesystems, volumes, and snapshots.
 
 ## Bootstrap Kubernetes
 
@@ -368,6 +381,10 @@ If the creation command is interrupted, run the smoke test and inspect
 `storage-inventory` before retrying. Existing disks after an OS reinstall
 need the original pool imported and unlocked with the original wrapped key.
 Pool import and key availability after reboot need separate verification.
+
+**Result (2026-12-13)** The target verified `backup-data` was online on both
+Seagates with its encryption key available. All eight Backup smoke checks
+passed on the same boot.
 
 ## Upgrade Talos
 

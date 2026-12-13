@@ -43,6 +43,22 @@ make -C clusters/trust smoke-test
 The read-only checks report pass or fail individually. A nonzero exit status
 means at least one check failed.
 
+## Inspect ZFS storage
+
+Run the read-only report from the operator workstation and touch the
+YubiKey when prompted for the Trust Talos identity.
+
+```zsh
+make -C clusters/trust zfs-status
+```
+
+The report prints each OpenZFS command and its raw output, then summarizes
+all imported pools, including health, capacity, and scrub or resilver status.
+It also lists filesystems and volumes with their space usage and key status,
+and shows the snapshot count and newest snapshot per dataset in UTC.
+[OpenZFS pool status](https://openzfs.github.io/openzfs-docs/man/master/8/zpool-status.8.html)
+[OpenZFS dataset and snapshot listing](https://openzfs.github.io/openzfs-docs/man/master/8/zfs-list.8.html)
+
 ## Trust Pi rebuild checklist
 
 | Situation | Recovery path |

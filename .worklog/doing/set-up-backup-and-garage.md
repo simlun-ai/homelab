@@ -31,16 +31,21 @@ On 2026-12-13, the [key delivery](../../docs/installation/03-backup.md#install-t
 verified the node copy matches the wrapped key, is root-owned with mode
 `0600`, and resides on encrypted `EPHEMERAL`. The temporary namespace was
 removed.
+On 2026-12-13, the [encrypted `backup-data` mirror](../../docs/installation/03-backup.md#create-the-encrypted-backup-data-mirror)
+was commissioned on both Seagates and reported its key available. All
+eight Backup smoke checks passed on the same boot.
+
+Trust and Backup now share a read-only [ZFS status report](../../docs/installation/03-backup.md#inspect-zfs-storage)
+for pool health, capacity, datasets, and snapshots. Live report output is
+pending operator verification.
 
 ## Next step
 
-[Create and verify the encrypted `backup-data` mirror](../../docs/installation/03-backup.md#create-the-encrypted-backup-data-mirror)
-with the manual target. The target checks the two blank Seagates before
-creation. The live creation and updated smoke test are pending.
+When the operator resumes commissioning, verify that Backup automatically
+imports the pool and makes the key available after a controlled reboot.
 
 ## Expected follow-ups
 
-- Verify the pool is imported and its key available after a reboot.
 - Deploy and verify Garage before Pi workloads start accumulating data you
   want to keep. Use disposable data to test S3 upload and readback. Verify
   initial delivery from Trust's certificate factory. At the first renewal,

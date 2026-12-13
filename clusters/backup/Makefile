@@ -30,6 +30,7 @@ help:
 	  'zfs-module-apply: configure Talos to load the ZFS kernel module' \
 	  'zfs-key-enroll / zfs-key-verify: enroll or verify the wrapped Backup ZFS key' \
 	  'zfs-key-install: deliver the enrolled key to encrypted EPHEMERAL' \
+	  'zfs-status: report pool health, capacity, datasets, and snapshots' \
 	  'zfs-pool-create: manually commission the encrypted data mirror on the two blank Seagates'
 tools:
 	@$(PYTHON) -I -B $(TOOLING) install --tool talosctl --scope "$(SCOPE)"
@@ -93,4 +94,4 @@ secrets-init install-config-validate install-config-apply install-status bootstr
 	  --ram-root "$(RAM_ROOT)"
 
 include $(SCOPE)/../common/upgrade.mk
-include $(SCOPE)/../common/zfs-key.mk
+include $(SCOPE)/../common/zfs.mk

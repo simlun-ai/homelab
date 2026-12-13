@@ -26,6 +26,7 @@ help:
 	  'scheduling-preview / scheduling-apply: preview or apply the Trust node taint patch' \
 	  'zfs-key-enroll / zfs-key-verify: enroll or verify the wrapped Trust ZFS key' \
 	  'zfs-key-install: deliver the enrolled key to encrypted EPHEMERAL' \
+	  'zfs-status: report pool health, capacity, datasets, and snapshots' \
 	  'tofu-tools: acquire pinned OpenTofu for the Trust infrastructure root' \
 	  'tofu-key-enroll / tofu-key-verify: enroll or verify the wrapped state key' \
 	  'tofu-validate / tofu-plan / tofu-apply: validate or operate Trust infrastructure' \
@@ -121,7 +122,7 @@ iso-write:
 	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --write-iso="$$DEVICE" \
 	  --arch arm64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/trust-cp1-early-network.schematic.yaml"
 
-include $(SCOPE)/../common/zfs-key.mk
+include $(SCOPE)/../common/zfs.mk
 
 .PHONY: tofu-tools tofu-key-enroll tofu-key-verify tofu-validate tofu-plan tofu-apply tofu-check
 tofu-tools:
