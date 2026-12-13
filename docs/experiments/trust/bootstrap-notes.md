@@ -795,7 +795,7 @@ container exposes the host under `/host`, so the check needs only the Talos
 admin identity and a pinned debug image.
 
 The following command uses the current Trust Talos credentials and the
-pinned image referenced by `scripts/trust_zfs_key_install.py` as
+pinned maintenance image in Trust's [versions file](../../../clusters/trust/versions.yaml) as
 `debug_image`. Keep the input stream open through command completion when
 calling it from a non-interactive wrapper.
 

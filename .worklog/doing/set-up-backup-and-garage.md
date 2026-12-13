@@ -30,9 +30,9 @@ record at `cb9b9f3`, and the parent pins that commit.
 
 ## Next step
 
-Deliver the enrolled `backup-data` root key to a root-only file on
-Backup's encrypted `EPHEMERAL`. Reuse Trust's key delivery workflow and
-verify the destination before commissioning the mirror.
+[Deliver the enrolled `backup-data` root key](../../docs/installation/03-backup.md#install-the-backup-zfs-key)
+to a root-only file on Backup's encrypted `EPHEMERAL` using the shared
+Trust and Backup workflow. Live delivery and verification are pending.
 
 ## Expected follow-ups
 

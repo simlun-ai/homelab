@@ -4,3 +4,10 @@ url = "https://github.com/siderolabs/talos/releases/download/{version}/talosctl-
 [talosctl.sha256]
 amd64 = "cb13f4841d9c41763bf5e95a8a069bfac5d5e914bb99d4d0f3d53ce3b63a7ece"
 arm64 = "8ccbb38dce92262f72f1f520b19c64c1f74cae9f21e3419f86aaf170cb0083b0"
+
+# SHA-256 digests are from dl.k8s.io for the pinned kubectl release.
+[kubectl]
+url = "https://dl.k8s.io/release/{version}/bin/linux/{arch}/kubectl"
+[kubectl.sha256]
+amd64 = "65691ff77eb6fa44c908b77a1082c9f092c3b9733b5cefabec0d1104890e21a8"
+arm64 = "ff749f4b78d9c4f1ec87307df9b50119ed819e2094aa9810cb9acffc3286c8c7"

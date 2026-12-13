@@ -1,4 +1,4 @@
-"""Receive a Trust ZFS key on the node via kubectl exec stdin."""
+"""Receive a ZFS key on the node via kubectl exec stdin."""
 
 import ctypes
 import hmac
@@ -14,7 +14,7 @@ NAME = "data.key"
 KEY_BYTES = 32
 
 
-def check_mount(fd: int) -> None:
+def check_mount(fd: int, scope: str) -> None:
     info = os.fstat(fd)
     device = f"{os.major(info.st_dev)}:{os.minor(info.st_dev)}"
     dm_uuid = Path(f"/sys/dev/block/{device}/dm/uuid").read_text().strip()
@@ -24,7 +24,7 @@ def check_mount(fd: int) -> None:
         raise ValueError("Key directory is not on encrypted EPHEMERAL")
     for line in Path("/proc/self/mountinfo").read_text().splitlines():
         fields = line.split()
-        if fields[2:5] == [device, "/lib/trust-zfs/keys", str(MOUNT)]:
+        if fields[2:5] == [device, f"/lib/{scope}-zfs/keys", str(MOUNT)]:
             break
     else:
         raise ValueError("Key directory is not the intended EPHEMERAL mount")
@@ -79,6 +79,11 @@ def install(fd: int, key: bytes) -> None:
 
 def main() -> int:
     try:
+        if len(sys.argv) != 3 or sys.argv[1] not in ("check", "install"):
+            raise ValueError("Unexpected action")
+        action, scope = sys.argv[1:]
+        if scope not in ("trust", "backup"):
+            raise ValueError("Unexpected key scope")
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         if ctypes.CDLL(None).prctl(4, 0, 0, 0, 0) != 0:
             raise ValueError("Could not disable process dumping")
@@ -86,14 +91,12 @@ def main() -> int:
             raise ValueError("Node swap is enabled")
         fd = os.open(MOUNT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
-            check_mount(fd)
-            if sys.argv[1:] == ["install"]:
+            check_mount(fd, scope)
+            if action == "install":
                 install(fd, sys.stdin.buffer.read(KEY_BYTES + 1))
                 print("PASS: root-only ZFS key verified on encrypted EPHEMERAL.")
-            elif sys.argv[1:] == ["check"]:
-                print("PASS: key destination is on encrypted EPHEMERAL.")
             else:
-                raise ValueError("Unexpected action")
+                print("PASS: key destination is on encrypted EPHEMERAL.")
         finally:
             os.close(fd)
     except (OSError, ValueError):

@@ -123,12 +123,6 @@ iso-write:
 
 include $(SCOPE)/../common/zfs-key.mk
 
-.PHONY: zfs-key-install
-zfs-key-install: check-tools
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_zfs_key_install.py" \
-	  --talosctl "$(SCOPE)/bin/talosctl" --kubectl "$(SCOPE)/bin/kubectl" \
-	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
-
 .PHONY: tofu-tools tofu-key-enroll tofu-key-verify tofu-validate tofu-plan tofu-apply tofu-check
 tofu-tools:
 	@$(PYTHON) -I -B "$(SCOPE)/tooling.py" install --tool tofu

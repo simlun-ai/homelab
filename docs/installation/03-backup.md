@@ -15,8 +15,8 @@ members and targets the named array for installation. Review the live Talos
 disk identities against the patch before installing. The two Seagate drives
 are reserved for the manually managed data mirror.
 
-From the operator workstation, install the checksum-verified Backup
-`talosctl` and validate the complete configuration shape offline:
+From the operator workstation, install Backup's checksum-verified
+`talosctl` and `kubectl`, then validate the configuration offline:
 
 ```sh
 make -C clusters/backup tools
@@ -315,6 +315,30 @@ If the record already exists or enrollment was interrupted after writing
 it, recover the same record with `make -C clusters/backup zfs-key-verify`.
 Commit and push the private record and update the parent pointer before
 delivering the key to Backup.
+
+## Install the Backup ZFS key
+
+With `backup-cp1` ready and the wrapped record available at the parent pin,
+run this from the operator workstation.
+
+```zsh
+make -C clusters/backup tools &&
+  make -C clusters/backup zfs-key-install
+```
+
+Touch the YubiKey for the Talos identity and for the enrolled ZFS key.
+The same helper used by Trust runs a temporary receiver pod on
+`backup-cp1` with access to `/var/lib/backup-zfs/keys`. Before recovering
+the key, it checks that the directory is on encrypted `EPHEMERAL`. The key
+travels over authenticated Kubernetes exec stdin. The receiver verifies
+`data.key` is root-owned, mode `0600`, and matches the wrapped key. The
+helper deletes the temporary namespace when it finishes.
+[Kubernetes exec reference](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_exec/)
+
+Expect `PASS: root-only ZFS key verified on encrypted EPHEMERAL.` and
+namespace deletion. After an interruption, inspect the temporary
+`backup-zfs-key-*` namespace. Repeating the target verifies the existing
+file against the wrapped key.
 
 ## Upgrade Talos
 

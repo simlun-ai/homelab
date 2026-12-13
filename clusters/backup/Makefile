@@ -7,12 +7,13 @@ TOOLING := "$(SCOPE)/../common/tooling.py"
 TALOSCTL := "$(SCOPE)/bin/talosctl"
 KUBERNETES_VERSION := $(shell awk '/^kubernetes:$$/ {getline; print $$2}' "$(SCOPE)/versions.yaml")
 
-.PHONY: help tools check-tools validate schematic-id installer-image iso iso-write
+.PHONY: help tools check-tools check-kubectl validate schematic-id installer-image iso iso-write
 .PHONY: secrets-init install-config-validate install-config-apply install-status smoke-test bootstrap cluster-health storage-inventory storage-wipe
 .PHONY: zfs-module-apply
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
-	@printf '%s\n' 'tools / check-tools: install or verify the pinned Backup talosctl' \
+	@printf '%s\n' 'tools: install the pinned Backup talosctl and kubectl' \
+	  'check-tools / check-kubectl: verify the pinned Backup clients' \
 	  'validate: validate the public Backup install patch offline with disposable credentials' \
 	  'schematic-id SCHEMATIC=path: submit a public schematic and write its ID' \
 	  'installer-image SCHEMATIC=path: regenerate the ID and digest-only amd64 installer pin' \
@@ -27,11 +28,17 @@ help:
 	  'storage-inventory: list live disk IDs, volume signatures, and Talos extensions' \
 	  'storage-wipe: erase signatures on the two assigned Seagate disks' \
 	  'zfs-module-apply: configure Talos to load the ZFS kernel module' \
-	  'zfs-key-enroll / zfs-key-verify: enroll or verify the wrapped Backup ZFS key'
+	  'zfs-key-enroll / zfs-key-verify: enroll or verify the wrapped Backup ZFS key' \
+	  'zfs-key-install: deliver the enrolled key to encrypted EPHEMERAL'
 tools:
 	@$(PYTHON) -I -B $(TOOLING) install --tool talosctl --scope "$(SCOPE)"
+	@$(PYTHON) -I -B $(TOOLING) install --tool kubectl --scope "$(SCOPE)"
 check-tools:
 	@$(PYTHON) -I -B $(TOOLING) check --tool talosctl --scope "$(SCOPE)"
+check-kubectl:
+	@$(PYTHON) -I -B $(TOOLING) check --tool kubectl --scope "$(SCOPE)"
+
+zfs-key-install: check-kubectl
 
 smoke-test: check-tools
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/smoke-tests/run_backup_smoke_tests.py" \
