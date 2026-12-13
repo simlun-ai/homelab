@@ -5,10 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Run the full Talos configuration preview on `backup-cp1` using its
-committed rendered bundle. Review the reported drift before applying
-the configuration or proceeding to the
-[Backup ZFS LocalPV plan](../../docs/installation/03-backup.md#install-and-verify-backup-zfs-localpv).
+Run the [Backup ZFS LocalPV plan](../../docs/installation/03-backup.md#install-and-verify-backup-zfs-localpv).
+Review the proposed namespace, Helm release, and retained StorageClass
+before applying.
 
 ## Plan
 
@@ -30,7 +29,7 @@ Update this checklist as results and operator decisions change the work.
 
 - [x] Decide where Garage's metadata and object data will live on `backup-data`. Define how Kubernetes will mount and retain them. [Garage storage design](../../docs/installation/03-backup.md#garage-storage-design)
 - [x] Enroll the Backup infrastructure state key, verify independent recovery, and pin the private wrapped record.
-- [ ] Preview and reconcile the full Backup Talos configuration, including workload scheduling.
+- [x] Preview and reconcile the full Backup Talos configuration, including workload scheduling.
 - [ ] Review the OpenTofu plan and apply the LocalPV driver and retained StorageClass.
 - [ ] Verify the driver and StorageClass with the Backup smoke test and publish the encrypted infrastructure state.
 - [ ] Define Garage's client endpoint, DNS, and network exposure, along with scoped administrative and S3 credentials.
@@ -96,6 +95,12 @@ Backup's OpenTofu configuration validated with the locked providers and
 the pinned LocalPV chart. The operator wrapped the infrastructure state key
 and independently recovered it with the YubiKey. Private `main` contains
 the wrapped record at `0b93c74`, and the parent pins that commit.
+
+The operator previewed and applied the full rendered Talos configuration.
+The installer configuration was updated and the control-plane
+`NoSchedule` taint was removed. The post-apply check confirmed the live
+configuration matched the repository, and the health check confirmed
+`backup-cp1` was ready and schedulable.
 
 ## Sources
 

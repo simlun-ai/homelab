@@ -512,6 +512,11 @@ the authenticated no-reboot API, and checks for remaining differences.
 Use [the installation targets](#first-encrypted-boot) for a fresh machine
 in maintenance mode.
 
+The operator applied the rendered configuration on `backup-cp1`. The
+post-apply check confirmed the installer configuration and scheduling
+matched the repository. The Talos health check passed, including
+Kubernetes readiness and node schedulability.
+
 ## Upgrade Talos
 
 Use the [shared Talos upgrade runbook](../../runbooks/talos-upgrade.md).
