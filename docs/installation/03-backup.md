@@ -270,7 +270,7 @@ run the shared upgrade, and check Kubernetes health.
 
 ```zsh
 make -C clusters/backup tools &&
-  make -C clusters/backup zfs-module-apply &&
+  make -C clusters/backup config-apply &&
   make -C clusters/backup upgrade TALOS_VERSION=v1.14.8 &&
   make -C clusters/backup cluster-health
 ```
@@ -296,7 +296,7 @@ completing boot. If the machine configuration lacks the ZFS module
 document, apply it through the authenticated Talos API without rebooting.
 
 ```zsh
-make -C clusters/backup zfs-module-apply &&
+make -C clusters/backup config-apply &&
   make -C clusters/backup cluster-health
 ```
 
@@ -476,10 +476,9 @@ The operator validated the root, enrolled the key, and verified independent
 YubiKey recovery. The wrapped record is pinned at private commit `0b93c74`.
 
 As on Trust, the only node runs the control plane and workloads. For an
-existing installation, run `make -C clusters/backup scheduling-preview`
-and verify the change removes only the `node-role.kubernetes.io/control-plane`
-taint. Then run `make -C clusters/backup scheduling-apply` if the patch is
-needed. Both use `no-reboot`.
+existing installation, use the [full Talos configuration preview](#reconcile-the-running-talos-configuration)
+before applying. The scheduling change removes the
+`node-role.kubernetes.io/control-plane: NoSchedule` taint.
 
 With `backup-data` online and unlocked, run `make -C clusters/backup tofu-plan`.
 Expect three additions on a fresh install and review any existing resources
@@ -491,6 +490,22 @@ the Backup Talos identity. Verify and publish only the encrypted
 Run `make -C clusters/backup smoke-test` after apply to verify registration,
 readiness, and the retained StorageClass. Verify PVC behavior with Garage's
 actual claims during its deployment.
+
+## Reconcile the running Talos configuration
+
+From the operator workstation, run `make -C clusters/backup config-preview`
+and touch the YubiKey for the Backup identity. The target renders the whole
+desired machine configuration from the pinned release, repository patches,
+and wrapped Talos identity. It checks the installed OS mirror, compares
+all configuration documents, and asks the running node to validate any
+changes in no-reboot dry-run mode. It summarizes changed fields without
+printing their values.
+
+After reviewing the preview, run `make -C clusters/backup config-apply`.
+It runs the same preflight, applies the full desired configuration through
+the authenticated no-reboot API, and checks for remaining differences.
+Use [the installation targets](#first-encrypted-boot) for a fresh machine
+in maintenance mode.
 
 ## Upgrade Talos
 

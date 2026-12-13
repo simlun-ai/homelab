@@ -275,32 +275,39 @@ spec: {type: partition, parent: sdd, partitionNumber: 1}
                 install.wipe_data_disks(["/talosctl"], 7)
         run.assert_not_called()
 
-    def test_zfs_module_patch_targets_the_enrolled_node_without_reboot(self) -> None:
-        with (
-            patch.object(install, "NODE_UUID", UUID),
-            patch.object(install, "issue_client", return_value=b"test-client"),
-            patch.object(install.bootstrap, "capture_bundle", return_value=SYSTEM_INFO),
-            patch.object(install.subprocess, "run") as run,
-        ):
-            install.run_cluster_action(
-                "/talosctl", b"test-identity", Path("/dev/shm"), "zfs-module-apply"
-            )
-        args = run.call_args.args[0]
+    def test_full_config_preview_omits_values_and_uses_native_dry_run(self) -> None:
+        live = """version: v1alpha1
+machine: {token: old-sensitive-value}
+---
+apiVersion: v1alpha1
+kind: KubeNodeConfig
+taints: {node-role.kubernetes.io/control-plane: NoSchedule}
+"""
+        desired = b"""version: v1alpha1
+machine: {token: new-sensitive-value}
+---
+apiVersion: v1alpha1
+kind: KubeNodeConfig
+"""
         self.assertEqual(
-            args[-9:],
+            install.config_changes(live, desired),
             [
-                "--nodes",
-                install.NODE,
-                "--endpoints",
-                install.NODE,
-                "patch",
-                "machineconfig",
-                "--mode=no-reboot",
-                "--patch",
-                f"@{install.ZFS_MODULE_PATCH}",
+                "Update machine/cluster.machine",
+                "Remove node-role.kubernetes.io/control-plane: NoSchedule from KubeNodeConfig",
             ],
         )
-        self.assertEqual(
-            yaml.safe_load(install.ZFS_MODULE_PATCH.read_bytes()),
-            {"apiVersion": "v1alpha1", "kind": "KernelModuleConfig", "name": "zfs"},
-        )
+        with (
+            patch.object(install, "verify_backup_node"),
+            patch.object(
+                install, "authenticated_resource", return_value=b"spec: {diskID: md127}"
+            ),
+            patch.object(
+                install.bootstrap,
+                "capture_bundle",
+                return_value=yaml.safe_dump({"spec": live}).encode(),
+            ),
+            patch.object(install.config, "validate_machine"),
+            patch.object(install.config, "reconcile_machine") as apply,
+        ):
+            install.reconcile_config(["/talosctl"], 7, desired, preview=True)
+        apply.assert_called_once_with(["/talosctl"], 7, desired, preview=True)

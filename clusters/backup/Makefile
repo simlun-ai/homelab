@@ -9,7 +9,7 @@ KUBERNETES_VERSION := $(shell awk '/^kubernetes:$$/ {getline; print $$2}' "$(SCO
 
 .PHONY: help tools check-tools check-kubectl validate schematic-id installer-image iso iso-write
 .PHONY: secrets-init install-config-validate install-config-apply install-status smoke-test bootstrap reboot cluster-health storage-inventory storage-wipe
-.PHONY: zfs-module-apply zfs-pool-create scheduling-preview scheduling-apply
+.PHONY: zfs-pool-create config-preview config-apply
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
 	@printf '%s\n' 'tools: install the pinned Backup talosctl and kubectl' \
@@ -28,11 +28,10 @@ help:
 	  'cluster-health: check Backup Kubernetes readiness' \
 	  'storage-inventory: list live disk IDs, volume signatures, and Talos extensions' \
 	  'storage-wipe: erase signatures on the two assigned Seagate disks' \
-	  'zfs-module-apply: configure Talos to load the ZFS kernel module' \
 	  'zfs-key-enroll / zfs-key-verify: enroll or verify the wrapped Backup ZFS key' \
 	  'zfs-key-install: deliver the enrolled key to encrypted EPHEMERAL' \
 	  'zfs-status: report pool health, capacity, datasets, and snapshots' \
-	  'scheduling-preview / scheduling-apply: preview or apply the Backup node taint patch' \
+	  'config-preview / config-apply: reconcile the running Backup Talos configuration' \
 	  'tofu-tools: acquire pinned OpenTofu for the Backup infrastructure root' \
 	  'tofu-key-enroll / tofu-key-verify: enroll or verify the wrapped state key' \
 	  'tofu-validate / tofu-plan / tofu-apply: validate or operate Backup infrastructure' \
@@ -93,12 +92,11 @@ reboot: INSTALL_ACTION := reboot
 cluster-health: INSTALL_ACTION := health
 storage-inventory: INSTALL_ACTION := storage-inventory
 storage-wipe: INSTALL_ACTION := storage-wipe
-zfs-module-apply: INSTALL_ACTION := zfs-module-apply
 zfs-pool-create: INSTALL_ACTION := zfs-pool-create
-scheduling-preview: INSTALL_ACTION := scheduling-preview
-scheduling-apply: INSTALL_ACTION := scheduling-apply
-install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe zfs-module-apply zfs-pool-create scheduling-preview scheduling-apply: HSM_TOOL := homelab-unwrap
-secrets-init install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe zfs-module-apply zfs-pool-create scheduling-preview scheduling-apply: check-tools
+config-preview: INSTALL_ACTION := config-preview
+config-apply: INSTALL_ACTION := config-apply
+install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe zfs-pool-create config-preview config-apply: HSM_TOOL := homelab-unwrap
+secrets-init install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe zfs-pool-create config-preview config-apply: check-tools
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/backup_talos_install.py" \
 	  $(INSTALL_ACTION) --talosctl $(TALOSCTL) --hsm-tool "$(HSM_VENV)/bin/$(HSM_TOOL)" \
 	  --ram-root "$(RAM_ROOT)"

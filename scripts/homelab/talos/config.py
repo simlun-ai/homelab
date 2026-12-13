@@ -126,6 +126,27 @@ def apply_install(talosctl: str, config: bytes, *, node: str) -> None:
         )
 
 
+def reconcile_machine(
+    command: list[str], fd: int, machine: bytes, *, preview: bool
+) -> None:
+    with memory_file(machine) as config_fd:
+        subprocess.run(
+            [
+                *command,
+                "apply-config",
+                "--mode=no-reboot",
+                "--file",
+                f"/proc/self/fd/{config_fd}",
+                *(["--dry-run"] if preview else []),
+            ],
+            pass_fds=(fd, config_fd),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=60,
+        )
+
+
 def validate_client(
     talosctl: str, config: bytes, expected_context: str
 ) -> dict[str, object]:
