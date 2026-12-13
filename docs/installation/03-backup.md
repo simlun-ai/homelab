@@ -4,8 +4,8 @@ The first milestone was a cold boot of `backup-cp1` with encrypted `STATE` and
 `EPHEMERAL` unlocked through [Trust's KMS adapter](trust-talos-kms.md).
 The [post-recovery KMS check](#verify-backup-kms-after-trust-recovery) passed.
 Kubernetes is bootstrapped and healthy. The [encrypted data mirror](#create-the-encrypted-backup-data-mirror)
-is online and unlocked. Pool import and key availability after reboot remain
-to be verified before deploying workloads.
+is online and unlocked. A [controlled reboot](#verify-the-backup-data-mirror-after-reboot)
+verified automatic pool import and key availability.
 
 ## Review and validate the config
 
@@ -380,7 +380,7 @@ After creation, run `make -C clusters/backup smoke-test` for the live checks.
 If the creation command is interrupted, run the smoke test and inspect
 `storage-inventory` before retrying. Existing disks after an OS reinstall
 need the original pool imported and unlocked with the original wrapped key.
-Pool import and key availability after reboot need separate verification.
+[Verify pool import and key availability after reboot](#verify-the-backup-data-mirror-after-reboot).
 
 **Result (2026-12-13)** The target verified `backup-data` was online on both
 Seagates with its encryption key available. All eight Backup smoke checks
@@ -405,6 +405,11 @@ key is available. If the pool or key check fails, capture the result before
 any manual import or unlock. A lost connection can leave the reboot in
 progress. Check the console before issuing another reboot request.
 [Talos reboot tracking](https://github.com/siderolabs/talos/blob/v1.14.8/cmd/talosctl/cmd/talos/reboot.go)
+
+**Result (2026-12-13)** Talos verified a fresh boot of `backup-cp1`. All
+eight smoke checks passed on that boot. The OS RAID1 mirror was healthy,
+`STATE` and `EPHEMERAL` were ready with LUKS2, and `backup-data` imported
+with its key available automatically.
 
 ## Upgrade Talos
 

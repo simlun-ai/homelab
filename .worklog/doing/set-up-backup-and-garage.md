@@ -1,5 +1,50 @@
 # Set up Backup and Garage
 
+Bring Backup online with encrypted storage and verify Garage as an S3
+backup target before relying on it for persistent Pi workloads.
+
+## Next step
+
+Review Garage's storage layout on `backup-data` and how Kubernetes will
+mount it. Settle the dataset layout and retention behavior before deploying
+the workload.
+
+## Plan
+
+Update this checklist as results and operator decisions change the work.
+
+### Backup foundation
+
+- [x] Verify Backup unlocks `STATE` and `EPHEMERAL` through Trust's KMS after the Trust recovery exercise.
+- [x] Bootstrap Backup Kubernetes and verify control-plane and node readiness.
+- [x] Identify the two assigned Seagates by stable ID and verify their old signatures were cleared.
+- [x] Upgrade Backup to Talos v1.14.8 with ZFS and verify the running module, OS mirror, and Kubernetes health.
+- [x] Enroll the `backup-data` key, verify independent YubiKey recovery, and pin the private wrapped record.
+- [x] Install the key on encrypted `EPHEMERAL` and verify its ownership, permissions, and contents.
+- [x] Create the encrypted data mirror and add checks for its members, encryption, and key availability.
+- [x] Add the shared Trust and Backup ZFS status report for pools, space, datasets, and snapshots.
+- [x] Reboot Backup and verify the pool imports and unlocks automatically.
+
+### Garage storage and deployment
+
+- [ ] Decide where Garage's metadata and object data will live on `backup-data`. Define how Kubernetes will mount the storage and how it will be retained when workloads are replaced.
+- [ ] Configure the chosen storage and verify encryption inheritance. Check the mounts and data retention by replacing a disposable pod.
+- [ ] Define Garage's client endpoint, DNS, and network exposure, along with scoped administrative and S3 credentials.
+- [ ] Deploy Garage on Backup, configure its layout, and verify service readiness and persistence of metadata and objects.
+
+### Certificate delivery and acceptance
+
+- [ ] Issue the Garage certificate on Trust and publish it to its scoped OpenBao path through the certificate factory.
+- [ ] Configure Backup's ESO access and TLS Secret. Verify the certificate served by Garage's HTTPS endpoint.
+- [ ] Use a disposable bucket and scoped S3 credentials to upload and read back test data over HTTPS before using Garage for persistent Pi workloads.
+- [ ] Verify on the first renewal that the replacement certificate reaches Backup and Garage serves it on the live endpoint.
+
+### Operations and handoff
+
+- [ ] Deploy Headlamp on Backup and verify access.
+- [ ] Extend Backup smoke tests for the services deployed during this task. Record the deployment, verification, and recovery steps in the runbook.
+- [ ] Hand off client configuration, retention, and restores with real workload data to the [backup coverage worklog](../todo/plan-other-backup-coverage.md) as persistent workloads come online.
+
 ## Status
 
 In progress. The [post-recovery KMS check](../../docs/installation/03-backup.md#verify-backup-kms-after-trust-recovery)
@@ -34,30 +79,19 @@ removed.
 On 2026-12-13, the [encrypted `backup-data` mirror](../../docs/installation/03-backup.md#create-the-encrypted-backup-data-mirror)
 was commissioned on both Seagates and reported its key available. All
 eight Backup smoke checks passed on the same boot.
+On 2026-12-13, Talos verified a fresh boot of `backup-cp1`. The post-boot
+smoke test passed all eight checks. The OS mirror was healthy, both
+encrypted system volumes were ready, and `backup-data` was online with its
+key available automatically.
 
 Trust and Backup now share a read-only [ZFS status report](../../docs/installation/03-backup.md#inspect-zfs-storage)
 for pool health, capacity, datasets, and snapshots. Live report output is
 pending operator verification.
 
-## Next step
-
-Run the [controlled reboot and smoke test](../../docs/installation/03-backup.md#verify-the-backup-data-mirror-after-reboot)
-to verify that Backup automatically imports the pool and makes its key
-available. Live verification is pending.
-
-## Expected follow-ups
-
-- Deploy and verify Garage before Pi workloads start accumulating data you
-  want to keep. Use disposable data to test S3 upload and readback. Verify
-  initial delivery from Trust's certificate factory. At the first renewal,
-  confirm Garage serves the renewed certificate.
-- Add Headlamp and smoke checks as services come online. Once there are
-  persistent workloads, configure their backup clients and verify retention
-  and real restores under the [backup coverage plan](../todo/plan-other-backup-coverage.md).
-
 ## Sources
 
 - [Backup post-recovery KMS check](../../docs/installation/03-backup.md#verify-backup-kms-after-trust-recovery)
+- [Backup data mirror reboot verification](../../docs/installation/03-backup.md#verify-the-backup-data-mirror-after-reboot)
 - [Production restore results](../../docs/experiments/trust/openbao-restore.md#4-restore-and-validate-production-openbao)
 - [Installation roadmap](../../docs/installation/README.md#main-todo-list)
 - [Certificate factory](../../docs/clusters.md#certificate-factory)
