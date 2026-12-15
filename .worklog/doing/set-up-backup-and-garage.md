@@ -5,9 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-[Enroll Backup's public signing keys](../../docs/installation/03-backup.md#enroll-backups-public-signing-keys).
-Compare the issuer and key IDs with preflight, then review and commit the
-public record before configuring Trust.
+Review the consumer inventory format for explicit read-only grants. Start
+with the Garage TLS reader and keep its permissions separate from Trust's
+certificate publisher.
 
 ## Plan
 
@@ -54,7 +54,7 @@ Update this checklist as results and operator decisions change the work.
 - [x] Keep ESO in Trust’s workload root and use the infrastructure root for the controller and CRDs in all other clusters.
 - [x] Verify DNS resolution and HTTPS certificate validation for OpenBao from a Backup pod.
 - [x] Inspect Backup's JWT issuer and public signing key metadata through authenticated cluster access.
-- [ ] Enroll and review the public signing keys and commit the issuer record.
+- [x] Enroll and review the public signing keys and commit the issuer record.
 - [x] Confirm token request and JWT login support in the pinned ESO provider source. Choose the audience and token lifetimes.
 - [ ] Agree on the inventory format for explicit consumer grants.
 
@@ -296,7 +296,13 @@ to `main` in `homelab-opentofu-state`.
 The temporary Backup pod resolved `bao.k8s-aux.simlun.se` to `10.10.0.200`
 and verified HTTPS with HTTP 200 from initialized, unsealed OpenBao.
 Backup advertised issuer `https://10.10.0.15:6443` and one RS256 key with
-ID `TJSdFNcaC28ug-msw0WMckhljyGuoKAOwS3ZSZD_ZBE`. JWT login remains untested.
+ID `TJSdFNcaC28ug-msw0WMckhljyGuoKAOwS3ZSZD_ZBE`.
+
+The operator [enrolled the public key](../../docs/installation/03-backup.md#enroll-backups-public-signing-keys)
+through Backup's authenticated API. The issuer and the key ID recomputed
+from the 4096-bit RSA public key matched preflight. The
+[public issuer record](../../clusters/backup/openbao/jwt-issuer.json) is in Git.
+Configuring the Trust JWT mount and testing login remain pending.
 
 ## Sources
 
