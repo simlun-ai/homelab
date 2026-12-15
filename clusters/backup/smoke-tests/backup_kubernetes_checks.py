@@ -1,4 +1,4 @@
-"""Verify the infrastructure running on Backup Kubernetes."""
+"""Verify infrastructure and workloads running on Backup Kubernetes."""
 
 import json
 import subprocess
@@ -68,6 +68,51 @@ class BackupKubernetes(SmokeCase[Talos]):
                 ),
                 f"{crd} is not established",
             )
+
+    def ready_resource(self, namespace: str, resource: str) -> object:
+        item = self.read("-n", namespace, resource)
+        conditions = authority.field(authority.field(item, "status"), "conditions")
+        self.assertTrue(
+            isinstance(conditions, list)
+            and any(
+                authority.field(condition, "type") == "Ready"
+                and authority.field(condition, "status") == "True"
+                for condition in cast(list[object], conditions)
+            ),
+            f"{namespace}/{resource} is not Ready",
+        )
+        return item
+
+    def test_openbao_stores_ready(self) -> None:
+        for reader in load_consumers(install.SCOPE).values():
+            self.ready_resource(
+                reader.namespace, f"secretstore.external-secrets.io/{reader.name}"
+            )
+
+    def test_garage_tls_synced(self) -> None:
+        item = self.ready_resource(
+            "garage", "externalsecret.external-secrets.io/garage-tls"
+        )
+        spec = authority.field(item, "spec")
+        self.assertEqual(
+            authority.field(spec, "secretStoreRef"),
+            {"kind": "SecretStore", "name": "garage-tls"},
+        )
+        extract = authority.field(self.single_entry(spec, "dataFrom"), "extract")
+        self.assertIn(
+            authority.field(extract, "key"),
+            load_consumers(install.SCOPE)["garage-tls"].read,
+        )
+        target = authority.field(spec, "target")
+        self.assertEqual(authority.field(target, "name"), "garage-tls")
+        self.assertEqual(
+            authority.field(authority.field(target, "template"), "type"),
+            "kubernetes.io/tls",
+        )
+        self.assertTrue(
+            authority.field(authority.field(item, "status"), "refreshTime"),
+            "Garage TLS has never refreshed",
+        )
 
     def test_openbao_reader_token_grants(self) -> None:
         for reader in load_consumers(install.SCOPE).values():

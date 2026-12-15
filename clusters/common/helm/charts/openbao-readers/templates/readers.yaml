@@ -29,4 +29,25 @@ subjects:
   - kind: ServiceAccount
     namespace: external-secrets
     name: external-secrets
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: {{ $name | quote }}
+spec:
+  provider:
+    vault:
+      server: https://bao.k8s-aux.simlun.se
+      path: workload-kv
+      version: v2
+      auth:
+        jwt:
+          path: {{ required "Missing JWT mount" $reader.mount | quote }}
+          role: {{ $name | quote }}
+          kubernetesServiceAccountToken:
+            # ESO 2.11 adds "vault" if this legacy audience list is omitted.
+            audiences: []
+            serviceAccountRef:
+              name: {{ $account | quote }}
+              audiences: [{{ required "Missing JWT audience" $reader.audience | quote }}]
 {{- end }}

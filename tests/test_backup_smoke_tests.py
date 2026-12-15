@@ -97,6 +97,10 @@ def run_with(
     default_class: str = "false",
     eso_webhook: int = 1,
     store_established: str = "True",
+    store_ready: str = "True",
+    tls_source: str = "backup/garage/tls",
+    tls_ready: str = "True",
+    refresh_time: str = "2026-12-15T00:00:00Z",
     token_target: str = "garage-tls-reader",
     token_requester: str = "external-secrets",
 ) -> tuple[smoke.SmokeResult, str]:
@@ -115,6 +119,23 @@ def run_with(
     metallb = ("-n", "metallb-system")
     zfs = ("-n", "openebs-zfs")
     kube_responses: dict[tuple[str, ...], object] = {
+        ("-n", "garage", "secretstore.external-secrets.io/garage-tls"): {
+            "status": {"conditions": [{"type": "Ready", "status": store_ready}]}
+        },
+        ("-n", "garage", "externalsecret.external-secrets.io/garage-tls"): {
+            "spec": {
+                "dataFrom": [{"extract": {"key": tls_source}}],
+                "secretStoreRef": {"kind": "SecretStore", "name": "garage-tls"},
+                "target": {
+                    "name": "garage-tls",
+                    "template": {"type": "kubernetes.io/tls"},
+                },
+            },
+            "status": {
+                "conditions": [{"type": "Ready", "status": tls_ready}],
+                "refreshTime": refresh_time,
+            },
+        },
         ("-n", "garage", "serviceaccount/garage-tls-reader"): {
             "automountServiceAccountToken": False
         },
@@ -227,8 +248,24 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 13)
-        self.assertEqual(output.count("PASS"), 13)
+        self.assertEqual(result.testsRun, 15)
+        self.assertEqual(output.count("PASS"), 15)
+
+    def test_garage_requires_ready_store_and_successful_refresh(self) -> None:
+        for (result, output), message in (
+            (run_with(responses(), tls_source="wrong/path"), "wrong/path"),
+            (
+                run_with(responses(), store_ready="False"),
+                "garage/secretstore.external-secrets.io/garage-tls is not Ready",
+            ),
+            (
+                run_with(responses(), tls_ready="False"),
+                "garage/externalsecret.external-secrets.io/garage-tls is not Ready",
+            ),
+            (run_with(responses(), refresh_time=""), "Garage TLS has never refreshed"),
+        ):
+            self.assertFalse(result.wasSuccessful())
+            self.assertIn(message, output)
 
     def test_external_secrets_requires_webhook(self) -> None:
         result, output = run_with(responses(), eso_webhook=0)

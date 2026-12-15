@@ -5,9 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Define the namespaced SecretStore and Garage ExternalSecret for TLS
-delivery using the [reader identity](../../docs/installation/03-backup.md#configure-the-garage-reader-identity).
-Review the combined workload plan before applying.
+Review the [Backup workload plan](../../docs/installation/03-backup.md#configure-the-garage-reader-identity)
+for the Garage namespace, shared OpenBao readers and Garage TLS sync.
+Expect three additions and no changes or deletions.
 
 ## Plan
 
@@ -82,11 +82,12 @@ Update this checklist as results and operator decisions change the work.
 - [x] Validate the root on the workstation, enroll the workload state key and verify independent recovery.
 - [x] Publish the wrapped record in the private secrets repository and update the parent pin.
 - [x] Define the Garage namespace, reader service account and scoped token-request RBAC.
-- [ ] Define the namespaced SecretStore and ExternalSecret. Map `tls.crt` and `tls.key` into a `kubernetes.io/tls` Secret.
+- [x] Define the namespaced SecretStore and ExternalSecret. Map `tls.crt` and `tls.key` into a `kubernetes.io/tls` Secret.
 - [ ] Review the workload plan and apply it. Verify the store and synchronization status.
 - [ ] Compare the public certificate fingerprint on Backup with Trust's certificate without printing private key material.
 - [ ] Verify the reader cannot write to the entry or read unrelated secrets using policy capability checks.
-- [ ] Extend Backup smoke tests and publish the encrypted workload state.
+- [x] Extend Backup smoke tests for reader grants, SecretStore readiness and TLS sync.
+- [ ] Publish the encrypted workload state.
 
 ### Deploy Garage and verify the endpoint
 
@@ -186,7 +187,7 @@ The [consumer inventory](../../clusters/backup/openbao/consumers.json)
 defines only the Garage TLS reader. The [shared loader](../../scripts/homelab/openbao_consumers.py)
 validates its paths and derives the identities above independently of the
 [publisher inventory](../../clusters/trust/tofu-workload/certificate-publishers.json).
-Trust has applied the reader configuration. Backup's service account and RBAC are defined in Git and await deployment.
+Trust has applied the reader configuration. Backup's service account, RBAC, SecretStore and ExternalSecret await deployment.
 
 ## Status
 
@@ -340,6 +341,9 @@ recovered it with the YubiKey. The parent pins `secrets/wrapped` to private
 The workload root now defines the Garage namespace and an `openbao-readers`
 release. Helm rendered the expected ServiceAccount, Role and RoleBinding
 for Garage and separate grants for two readers in a test namespace.
+The shared chart now includes a SecretStore per reader. The Garage chart
+maps one KV revision into the local TLS Secret. Both charts passed Helm lint
+and their rendered ESO resources passed validation against the 2.11.0 CRDs.
 Offline OpenTofu validation passed. No workload resources have been applied.
 
 ## Sources

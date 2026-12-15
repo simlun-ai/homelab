@@ -730,20 +730,42 @@ on `garage-tls-reader`. Its namespaced Role grants `create` on
 only the `external-secrets` controller account in `external-secrets`.
 See [Kubernetes RBAC for subresources](https://kubernetes.io/docs/reference/access-authn-authz/rbac/#referring-to-resources).
 
-Review the staged identities in the workload plan from the homelab root.
+The shared chart creates a namespaced `garage-tls` SecretStore. ESO requests
+a token for `garage-tls-reader` with audience `backup-eso-garage-tls` and
+logs in to Trust's `backup-eso` JWT mount with role `garage-tls`.
+
+The [Garage chart](../../clusters/backup/helm/charts/garage/templates/tls.yaml)
+currently defines only an ExternalSecret. Every five minutes ESO reads
+`backup/garage/tls` from `workload-kv` in one request so both fields come
+from the same revision. It copies only `tls.crt` and `tls.key` into the
+`garage-tls` Secret of type `kubernetes.io/tls`. ESO owns this Secret.
+Deleting the ExternalSecret also removes the local Secret.
+
+Review the combined workload plan from the homelab root.
 
 ```zsh
 git -C ../homelab-opentofu-state pull --ff-only &&
   make -C clusters/backup tofu-workload-plan
 ```
 
-For the reader alone, expect the namespace and `openbao-readers` release
-with `garage-tls` mapped to `garage-tls-reader`. Review the SecretStore
-and ExternalSecret separately when added. After applying the reviewed
-workload plan, run `make -C clusters/backup smoke-test`. The reader check
-inspects the account, Role and RoleBinding without issuing a token.
-Verify JWT login and TLS synchronization separately. Publish verified
-state with `make -C clusters/backup tofu-workload-state-publish`.
+For the first deployment expect three additions, the `garage` namespace
+and the `openbao-readers` and `garage` Helm releases. Check the reader
+name, service account, mount and audience. No Garage server or Ingress
+is included yet.
+
+After reviewing the plan, run the following from the homelab root.
+
+```zsh
+make -C clusters/backup tofu-workload-apply &&
+  make -C clusters/backup smoke-test
+```
+
+Allow ESO time to reconcile. The checks inspect the account and RBAC,
+require both the SecretStore and ExternalSecret to report Ready and
+check the target name, type and refresh timestamp. They never fetch
+the TLS Secret. Compare the public certificate fingerprint with Trust
+and check reader permissions separately. Publish verified state with
+`make -C clusters/backup tofu-workload-state-publish`.
 
 ## Reconcile the running Talos configuration
 

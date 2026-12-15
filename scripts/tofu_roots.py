@@ -67,6 +67,8 @@ def stage_openbao_readers(cluster: Path, _config: Path, work: Path) -> None:
     for reader in load_consumers(cluster).values():
         readers.setdefault(reader.namespace, {})[reader.name] = {
             "serviceAccount": reader.service_account,
+            "mount": reader.mount,
+            "audience": reader.audience,
         }
     (work / "openbao-readers.generated.json").write_text(json.dumps(readers))
     shutil.copytree(
@@ -89,7 +91,10 @@ PROFILES = {
         stage_extra=stage_trust_workload,
     ),
     StateScope("backup", "workload"): RootProfile(
-        (), (), backup_talos_install.get_kubeconfig, stage_extra=stage_openbao_readers
+        (),
+        ("garage",),
+        backup_talos_install.get_kubeconfig,
+        stage_extra=stage_openbao_readers,
     ),
     StateScope("backup", "infrastructure"): RootProfile(
         ("zfs-localpv", "metallb", "traefik", "external-secrets"),

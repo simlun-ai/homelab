@@ -9,6 +9,7 @@
 !clusters/backup/helm/values/infrastructure/zfs-localpv.yaml
 !clusters/backup/helm/values/infrastructure/metallb.yaml
 !clusters/backup/helm/charts/backup-metallb-config/**/*.yaml
+!clusters/backup/helm/charts/garage/**/*.yaml
 !clusters/backup/helm/values/infrastructure/traefik.yaml
 !clusters/backup/helm/values/infrastructure/external-secrets.yaml
 !clusters/backup/tofu/traefik.json

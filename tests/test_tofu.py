@@ -100,6 +100,7 @@ class TofuTests(unittest.TestCase):
                 "backend.tf",
                 "namespaces.tf",
                 "openbao-readers.tf",
+                "garage.tf",
                 "terraform.tf",
                 "providers.tf",
                 "variables.tf",
@@ -109,11 +110,21 @@ class TofuTests(unittest.TestCase):
                     (work / name).read_bytes(),
                     (tofu.ROOT / "clusters/backup/tofu-workload" / name).read_bytes(),
                 )
+            self.assertTrue((work / "garage/Chart.yaml").is_file())
+            self.assertTrue((work / "garage/templates/tls.yaml").is_file())
             self.assertTrue((work / "openbao-readers/Chart.yaml").is_file())
             self.assertTrue((work / "openbao-readers/templates/readers.yaml").is_file())
             self.assertEqual(
                 json.loads((work / "openbao-readers.generated.json").read_text()),
-                {"garage": {"garage-tls": {"serviceAccount": "garage-tls-reader"}}},
+                {
+                    "garage": {
+                        "garage-tls": {
+                            "serviceAccount": "garage-tls-reader",
+                            "mount": "backup-eso",
+                            "audience": "backup-eso-garage-tls",
+                        }
+                    }
+                },
             )
             self.assertFalse((work / "external-secrets.tf").exists())
             self.assertFalse((work / "certificate-publishers.generated.json").exists())
@@ -135,10 +146,24 @@ class TofuTests(unittest.TestCase):
                 json.loads((work / "openbao-readers.generated.json").read_text()),
                 {
                     "app": {
-                        "tls": {"serviceAccount": "tls-reader"},
-                        "rpc": {"serviceAccount": "rpc-reader"},
+                        "tls": {
+                            "serviceAccount": "tls-reader",
+                            "mount": "lab-east-eso",
+                            "audience": "lab-east-eso-tls",
+                        },
+                        "rpc": {
+                            "serviceAccount": "rpc-reader",
+                            "mount": "lab-east-eso",
+                            "audience": "lab-east-eso-rpc",
+                        },
                     },
-                    "other": {"api": {"serviceAccount": "api-reader"}},
+                    "other": {
+                        "api": {
+                            "serviceAccount": "api-reader",
+                            "mount": "lab-east-eso",
+                            "audience": "lab-east-eso-api",
+                        }
+                    },
                 },
             )
 
