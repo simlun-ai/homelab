@@ -1,0 +1,32 @@
+{{- range $name, $reader := .Values.readers }}
+{{- $account := required (printf "Missing service account for %s" $name) $reader.serviceAccount }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $account | quote }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $account | quote }}
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts/token]
+    resourceNames: [{{ $account | quote }}]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $account | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $account | quote }}
+subjects:
+  - kind: ServiceAccount
+    namespace: external-secrets
+    name: external-secrets
+{{- end }}

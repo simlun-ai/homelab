@@ -1,0 +1,5 @@
+apiVersion: v2
+name: openbao-readers
+description: Grant External Secrets Operator token access to namespaced OpenBao readers
+type: application
+version: 0.1.0

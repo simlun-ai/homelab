@@ -36,6 +36,7 @@
 !clusters/common/helm/pins/zfs-localpv.json
 !clusters/common/helm/pins/metallb.json
 !clusters/common/helm/pins/external-secrets.json
+!clusters/common/helm/charts/openbao-readers/**/*.yaml
 !clusters/trust/smoke-tests/*.py
 !clusters/trust/helm/charts/openbao-jobs/scripts/*.sh
 !clusters/trust/containers/talos-kms/Dockerfile

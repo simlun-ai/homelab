@@ -661,7 +661,7 @@ enable namespaced `SecretStore` and `ExternalSecret` resources. They disable
 PushSecrets and the cluster-wide variants of stores, external secrets,
 generators and PushSecrets.
 The controller needs a namespaced Role for each reader to request a service
-account token. The workload root will own those grants and consumer resources.
+account token. The workload root owns those grants and consumer resources.
 
 From the operator workstation at the repository root, preview the change.
 
@@ -719,10 +719,31 @@ The operator validated the root on the workstation, enrolled the workload
 key and verified independent YubiKey recovery. The wrapped record is
 included in the private submodule pin at `27077dc`.
 
-The root currently defines no Kubernetes resources. Once the first consumer
-is configured, review `make -C clusters/backup tofu-workload-plan` before
-`make -C clusters/backup tofu-workload-apply`. After verification, publish
-with `make -C clusters/backup tofu-workload-state-publish`.
+### Configure the Garage reader identity
+
+The workload root declares the `garage` namespace and an
+[OpenBao reader release](../../clusters/backup/tofu-workload/openbao-readers.tf).
+The [consumer inventory](../../clusters/backup/openbao/consumers.json)
+supplies the reader identity. The chart disables automatic token mounting
+on `garage-tls-reader`. Its namespaced Role grants `create` on
+`serviceaccounts/token` for that account alone. The RoleBinding names
+only the `external-secrets` controller account in `external-secrets`.
+See [Kubernetes RBAC for subresources](https://kubernetes.io/docs/reference/access-authn-authz/rbac/#referring-to-resources).
+
+Review the staged identities in the workload plan from the homelab root.
+
+```zsh
+git -C ../homelab-opentofu-state pull --ff-only &&
+  make -C clusters/backup tofu-workload-plan
+```
+
+For the reader alone, expect the namespace and `openbao-readers` release
+with `garage-tls` mapped to `garage-tls-reader`. Review the SecretStore
+and ExternalSecret separately when added. After applying the reviewed
+workload plan, run `make -C clusters/backup smoke-test`. The reader check
+inspects the account, Role and RoleBinding without issuing a token.
+Verify JWT login and TLS synchronization separately. Publish verified
+state with `make -C clusters/backup tofu-workload-state-publish`.
 
 ## Reconcile the running Talos configuration
 

@@ -7,6 +7,7 @@ from typing import cast
 from upgrade import Talos
 
 import backup_talos_install as install
+from homelab.openbao_consumers import load_consumers
 from homelab.smoke import SmokeCase
 from homelab.talos import authority, bootstrap, config
 
@@ -66,6 +67,43 @@ class BackupKubernetes(SmokeCase[Talos]):
                     for item in cast(list[object], conditions)
                 ),
                 f"{crd} is not established",
+            )
+
+    def test_openbao_reader_token_grants(self) -> None:
+        for reader in load_consumers(install.SCOPE).values():
+            name = reader.service_account
+            namespace = reader.namespace
+            account = self.read("-n", namespace, f"serviceaccount/{name}")
+            self.assertIs(
+                authority.field(account, "automountServiceAccountToken"), False
+            )
+            role = self.read("-n", namespace, f"role/{name}")
+            self.assertEqual(
+                self.single_entry(role, "rules"),
+                {
+                    "apiGroups": [""],
+                    "resources": ["serviceaccounts/token"],
+                    "resourceNames": [name],
+                    "verbs": ["create"],
+                },
+                f"Unexpected token grant for {namespace}/{name}",
+            )
+            binding = self.read("-n", namespace, f"rolebinding/{name}")
+            self.assertEqual(
+                authority.field(binding, "roleRef"),
+                {
+                    "apiGroup": "rbac.authorization.k8s.io",
+                    "kind": "Role",
+                    "name": name,
+                },
+            )
+            self.assertEqual(
+                self.single_entry(binding, "subjects"),
+                {
+                    "kind": "ServiceAccount",
+                    "namespace": "external-secrets",
+                    "name": "external-secrets",
+                },
             )
 
     def test_metallb_ready_with_reserved_pool(self) -> None:

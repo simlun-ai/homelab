@@ -126,6 +126,10 @@ that cluster's prefix. Keep secret values out of the inventory.
 The name identifies both the OpenBao role and namespaced SecretStore.
 The service account adds `-reader` to that name. The JWT mount is
 `<cluster>-eso`, and the policy and audience are `<cluster>-eso-<name>`.
+The [shared reader chart](../clusters/common/helm/charts/openbao-readers/)
+groups readers in one release per namespace. The workload root declares
+[namespaces separately](../clusters/backup/tofu-workload/namespaces.tf)
+so removing the last grant leaves the workload namespace in place.
 The workload owns its ExternalSecret and how it maps fields into the
 destination Secret. Certificate publication grants no implicit read access.
 

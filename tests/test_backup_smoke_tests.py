@@ -97,6 +97,8 @@ def run_with(
     default_class: str = "false",
     eso_webhook: int = 1,
     store_established: str = "True",
+    token_target: str = "garage-tls-reader",
+    token_requester: str = "external-secrets",
 ) -> tuple[smoke.SmokeResult, str]:
     output = StringIO()
 
@@ -113,6 +115,33 @@ def run_with(
     metallb = ("-n", "metallb-system")
     zfs = ("-n", "openebs-zfs")
     kube_responses: dict[tuple[str, ...], object] = {
+        ("-n", "garage", "serviceaccount/garage-tls-reader"): {
+            "automountServiceAccountToken": False
+        },
+        ("-n", "garage", "role/garage-tls-reader"): {
+            "rules": [
+                {
+                    "apiGroups": [""],
+                    "resources": ["serviceaccounts/token"],
+                    "resourceNames": [token_target],
+                    "verbs": ["create"],
+                }
+            ]
+        },
+        ("-n", "garage", "rolebinding/garage-tls-reader"): {
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": "garage-tls-reader",
+            },
+            "subjects": [
+                {
+                    "kind": "ServiceAccount",
+                    "namespace": "external-secrets",
+                    "name": token_requester,
+                }
+            ],
+        },
         (*eso, "deployment/external-secrets"): available,
         (*eso, "deployment/external-secrets-cert-controller"): available,
         (*eso, "deployment/external-secrets-webhook"): {
@@ -198,8 +227,8 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 12)
-        self.assertEqual(output.count("PASS"), 12)
+        self.assertEqual(result.testsRun, 13)
+        self.assertEqual(output.count("PASS"), 13)
 
     def test_external_secrets_requires_webhook(self) -> None:
         result, output = run_with(responses(), eso_webhook=0)
@@ -210,6 +239,16 @@ class BackupSmokeTests(unittest.TestCase):
         result, output = run_with(responses(), store_established="False")
         self.assertFalse(result.wasSuccessful())
         self.assertIn("secretstores.external-secrets.io is not established", output)
+
+    def test_reader_requires_exact_token_target_and_requester(self) -> None:
+        for result, output in (
+            run_with(responses(), token_target="default"),
+            run_with(responses(), token_requester="default"),
+        ):
+            self.assertFalse(result.wasSuccessful())
+            self.assertIn(
+                "FAIL  BackupKubernetes / openbao reader token grants", output
+            )
 
     def test_metallb_rejects_automatic_allocation(self) -> None:
         result, output = run_with(responses(), auto_assign=True)

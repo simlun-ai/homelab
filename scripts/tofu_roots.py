@@ -12,6 +12,7 @@ import yaml
 import backup_talos_install
 import trust_certificates
 import trust_clients
+from homelab.openbao_consumers import load_consumers
 from homelab.talos import bootstrap
 from tofu_key import ROOT, StateScope
 
@@ -61,6 +62,18 @@ def stage_trust_workload(cluster: Path, config: Path, work: Path) -> None:
     shutil.copyfile(config / "talos-kms.json", work / "talos-kms.json")
 
 
+def stage_openbao_readers(cluster: Path, _config: Path, work: Path) -> None:
+    readers: dict[str, dict[str, dict[str, str]]] = {}
+    for reader in load_consumers(cluster).values():
+        readers.setdefault(reader.namespace, {})[reader.name] = {
+            "serviceAccount": reader.service_account,
+        }
+    (work / "openbao-readers.generated.json").write_text(json.dumps(readers))
+    shutil.copytree(
+        ROOT / "clusters/common/helm/charts/openbao-readers", work / "openbao-readers"
+    )
+
+
 PROFILES = {
     StateScope("trust", "infrastructure"): RootProfile(
         ("zfs-localpv", "cert-manager", "metallb", "metrics-server"),
@@ -76,7 +89,7 @@ PROFILES = {
         stage_extra=stage_trust_workload,
     ),
     StateScope("backup", "workload"): RootProfile(
-        (), (), backup_talos_install.get_kubeconfig
+        (), (), backup_talos_install.get_kubeconfig, stage_extra=stage_openbao_readers
     ),
     StateScope("backup", "infrastructure"): RootProfile(
         ("zfs-localpv", "metallb", "traefik", "external-secrets"),

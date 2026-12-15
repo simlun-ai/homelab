@@ -5,9 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Use the [Backup consumer inventory](../../clusters/backup/openbao/consumers.json)
-to define the Garage namespace, `garage-tls-reader` service account and
-namespaced RBAC in the workload root. Limit ESO token requests to that account.
+Define the namespaced SecretStore and Garage ExternalSecret for TLS
+delivery using the [reader identity](../../docs/installation/03-backup.md#configure-the-garage-reader-identity).
+Review the combined workload plan before applying.
 
 ## Plan
 
@@ -81,7 +81,7 @@ Update this checklist as results and operator decisions change the work.
 - [x] Define `clusters/backup/tofu-workload/` following Trust's layout with a separate encrypted state path and key ID.
 - [x] Validate the root on the workstation, enroll the workload state key and verify independent recovery.
 - [x] Publish the wrapped record in the private secrets repository and update the parent pin.
-- [ ] Define the Garage namespace, reader service account and scoped token-request RBAC.
+- [x] Define the Garage namespace, reader service account and scoped token-request RBAC.
 - [ ] Define the namespaced SecretStore and ExternalSecret. Map `tls.crt` and `tls.key` into a `kubernetes.io/tls` Secret.
 - [ ] Review the workload plan and apply it. Verify the store and synchronization status.
 - [ ] Compare the public certificate fingerprint on Backup with Trust's certificate without printing private key material.
@@ -186,7 +186,7 @@ The [consumer inventory](../../clusters/backup/openbao/consumers.json)
 defines only the Garage TLS reader. The [shared loader](../../scripts/homelab/openbao_consumers.py)
 validates its paths and derives the identities above independently of the
 [publisher inventory](../../clusters/trust/tofu-workload/certificate-publishers.json).
-Trust has applied the reader configuration. Backup's service account and RBAC are pending.
+Trust has applied the reader configuration. Backup's service account and RBAC are defined in Git and await deployment.
 
 ## Status
 
@@ -337,8 +337,10 @@ Offline and workstation validation passed with the locked providers.
 The operator enrolled the Backup workload state key and independently
 recovered it with the YubiKey. The parent pins `secrets/wrapped` to private
 `main` commit `27077dcfcdc7906a2649142798de6a9f8f48f8d3`.
-The root contains only backend and provider configuration. No workload
-state has been created yet.
+The workload root now defines the Garage namespace and an `openbao-readers`
+release. Helm rendered the expected ServiceAccount, Role and RoleBinding
+for Garage and separate grants for two readers in a test namespace.
+Offline OpenTofu validation passed. No workload resources have been applied.
 
 ## Sources
 

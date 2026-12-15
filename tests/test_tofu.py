@@ -98,6 +98,8 @@ class TofuTests(unittest.TestCase):
             tofu_roots.stage_inputs(scope, work)
             for name in (
                 "backend.tf",
+                "namespaces.tf",
+                "openbao-readers.tf",
                 "terraform.tf",
                 "providers.tf",
                 "variables.tf",
@@ -107,8 +109,38 @@ class TofuTests(unittest.TestCase):
                     (work / name).read_bytes(),
                     (tofu.ROOT / "clusters/backup/tofu-workload" / name).read_bytes(),
                 )
+            self.assertTrue((work / "openbao-readers/Chart.yaml").is_file())
+            self.assertTrue((work / "openbao-readers/templates/readers.yaml").is_file())
+            self.assertEqual(
+                json.loads((work / "openbao-readers.generated.json").read_text()),
+                {"garage": {"garage-tls": {"serviceAccount": "garage-tls-reader"}}},
+            )
             self.assertFalse((work / "external-secrets.tf").exists())
             self.assertFalse((work / "certificate-publishers.generated.json").exists())
+
+    def test_readers_group_by_namespace_across_clusters(self) -> None:
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            cluster = work / "lab-east"
+            (cluster / "openbao").mkdir(parents=True)
+            entries = [
+                {"namespace": ns, "name": name, "read": [f"lab-east/{ns}/{name}"]}
+                for ns, name in (("app", "tls"), ("app", "rpc"), ("other", "api"))
+            ]
+            (cluster / "openbao/consumers.json").write_text(
+                json.dumps({"consumers": entries})
+            )
+            tofu_roots.stage_openbao_readers(cluster, cluster / "tofu-workload", work)
+            self.assertEqual(
+                json.loads((work / "openbao-readers.generated.json").read_text()),
+                {
+                    "app": {
+                        "tls": {"serviceAccount": "tls-reader"},
+                        "rpc": {"serviceAccount": "rpc-reader"},
+                    },
+                    "other": {"api": {"serviceAccount": "api-reader"}},
+                },
+            )
 
     def test_only_trust_infrastructure_loads_cert_manager_credentials(self) -> None:
         for scope in tofu_roots.PROFILES:
