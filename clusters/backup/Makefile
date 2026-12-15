@@ -9,7 +9,7 @@ KUBERNETES_VERSION := $(shell awk '/^kubernetes:$$/ {getline; print $$2}' "$(SCO
 
 .PHONY: help tools check-tools check-kubectl render check-rendered validate schematic-id installer-image iso iso-write
 .PHONY: secrets-init install-config-validate install-config-apply install-status smoke-test bootstrap reboot cluster-health storage-inventory storage-wipe
-.PHONY: eso-preflight zfs-pool-create config-preview config-apply
+.PHONY: eso-preflight eso-issuer-enroll zfs-pool-create config-preview config-apply
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
 	@printf '%s\n' 'tools: install the pinned Backup talosctl and kubectl' \
@@ -24,6 +24,7 @@ help:
 	  'secrets-init: generate and wrap the Backup Talos identity once' \
 	  'install-config-validate / install-config-apply: validate or install using the wrapped identity' \
 	  'install-status: verify the encrypted system volumes with an in-memory Talos client' \
+	  'eso-issuer-enroll: write the public service account signing keys for review' \
 	  'eso-preflight: check OpenBao from a temporary pod and inspect the service account issuer and public keys' \
 	  'smoke-test: run read-only checks against the live Backup installation' \
 	  'bootstrap: initialize etcd on the fresh Backup installation' \
@@ -50,8 +51,9 @@ check-kubectl:
 
 zfs-key-install: check-kubectl
 
-eso-preflight: check-tools check-kubectl
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/backup_eso_preflight.py" --ram-root "$(RAM_ROOT)"
+eso-issuer-enroll: private ESO_OPTION := --enroll-issuer
+eso-preflight eso-issuer-enroll: check-tools check-kubectl
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/backup_eso_preflight.py" $(ESO_OPTION) --ram-root "$(RAM_ROOT)"
 
 smoke-test: check-tools check-kubectl
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/smoke-tests/run_backup_smoke_tests.py" \

@@ -4,12 +4,13 @@ import argparse
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backup_talos_install as backup
-from homelab.talos import bootstrap, config, maintenance
+from homelab.talos import authority, bootstrap, config, jwt_issuer, maintenance
 
 PROBE = """
 import http.client
@@ -67,7 +68,7 @@ def probe_pod(name: str, image: str) -> bytes:
     ).encode()
 
 
-def check(kubectl: str, fd: int, image: str) -> None:
+def client(kubectl: str, fd: int) -> Callable[..., bytes]:
     def kub(*args: str, payload: bytes | None = None) -> bytes:
         return subprocess.check_output(
             [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}", "-n", "default", *args],
@@ -76,6 +77,11 @@ def check(kubectl: str, fd: int, image: str) -> None:
             timeout=110,
         )
 
+    return kub
+
+
+def check(kubectl: str, fd: int, image: str) -> None:
+    kub = client(kubectl, fd)
     name = "eso-preflight-" + uuid4().hex[:12]
     print(f"Creating temporary pod default/{name}", flush=True)
     kub("create", "-f", "-", payload=probe_pod(name, image))
@@ -97,31 +103,41 @@ def check(kubectl: str, fd: int, image: str) -> None:
     finally:
         kub("delete", "pod", name, "--ignore-not-found", "--timeout=30s")
 
-    discovery = json.loads(kub("get", "--raw=/.well-known/openid-configuration"))
-    keys = json.loads(kub("get", "--raw=/openid/v1/jwks"))["keys"]
-    if not discovery["issuer"] or not keys:
-        raise ValueError("Missing service account issuer or public keys")
-    print("Service account issuer", discovery["issuer"])
-    print("Advertised JWKS URI", discovery["jwks_uri"])
+    issuer, uri, keys = jwt_issuer.discover(lambda path: kub("get", "--raw=" + path))
+    print("Service account issuer", issuer)
+    print("Advertised JWKS URI", uri)
     for key in keys:
         print(
-            "Public signing key", key["kid"], key["kty"], key.get("alg", "unspecified")
+            "Public signing key",
+            *(authority.field(key, k) for k in ("kid", "kty", "alg")),
         )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ram-root", type=Path, required=True)
+    parser.add_argument("--enroll-issuer", action="store_true")
     args = parser.parse_args()
     try:
         bootstrap.harden()
         kubectl = bootstrap.executable(backup.SCOPE / "bin/kubectl", "kubectl")
-        image = maintenance.python_image(backup.SCOPE)
         with config.memory_file(backup.get_kubeconfig(args.ram_root)) as fd:
-            check(kubectl, fd, image)
+            if args.enroll_issuer:
+                kub = client(kubectl, fd)
+                destination = backup.SCOPE / "openbao/jwt-issuer.json"
+                content = jwt_issuer.enroll(
+                    destination,
+                    f"https://{backup.NODE}:6443",
+                    lambda path: kub("get", "--raw=" + path),
+                )
+                print(f"Review public issuer record in {destination}")
+                print(content, end="")
+            else:
+                check(kubectl, fd, maintenance.python_image(backup.SCOPE))
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError):
         print(
-            "Backup ESO preflight failed. Check the last stage above.", file=sys.stderr
+            "Backup ESO issuer or connectivity check failed. Check the last stage above.",
+            file=sys.stderr,
         )
         return 1
     return 0

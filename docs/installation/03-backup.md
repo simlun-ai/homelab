@@ -607,6 +607,29 @@ If interrupted, check for the printed pod name in `default`. The pod has a
 90-second active deadline. No OpenBao login or service account token is
 requested by the probe. JWT authentication still needs separate verification.
 
+### Enroll Backup's public signing keys
+
+From the repository root on the operator workstation, run the following
+command and touch the YubiKey for Backup.
+
+```sh
+make -C clusters/backup eso-issuer-enroll
+```
+
+This reads the [Kubernetes discovery and JWKS endpoints](https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/#service-account-issuer-discovery)
+through the authenticated Backup API. It checks the issuer against
+`https://10.10.0.15:6443` and verifies each RS256 key ID using the
+[Kubernetes public key hash](https://github.com/kubernetes/kubernetes/blob/master/pkg/serviceaccount/jwt.go).
+It writes the current public keys in PEM format, indexed by key ID, to
+`clusters/backup/openbao/jwt-issuer.json`. The output is public. The target
+leaves Git staging and OpenBao unchanged.
+
+Compare the issuer and all IDs with preflight before committing the record.
+For rotation, review additions and removals against the previous record.
+The command replaces the local file with the currently advertised set.
+Keep an overlap of old and new valid keys during planned rotation and
+investigate unexpected changes before updating Trust.
+
 ## Reconcile the running Talos configuration
 
 From the operator workstation, run `make -C clusters/backup config-preview`

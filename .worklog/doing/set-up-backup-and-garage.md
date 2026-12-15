@@ -5,10 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Run [Backup ESO preflight](../../docs/installation/03-backup.md#check-eso-prerequisites)
-to verify OpenBao DNS and HTTPS from a pod and inspect Backup's issuer and
-public signing key metadata. Review the live results before choosing the
-audience and token lifetimes for the [ESO delivery plan](#backup-secret-delivery-with-external-secrets-operator).
+[Enroll Backup's public signing keys](../../docs/installation/03-backup.md#enroll-backups-public-signing-keys).
+Compare the issuer and key IDs with preflight, then review and commit the
+public record before configuring Trust.
 
 ## Plan
 
@@ -53,9 +52,10 @@ Update this checklist as results and operator decisions change the work.
 ### Backup ESO prerequisites and design
 
 - [x] Keep ESO in Trust’s workload root and use the infrastructure root for the controller and CRDs in all other clusters.
-- [ ] Verify DNS resolution and HTTPS certificate validation for OpenBao from a Backup pod.
-- [ ] Verify Backup's JWT issuer and public signing keys through authenticated cluster access.
-- [ ] Confirm the pinned ESO provider supports the intended token request and JWT login. Choose the audience and token lifetimes.
+- [x] Verify DNS resolution and HTTPS certificate validation for OpenBao from a Backup pod.
+- [x] Inspect Backup's JWT issuer and public signing key metadata through authenticated cluster access.
+- [ ] Enroll and review the public signing keys and commit the issuer record.
+- [x] Confirm token request and JWT login support in the pinned ESO provider source. Choose the audience and token lifetimes.
 - [ ] Agree on the inventory format for explicit consumer grants.
 
 ### Configure Trust for Backup readers
@@ -163,6 +163,10 @@ Trust already uses this provider for publication. Backup only needs reads.
 | --- | --- |
 | OpenBao endpoint | `https://bao.k8s-aux.simlun.se` |
 | JWT auth mount | `backup-eso` |
+| JWT audience | `backup-eso-garage-tls` |
+| Requested Kubernetes JWT lifetime | 10 minutes |
+| OpenBao token | 5-minute batch token without the default policy |
+| ESO refresh interval | 5 minutes |
 | Backup namespace | `garage` |
 | Service account | `garage-tls-reader` |
 | JWT subject | `system:serviceaccount:garage:garage-tls-reader` |
@@ -286,6 +290,13 @@ production certificate. ESO reported synchronization to
 The operator verified the encrypted `trust-workload.tfstate` envelope at
 serial 21 and pushed commit `83c482f1b77da6c4a022e3a20e2fd1fb809363ee`
 to `main` in `homelab-opentofu-state`.
+
+### Backup ESO preflight
+
+The temporary Backup pod resolved `bao.k8s-aux.simlun.se` to `10.10.0.200`
+and verified HTTPS with HTTP 200 from initialized, unsealed OpenBao.
+Backup advertised issuer `https://10.10.0.15:6443` and one RS256 key with
+ID `TJSdFNcaC28ug-msw0WMckhljyGuoKAOwS3ZSZD_ZBE`. JWT login remains untested.
 
 ## Sources
 
