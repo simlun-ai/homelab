@@ -5,9 +5,8 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Configure the dedicated Backup JWT mount in Trust's OpenBao bootstrap
-using the reviewed issuer record. Use the validated consumer inventory to
-scope the Garage reader, then review the changes before running bootstrap.
+Run the [read-only Trust reader preview](../../docs/installation/trust-workload-secrets.md#backup-eso-reader-access)
+and review the four expected operations before running bootstrap.
 
 ## Plan
 
@@ -60,11 +59,12 @@ Update this checklist as results and operator decisions change the work.
 
 ### Configure Trust for Backup readers
 
-- [ ] Add the dedicated Backup JWT auth mount through the existing OpenBao bootstrap workflow.
+- [x] Implement the dedicated JWT mount, role and policy preview and reconciliation through Trust's bootstrap.
+- [ ] Review the live preview and enable the Backup JWT auth mount.
 - [ ] Bind the Garage reader role to the expected issuer, audience and subject with a policy scoped to the Garage TLS entry.
-- [ ] Reconcile obsolete consumer roles and policies when a grant is removed.
+- [x] Test removal of obsolete managed roles and policies on disposable OpenBao.
 - [ ] Verify the resulting role and policy without exposing credentials.
-- [ ] Document signing-key rotation, recovery after a cluster rebuild and how to revoke consumer access.
+- [x] Document signing-key rotation, recovery after a cluster rebuild and how to revoke consumer access.
 
 ### Deploy ESO on Backup
 
@@ -306,6 +306,10 @@ through Backup's authenticated API. The issuer and the key ID recomputed
 from the 4096-bit RSA public key matched preflight. The
 [public issuer record](../../clusters/backup/openbao/jwt-issuer.json) is in Git.
 Configuring the Trust JWT mount and testing login remain pending.
+
+The reader bootstrap was tested against disposable OpenBao 2.7.3 with
+Backup's public verification key. Creation, readback, a repeat plan with no
+changes and removal of the test grant passed. Live Trust changes are pending.
 
 ## Sources
 

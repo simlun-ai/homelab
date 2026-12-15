@@ -638,8 +638,9 @@ declares one reader in the `garage` namespace. Its service account is
 `backup/garage/tls` on `workload-kv`. The [inventory conventions](../layout.md#openbao-consumer-inventory)
 keep this grant independent of Trust's certificate publisher.
 
-Editing the inventory alone does not grant or revoke access. Configuring
-Trust's JWT mount and policies and deploying ESO on Backup remain pending.
+Editing the inventory alone does not grant or revoke access. Follow the
+[Trust reader preview and bootstrap procedure](trust-workload-secrets.md#backup-eso-reader-access)
+before deploying ESO on Backup. Live verification remains pending.
 
 ## Reconcile the running Talos configuration
 

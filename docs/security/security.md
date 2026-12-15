@@ -127,6 +127,15 @@ credentials](../installation/trust-workload-secrets.md) from External
 Secrets Operator. Keep the bootstrap and recovery inputs for OpenBao and
 its supporting services independently available.
 
+The [Backup reader bootstrap](../installation/trust-workload-secrets.md#backup-eso-reader-access)
+uses a dedicated [JWT mount](https://openbao.org/docs/auth/jwt/) with reviewed
+public keys and issuer `https://10.10.0.15:6443`. Bind each role to the
+service account subject and its own audience. Grant token self-lookup and
+read access to the listed KV v2 data paths only. Issue five-minute batch
+tokens with the default policy disabled. Local JWT validation can accept
+previously issued tokens until expiry even after service account removal.
+Reconcile the role and policy when revoking access.
+
 Application/service secrets are fetched from OpenBao; dependent clusters use External Secrets Operator where applicable. A helper on the workstation queries a YubiKey with touch, derives the wrapping key, unwraps the required unseal material, and unseals OpenBao entirely in memory. This is operator-driven unseal, not native YubiKey auto-unseal. The wrapping format is defined above; see the active installation runbooks for application-specific integrations. Wrapped credential records are stored under the [encrypted-record storage policy](encrypted-record-storage.md).
 
 Touch is required when querying a token, not for each scheduled backup. Runtime credentials may be provisioned at setup and held securely server-side; backup-job authentication and lifecycle belong in [backup-and-restore.md](../backup-and-restore.md#openbao-online-backups).

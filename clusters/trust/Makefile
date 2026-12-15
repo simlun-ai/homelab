@@ -41,6 +41,7 @@ help:
 	  'openbao-jobs-repository-capture / openbao-jobs-repository-enroll: wrap the R2 locator' \
 	  'openbao-restore-plan / openbao-restore-production / openbao-restore-verify: recover production OpenBao' \
 	  'openbao-kms-auth KMS_CLUSTER=backup: configure Transit and Kubernetes login' \
+	  'openbao-eso-preview: preview Backup JWT reader access without changing OpenBao' \
 	  'openbao-secrets-bootstrap: configure workload KV and ESO access' \
 	  'openbao-secrets-check / openbao-secrets-seed: audit or populate OpenBao workload inventory' \
 	  'headlamp-login-token: stream a one-hour Headlamp viewer token to a pipe' \
@@ -164,10 +165,10 @@ export KUBECTL_ARGS R2_REPOSITORY KMS_CLUSTER OPENBAO_RESTORE_SNAPSHOT
 trust-kubectl: check-tools
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao.py" kubectl --ram-root "$(RAM_ROOT)"
 
-.PHONY: openbao-secrets-bootstrap openbao-secrets-check openbao-secrets-seed
+.PHONY: openbao-eso-preview openbao-secrets-bootstrap openbao-secrets-check openbao-secrets-seed
 .PHONY: openbao-jobs-repository-enroll openbao-jobs-repository-capture
-openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-kms-auth openbao-secrets-bootstrap openbao-jobs-repository-capture: check-tools
-openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-kms-auth openbao-secrets-bootstrap openbao-jobs-repository-capture openbao-jobs-repository-enroll:
+openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-kms-auth openbao-eso-preview openbao-secrets-bootstrap openbao-jobs-repository-capture: check-tools
+openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-kms-auth openbao-eso-preview openbao-secrets-bootstrap openbao-jobs-repository-capture openbao-jobs-repository-enroll:
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao.py" \
 	  $(patsubst openbao-%,%,$@) --ram-root "$(RAM_ROOT)"
 

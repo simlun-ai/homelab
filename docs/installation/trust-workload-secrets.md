@@ -13,6 +13,7 @@ With Trust running and OpenBao unsealed, run from the homelab checkout:
 ```sh
 make -C clusters/trust tofu-workload-plan
 make -C clusters/trust tofu-workload-apply
+make -C clusters/trust openbao-eso-preview
 make -C clusters/trust openbao-secrets-bootstrap
 ```
 
@@ -21,6 +22,45 @@ Bootstrap uses the existing wrapped OpenBao root credential to create or
 reconcile the mount, policies, and ESO roles. It leaves existing KV
 entries intact. The inventory commands use that credential to mint a
 five-minute token scoped to metadata reads and, for seeding, creation.
+
+## Backup ESO reader access
+
+Use the reviewed [public issuer record](../../clusters/backup/openbao/jwt-issuer.json)
+and [consumer inventory](../../clusters/backup/openbao/consumers.json).
+From the operator workstation at the repository root, run
+`make -C clusters/trust openbao-eso-preview`. Touch the YubiKey for Trust
+and the OpenBao bootstrap credential. Preview reads the live auth and ACL
+configuration. It makes no writes and covers only the Backup reader changes.
+
+The first rollout should enable the dedicated `backup-eso` JWT mount,
+configure the Backup issuer and RS256 keys, write the
+`backup-eso-garage-tls` policy and bind the `garage-tls` role. Review the
+subject, audience and exact data path. Investigate unexpected changes or
+deletions before continuing.
+
+After review, run `make -C clusters/trust openbao-secrets-bootstrap`.
+This recomputes the plan, runs the existing KV and Trust workload bootstrap,
+then applies the reader changes and compares the live settings with Git.
+A repeat preview should report zero changes. Readback verifies configuration.
+Verify login and effective permissions separately when Backup ESO is deployed.
+
+### Rotation, recovery and removal
+
+- For planned rotation, [enroll the overlapping public keys](03-backup.md#enroll-backups-public-signing-keys)
+  and review the diff. Preview and bootstrap before relying on the new signer.
+  After verifying the new signer and allowing old tokens to expire, repeat
+  with the retired key removed.
+- After rebuilding Backup, verify the issuer and public keys against the
+  replacement cluster before re-enrolling. Remove obsolete keys promptly.
+  After restoring Trust, preview and reconcile against current Git.
+- To revoke a grant, remove the consumer from the inventory. Keep an
+  explicit empty `consumers` list when removing the final reader. Preview
+  and bootstrap to delete the role and its marked policy. The mount and
+  KV entry remain. Remove the local Secret and workload references separately.
+  Rotate exposed credentials if needed.
+- The bootstrap checks the mount description, policy ownership comment
+  and role policy binding. It stops on a conflict. Review ownership before
+  retrying. If a write fails, preview again to see what remains.
 
 ## Check and seed
 

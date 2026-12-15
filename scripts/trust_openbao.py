@@ -11,6 +11,7 @@ import shlex
 import subprocess
 import sys
 import time
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -18,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tofu_key  # noqa: E402
 import trust_certificates  # noqa: E402
 import trust_clients  # noqa: E402
+import trust_eso  # noqa: E402
 
 secrets = trust_clients.recovery.secrets
 RECORDS = trust_clients.ROOT / "secrets/wrapped"
@@ -411,13 +413,20 @@ def restore_credentials(kubectl: list[str], fd: int, unwrap: str, tty: int) -> N
         print(f"Configured {namespace}/{name}.", flush=True)
 
 
-def configure_auth(
-    command: list[str], fd: int, unwrap: str, tty: int, script: Path, *args: str
-) -> None:
+def bootstrap_token(unwrap: str, tty: int) -> bytes:
     path, key_id = ROOT_TOKEN
     secrets.require_private_repository(record=path)
     print("Touch the YubiKey for the production OpenBao bootstrap token.", flush=True)
-    token = secrets.recover_bundle(unwrap, record=path, key_id=key_id, stderr=tty)
+    return secrets.recover_bundle(unwrap, record=path, key_id=key_id, stderr=tty)
+
+
+def configure_auth(
+    command: list[str],
+    fd: int,
+    token: bytes,
+    script: Path,
+    *args: str,
+) -> None:
     subprocess.run(
         [*command, "-i", "--", "sh", "-ec", script.read_text(), "bootstrap", *args],
         input=token + b"\n",
@@ -483,6 +492,7 @@ def main() -> int:
             "backup-auth",
             "kms-auth",
             "secrets-bootstrap",
+            "eso-preview",
             "kubectl",
         ),
     )
@@ -569,8 +579,7 @@ def main() -> int:
                     configure_auth(
                         command,
                         fd,
-                        unwrap,
-                        tty.fileno(),
+                        bootstrap_token(unwrap, tty.fileno()),
                         trust_clients.SCOPE
                         / "helm/charts/openbao-jobs/scripts/bootstrap-auth.sh",
                     )
@@ -587,8 +596,7 @@ def main() -> int:
                     configure_auth(
                         command,
                         fd,
-                        unwrap,
-                        tty.fileno(),
+                        bootstrap_token(unwrap, tty.fileno()),
                         trust_clients.SCOPE / "openbao-kms-bootstrap.sh",
                         cluster,
                     )
@@ -596,15 +604,21 @@ def main() -> int:
                         f"Configured OpenBao Transit and Kubernetes login for {cluster}.",
                         flush=True,
                     )
-                elif args.action == "secrets-bootstrap":
-                    configure_auth(
+                elif args.action in ("eso-preview", "secrets-bootstrap"):
+                    token = bootstrap_token(unwrap, tty.fileno())
+                    reader = trust_eso.Bao(command, fd, token)
+                    if args.action == "eso-preview":
+                        trust_eso.reconcile(reader)
+                        return 0
+                    bootstrap = partial(
+                        configure_auth,
                         command,
                         fd,
-                        unwrap,
-                        tty.fileno(),
+                        token,
                         trust_clients.SCOPE / "openbao/bootstrap.sh",
                         *trust_certificates.policy_args(),
                     )
+                    trust_eso.reconcile(reader, bootstrap=bootstrap)
                     print(
                         "Configured OpenBao workload KV and ESO access.",
                         flush=True,
@@ -621,6 +635,7 @@ def main() -> int:
         RuntimeError,
         ValueError,
         subprocess.SubprocessError,
+        KeyError,
         KeyboardInterrupt,
     ):
         print(

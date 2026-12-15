@@ -10,7 +10,7 @@ from tempfile import NamedTemporaryFile
 from typing import cast
 
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicNumbers
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey, RSAPublicNumbers
 
 from .authority import field
 
@@ -36,6 +36,46 @@ def integer(value: object) -> int:
     )
 
 
+def key_id(public: RSAPublicKey) -> str:
+    if public.key_size < 2048:
+        raise ValueError("RSA signing key too small")
+    fmt = serialization.PublicFormat.SubjectPublicKeyInfo
+    der = public.public_bytes(serialization.Encoding.DER, fmt)
+    # Kubernetes keyIDFromPublicKey hashes DER SubjectPublicKeyInfo.
+    kid = base64.urlsafe_b64encode(hashlib.sha256(der).digest()).decode().rstrip("=")
+    return kid
+
+
+def verification_keys(path: Path, expected_issuer: str) -> list[str]:
+    """Revalidate the reviewed enrollment before sending keys to OpenBao."""
+    record: object = json.loads(path.read_text())
+    keys = field(record, "publicKeys")
+    if (
+        field(record, "issuer") != expected_issuer
+        or field(record, "algorithms") != ["RS256"]
+        or not isinstance(keys, dict)
+        or not keys
+    ):
+        raise ValueError("Invalid issuer record")
+    result: list[str] = []
+    for kid, pem in cast(dict[str, object], keys).items():
+        if not isinstance(pem, str):
+            raise ValueError("Invalid public key")
+        public = serialization.load_pem_public_key(pem.encode())
+        if not isinstance(public, RSAPublicKey) or key_id(public) != kid:
+            raise ValueError("Invalid public signing key ID")
+        # Only send a freshly serialized public key to the JWT mount.
+        result.append(
+            public.public_bytes(
+                serialization.Encoding.PEM,
+                serialization.PublicFormat.SubjectPublicKeyInfo,
+            )
+            .decode()
+            .strip()
+        )
+    return sorted(result)
+
+
 def public_keys(keys: list[object]) -> dict[str, str]:
     result: dict[str, str] = {}
     for key in keys:
@@ -48,17 +88,12 @@ def public_keys(keys: list[object]) -> dict[str, str]:
         public = RSAPublicNumbers(
             integer(field(key, "e")), integer(field(key, "n"))
         ).public_key()
-        if public.key_size < 2048:
-            raise ValueError("RSA signing key too small")
-        fmt = serialization.PublicFormat.SubjectPublicKeyInfo
-        der = public.public_bytes(serialization.Encoding.DER, fmt)
-        # Kubernetes keyIDFromPublicKey hashes DER SubjectPublicKeyInfo.
-        kid = (
-            base64.urlsafe_b64encode(hashlib.sha256(der).digest()).decode().rstrip("=")
-        )
+        kid = key_id(public)
         if kid != field(key, "kid") or kid in result:
             raise ValueError("Mismatched or duplicate Kubernetes signing key ID")
-        result[kid] = public.public_bytes(serialization.Encoding.PEM, fmt).decode()
+        result[kid] = public.public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+        ).decode()
     if not result:
         raise ValueError("Empty signing key set")
     return result
