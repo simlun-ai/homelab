@@ -5,8 +5,8 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Review the [Backup infrastructure plan for ESO](../../docs/installation/03-backup.md#install-and-verify-backup-eso).
-Expect only the `external-secrets` namespace and Helm release.
+Publish the encrypted [Backup infrastructure state after ESO installation](../../docs/installation/03-backup.md#install-and-verify-backup-eso)
+with `make -C clusters/backup tofu-state-publish`.
 
 ## Plan
 
@@ -71,7 +71,8 @@ Update this checklist as results and operator decisions change the work.
 - [x] Share Trust's pinned ESO chart and image references. Keep cluster-specific settings in Helm values.
 - [x] Define ESO in Backup's infrastructure root. Disable unused cluster-wide resources and PushSecret processing.
 - [x] Extend Backup smoke tests for the three ESO deployments and the SecretStore and ExternalSecret CRDs.
-- [ ] Review and apply the infrastructure plan. Verify ESO with the Backup smoke tests.
+- [x] Review and apply the infrastructure plan. Verify ESO with the Backup smoke tests.
+- [x] Add shared Make targets for publishing encrypted OpenTofu state on Trust and Backup.
 - [ ] Verify and publish Backup's encrypted infrastructure state.
 
 ### Configure the Garage certificate consumer
@@ -119,7 +120,7 @@ Trust (verified)
                                                               ↑
                                       HTTPS read with a short-lived token
                                                               │
-Backup (planned)                                              │
+Backup (ESO ready)                                            │
   ESO uses a namespaced SecretStore and ExternalSecret ─────────┘
     ↓
   Kubernetes TLS Secret in the garage namespace
@@ -318,6 +319,12 @@ The operator reviewed four changes and applied them on Trust through
 key, `backup-eso-garage-tls` policy and `garage-tls` role matched the inventory.
 A second preview reported zero operations. JWT login and effective access
 still need verification with Backup's reader identity.
+
+### Backup ESO installation
+
+OpenTofu created the namespace and ESO 2.11.0 Helm release with no other
+changes. All 12 Backup smoke checks passed, including the three deployments
+and both reader CRDs. State publication is pending.
 
 ## Sources
 

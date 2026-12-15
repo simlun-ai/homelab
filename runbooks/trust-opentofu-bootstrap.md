@@ -23,12 +23,11 @@ git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
   make -C clusters/trust tools tofu-tools
 ```
 
-For the **first-ever** Trust state, initialize the sibling checkout if it
-does not exist. If this infrastructure has already been applied, clone or
-restore the current private state checkout in that location instead.
+Use a current checkout of the private state repository on `main`.
+If the sibling checkout is missing, clone it before applying anything.
 
-```sh
-git init --initial-branch=main ../homelab-opentofu-state
+```zsh
+git clone git@github.com:simlun-ai/homelab-opentofu-state.git ../homelab-opentofu-state
 ```
 
 The state file for this infrastructure root is
@@ -124,33 +123,26 @@ so they can execute even when tmpfs is mounted `noexec`. State and plan
 encryption are enforced by the Trust root. Plans are reviewed in the
 terminal.
 
-After an apply, check the OpenTofu envelope without displaying the state.
-This checks its on-disk format. The next OpenTofu plan checks authenticated
-decryption.
+After reviewing the apply result, publish the encrypted state from the homelab root.
 
-```sh
-python3 - ../homelab-opentofu-state/trust-infrastructure.tfstate <<'PYTHON'
-import json
-import sys
-from pathlib import Path
-
-state = json.loads(Path(sys.argv[1]).read_bytes())
-if not all(state.get(name) for name in ("encrypted_data", "encryption_version", "meta")):
-    raise SystemExit("Missing encrypted state envelope. Do not commit this state.")
-print(f"Encrypted Trust state envelope, serial {state['serial']}")
-PYTHON
+```zsh
+make -C clusters/trust tofu-state-publish
 ```
 
-Review and commit only the encrypted state file.
+The [shared publisher](../scripts/tofu_publish.py) checks that the sibling
+checkout is on `main` at the current GitHub tip and both origin URLs point
+to `simlun-ai/homelab-opentofu-state`. It checks the encrypted envelope and
+the root's key ID without decrypting the state. For an existing file the
+lineage must match and the serial must increase. The next OpenTofu plan
+checks authenticated decryption.
 
-```sh
-git -C ../homelab-opentofu-state status --short &&
-  git -C ../homelab-opentofu-state add -- trust-infrastructure.tfstate &&
-  git -C ../homelab-opentofu-state commit -m 'Update Trust infrastructure state'
-```
+The target commits only the selected state file and pushes that commit
+to `main`. It prints the hash and leaves unrelated staged files, backups
+and locks alone. The default message is `Update Trust infrastructure state`.
+Supply `MESSAGE='Record Trust MetalLB infrastructure state'` to override it.
+If the push fails after the commit, inspect the private checkout and remote
+history before retrying the push. The local commit remains in place.
 
-Push after the private `simlun-ai/homelab-opentofu-state` repo and its
-remote are ready. Keep routine `.backup` and lock files out of commits.
 If an apply fails, inspect the encrypted state checkout for changes before
 retrying. If the helper prints a retained `errored.tfstate` path, keep the
 workstation running and recover the state before another plan or apply.

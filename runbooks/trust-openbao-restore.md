@@ -142,18 +142,7 @@ make -C clusters/trust tofu-apply
 Verify the encrypted state envelope and publish the infrastructure checkpoint.
 
 ```sh
-python3 - ../homelab-opentofu-state/trust-infrastructure.tfstate <<'PY' &&
-import json
-import sys
-from pathlib import Path
-
-state = json.loads(Path(sys.argv[1]).read_bytes())
-if not all(state.get(key) for key in ("encrypted_data", "encryption_version", "meta")):
-    raise SystemExit("Missing encrypted state envelope. Commit skipped.")
-print("Encrypted infrastructure state serial", state["serial"])
-PY
-git -C ../homelab-opentofu-state commit --only -m 'Update Trust infrastructure state after rebuild' -- trust-infrastructure.tfstate &&
-git -C ../homelab-opentofu-state push origin main
+make -C clusters/trust tofu-state-publish MESSAGE='Update Trust infrastructure state after rebuild'
 ```
 
 Verify the node label and the retained datasets using the handles in the
@@ -320,18 +309,7 @@ make -C clusters/trust tofu-workload-plan
 ```
 
 ```sh
-python3 - ../homelab-opentofu-state/trust-workload.tfstate <<'PY' &&
-import json
-import sys
-from pathlib import Path
-
-state = json.loads(Path(sys.argv[1]).read_bytes())
-if not all(state.get(key) for key in ("encrypted_data", "encryption_version", "meta")):
-    raise SystemExit("Missing encrypted state envelope. Commit skipped.")
-print("Encrypted workload state serial", state["serial"])
-PY
-git -C ../homelab-opentofu-state commit --only -m 'Update Trust workload state after OpenBao recovery' -- trust-workload.tfstate &&
-git -C ../homelab-opentofu-state push origin main
+make -C clusters/trust tofu-workload-state-publish MESSAGE='Update Trust workload state after OpenBao recovery'
 ```
 
 Use the [backup and restore checks](../docs/installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)

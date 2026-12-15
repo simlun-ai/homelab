@@ -39,6 +39,7 @@ help:
 	  'tofu-tools: acquire pinned OpenTofu for the Backup infrastructure root' \
 	  'tofu-key-enroll / tofu-key-verify: enroll or verify the wrapped state key' \
 	  'tofu-validate / tofu-plan / tofu-apply: validate or operate Backup infrastructure' \
+	  'tofu-state-publish [MESSAGE=...]: verify, commit and push encrypted infrastructure state' \
 	  'tofu-state-recover TOFU_RECOVERY_FILE=path: recover retained infrastructure RAM state' \
 	  'zfs-pool-create: manually commission the encrypted data mirror on the two blank Seagates'
 tools:

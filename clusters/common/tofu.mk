@@ -21,3 +21,16 @@ tofu-state-recover: tofu-check
 	@test -n "$$TOFU_RECOVERY_FILE" || { echo 'Set TOFU_RECOVERY_FILE to the retained RAM recovery file.' >&2; exit 2; }
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/tofu.py" \
 	  state-recover --scope "$(TOFU_INFRA_SCOPE)" --ram-root "$(RAM_ROOT)" --recovery-file "$$TOFU_RECOVERY_FILE"
+
+TOFU_PUBLISH_TARGETS := tofu-state-publish
+tofu-state-publish: PUBLISH_SCOPE := $(TOFU_INFRA_SCOPE)
+ifdef TOFU_WORKLOAD_SCOPE
+TOFU_PUBLISH_TARGETS += tofu-workload-state-publish
+tofu-workload-state-publish: PUBLISH_SCOPE := $(TOFU_WORKLOAD_SCOPE)
+endif
+
+.PHONY: $(TOFU_PUBLISH_TARGETS)
+# Preserve literal Make and shell syntax in the operator's message.
+$(TOFU_PUBLISH_TARGETS): override export MESSAGE := $(value MESSAGE)
+$(TOFU_PUBLISH_TARGETS):
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/tofu_publish.py" --scope "$(PUBLISH_SCOPE)"

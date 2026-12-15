@@ -53,8 +53,8 @@ continues to use its independent [Certbot flow](installation/trust-kms-cloudflar
 
 The Garage publisher has its own role scoped to `workload-kv/backup/garage/tls`.
 Trust verified the [Backup reader role](installation/trust-workload-secrets.md#backup-eso-reader-access)
-and its read-only policy for this entry. After [installing ESO on Backup](installation/03-backup.md#install-and-verify-backup-eso)
-and configuring the reader, verify login, initial delivery and the first
+and its read-only policy for this entry. [ESO is ready on Backup](installation/03-backup.md#install-and-verify-backup-eso).
+After configuring the reader, verify login, initial delivery and the first
 renewal at the Traefik HTTPS endpoint.
 
 ## Backup

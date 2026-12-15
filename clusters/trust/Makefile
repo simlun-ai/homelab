@@ -30,9 +30,11 @@ help:
 	  'tofu-tools: acquire pinned OpenTofu for the Trust infrastructure root' \
 	  'tofu-key-enroll / tofu-key-verify: enroll or verify the wrapped state key' \
 	  'tofu-validate / tofu-plan / tofu-apply: validate or operate Trust infrastructure' \
+	  'tofu-state-publish [MESSAGE=...]: verify, commit and push encrypted infrastructure state' \
 	  'tofu-state-recover TOFU_RECOVERY_FILE=path: recover retained infrastructure RAM state' \
 	  'tofu-workload-key-enroll / tofu-workload-key-verify: enroll or verify the workload state key' \
 	  'tofu-workload-validate / tofu-workload-plan / tofu-workload-apply: operate Trust workloads' \
+	  'tofu-workload-state-publish [MESSAGE=...]: verify, commit and push encrypted workload state' \
 	  'tofu-workload-state-recover TOFU_RECOVERY_FILE=path: recover retained workload RAM state' \
 	  'openbao-status / openbao-initialize / openbao-unseal: operate Trust OpenBao' \
 	  'openbao-restart: replace the production pod and wait for its container' \
@@ -125,6 +127,7 @@ iso-write:
 
 include $(SCOPE)/../common/zfs.mk
 
+TOFU_WORKLOAD_SCOPE := workload
 include $(SCOPE)/../common/tofu.mk
 
 .PHONY: tofu-workload-key-enroll tofu-workload-key-verify

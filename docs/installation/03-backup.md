@@ -489,8 +489,14 @@ Review the full root before applying. A fresh install includes the three
 LocalPV resources plus MetalLB, Traefik and ESO. The incremental counts
 below describe the original rollout. Run `make -C clusters/backup tofu-apply` and review its
 confirmation prompt. Each operation recovers the OpenTofu state key and
-the Backup Talos identity. Verify and publish only the encrypted
-`backup-infrastructure.tfstate` using the [Trust state procedure](../../runbooks/trust-opentofu-bootstrap.md#3-validate-plan-and-install).
+the Backup Talos identity. After review, publish the encrypted
+`backup-infrastructure.tfstate` using the [shared publisher](../../runbooks/trust-opentofu-bootstrap.md#3-validate-plan-and-install).
+
+```zsh
+make -C clusters/backup tofu-state-publish
+```
+
+The default commit message is `Update Backup infrastructure state`.
 
 Run `make -C clusters/backup smoke-test` after apply to verify registration,
 readiness, and the retained StorageClass. Verify PVC behavior with Garage's
@@ -589,8 +595,8 @@ The gateway resolver and workstation returned that address, and TCP 443
 connected by hostname from the workstation.
 
 Trust [published the production certificate](trust-cert-manager.md#first-production-publication)
-to `workload-kv/backup/garage/tls` on 2026-12-13. Backup still needs ESO
-to read that entry and maintain a local TLS Secret. Once the Garage
+to `workload-kv/backup/garage/tls` on 2026-12-13. Backup has ESO installed.
+The Garage reader still needs to sync that entry into a local TLS Secret. Once the Garage
 Ingress references it, verify the chain and hostname served by Traefik.
 
 ### Check ESO prerequisites
@@ -676,7 +682,13 @@ make -C clusters/backup tofu-apply &&
 
 The ESO check requires all three deployments to be available and the
 `SecretStore` and `ExternalSecret` CRDs to be established. Verify and
-publish the encrypted state using the [LocalPV procedure](#install-and-verify-backup-zfs-localpv).
+publish the encrypted state after review.
+
+```zsh
+make -C clusters/backup tofu-state-publish MESSAGE='Record Backup ESO infrastructure state'
+```
+
+The operator installed ESO 2.11.0 and all 12 Backup smoke checks passed.
 Test JWT login and certificate synchronization after configuring the Garage reader.
 
 ## Reconcile the running Talos configuration

@@ -340,7 +340,11 @@ def run(
                     file=sys.stderr,
                 )
         if action == "apply":
-            print(f"Review and commit the encrypted state in {state}.", flush=True)
+            target = "tofu-workload" if scope.kind == "workload" else "tofu"
+            print(
+                f"After review, publish encrypted state with make -C clusters/{scope.cluster} {target}-state-publish",
+                flush=True,
+            )
 
 
 def main() -> int:
