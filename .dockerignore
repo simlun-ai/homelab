@@ -2,6 +2,7 @@
 **
 !pyproject.toml
 !clusters/backup/Makefile
+!clusters/backup/openbao/consumers.json
 !clusters/backup/render.py
 !clusters/backup/smoke-tests/*.py
 !clusters/backup/helm/values/infrastructure/zfs-localpv.yaml

@@ -1,0 +1,11 @@
+{
+  "consumers": [
+    {
+      "namespace": "garage",
+      "name": "garage-tls",
+      "read": [
+        "backup/garage/tls"
+      ]
+    }
+  ]
+}

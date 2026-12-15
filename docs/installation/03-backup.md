@@ -630,6 +630,17 @@ The command replaces the local file with the currently advertised set.
 Keep an overlap of old and new valid keys during planned rotation and
 investigate unexpected changes before updating Trust.
 
+### Review the Garage TLS reader
+
+The [consumer inventory](../../clusters/backup/openbao/consumers.json)
+declares one reader in the `garage` namespace. Its service account is
+`garage-tls-reader`, and its only KV grant is read access to
+`backup/garage/tls` on `workload-kv`. The [inventory conventions](../layout.md#openbao-consumer-inventory)
+keep this grant independent of Trust's certificate publisher.
+
+Editing the inventory alone does not grant or revoke access. Configuring
+Trust's JWT mount and policies and deploying ESO on Backup remain pending.
+
 ## Reconcile the running Talos configuration
 
 From the operator workstation, run `make -C clusters/backup config-preview`

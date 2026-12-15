@@ -103,6 +103,21 @@ Backup uses the same infrastructure workflow in `clusters/backup/tofu/`
 for LocalPV, its StorageClass, MetalLB, and Traefik. It writes `backup-infrastructure.tfstate`
 in the same private checkout using a separate wrapped key. [Backup LocalPV installation](installation/03-backup.md#install-and-verify-backup-zfs-localpv)
 
+### OpenBao consumer inventory
+
+Each consuming cluster owns `clusters/<cluster>/openbao/consumers.json`.
+[Backup's inventory](../clusters/backup/openbao/consumers.json) sits beside
+its public JWT issuer record. The [shared loader](../scripts/homelab/openbao_consumers.py)
+takes the cluster name from the directory. Each entry supplies a namespace,
+a cluster-unique name and a nonempty `read` list of literal KV keys under
+that cluster's prefix. Keep secret values out of the inventory.
+
+The name identifies both the OpenBao role and namespaced SecretStore.
+The service account adds `-reader` to that name. The JWT mount is
+`<cluster>-eso`, and the policy and audience are `<cluster>-eso-<name>`.
+The workload owns its ExternalSecret and how it maps fields into the
+destination Secret. Certificate publication grants no implicit read access.
+
 ## Shared implementation
 
 | Proposed path | Responsibility |

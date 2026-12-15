@@ -5,9 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Review the consumer inventory format for explicit read-only grants. Start
-with the Garage TLS reader and keep its permissions separate from Trust's
-certificate publisher.
+Configure the dedicated Backup JWT mount in Trust's OpenBao bootstrap
+using the reviewed issuer record. Use the validated consumer inventory to
+scope the Garage reader, then review the changes before running bootstrap.
 
 ## Plan
 
@@ -56,12 +56,13 @@ Update this checklist as results and operator decisions change the work.
 - [x] Inspect Backup's JWT issuer and public signing key metadata through authenticated cluster access.
 - [x] Enroll and review the public signing keys and commit the issuer record.
 - [x] Confirm token request and JWT login support in the pinned ESO provider source. Choose the audience and token lifetimes.
-- [ ] Agree on the inventory format for explicit consumer grants.
+- [x] Define explicit read-only grants in Backup's consumer inventory and test shared validation.
 
 ### Configure Trust for Backup readers
 
 - [ ] Add the dedicated Backup JWT auth mount through the existing OpenBao bootstrap workflow.
 - [ ] Bind the Garage reader role to the expected issuer, audience and subject with a policy scoped to the Garage TLS entry.
+- [ ] Reconcile obsolete consumer roles and policies when a grant is removed.
 - [ ] Verify the resulting role and policy without exposing credentials.
 - [ ] Document signing-key rotation, recovery after a cluster rebuild and how to revoke consumer access.
 
@@ -176,9 +177,11 @@ Trust already uses this provider for publication. Backup only needs reads.
 | KV data permission | Read only on `workload-kv/data/backup/garage/tls` |
 
 Use namespaced RBAC so ESO can request a token for the designated reader.
-Keep publisher and consumer permissions separate. Decide how to express
-consumer grants alongside the [publisher inventory](../../clusters/trust/tofu-workload/certificate-publishers.json)
-so a future service can be added without duplicating policy logic.
+The [consumer inventory](../../clusters/backup/openbao/consumers.json)
+defines only the Garage TLS reader. The [shared loader](../../scripts/homelab/openbao_consumers.py)
+validates its paths and derives the identities above independently of the
+[publisher inventory](../../clusters/trust/tofu-workload/certificate-publishers.json).
+Trust and Backup still need to apply these definitions.
 
 ## Status
 
