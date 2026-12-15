@@ -5,8 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Validate the [Backup workload root and enroll its state key](../../docs/installation/03-backup.md#prepare-the-backup-workload-root)
-on the operator workstation. Verify independent recovery before publishing the wrapped record.
+Use the [Backup consumer inventory](../../clusters/backup/openbao/consumers.json)
+to define the Garage namespace, `garage-tls-reader` service account and
+namespaced RBAC in the workload root. Limit ESO token requests to that account.
 
 ## Plan
 
@@ -78,8 +79,8 @@ Update this checklist as results and operator decisions change the work.
 ### Configure the Garage certificate consumer
 
 - [x] Define `clusters/backup/tofu-workload/` following Trust's layout with a separate encrypted state path and key ID.
-- [ ] Validate the root on the workstation, enroll the workload state key and verify independent recovery.
-- [ ] Publish the wrapped record in the private secrets repository and update the parent pin.
+- [x] Validate the root on the workstation, enroll the workload state key and verify independent recovery.
+- [x] Publish the wrapped record in the private secrets repository and update the parent pin.
 - [ ] Define the Garage namespace, reader service account and scoped token-request RBAC.
 - [ ] Define the namespaced SecretStore and ExternalSecret. Map `tls.crt` and `tls.key` into a `kubernetes.io/tls` Secret.
 - [ ] Review the workload plan and apply it. Verify the store and synchronization status.
@@ -232,8 +233,8 @@ pending operator verification.
 
 Backup's OpenTofu configuration validated with the locked providers and
 the pinned LocalPV chart. The operator wrapped the infrastructure state key
-and independently recovered it with the YubiKey. Private `main` contains
-the wrapped record at `0b93c74`, and the parent pins that commit.
+and independently recovered it with the YubiKey. Private commit
+`0b93c74` added the wrapped infrastructure record.
 
 The operator previewed and applied the full rendered Talos configuration.
 The installer configuration was updated and the control-plane
@@ -332,9 +333,12 @@ state serial 9 using `tofu-state-publish` at private commit
 
 ### Backup workload root
 
-Offline OpenTofu validation passed with the locked providers. The root
-contains the backend and provider configuration only. No workload state
-or wrapped workload key has been created yet.
+Offline and workstation validation passed with the locked providers.
+The operator enrolled the Backup workload state key and independently
+recovered it with the YubiKey. The parent pins `secrets/wrapped` to private
+`main` commit `27077dcfcdc7906a2649142798de6a9f8f48f8d3`.
+The root contains only backend and provider configuration. No workload
+state has been created yet.
 
 ## Sources
 

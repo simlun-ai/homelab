@@ -477,7 +477,7 @@ existing record, run `tofu-key-verify`. Commit and push
 update the parent pin before using the key. [Wrapped Backup state key](../security/yubikey.md#opentofu-state-keys)
 
 The operator validated the root, enrolled the key, and verified independent
-YubiKey recovery. The wrapped record is pinned at private commit `0b93c74`.
+YubiKey recovery. Private commit `0b93c74` added the wrapped infrastructure record.
 
 As on Trust, the only node runs the control plane and workloads. For an
 existing installation, use the [full Talos configuration preview](#reconcile-the-running-talos-configuration)
@@ -714,6 +714,10 @@ Touch the YubiKey for wrapping and again for independent recovery. For
 an existing record, run `make -C clusters/backup tofu-workload-key-verify`.
 Publish only `backup-opentofu-workload-state-r1.json` in the private
 wrapped-record repository and update the `secrets/wrapped` pin in homelab.
+
+The operator validated the root on the workstation, enrolled the workload
+key and verified independent YubiKey recovery. The wrapped record is
+included in the private submodule pin at `27077dc`.
 
 The root currently defines no Kubernetes resources. Once the first consumer
 is configured, review `make -C clusters/backup tofu-workload-plan` before
