@@ -5,8 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Plan Backup's ESO deployment and read-only access to the Garage TLS entry.
-Review how Backup will authenticate to Trust before implementing the consumer.
+Verify that a Backup pod resolves `bao.k8s-aux.simlun.se` and connects over
+HTTPS with certificate validation enabled. Then verify Backup's JWT issuer
+and public signing keys for the [ESO delivery plan](#backup-secret-delivery-with-external-secrets-operator).
 
 ## Plan
 
@@ -24,7 +25,7 @@ Update this checklist as results and operator decisions change the work.
 - [x] Add the shared Trust and Backup ZFS status report for pools, space, datasets, and snapshots.
 - [x] Reboot Backup and verify the pool imports and unlocks automatically.
 
-### Garage storage and deployment
+### Backup storage and networking
 
 - [x] Decide where Garage's metadata and object data will live on `backup-data`. Define how Kubernetes will mount and retain them. [Garage storage design](../../docs/installation/03-backup.md#garage-storage-design)
 - [x] Enroll the Backup infrastructure state key, verify independent recovery, and pin the private wrapped record.
@@ -41,25 +42,138 @@ Update this checklist as results and operator decisions change the work.
 - [x] Review and apply Traefik and verify LAN reachability.
 - [x] Verify and publish the encrypted Backup infrastructure state after deploying Traefik.
 - [x] Verify UniFi DNS and TCP 443 from the operator workstation.
-- [ ] Verify endpoint access from the intended backup clients.
-- [ ] Provision separate Garage administration and RPC secrets and scoped S3 credentials.
-- [ ] Deploy Garage through Backup's OpenTofu workload root. Verify its mounts, encryption inheritance, service readiness, and persistence of metadata and objects.
 
-### Certificate delivery and acceptance
+### Trust certificate publication and verification
 
 - [x] Drive Trust certificate publishers, isolated OpenBao roles and smoke checks from a shared inventory. Garage is the first entry.
 - [x] Review the Trust workload plan, bootstrap publisher access, apply and publish encrypted workload state.
 - [x] Issue the Garage certificate on Trust and publish it to its scoped OpenBao path through the certificate factory.
-- [ ] Configure Backup ESO with read-only access to the Garage entry and verify the local TLS Secret.
-- [ ] Verify the production certificate served by Traefik for Garage's HTTPS endpoint.
+
+### Backup ESO prerequisites and design
+
+- [x] Keep ESO in Trust’s workload root and use the infrastructure root for the controller and CRDs in all other clusters.
+- [ ] Verify DNS resolution and HTTPS certificate validation for OpenBao from a Backup pod.
+- [ ] Verify Backup's JWT issuer and public signing keys through authenticated cluster access.
+- [ ] Confirm the pinned ESO provider supports the intended token request and JWT login. Choose the audience and token lifetimes.
+- [ ] Agree on the inventory format for explicit consumer grants.
+
+### Configure Trust for Backup readers
+
+- [ ] Add the dedicated Backup JWT auth mount through the existing OpenBao bootstrap workflow.
+- [ ] Bind the Garage reader role to the expected issuer, audience and subject with a policy scoped to the Garage TLS entry.
+- [ ] Verify the resulting role and policy without exposing credentials.
+- [ ] Document signing-key rotation, recovery after a cluster rebuild and how to revoke consumer access.
+
+### Deploy ESO on Backup
+
+- [ ] Share Trust's pinned ESO chart and image references. Keep cluster-specific settings in Helm values.
+- [ ] Define ESO in Backup's infrastructure root. Disable unused cluster-wide resources and PushSecret processing.
+- [ ] Review the plan before applying. Verify controller readiness and extend Backup smoke tests.
+- [ ] Verify and publish Backup's encrypted infrastructure state.
+
+### Configure the Garage certificate consumer
+
+- [ ] Establish `clusters/backup/tofu-workload/` following Trust's layout, with an independent encrypted state file and key.
+- [ ] Define the Garage namespace, reader service account and scoped token-request RBAC.
+- [ ] Define the namespaced SecretStore and ExternalSecret. Map `tls.crt` and `tls.key` into a `kubernetes.io/tls` Secret.
+- [ ] Review the workload plan and apply it. Verify the store and synchronization status.
+- [ ] Compare the public certificate fingerprint on Backup with Trust's certificate without printing private key material.
+- [ ] Verify the reader cannot write to the entry or read unrelated secrets using policy capability checks.
+- [ ] Extend Backup smoke tests and publish the encrypted workload state.
+
+### Deploy Garage and verify the endpoint
+
+- [ ] Verify endpoint access from the intended backup clients.
+- [ ] Provision separate Garage administration and RPC secrets and scoped S3 credentials.
+- [ ] Deploy Garage through Backup's OpenTofu workload root. Verify its mounts, encryption inheritance, service readiness, and persistence of metadata and objects.
+- [ ] Reference the local TLS Secret from Garage's Ingress using the shared Traefik class.
+- [ ] Verify the hostname, chain and served certificate at `s3.k8s-aux.simlun.se` from an authorized client.
 - [ ] Use a disposable bucket and scoped S3 credentials to upload and read back test data over HTTPS before using Garage for persistent Pi workloads.
-- [ ] Verify on the first renewal that the replacement certificate reaches Backup and Garage serves it on the live endpoint.
+- [ ] At the first renewal, verify the replacement reaches OpenBao, Backup's TLS Secret and the live Traefik endpoint.
 
 ### Operations and handoff
 
 - [ ] Deploy Headlamp on Backup and verify access.
 - [ ] Extend Backup smoke tests for the services deployed during this task. Record the deployment, verification, and recovery steps in the runbook.
 - [ ] Hand off client configuration, retention, and restores with real workload data to the [backup coverage worklog](../todo/plan-other-backup-coverage.md) as persistent workloads come online.
+
+## Backup secret delivery with External Secrets Operator
+
+Give Backup workloads a reusable way to read their own secrets from Trust's
+OpenBao. Garage's TLS certificate is the first consumer. Future services
+should be able to use the same pattern with their own identities and permissions.
+
+### Current state and intended flow
+
+Trust issued the production certificate for `s3.k8s-aux.simlun.se` and
+published it to `workload-kv/backup/garage/tls`. All 24 Trust smoke checks
+passed. Backup's shared Traefik listener is reachable at `10.10.0.210:443`.
+Delivery to Backup and the Garage Ingress are still pending.
+
+```text
+Trust (verified)
+  cert-manager → Kubernetes TLS Secret → ESO PushSecret → OpenBao KV v2
+                                                              ↑
+                                      HTTPS read with a short-lived token
+                                                              │
+Backup (planned)                                              │
+  ESO uses a namespaced SecretStore and ExternalSecret ─────────┘
+    ↓
+  Kubernetes TLS Secret in the garage namespace
+    ↓
+  Traefik terminates TLS for the Garage Ingress → Garage Service
+```
+
+### OpenTofu ownership
+
+Backup and every other cluster except Trust manage the ESO controller and
+CRDs in the **infrastructure root**. ESO provides a shared service for
+workloads in those clusters.
+
+Trust keeps the controller and CRDs in its **workload root** alongside
+OpenBao because ESO is part of Trust's secret delivery workload.
+
+On Backup, the **workload root** owns each consumer's namespaced resources,
+including its service account, RBAC, SecretStore and ExternalSecret.
+
+### Authentication
+
+Trust's existing `trust-eso` Kubernetes auth mount validates identities
+against Trust's own Kubernetes API. Keep that mount for Trust workloads.
+
+For Backup, use a dedicated OpenBao JWT auth mount with Backup's public
+service account signing keys. ESO requests a short-lived Kubernetes token
+for the consumer's service account and a dedicated audience. OpenBao checks
+the signature, issuer, audience and exact service account subject before
+issuing a short-lived token with the consumer's policy.
+
+This avoids storing persistent OpenBao credentials on Backup or requiring
+OpenBao to contact Backup's Kubernetes API for each login. It also gives us
+a pattern to review for Pi and Metal later. With local signature validation,
+a previously issued JWT can remain valid until expiry after its service
+account is deleted. Keep token lifetimes short and document key rotation.
+
+Use the Vault provider in the pinned ESO version for JWT login to OpenBao.
+Trust already uses this provider for publication. Backup only needs reads.
+
+### Garage authorization
+
+| Setting | Proposed value |
+| --- | --- |
+| OpenBao endpoint | `https://bao.k8s-aux.simlun.se` |
+| JWT auth mount | `backup-eso` |
+| Backup namespace | `garage` |
+| Service account | `garage-tls-reader` |
+| JWT subject | `system:serviceaccount:garage:garage-tls-reader` |
+| OpenBao role | `garage-tls` |
+| OpenBao policy | `backup-eso-garage-tls` |
+| KV v2 entry | `workload-kv/backup/garage/tls` |
+| KV data permission | Read only on `workload-kv/data/backup/garage/tls` |
+
+Use namespaced RBAC so ESO can request a token for the designated reader.
+Keep publisher and consumer permissions separate. Decide how to express
+consumer grants alongside the [publisher inventory](../../clusters/trust/tofu-workload/certificate-publishers.json)
+so a future service can be added without duplicating policy logic.
 
 ## Status
 
@@ -179,3 +293,8 @@ to `main` in `homelab-opentofu-state`.
 - [Production restore results](../../docs/experiments/trust/openbao-restore.md#4-restore-and-validate-production-openbao)
 - [Installation roadmap](../../docs/installation/README.md#main-todo-list)
 - [Certificate factory](../../docs/clusters.md#certificate-factory)
+- [Trust certificate publication](../../docs/installation/trust-cert-manager.md#publish-the-garage-certificate)
+- [Trust workload secrets](../../docs/installation/trust-workload-secrets.md)
+- [Backup HTTPS preparation](../../docs/installation/03-backup.md#prepare-garage-https)
+- [OpenBao JWT authentication](https://openbao.org/docs/auth/jwt/)
+- [ESO Vault provider](https://external-secrets.io/latest/provider/vault/)
