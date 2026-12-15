@@ -592,6 +592,21 @@ to `workload-kv/backup/garage/tls` on 2026-12-13. Backup still needs ESO
 to read that entry and maintain a local TLS Secret. Once the Garage
 Ingress references it, verify the chain and hostname served by Traefik.
 
+### Check ESO prerequisites
+
+From the operator workstation at the repository root, run
+`make -C clusters/backup eso-preflight` and touch the YubiKey for Backup.
+The command creates a temporary non-root pod in `default` using the pinned
+maintenance image, with service account token mounting disabled. The pod
+must resolve `bao.k8s-aux.simlun.se` to `10.10.0.200`, validate HTTPS and
+confirm OpenBao is initialized and unsealed. The command deletes the pod
+before querying Kubernetes for the service account issuer, advertised JWKS
+URI and public signing key IDs and algorithms.
+
+If interrupted, check for the printed pod name in `default`. The pod has a
+90-second active deadline. No OpenBao login or service account token is
+requested by the probe. JWT authentication still needs separate verification.
+
 ## Reconcile the running Talos configuration
 
 From the operator workstation, run `make -C clusters/backup config-preview`

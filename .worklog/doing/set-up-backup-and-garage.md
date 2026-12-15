@@ -5,9 +5,10 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Verify that a Backup pod resolves `bao.k8s-aux.simlun.se` and connects over
-HTTPS with certificate validation enabled. Then verify Backup's JWT issuer
-and public signing keys for the [ESO delivery plan](#backup-secret-delivery-with-external-secrets-operator).
+Run [Backup ESO preflight](../../docs/installation/03-backup.md#check-eso-prerequisites)
+to verify OpenBao DNS and HTTPS from a pod and inspect Backup's issuer and
+public signing key metadata. Review the live results before choosing the
+audience and token lifetimes for the [ESO delivery plan](#backup-secret-delivery-with-external-secrets-operator).
 
 ## Plan
 
