@@ -16,6 +16,7 @@ from homelab.talos import bootstrap
 from tofu_key import ROOT, StateScope
 
 SHARED_PINS = ROOT / "clusters/common/helm/pins"
+SHARED_CHARTS = ("zfs-localpv", "metallb", "external-secrets")
 
 
 def check_cert_manager_record() -> None:
@@ -58,7 +59,7 @@ PROFILES = {
     ),
     StateScope.BACKUP_INFRASTRUCTURE: RootProfile(
         "tofu",
-        ("zfs-localpv", "metallb", "traefik"),
+        ("zfs-localpv", "metallb", "traefik", "external-secrets"),
         ("backup-metallb-config",),
         backup_talos_install.get_kubeconfig,
     ),
@@ -78,7 +79,7 @@ def stage_inputs(scope: StateScope, work: Path) -> None:
         shutil.copyfile(source, work / source.name)
     shutil.copyfile(config / ".terraform.lock.hcl", work / ".terraform.lock.hcl")
     for chart in profile.charts:
-        pins = SHARED_PINS if chart in ("zfs-localpv", "metallb") else config
+        pins = SHARED_PINS if chart in SHARED_CHARTS else config
         shutil.copyfile(pins / f"{chart}.json", work / f"{chart}.json")
         shutil.copyfile(values / f"{chart}.yaml", work / f"{chart}-values.yaml")
     for chart in profile.local_charts:

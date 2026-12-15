@@ -52,8 +52,10 @@ up OpenBao does not depend on reading from it. The coordinator KMS certificate
 continues to use its independent [Certbot flow](installation/trust-kms-cloudflare.md).
 
 The Garage publisher has its own role scoped to `workload-kv/backup/garage/tls`.
-Backup still needs read-only access to this entry. Verify both initial
-delivery and the first renewal at the Traefik HTTPS endpoint.
+Trust verified the [Backup reader role](installation/trust-workload-secrets.md#backup-eso-reader-access)
+and its read-only policy for this entry. After [installing ESO on Backup](installation/03-backup.md#install-and-verify-backup-eso)
+and configuring the reader, verify login, initial delivery and the first
+renewal at the Traefik HTTPS endpoint.
 
 ## Backup
 

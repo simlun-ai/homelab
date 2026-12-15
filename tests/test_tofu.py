@@ -9,6 +9,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import yaml
+
 import tofu
 import tofu_roots
 import trust_clients
@@ -20,11 +22,24 @@ class TofuTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             work = Path(directory)
             tofu_roots.stage_inputs(scope, work)
-            for name in ("metallb.json", "zfs-localpv.json"):
+            for name in ("metallb.json", "zfs-localpv.json", "external-secrets.json"):
                 self.assertEqual(
                     (work / name).read_bytes(),
                     (tofu_roots.SHARED_PINS / name).read_bytes(),
                 )
+            values = yaml.safe_load((work / "external-secrets-values.yaml").read_text())
+            self.assertTrue(values["installCRDs"])
+            self.assertIs(values["rbac"]["serviceAccountTokenCreate"], False)
+            for feature in (
+                "ClusterExternalSecret",
+                "ClusterStore",
+                "ClusterGenerator",
+                "ClusterPushSecret",
+                "PushSecret",
+            ):
+                self.assertIs(values[f"process{feature}"], False)
+                crd = "ClusterSecretStore" if feature == "ClusterStore" else feature
+                self.assertIs(values["crds"][f"create{crd}"], False)
             self.assertIn("backup-cp1", (work / "zfs-localpv-values.yaml").read_text())
             self.assertTrue((work / "backup-metallb-config/Chart.yaml").is_file())
             self.assertFalse((work / "trust-metallb-config").exists())

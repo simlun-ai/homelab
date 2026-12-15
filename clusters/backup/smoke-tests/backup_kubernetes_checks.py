@@ -45,6 +45,29 @@ class BackupKubernetes(SmokeCase[Talos]):
             f"{workload} must have one ready instance",
         )
 
+    def test_external_secrets_ready(self) -> None:
+        for deployment in (
+            "external-secrets",
+            "external-secrets-cert-controller",
+            "external-secrets-webhook",
+        ):
+            self.check_ready(
+                "external-secrets", f"deployment/{deployment}", "availableReplicas"
+            )
+        for kind in ("externalsecrets", "secretstores"):
+            crd = f"crd/{kind}.external-secrets.io"
+            status = authority.field(self.read(crd), "status")
+            conditions = authority.field(status, "conditions")
+            self.assertTrue(
+                isinstance(conditions, list)
+                and any(
+                    authority.field(item, "type") == "Established"
+                    and authority.field(item, "status") == "True"
+                    for item in cast(list[object], conditions)
+                ),
+                f"{crd} is not established",
+            )
+
     def test_metallb_ready_with_reserved_pool(self) -> None:
         namespace = "metallb-system"
         self.check_ready(

@@ -485,8 +485,9 @@ before applying. The scheduling change removes the
 `node-role.kubernetes.io/control-plane: NoSchedule` taint.
 
 With `backup-data` online and unlocked, run `make -C clusters/backup tofu-plan`.
-Expect three additions on a fresh install and review any existing resources
-before applying. Run `make -C clusters/backup tofu-apply` and review its
+Review the full root before applying. A fresh install includes the three
+LocalPV resources plus MetalLB, Traefik and ESO. The incremental counts
+below describe the original rollout. Run `make -C clusters/backup tofu-apply` and review its
 confirmation prompt. Each operation recovers the OpenTofu state key and
 the Backup Talos identity. Verify and publish only the encrypted
 `backup-infrastructure.tfstate` using the [Trust state procedure](../../runbooks/trust-opentofu-bootstrap.md#3-validate-plan-and-install).
@@ -516,7 +517,7 @@ From the operator workstation, preview the infrastructure changes.
 make -C clusters/backup tofu-plan
 ```
 
-With LocalPV installed, expect three additions and zero changes or destroys.
+MetalLB accounts for three additions.
 Review the `metallb-system` namespace, the `metallb` chart and the
 `backup-metallb-config` release. The latter installs the pool and
 advertisement after the controller and CRDs are ready.
@@ -560,8 +561,8 @@ From the operator workstation, preview the infrastructure changes.
 make -C clusters/backup tofu-plan
 ```
 
-With MetalLB and LocalPV installed, expect two additions for the
-`traefik` namespace and the Traefik Helm release. Review the fresh plan at apply.
+Expect two Traefik resources, the `traefik` namespace and the Helm release.
+Review the fresh plan at apply.
 
 ```zsh
 make -C clusters/backup tofu-apply &&
@@ -640,7 +641,43 @@ keep this grant independent of Trust's certificate publisher.
 
 Editing the inventory alone does not grant or revoke access. Follow the
 [Trust reader preview and bootstrap procedure](trust-workload-secrets.md#backup-eso-reader-access)
-before deploying ESO on Backup. Live verification remains pending.
+before deploying ESO on Backup. Trust applied all four operations and
+verified the issuer, role and policy. A repeat preview reported zero
+operations. Reader login and certificate delivery remain unverified.
+
+## Install and verify Backup ESO
+
+Backup's [infrastructure root](../../clusters/backup/tofu/external-secrets.tf)
+manages the External Secrets Operator (ESO) controller, webhook, certificate
+controller and CRDs. Trust and Backup use the same [chart and image pin](../../clusters/common/helm/pins/external-secrets.json).
+The [Backup values](../../clusters/backup/helm/values/infrastructure/external-secrets.yaml)
+enable namespaced `SecretStore` and `ExternalSecret` resources. They disable
+PushSecrets and the cluster-wide variants of stores, external secrets,
+generators and PushSecrets.
+The controller needs a namespaced Role for each reader to request a service
+account token. The workload root will own those grants and consumer resources.
+
+From the operator workstation at the repository root, preview the change.
+
+```zsh
+git -C ../homelab-opentofu-state pull --ff-only &&
+  make -C clusters/backup tofu-plan
+```
+
+With LocalPV, MetalLB and Traefik already deployed, expect only the
+`external-secrets` namespace and Helm release. Check the image digest for
+all three deployments and confirm `rbac.serviceAccountTokenCreate` is false.
+Review the fresh plan again at the apply prompt.
+
+```zsh
+make -C clusters/backup tofu-apply &&
+  make -C clusters/backup smoke-test
+```
+
+The ESO check requires all three deployments to be available and the
+`SecretStore` and `ExternalSecret` CRDs to be established. Verify and
+publish the encrypted state using the [LocalPV procedure](#install-and-verify-backup-zfs-localpv).
+Test JWT login and certificate synchronization after configuring the Garage reader.
 
 ## Reconcile the running Talos configuration
 

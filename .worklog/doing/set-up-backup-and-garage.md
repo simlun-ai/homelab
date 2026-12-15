@@ -5,8 +5,8 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Run the [read-only Trust reader preview](../../docs/installation/trust-workload-secrets.md#backup-eso-reader-access)
-and review the four expected operations before running bootstrap.
+Review the [Backup infrastructure plan for ESO](../../docs/installation/03-backup.md#install-and-verify-backup-eso).
+Expect only the `external-secrets` namespace and Helm release.
 
 ## Plan
 
@@ -60,17 +60,18 @@ Update this checklist as results and operator decisions change the work.
 ### Configure Trust for Backup readers
 
 - [x] Implement the dedicated JWT mount, role and policy preview and reconciliation through Trust's bootstrap.
-- [ ] Review the live preview and enable the Backup JWT auth mount.
-- [ ] Bind the Garage reader role to the expected issuer, audience and subject with a policy scoped to the Garage TLS entry.
+- [x] Review the live preview and enable the Backup JWT auth mount.
+- [x] Bind the Garage reader role to the expected issuer, audience and subject with a policy scoped to the Garage TLS entry.
 - [x] Test removal of obsolete managed roles and policies on disposable OpenBao.
-- [ ] Verify the resulting role and policy without exposing credentials.
+- [x] Verify the resulting role and policy without exposing credentials.
 - [x] Document signing-key rotation, recovery after a cluster rebuild and how to revoke consumer access.
 
 ### Deploy ESO on Backup
 
-- [ ] Share Trust's pinned ESO chart and image references. Keep cluster-specific settings in Helm values.
-- [ ] Define ESO in Backup's infrastructure root. Disable unused cluster-wide resources and PushSecret processing.
-- [ ] Review the plan before applying. Verify controller readiness and extend Backup smoke tests.
+- [x] Share Trust's pinned ESO chart and image references. Keep cluster-specific settings in Helm values.
+- [x] Define ESO in Backup's infrastructure root. Disable unused cluster-wide resources and PushSecret processing.
+- [x] Extend Backup smoke tests for the three ESO deployments and the SecretStore and ExternalSecret CRDs.
+- [ ] Review and apply the infrastructure plan. Verify ESO with the Backup smoke tests.
 - [ ] Verify and publish Backup's encrypted infrastructure state.
 
 ### Configure the Garage certificate consumer
@@ -181,7 +182,7 @@ The [consumer inventory](../../clusters/backup/openbao/consumers.json)
 defines only the Garage TLS reader. The [shared loader](../../scripts/homelab/openbao_consumers.py)
 validates its paths and derives the identities above independently of the
 [publisher inventory](../../clusters/trust/tofu-workload/certificate-publishers.json).
-Trust and Backup still need to apply these definitions.
+Trust has applied the reader configuration. Backup's service account and RBAC are pending.
 
 ## Status
 
@@ -305,11 +306,18 @@ The operator [enrolled the public key](../../docs/installation/03-backup.md#enro
 through Backup's authenticated API. The issuer and the key ID recomputed
 from the 4096-bit RSA public key matched preflight. The
 [public issuer record](../../clusters/backup/openbao/jwt-issuer.json) is in Git.
-Configuring the Trust JWT mount and testing login remain pending.
 
 The reader bootstrap was tested against disposable OpenBao 2.7.3 with
 Backup's public verification key. Creation, readback, a repeat plan with no
-changes and removal of the test grant passed. Live Trust changes are pending.
+changes and removal of the test grant passed.
+
+### Trust reader configuration
+
+The operator reviewed four changes and applied them on Trust through
+`openbao-secrets-bootstrap`. The `backup-eso` JWT mount, issuer and public
+key, `backup-eso-garage-tls` policy and `garage-tls` role matched the inventory.
+A second preview reported zero operations. JWT login and effective access
+still need verification with Backup's reader identity.
 
 ## Sources
 

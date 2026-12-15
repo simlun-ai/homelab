@@ -95,19 +95,44 @@ def run_with(
     auto_assign: bool = False,
     traefik_ip: str = "10.10.0.210",
     default_class: str = "false",
+    eso_webhook: int = 1,
+    store_established: str = "True",
 ) -> tuple[smoke.SmokeResult, str]:
     output = StringIO()
 
     def read(*args: str) -> bytes:
         return replies[args]
 
-    kube_responses = [
-        {"status": {"availableReplicas": 1}},
-        {"status": {"numberReady": 1}},
-        {"spec": {"addresses": ["10.10.0.210-10.10.0.219"], "autoAssign": auto_assign}},
-        {"spec": {"ipAddressPools": ["backup-services"]}},
-        {"status": {"availableReplicas": 1}},
-        {
+    def crd(established: str) -> dict[str, object]:
+        condition = {"type": "Established", "status": established}
+        return {"status": {"conditions": [condition]}}
+
+    available = {"status": {"availableReplicas": 1}}
+    ready = {"status": {"numberReady": 1}}
+    eso = ("-n", "external-secrets")
+    metallb = ("-n", "metallb-system")
+    zfs = ("-n", "openebs-zfs")
+    kube_responses: dict[tuple[str, ...], object] = {
+        (*eso, "deployment/external-secrets"): available,
+        (*eso, "deployment/external-secrets-cert-controller"): available,
+        (*eso, "deployment/external-secrets-webhook"): {
+            "status": {"availableReplicas": eso_webhook}
+        },
+        ("crd/externalsecrets.external-secrets.io",): crd("True"),
+        ("crd/secretstores.external-secrets.io",): crd(store_established),
+        (*metallb, "deployment/metallb-controller"): available,
+        (*metallb, "daemonset/metallb-speaker"): ready,
+        (*metallb, "ipaddresspool/backup-services"): {
+            "spec": {
+                "addresses": ["10.10.0.210-10.10.0.219"],
+                "autoAssign": auto_assign,
+            }
+        },
+        (*metallb, "l2advertisement/backup-services"): {
+            "spec": {"ipAddressPools": ["backup-services"]}
+        },
+        ("-n", "traefik", "deployment/traefik"): available,
+        ("-n", "traefik", "service/traefik"): {
             "spec": {
                 "type": "LoadBalancer",
                 "allocateLoadBalancerNodePorts": False,
@@ -115,7 +140,7 @@ def run_with(
             },
             "status": {"loadBalancer": {"ingress": [{"ip": traefik_ip}]}},
         },
-        {
+        ("ingressclass/traefik",): {
             "spec": {"controller": "traefik.io/ingress-controller"},
             "metadata": {
                 "annotations": {
@@ -123,7 +148,7 @@ def run_with(
                 }
             },
         },
-        {
+        ("storageclass", "backup-zfs-retain"): {
             "provisioner": "zfs.csi.openebs.io",
             "reclaimPolicy": reclaim,
             "volumeBindingMode": "WaitForFirstConsumer",
@@ -133,10 +158,16 @@ def run_with(
                 "compression": "lz4",
             },
         },
-        {"spec": {"drivers": [{"name": "zfs.csi.openebs.io"}]}},
-        {"status": {"numberReady": 1}},
-        {"status": {"availableReplicas": 1}},
-    ]
+        ("csinode", "backup-cp1"): {
+            "spec": {"drivers": [{"name": "zfs.csi.openebs.io"}]}
+        },
+        (*zfs, "daemonset/zfs-localpv-node"): ready,
+        (*zfs, "deployment/zfs-localpv-controller"): available,
+    }
+
+    def kubectl(command: list[str], **_kwargs: object) -> bytes:
+        args = tuple(command[command.index("get") + 1 : -2])
+        return json.dumps(kube_responses[args]).encode()
 
     with (
         patch.object(upgrade.Talos, "read", side_effect=read),
@@ -150,7 +181,7 @@ def run_with(
         patch.object(
             backup_kubernetes_checks.subprocess,
             "check_output",
-            side_effect=[json.dumps(reply).encode() for reply in kube_responses],
+            side_effect=kubectl,
         ),
         redirect_stdout(output),
     ):
@@ -167,8 +198,18 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 11)
-        self.assertEqual(output.count("PASS"), 11)
+        self.assertEqual(result.testsRun, 12)
+        self.assertEqual(output.count("PASS"), 12)
+
+    def test_external_secrets_requires_webhook(self) -> None:
+        result, output = run_with(responses(), eso_webhook=0)
+        self.assertFalse(result.wasSuccessful())
+        self.assertIn("deployment/external-secrets-webhook", output)
+
+    def test_external_secrets_requires_established_store_api(self) -> None:
+        result, output = run_with(responses(), store_established="False")
+        self.assertFalse(result.wasSuccessful())
+        self.assertIn("secretstores.external-secrets.io is not established", output)
 
     def test_metallb_rejects_automatic_allocation(self) -> None:
         result, output = run_with(responses(), auto_assign=True)

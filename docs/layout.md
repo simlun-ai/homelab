@@ -86,13 +86,13 @@ Plaintext secret-bearing kubeconfigs, talosconfigs, machine secrets, **complete 
 The shared [OpenTofu runner](../scripts/tofu.py) stages each
 [root's inputs](../scripts/tofu_roots.py) in memory and uses the
 [scoped key helper](../scripts/tofu_key.py) for state and plan encryption.
-Trust and Backup share [LocalPV and MetalLB chart pins](../clusters/common/helm/pins/).
+Trust and Backup share [chart pins for LocalPV, MetalLB and External Secrets Operator](../clusters/common/helm/pins/).
+Trust manages ESO and its CRDs alongside OpenBao in its workload root.
+All other clusters use their infrastructure root for ESO and its CRDs.
 Each cluster owns its Helm values and local charts.
 
 Trust uses `clusters/trust/tofu/` for LocalPV, StorageClasses, cert-manager,
-the shared ACME issuers, MetalLB, and Metrics Server. Cluster-specific chart values and
-upstream chart pins are kept with the Trust scope. Its encrypted state is
-held in the separate single-writer checkout `../homelab-opentofu-state`.
+the shared ACME issuers, MetalLB, and Metrics Server. Its encrypted state is held in the separate single-writer checkout `../homelab-opentofu-state`.
 The [OpenBao workload](installation/trust-openbao.md) uses
 `clusters/trust/tofu-workload/` and its own encrypted
 `trust-workload.tfstate` in that checkout. Its Certificate uses the
@@ -100,7 +100,7 @@ production ClusterIssuer and its Service requests the reserved MetalLB
 address. The wider workload deployment policy remains open.
 See [Trust OpenTofu bootstrap](../runbooks/trust-opentofu-bootstrap.md).
 Backup uses the same infrastructure workflow in `clusters/backup/tofu/`
-for LocalPV, its StorageClass, MetalLB, and Traefik. It writes `backup-infrastructure.tfstate`
+for LocalPV, its StorageClass, MetalLB, Traefik and ESO. It writes `backup-infrastructure.tfstate`
 in the same private checkout using a separate wrapped key. [Backup LocalPV installation](installation/03-backup.md#install-and-verify-backup-zfs-localpv)
 
 ### OpenBao consumer inventory
