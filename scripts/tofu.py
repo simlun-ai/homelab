@@ -244,9 +244,9 @@ def run(
     ram_root: Path,
     recovery_file: Path | None = None,
     *,
-    scope: tofu_key.StateScope = tofu_key.StateScope.INFRASTRUCTURE,
+    scope: tofu_key.StateScope,
 ) -> None:
-    profile = tofu_roots.PROFILES[scope]
+    profile = tofu_roots.profile_for(scope)
     cluster_path = ROOT / "clusters" / scope.cluster
     tofu = bootstrap.executable(cluster_path / "bin/tofu", "tofu")
     state = None if action == "validate" else state_path(scope)
@@ -303,7 +303,7 @@ def run(
                     str(Path(tofu_key.__file__)),
                     "provide",
                     "--scope",
-                    scope.value,
+                    str(scope),
                     "--socket",
                     str(address),
                 ]
@@ -330,7 +330,7 @@ def run(
             if failed_state.is_file():
                 rescue = Path(
                     tempfile.mkdtemp(
-                        prefix=f"{scope.cluster}-{profile.directory}-recovery-",
+                        prefix=f"{scope.cluster}-{scope.directory}-recovery-",
                         dir=work.parent,
                     )
                 )
@@ -340,7 +340,7 @@ def run(
                     file=sys.stderr,
                 )
         if action == "apply":
-            target = "tofu-workload" if scope.kind == "workload" else "tofu"
+            target = scope.directory
             print(
                 f"After review, publish encrypted state with make -C clusters/{scope.cluster} {target}-state-publish",
                 flush=True,
@@ -353,17 +353,12 @@ def main() -> int:
         "action", choices=("validate", "plan", "apply", "state-recover")
     )
     parser.add_argument("--ram-root", type=Path, default=Path("/dev/shm"))
-    parser.add_argument(
-        "--scope",
-        type=tofu_key.StateScope,
-        choices=tuple(tofu_key.StateScope),
-        default=tofu_key.StateScope.INFRASTRUCTURE,
-    )
+    tofu_key.add_scope_argument(parser)
     parser.add_argument("--recovery-file", type=Path)
     args = parser.parse_args()
     if (args.action == "state-recover") != (args.recovery_file is not None):
         parser.error("--recovery-file is required only for state-recover")
-    scope = tofu_key.StateScope(args.scope)
+    scope: tofu_key.StateScope = args.scope
     try:
         bootstrap.harden()
         os.umask(0o077)

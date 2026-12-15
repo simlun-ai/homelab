@@ -5,8 +5,8 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Publish the encrypted [Backup infrastructure state after ESO installation](../../docs/installation/03-backup.md#install-and-verify-backup-eso)
-with `make -C clusters/backup tofu-state-publish`.
+Validate the [Backup workload root and enroll its state key](../../docs/installation/03-backup.md#prepare-the-backup-workload-root)
+on the operator workstation. Verify independent recovery before publishing the wrapped record.
 
 ## Plan
 
@@ -73,11 +73,13 @@ Update this checklist as results and operator decisions change the work.
 - [x] Extend Backup smoke tests for the three ESO deployments and the SecretStore and ExternalSecret CRDs.
 - [x] Review and apply the infrastructure plan. Verify ESO with the Backup smoke tests.
 - [x] Add shared Make targets for publishing encrypted OpenTofu state on Trust and Backup.
-- [ ] Verify and publish Backup's encrypted infrastructure state.
+- [x] Verify and publish Backup's encrypted infrastructure state.
 
 ### Configure the Garage certificate consumer
 
-- [ ] Establish `clusters/backup/tofu-workload/` following Trust's layout, with an independent encrypted state file and key.
+- [x] Define `clusters/backup/tofu-workload/` following Trust's layout with a separate encrypted state path and key ID.
+- [ ] Validate the root on the workstation, enroll the workload state key and verify independent recovery.
+- [ ] Publish the wrapped record in the private secrets repository and update the parent pin.
 - [ ] Define the Garage namespace, reader service account and scoped token-request RBAC.
 - [ ] Define the namespaced SecretStore and ExternalSecret. Map `tls.crt` and `tls.key` into a `kubernetes.io/tls` Secret.
 - [ ] Review the workload plan and apply it. Verify the store and synchronization status.
@@ -324,7 +326,15 @@ still need verification with Backup's reader identity.
 
 OpenTofu created the namespace and ESO 2.11.0 Helm release with no other
 changes. All 12 Backup smoke checks passed, including the three deployments
-and both reader CRDs. State publication is pending.
+and both reader CRDs. The operator published encrypted infrastructure
+state serial 9 using `tofu-state-publish` at private commit
+`2d830fa2d1fa7e7be12fda2da55761c3e1ef8187`.
+
+### Backup workload root
+
+Offline OpenTofu validation passed with the locked providers. The root
+contains the backend and provider configuration only. No workload state
+or wrapped workload key has been created yet.
 
 ## Sources
 

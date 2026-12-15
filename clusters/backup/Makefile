@@ -41,6 +41,10 @@ help:
 	  'tofu-validate / tofu-plan / tofu-apply: validate or operate Backup infrastructure' \
 	  'tofu-state-publish [MESSAGE=...]: verify, commit and push encrypted infrastructure state' \
 	  'tofu-state-recover TOFU_RECOVERY_FILE=path: recover retained infrastructure RAM state' \
+	  'tofu-workload-key-enroll / tofu-workload-key-verify: enroll or verify the workload state key' \
+	  'tofu-workload-validate / tofu-workload-plan / tofu-workload-apply: operate Backup workloads' \
+	  'tofu-workload-state-publish [MESSAGE=...]: verify, commit and push encrypted workload state' \
+	  'tofu-workload-state-recover TOFU_RECOVERY_FILE=path: recover retained workload RAM state' \
 	  'zfs-pool-create: manually commission the encrypted data mirror on the two blank Seagates'
 tools:
 	@$(PYTHON) -I -B $(TOOLING) install --tool talosctl --scope "$(SCOPE)"
@@ -118,5 +122,4 @@ secrets-init install-config-validate install-config-apply install-status bootstr
 include $(SCOPE)/../common/upgrade.mk
 include $(SCOPE)/../common/zfs.mk
 
-TOFU_INFRA_SCOPE := backup-infrastructure
 include $(SCOPE)/../common/tofu.mk

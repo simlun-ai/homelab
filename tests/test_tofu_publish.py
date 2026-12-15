@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import tofu
 import tofu_publish
+import tofu_roots
 from tofu_key import StateScope
 
 
@@ -46,7 +47,7 @@ class PublishTests(unittest.TestCase):
         self.git("config", "user.name", "Operator")
         self.git("config", "user.email", "operator@example.invalid")
         self.git("remote", "add", "origin", remote)
-        self.scope = StateScope.BACKUP_INFRASTRUCTURE
+        self.scope = StateScope("backup", "infrastructure")
         self.path = self.repo / "backup-infrastructure.tfstate"
         self.path.write_bytes(state(self.scope, 7))
         self.git("add", self.path.name)
@@ -60,7 +61,7 @@ class PublishTests(unittest.TestCase):
         python.write_text('#!/bin/sh\necho "$5"\necho "$MESSAGE"\n')
         python.chmod(0o700)
         message = "Record Backup's $state (ESO)"
-        for scope in StateScope:
+        for scope in tofu_roots.PROFILES:
             target = "tofu-workload" if scope.kind == "workload" else "tofu"
             output = subprocess.check_output(
                 [
@@ -74,7 +75,7 @@ class PublishTests(unittest.TestCase):
                 ],
                 text=True,
             )
-            self.assertEqual(output.splitlines(), [scope.value, message])
+            self.assertEqual(output.splitlines(), [str(scope), message])
 
     def test_only_selected_state_is_published(self) -> None:
         (self.repo / "other").touch()
@@ -88,8 +89,21 @@ class PublishTests(unittest.TestCase):
         )
         self.assertEqual(self.git("diff", "--cached", "--name-only"), "other")
 
+    def test_backup_workload_publishes_separately_from_infrastructure(self) -> None:
+        scope = StateScope("backup", "workload")
+        path = self.repo / "backup-workload.tfstate"
+        path.write_bytes(state(self.scope, 9))
+        with self.assertRaisesRegex(ValueError, "key ID"):
+            tofu_publish.publish(scope)
+        path.write_bytes(state(scope, 1))
+        tofu_publish.publish(scope)
+        self.assertEqual(
+            self.git("diff", "--name-only", "HEAD^", "origin/main"), path.name
+        )
+        self.assertEqual(self.git("diff", "--name-only"), self.path.name)
+
     def test_first_workload_state_uses_default_message(self) -> None:
-        scope = StateScope.WORKLOAD
+        scope = StateScope("trust", "workload")
         tofu.state_path(scope).write_bytes(state(scope, 1))
         tofu_publish.publish(scope)
         self.assertEqual(
@@ -100,7 +114,7 @@ class PublishTests(unittest.TestCase):
     def test_invalid_state_stops_before_staging(self) -> None:
         for data in (
             b'{"resources":[]}',
-            state(StateScope.WORKLOAD, 9),
+            state(StateScope("trust", "workload"), 9),
             state(self.scope, 9, "unrelated"),
             state(self.scope, 7),
             state(self.scope, 6),

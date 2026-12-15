@@ -5,10 +5,11 @@ import base64
 import hmac
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
-from enum import StrEnum
+from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -18,18 +19,28 @@ ROOT = Path(__file__).resolve().parents[1]
 KEY_BYTES = 32
 
 
-class StateScope(StrEnum):
-    INFRASTRUCTURE = "infrastructure"
-    WORKLOAD = "workload"
-    BACKUP_INFRASTRUCTURE = "backup-infrastructure"
+@dataclass(frozen=True)
+class StateScope:
+    cluster: str
+    kind: str
+
+    def __post_init__(self) -> None:
+        if not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", self.cluster):
+            raise ValueError("Invalid cluster name")
+        if self.kind not in ("infrastructure", "workload"):
+            raise ValueError("Invalid OpenTofu root")
+
+    @classmethod
+    def parse(cls, value: str) -> "StateScope":
+        cluster, _, kind = value.partition("/")
+        return cls(cluster, kind)
+
+    def __str__(self) -> str:
+        return f"{self.cluster}/{self.kind}"
 
     @property
-    def cluster(self) -> str:
-        return "backup" if self is StateScope.BACKUP_INFRASTRUCTURE else "trust"
-
-    @property
-    def kind(self) -> str:
-        return "workload" if self is StateScope.WORKLOAD else "infrastructure"
+    def directory(self) -> str:
+        return "tofu-workload" if self.kind == "workload" else "tofu"
 
     @property
     def key_id(self) -> str:
@@ -37,9 +48,26 @@ class StateScope(StrEnum):
 
     @property
     def record(self) -> Path:
-        workload = "-workload" if self is StateScope.WORKLOAD else ""
+        workload = "-workload" if self.kind == "workload" else ""
         name = f"{self.cluster}-opentofu{workload}-state-r1.json"
         return ROOT / "secrets/wrapped" / name
+
+
+def add_scope_argument(parser: argparse.ArgumentParser) -> None:
+    def registered_scope(value: str) -> StateScope:
+        scope = StateScope.parse(value)
+        manifest = json.loads((ROOT / "secrets/manifest.json").read_text())
+        if not any(
+            record["key_id"] == scope.key_id
+            and record["file"] == f"wrapped/{scope.record.name}"
+            for record in manifest["records"]
+        ):
+            raise argparse.ArgumentTypeError(f"No state key registered for {scope}")
+        return scope
+
+    parser.add_argument(
+        "--scope", type=registered_scope, metavar="CLUSTER/ROOT", required=True
+    )
 
 
 def recover(unwrap: str, scope: StateScope) -> bytes:
@@ -81,16 +109,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("enroll", "verify", "provide"))
     parser.add_argument("--socket", type=Path)
-    parser.add_argument(
-        "--scope",
-        type=StateScope,
-        choices=tuple(StateScope),
-        default=StateScope.INFRASTRUCTURE,
-    )
+    add_scope_argument(parser)
     args = parser.parse_args()
     if (args.action == "provide") != (args.socket is not None):
         parser.error("--socket is required only for provide")
-    scope = StateScope(args.scope)
+    scope: StateScope = args.scope
     try:
         secrets.harden()
         if args.socket is not None:
@@ -101,11 +124,13 @@ def main() -> int:
         unwrap = secrets.executable(bin_dir / "homelab-unwrap", "homelab-unwrap")
         if args.action == "verify":
             print(
-                f"Touch the YubiKey to recover the {scope.cluster.title()} OpenTofu key.",
+                f"Touch the YubiKey to recover the {scope.cluster.title()} {scope.kind} OpenTofu key.",
                 flush=True,
             )
             recover(unwrap, scope)
-            print(f"PASS: wrapped {scope.cluster.title()} OpenTofu AES key recovered.")
+            print(
+                f"PASS: wrapped {scope.cluster.title()} {scope.kind} OpenTofu AES key recovered."
+            )
         else:
             wrap = secrets.executable(bin_dir / "homelab-wrap", "homelab-wrap")
             key = os.urandom(KEY_BYTES)
@@ -118,7 +143,7 @@ def main() -> int:
             if not hmac.compare_digest(key, recover(unwrap, scope)):
                 raise ValueError("Independently recovered OpenTofu key did not match")
             print(
-                f"PASS: {scope.cluster.title()} OpenTofu AES key wrapped and independently recovered."
+                f"PASS: {scope.cluster.title()} {scope.kind} OpenTofu AES key wrapped and independently recovered."
             )
     except FileExistsError:
         print(
@@ -127,7 +152,7 @@ def main() -> int:
         return 1
     except secrets.PreflightError as exc:
         print(
-            f"{scope.cluster.title()} OpenTofu key preflight failed: {exc}",
+            f"{scope.cluster.title()} {scope.kind} OpenTofu key preflight failed: {exc}",
             file=sys.stderr,
         )
         return 1
@@ -139,7 +164,7 @@ def main() -> int:
         KeyboardInterrupt,
     ):
         print(
-            f"{scope.cluster.title()} OpenTofu key operation failed. Check the wrapped record and YubiKey.",
+            f"{scope.cluster.title()} {scope.kind} OpenTofu key operation failed. Check the wrapped record and YubiKey.",
             file=sys.stderr,
         )
         return 1

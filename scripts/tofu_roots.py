@@ -34,31 +34,51 @@ def cert_manager_environment() -> dict[str, str]:
 
 @dataclass(frozen=True)
 class RootProfile:
-    directory: str
     charts: tuple[str, ...]
     local_charts: tuple[str, ...]
     load_kubeconfig: Callable[[Path], bytes]
     check_credentials: Callable[[], None] | None = None
     load_environment: Callable[[], dict[str, str]] | None = None
+    stage_extra: Callable[[Path, Path, Path], None] | None = None
+
+
+def stage_trust_workload(cluster: Path, config: Path, work: Path) -> None:
+    (work / "certificate-publishers.generated.json").write_text(
+        json.dumps(trust_certificates.publishers())
+    )
+    with (cluster / "toolchain.toml").open("rb") as source:
+        pin = tomllib.load(source)["kubectl"]
+    versions = yaml.safe_load((cluster / "versions.yaml").read_text())
+    version = versions["kubectl"]["version"]
+    url = pin["url"].format(version=version, arch="arm64")
+    checksum = pin["sha256"]["arm64"]
+    (work / "backup-kubectl.json").write_text(
+        json.dumps({"url": url, "sha256": checksum})
+    )
+    shutil.copyfile(
+        config / "openbao-jobs-tools.json", work / "openbao-jobs-tools.json"
+    )
+    shutil.copyfile(config / "talos-kms.json", work / "talos-kms.json")
 
 
 PROFILES = {
-    StateScope.INFRASTRUCTURE: RootProfile(
-        "tofu",
+    StateScope("trust", "infrastructure"): RootProfile(
         ("zfs-localpv", "cert-manager", "metallb", "metrics-server"),
         ("trust-acme-issuers", "trust-metallb-config"),
         trust_clients.get_kubeconfig,
         check_credentials=check_cert_manager_record,
         load_environment=cert_manager_environment,
     ),
-    StateScope.WORKLOAD: RootProfile(
-        "tofu-workload",
+    StateScope("trust", "workload"): RootProfile(
         ("openbao", "openbao-restore", "external-secrets", "zot", "headlamp"),
         ("openbao-jobs", "talos-kms", "certificate-factory"),
         trust_clients.get_kubeconfig,
+        stage_extra=stage_trust_workload,
     ),
-    StateScope.BACKUP_INFRASTRUCTURE: RootProfile(
-        "tofu",
+    StateScope("backup", "workload"): RootProfile(
+        (), (), backup_talos_install.get_kubeconfig
+    ),
+    StateScope("backup", "infrastructure"): RootProfile(
         ("zfs-localpv", "metallb", "traefik", "external-secrets"),
         ("backup-metallb-config",),
         backup_talos_install.get_kubeconfig,
@@ -66,10 +86,16 @@ PROFILES = {
 }
 
 
+def profile_for(scope: StateScope) -> RootProfile:
+    if scope not in PROFILES:
+        raise bootstrap.PreflightError(f"No OpenTofu profile for {scope}")
+    return PROFILES[scope]
+
+
 def stage_inputs(scope: StateScope, work: Path) -> None:
-    profile = PROFILES[scope]
+    profile = profile_for(scope)
     cluster = ROOT / "clusters" / scope.cluster
-    config = cluster / profile.directory
+    config = cluster / scope.directory
     values = (
         cluster
         / "helm/values"
@@ -84,20 +110,5 @@ def stage_inputs(scope: StateScope, work: Path) -> None:
         shutil.copyfile(values / f"{chart}.yaml", work / f"{chart}-values.yaml")
     for chart in profile.local_charts:
         shutil.copytree(cluster / "helm/charts" / chart, work / chart)
-    if scope is StateScope.WORKLOAD:
-        (work / "certificate-publishers.generated.json").write_text(
-            json.dumps(trust_certificates.publishers())
-        )
-        with (cluster / "toolchain.toml").open("rb") as source:
-            pin = tomllib.load(source)["kubectl"]
-        versions = yaml.safe_load((cluster / "versions.yaml").read_text())
-        version = versions["kubectl"]["version"]
-        url = pin["url"].format(version=version, arch="arm64")
-        checksum = pin["sha256"]["arm64"]
-        (work / "backup-kubectl.json").write_text(
-            json.dumps({"url": url, "sha256": checksum})
-        )
-        shutil.copyfile(
-            config / "openbao-jobs-tools.json", work / "openbao-jobs-tools.json"
-        )
-        shutil.copyfile(config / "talos-kms.json", work / "talos-kms.json")
+    if profile.stage_extra:
+        profile.stage_extra(cluster, config, work)

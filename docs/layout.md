@@ -103,6 +103,17 @@ Backup uses the same infrastructure workflow in `clusters/backup/tofu/`
 for LocalPV, its StorageClass, MetalLB, Traefik and ESO. It writes `backup-infrastructure.tfstate`
 in the same private checkout using a separate wrapped key. [Backup LocalPV installation](installation/03-backup.md#install-and-verify-backup-zfs-localpv)
 
+Backup's [workload root](../clusters/backup/tofu-workload/) uses
+`backup-workload.tfstate` in the same checkout with its own wrapped key.
+Trust and Backup share the [OpenTofu Make targets](../clusters/common/tofu.mk).
+Use `tofu-*` for infrastructure and `tofu-workload-*` for workloads.
+Make derives the cluster from its directory and passes an explicit
+`<cluster>/<root>` scope to all OpenTofu helpers. Each root needs a
+[manifest entry](../secrets/manifest.json) for its key and a
+[root profile](../scripts/tofu_roots.py) for its charts, Kubernetes client
+and any cluster-specific inputs. No cluster is selected by default.
+[Backup workload setup](installation/03-backup.md#prepare-the-backup-workload-root)
+
 ### OpenBao consumer inventory
 
 Each consuming cluster owns `clusters/<cluster>/openbao/consumers.json`.

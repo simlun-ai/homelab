@@ -689,7 +689,36 @@ make -C clusters/backup tofu-state-publish MESSAGE='Record Backup ESO infrastruc
 ```
 
 The operator installed ESO 2.11.0 and all 12 Backup smoke checks passed.
+The shared publisher verified the encrypted envelope and pushed infrastructure
+state serial 9 to the private state repository at `2d830fa`.
 Test JWT login and certificate synchronization after configuring the Garage reader.
+
+## Prepare the Backup workload root
+
+The [workload root](../../clusters/backup/tofu-workload/) uses the same
+locked Helm and Kubernetes providers as infrastructure. Its state lives
+in `../homelab-opentofu-state/backup-workload.tfstate`. The external key
+provider uses a [separate workload key](../security/yubikey.md#opentofu-state-keys)
+for state and plan encryption. ESO stays in infrastructure.
+
+From the homelab root on the operator workstation, validate the configuration
+and enroll the key once. Use the existing Backup tools and initialized
+private wrapped-record checkout.
+
+```zsh
+make -C clusters/backup tofu-workload-validate &&
+  make -C clusters/backup tofu-workload-key-enroll
+```
+
+Touch the YubiKey for wrapping and again for independent recovery. For
+an existing record, run `make -C clusters/backup tofu-workload-key-verify`.
+Publish only `backup-opentofu-workload-state-r1.json` in the private
+wrapped-record repository and update the `secrets/wrapped` pin in homelab.
+
+The root currently defines no Kubernetes resources. Once the first consumer
+is configured, review `make -C clusters/backup tofu-workload-plan` before
+`make -C clusters/backup tofu-workload-apply`. After verification, publish
+with `make -C clusters/backup tofu-workload-state-publish`.
 
 ## Reconcile the running Talos configuration
 

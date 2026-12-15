@@ -1,5 +1,6 @@
 """Test OpenTofu chart downloads and secret handling."""
 
+import argparse
 import hashlib
 import json
 import unittest
@@ -14,11 +15,42 @@ import yaml
 import tofu
 import tofu_roots
 import trust_clients
+from tofu_key import StateScope
 
 
 class TofuTests(unittest.TestCase):
+    def test_scopes_are_explicit_and_registered(self) -> None:
+        parser = argparse.ArgumentParser(exit_on_error=False)
+        tofu.tofu_key.add_scope_argument(parser)
+        for scope in tofu_roots.PROFILES:
+            self.assertEqual(parser.parse_args(["--scope", str(scope)]).scope, scope)
+        for invalid in ("workload", "../workload", "backup/other", "unknown/workload"):
+            with self.assertRaises(argparse.ArgumentError):
+                parser.parse_args(["--scope", invalid])
+
+    def test_new_cluster_needs_no_scope_enum_or_trust_defaults(self) -> None:
+        scope = StateScope.parse("lab-east/workload")
+        self.assertEqual(scope.directory, "tofu-workload")
+        self.assertEqual(scope.key_id, "homelab/v1/lab-east/opentofu/state/workload/r1")
+        self.assertEqual(scope.record.name, "lab-east-opentofu-workload-state-r1.json")
+        with self.assertRaisesRegex(ValueError, "No OpenTofu profile"):
+            tofu_roots.profile_for(scope)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "clusters/lab-east/tofu-workload"
+            config.mkdir(parents=True)
+            (config / ".terraform.lock.hcl").touch()
+            (config / "backend.tf").write_text("fixture")
+            profile = tofu_roots.RootProfile((), (), lambda _: b"fixture")
+            with (
+                patch.object(tofu_roots, "ROOT", root),
+                patch.dict(tofu_roots.PROFILES, {scope: profile}),
+            ):
+                tofu_roots.stage_inputs(scope, root)
+            self.assertEqual((root / "backend.tf").read_text(), "fixture")
+
     def test_backup_stages_shared_pins_and_its_own_charts(self) -> None:
-        scope = tofu.tofu_key.StateScope.BACKUP_INFRASTRUCTURE
+        scope = StateScope("backup", "infrastructure")
         with TemporaryDirectory() as directory:
             work = Path(directory)
             tofu_roots.stage_inputs(scope, work)
@@ -44,18 +76,52 @@ class TofuTests(unittest.TestCase):
             self.assertTrue((work / "backup-metallb-config/Chart.yaml").is_file())
             self.assertFalse((work / "trust-metallb-config").exists())
 
+    def test_backup_workload_stages_its_own_root_and_key(self) -> None:
+        scope = StateScope("backup", "workload")
+        self.assertEqual(scope.key_id, "homelab/v1/backup/opentofu/state/workload/r1")
+        self.assertEqual(scope.record.name, "backup-opentofu-workload-state-r1.json")
+        manifest = json.loads((tofu.ROOT / "secrets/manifest.json").read_text())
+        self.assertIn(
+            {
+                "key_id": scope.key_id,
+                "root_key": "golden-1",
+                "file": f"wrapped/{scope.record.name}",
+            },
+            manifest["records"],
+        )
+        self.assertIs(
+            tofu_roots.PROFILES[scope].load_kubeconfig,
+            tofu_roots.PROFILES[StateScope("backup", "infrastructure")].load_kubeconfig,
+        )
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            tofu_roots.stage_inputs(scope, work)
+            for name in (
+                "backend.tf",
+                "terraform.tf",
+                "providers.tf",
+                "variables.tf",
+                ".terraform.lock.hcl",
+            ):
+                self.assertEqual(
+                    (work / name).read_bytes(),
+                    (tofu.ROOT / "clusters/backup/tofu-workload" / name).read_bytes(),
+                )
+            self.assertFalse((work / "external-secrets.tf").exists())
+            self.assertFalse((work / "certificate-publishers.generated.json").exists())
+
     def test_only_trust_infrastructure_loads_cert_manager_credentials(self) -> None:
-        for scope in tofu.tofu_key.StateScope:
+        for scope in tofu_roots.PROFILES:
             profile = tofu_roots.PROFILES[scope]
-            needs_token = scope is tofu.tofu_key.StateScope.INFRASTRUCTURE
+            needs_token = scope == StateScope("trust", "infrastructure")
             self.assertEqual(profile.check_credentials is not None, needs_token)
             self.assertEqual(profile.load_environment is not None, needs_token)
 
     def test_backup_state_key_matches_manifest_and_uses_its_own_state_file(
         self,
     ) -> None:
-        backup = tofu.tofu_key.StateScope.BACKUP_INFRASTRUCTURE
-        trust = tofu.tofu_key.StateScope.INFRASTRUCTURE
+        backup = StateScope("backup", "infrastructure")
+        trust = StateScope("trust", "infrastructure")
         manifest = json.loads((tofu.ROOT / "secrets/manifest.json").read_text())
         self.assertIn(
             {
@@ -144,7 +210,7 @@ class TofuTests(unittest.TestCase):
         self,
     ) -> None:
         key = bytes(range(32))
-        scope = tofu.tofu_key.StateScope.INFRASTRUCTURE
+        scope = StateScope("trust", "infrastructure")
         with (
             TemporaryDirectory() as directory,
             patch.object(
@@ -178,7 +244,7 @@ class TofuTests(unittest.TestCase):
             "external_data": {"key_id": "homelab/v1/trust/opentofu/state/workload/r1"}
         }
         address = Path("/disposable/key.sock")
-        scope = key_provider.StateScope.WORKLOAD
+        scope = StateScope("trust", "workload")
 
         with (
             patch.object(key_provider.secrets, "require_pipe"),

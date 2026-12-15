@@ -295,7 +295,7 @@ def initialize(command: list[str], fd: int, wrap: str, unwrap: str, tty: int) ->
         "Touch the YubiKey to verify your wrapped workload state key before initialization.",
         flush=True,
     )
-    tofu_key.recover(unwrap, tofu_key.StateScope.WORKLOAD)
+    tofu_key.recover(unwrap, tofu_key.StateScope("trust", "workload"))
     args = [
         *command,
         "--",

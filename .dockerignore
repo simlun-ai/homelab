@@ -14,6 +14,8 @@
 !clusters/backup/tofu/traefik.json
 !clusters/backup/tofu/*.tf
 !clusters/backup/tofu/.terraform.lock.hcl
+!clusters/backup/tofu-workload/*.tf
+!clusters/backup/tofu-workload/.terraform.lock.hcl
 !clusters/backup/versions.yaml
 !clusters/backup/talos/backup-cp1.schematic.id
 !clusters/backup/talos/backup-cp1-zfs.schematic.id

@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tofu
-from tofu_key import StateScope
+from tofu_key import StateScope, add_scope_argument
 
 REPOSITORY = "github.com/simlun-ai/homelab-opentofu-state"
 ORIGINS = {
@@ -105,9 +105,7 @@ def publish(scope: StateScope, message: str = "") -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--scope", type=StateScope, choices=tuple(StateScope), required=True
-    )
+    add_scope_argument(parser)
     args = parser.parse_args()
     try:
         publish(args.scope, os.environ.get("MESSAGE", ""))
