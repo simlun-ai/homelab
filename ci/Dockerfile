@@ -28,6 +28,7 @@ COPY --link clusters/ ./clusters/
 COPY --link secrets/manifest.json ./secrets/manifest.json
 COPY --link tools/homelab-hsm/homelab_secrets/scripts/ ./tools/homelab-hsm/homelab_secrets/scripts/
 COPY --link tools/homelab-hsm/homelab_secrets/tests/ ./tools/homelab-hsm/homelab_secrets/tests/
+ARG CI_MOCK_SWAP=0
 RUN --network=none test ! -e secrets/wrapped && \
     /opt/homelab-hsm/bin/python -m pip check && \
     make -C support/hsm test && \
@@ -117,13 +118,14 @@ FROM trust-tools AS trust-validate
 RUN --network=none make -C clusters/trust validate
 
 FROM helper-tools AS trust-native
-COPY --link scripts/trust_talos_secrets.py scripts/trust_talos_config.py scripts/trust_talos_credentials.py scripts/trust_talos_recovery.py scripts/trust_talos_admin.py ./scripts/
+COPY --link scripts/rehearsal_swap.py scripts/trust_talos_secrets.py scripts/trust_talos_config.py scripts/trust_talos_credentials.py scripts/trust_talos_recovery.py scripts/trust_talos_admin.py ./scripts/
 COPY --link scripts/homelab/talos/ ./scripts/homelab/talos/
 COPY --link scripts/homelab/trust_kms/registration.py ./scripts/homelab/trust_kms/
 COPY --link clusters/ ./clusters/
 COPY --from=trust-tools /project/clusters/trust/bin/ ./clusters/trust/bin/
 COPY --link tests/trust_talos_native.py ./tests/
 RUN python3 -I -B clusters/trust/tooling.py install --tool htpasswd
+ARG CI_MOCK_SWAP=0
 RUN --mount=type=tmpfs,target=/run/trust-native,size=16777216 \
     --network=none sh -ec 'make -C clusters/trust check-tools check-rendered; \
     /opt/homelab-hsm/bin/python -I -B tests/trust_talos_native.py \

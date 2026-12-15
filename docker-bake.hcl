@@ -1,3 +1,7 @@
+variable "CI_MOCK_SWAP" {
+  default = "0"
+}
+
 group "default" {
   targets = ["lint", "typecheck", "ansible-lint", "helpers", "ups", "syntax", "trust-render", "backup-render", "trust-validate", "trust-native"]
 }
@@ -16,6 +20,7 @@ target "_common" {
 target "helpers" {
   inherits = ["_common"]
   target = "helpers"
+  args = { CI_MOCK_SWAP = CI_MOCK_SWAP }
   no-cache-filter = ["helpers"]
 }
 
@@ -77,5 +82,6 @@ target "trust-validate" {
 target "trust-native" {
   inherits = ["_common"]
   target = "trust-native"
+  args = { CI_MOCK_SWAP = CI_MOCK_SWAP }
   no-cache-filter = ["trust-native"]
 }

@@ -21,6 +21,7 @@ import trust_talos_admin as admin
 import trust_talos_recovery as recovery
 from homelab.talos.authority import decode, load
 from homelab.talos.credentials import read_file, run_native
+from rehearsal_swap import mock_swap_if_active
 
 credentials = recovery.credentials
 config = recovery.config
@@ -229,7 +230,8 @@ def main() -> None:
     parser.add_argument("--talosctl", type=Path, required=True)
     parser.add_argument("--ram-root", type=Path, required=True)
     args = parser.parse_args()
-    secrets.harden()
+    with mock_swap_if_active("homelab_secrets.swap.require_safe_swap"):
+        secrets.harden()
     talosctl = secrets.executable(args.talosctl, "talosctl")
     validate_configuration(talosctl)
     validate_credentials(talosctl, args.ram_root)

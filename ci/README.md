@@ -42,8 +42,20 @@ provisioning, hardware behavior, and deployment verification remain manual.
 
 GitHub Actions initializes only the pinned code submodule, configures Buildx,
 disables unprotected swap on the disposable hosted runner, and runs `make ci`.
-Local secret-handling tests require the shared approved swap policy; container
-isolation alone does not establish safe host paging. A separate Ubuntu 22.04 job installs workstation packages,
+By default, the Trust native rehearsal and the KMS invalid-identity test run
+their real swap admission checks. If the builder cannot swap but still sees
+active host swap in `/proc/swaps`, run locally with:
+
+```sh
+CI_MOCK_SWAP=1 make ci
+```
+
+Only the exact value `1` with active swap visible inside the build mocks
+admission in those two disposable tests. With no active swap, both run the
+real checks even with the flag set. Swap rejection tests remain active.
+The flag does not disable swap or verify the builder's paging policy.
+
+A separate Ubuntu 22.04 job installs workstation packages,
 creates the UPS virtualenv with Python 3.13, and checks inventory/playbook syntax.
 It selects Python through `actions/setup-python`; the workstation runbook uses
 pyenv. No additional credentials or repository secrets are needed.
