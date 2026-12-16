@@ -7,7 +7,9 @@ import shutil
 import signal
 import subprocess
 import sys
+from contextlib import ExitStack
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -56,12 +58,20 @@ def launch(cluster: str, root: Path) -> int:
             env["HOMELAB_USER_ZDOTDIR"] = env["ZDOTDIR"]
         zsh = startup.parent / "admin-shell"
         files.extend([zsh / ".zshenv", zsh / ".zshrc"])
-        env["ZDOTDIR"] = str(zsh)
     if not all(path.is_file() for path in files):
         raise bootstrap.PreflightError("Missing admin shell startup files")
 
-    with credentials.ram_directory(root) as (path, _):
+    with ExitStack() as stack:
+        path, _ = stack.enter_context(credentials.ram_directory(root))
         directory = path.resolve(strict=True)
+        if name == "zsh":
+            # System-wide compinit may write .zcompdump before our .zshrc runs.
+            zdotdir = stack.enter_context(
+                TemporaryDirectory(prefix="homelab-zsh-", dir=directory.parent)
+            )
+            for source in files:
+                shutil.copyfile(source, Path(zdotdir) / source.name)
+            env["ZDOTDIR"] = zdotdir
         expires = prepare(cluster, root, path)
         # Select the clients for startup plugins too. The rc hook restores
         # these paths if the user's profile sets another cluster by default.

@@ -181,6 +181,23 @@ precmd() { hook=ran; }
         self.assertEqual(os.environ["KUBECONFIG"], "/ambient")
         self.assertEqual(os.environ["TALOSCONFIG"], "/ambient")
 
+    def test_zsh_completion_cache_is_temporary(self) -> None:
+        # Capture the ZDOTDIR used before the operator's .zshrc runs.
+        (self.home / ".zshenv").write_text(
+            'print -r -- "$_homelab_startup" > "$HOME/startup-dir"\n'
+            'export ZDOTDIR="$HOME/dotfiles"\n'
+        )
+        process, fd, directory = self.start("trust", "zsh")
+        startup = Path((self.home / "startup-dir").read_text().strip())
+        self.assertEqual(startup.parent, self.root)
+        self.assertNotEqual(startup, directory)
+        # System-wide compinit may already have written this file.
+        (startup / ".zcompdump").touch()
+        os.write(fd, b"exit 0\n")
+        self.assertEqual(process.wait(5), 0)
+        self.assertFalse(startup.exists())
+        self.assertFalse(directory.exists())
+
     def test_inherited_zdotdir_and_dynamic_prompt(self) -> None:
         dotfiles = self.home / "custom"
         dotfiles.mkdir()

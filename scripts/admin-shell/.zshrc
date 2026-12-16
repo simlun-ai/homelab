@@ -5,5 +5,5 @@ else
     unset ZDOTDIR
 fi
 [[ ! -r ${ZDOTDIR-$HOME}/.zshrc ]] || source "${ZDOTDIR-$HOME}/.zshrc"
-source "$_homelab_startup/../admin_session.sh"
+source "$_homelab_startup/admin_session.sh"
 unset _homelab_startup

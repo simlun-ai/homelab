@@ -254,6 +254,12 @@ expiry stay unchanged.
 Each session uses its own operator-owned `0700` directory on verified
 tmpfs. The launcher writes only the two client configurations and
 non-secret session metadata there, with file permissions `0600`.
+For Zsh the launcher copies its startup hooks to a separate private
+`homelab-zsh-*` directory on the same tmpfs. This keeps completion caches
+created during system startup out of the checkout. The hooks restore the
+operator's startup path for personal settings. The launcher removes the
+temporary hooks and any cache there on exit.
+
 Issuance finishes before shell startup. The shell receives paths through
 `TALOSCONFIG` and `KUBECONFIG`. It never receives the recovered bootstrap
 bundle, CA private key or YubiKey response.
