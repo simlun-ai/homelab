@@ -71,7 +71,11 @@ Every cluster follows this contract; optional directories appear only where need
 | `tofu/backend.tf` | Local state backend and encryption settings. The OpenTofu wrapper supplies the state file path. |
 | `tofu/.terraform.lock.hcl` | Committed provider lock. |
 
-Trust and Backup use the same Talos renderer. Edit native patches, run
+Trust and Backup use the same Talos renderer. Each bundle can include one
+`version: v1alpha1` base document for cluster settings such as the
+[admin kubeconfig lifetime](security/security.md#kubernetes-admin-certificates).
+Other documents have distinct `apiVersion`, `kind` and optional `name` identities.
+Edit native patches, run
 `make render`, and commit the regenerated bundle with its sources.
 `make check-rendered` detects stale bundles. Each node's committed bundle is
 the sole public patch input for generating its full machine configuration

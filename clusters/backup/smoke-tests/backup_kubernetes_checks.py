@@ -9,7 +9,7 @@ from upgrade import Talos
 import backup_talos_install as install
 from homelab.openbao_consumers import load_consumers
 from homelab.smoke import SmokeCase
-from homelab.talos import authority, bootstrap, config
+from homelab.talos import authority, bootstrap, config, credentials
 
 DRIVER = "zfs.csi.openebs.io"
 
@@ -45,6 +45,9 @@ class BackupKubernetes(SmokeCase[Talos]):
             1,
             f"{workload} must have one ready instance",
         )
+
+    def test_kubernetes_admin_certificate_expires_in_one_hour(self) -> None:
+        credentials.check_admin_kubeconfig_expiry(self.fd)
 
     def test_external_secrets_ready(self) -> None:
         for deployment in (

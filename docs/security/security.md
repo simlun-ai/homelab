@@ -188,8 +188,25 @@ verified the disposable wrapper with the physical YubiKey on 2026-11-08; see the
 [verification record](../experiments/trust/bootstrap-notes.md#operating-entry-points-point-5).
 Production bundle recovery and live-node authentication were verified on Trust. See [native signing](https://github.com/siderolabs/talos/blob/v1.14.6/cmd/talosctl/cmd/mgmt/gen/crt.go)
 and [online client issuance](https://github.com/siderolabs/talos/blob/v1.14.6/cmd/talosctl/cmd/talos/config.go).
-Kubernetes administration credential retrieval/lifetimes remain a separate
-decision after bootstrap; the Talos policy does not set Kubernetes lifetimes.
+
+## Kubernetes admin certificates
+
+The [Trust](../../clusters/trust/talos/patches/cluster/admin-kubeconfig.yaml)
+and [Backup](../../clusters/backup/talos/patches/cluster/admin-kubeconfig.yaml)
+patches set `cluster.adminKubeconfig.certLifetime` to one hour. Rollout
+and live verification are pending on both clusters.
+
+After reconciliation, the setting applies to every new admin kubeconfig
+retrieved from Talos, including those used by kubectl and OpenTofu.
+The [Talos generator](https://github.com/siderolabs/talos/blob/v1.14.8/pkg/kubeconfig/generate.go#L76-L95)
+sets expiry from the time of issuance and backdates the start for clock
+skew. Each smoke suite checks that a freshly fetched certificate has
+one hour remaining within one minute of tolerance.
+
+Existing [Kubernetes client certificates](https://kubernetes.io/docs/concepts/security/hardening-guide/authentication-mechanisms/#x509-client-certificates)
+remain valid until their original expiry. The 24-hour Talos client policy
+is independent. Current single-command helpers release credentials after
+the operation and do not renew them during long-running commands.
 
 ## Disk encryption and OpenTofu
 

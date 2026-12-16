@@ -9,21 +9,37 @@ and use the same interface for future clusters.
 
 ## Status and next step
 
-Planning only. Garage work is paused after Backup reported 15/15 smoke
+Garage work is paused after Backup reported 15/15 smoke
 checks. Resume with the Trust and Backup leaf certificate comparison in
 [the Garage worklog](set-up-backup-and-garage.md) after this task.
 
-First review the credential lifetimes and renewal options for the pinned
-clients. Record which limits the servers enforce and which depend on the
-local session process. Agree on that design before implementing the shell.
-Stack the admin-session PR on [PR #95](https://github.com/simlun-ai/homelab/pull/95)
-to build on its shared client registry. Target `codex/verify-backup-kms-recovery`
-so the review covers only admin-session changes.
+[PR #96](https://github.com/simlun-ai/homelab/pull/96) builds on the shared
+client registry in [PR #95](https://github.com/simlun-ai/homelab/pull/95).
+Both rendered bundles now request [one-hour Kubernetes admin certificates](../../docs/security/security.md#kubernetes-admin-certificates).
+With the same disposable credentials before and after each change, strict
+validation passed and only `cluster.adminKubeconfig.certLifetime` changed.
+
+Neither cluster has been updated. Next, review how to share Backup's
+full-config preview and apply workflow with Trust before rollout.
+Trust's scheduling targets only patch the node taint. They cannot apply
+this setting. Expect the new expiry check to fail until each node issues
+one-hour credentials.
+
+## Credential findings
+
+The pinned Talos versions default to 365 days for Kubernetes admin
+certificates. Talos requires `os:admin` for both fetching a kubeconfig and
+issuing a new Talos client online. The latter accepts a requested lifetime.
+Kubeconfig retrieval uses the cluster setting for every request. Skip
+renewal when a full hour would exceed the session deadline, even if this
+ends access early. Local logout cannot revoke a copied certificate or
+guarantee that an established connection closes.
 
 ## Proposed behavior
 
 - Run `make -C clusters/<cluster> admin-session` from the workstation.
-  Show the active cluster and remaining time. Leave the parent shell alone.
+  Support Bash and Zsh. Show the active cluster and remaining time. Leave
+  the parent shell alone.
 - Require fresh authorization after one hour without operator activity
   or eight hours from the initial touch, whichever comes first. Background
   renewal and long-running watches must not reset the idle clock.
@@ -38,10 +54,14 @@ so the review covers only admin-session changes.
 
 ## Plan
 
-- [ ] Trace existing Talos and Kubernetes issuance, expiration and cleanup.
+- [x] Trace existing Talos and Kubernetes issuance, expiration and cleanup.
       Check whether both clusters can issue bounded credentials. Identify
       the minimum authority needed for renewal and what remains usable after
       logout, including copied credentials and established connections.
+- [x] Set the one-hour Kubernetes admin certificate lifetime in both
+      rendered bundles and add read-only smoke checks for newly issued clients.
+- [ ] Review full-config reconciliation for Trust and Backup.
+- [ ] Apply and verify each cluster separately.
 - [ ] Review the security design with the operator. Define activity, suspend
       behavior, timeouts, reauthorization and handling of child processes.
       Document any gap between local cutoff and server-side expiry.
@@ -55,7 +75,7 @@ so the review covers only admin-session changes.
       that state encryption keys still require independent authorization.
 - [ ] Cover isolation, cleanup, secret-free diagnostics and non-session
       regressions in local tests. Run local CI and check hosted CI.
-- [ ] Verify on Trust and Backup using read-only commands, repeated use,
+- [ ] Verify Bash and Zsh on Trust and Backup using read-only commands, repeated use,
       renewal, expiry, logout and a fresh YubiKey authorization.
 - [ ] Update operator instructions and security policy, record the results
       and remaining limitations, close this worklog and resume Garage.

@@ -45,6 +45,11 @@ make -C clusters/trust smoke-test
 The read-only checks report pass or fail individually. A nonzero exit status
 means at least one check failed.
 
+The suite checks that a newly issued Kubernetes admin certificate expires
+in one hour. The [admin certificate policy](../security/security.md#kubernetes-admin-certificates)
+is in the rendered bundle. Expect this check to fail until the running
+node uses the new configuration.
+
 ## Inspect ZFS storage
 
 Run the read-only report from the operator workstation and touch the

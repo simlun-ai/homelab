@@ -10,12 +10,13 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import cast
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-from . import bootstrap, config
+from . import authority, bootstrap, config
 
 MAX_FILE = 1024 * 1024
 CLIENT_HOURS = 24
@@ -153,6 +154,24 @@ def write_file(path: Path, value: bytes) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "wb") as target:
         target.write(value)
+
+
+def check_admin_kubeconfig_expiry(fd: int) -> None:
+    """Check a freshly fetched Talos kubeconfig without moving its read offset."""
+    data = os.pread(fd, bootstrap.MAX_SECRETS + 1, 0)
+    users = authority.field(authority.load(data), "users")
+    entries = cast(list[object], users) if isinstance(users, list) else []
+    if len(entries) != 1:
+        raise AssertionError("Expected one Kubernetes admin user")
+    user = authority.field(entries[0], "user")
+    pem = authority.decode(authority.field(user, "client-certificate-data"))
+    certificate = x509.load_pem_x509_certificate(pem)
+    # Talos backdates NotBefore for clock skew. Compare expiry to fetch time.
+    remaining = certificate.not_valid_after_utc - datetime.now(UTC)
+    if abs(remaining - timedelta(hours=1)) > timedelta(minutes=1):
+        raise AssertionError(
+            "Expected a fresh Kubernetes admin certificate to expire in one hour"
+        )
 
 
 def verify_client(

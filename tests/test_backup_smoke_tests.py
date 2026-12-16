@@ -20,6 +20,7 @@ import upgrade  # noqa: E402
 
 import backup_talos_install as install  # noqa: E402
 from homelab import smoke  # noqa: E402
+from test_trust_talos_credentials import admin_kubeconfig  # noqa: E402
 from test_trust_zfs_smoke_test import pool_status  # noqa: E402
 
 
@@ -226,7 +227,7 @@ def run_with(
         ),
         patch.object(install.bootstrap, "executable", return_value="/kubectl"),
         patch.object(
-            install.config, "kubernetes_client", return_value=b"scoped fixture"
+            install.config, "kubernetes_client", return_value=admin_kubeconfig()
         ),
         patch.object(
             backup_kubernetes_checks.subprocess,
@@ -248,8 +249,8 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 15)
-        self.assertEqual(output.count("PASS"), 15)
+        self.assertEqual(result.testsRun, 16)
+        self.assertEqual(output.count("PASS"), 16)
 
     def test_garage_requires_ready_store_and_successful_refresh(self) -> None:
         for (result, output), message in (

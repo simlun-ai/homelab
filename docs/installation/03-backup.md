@@ -789,6 +789,10 @@ printing their values.
 After reviewing the preview, run `make -C clusters/backup config-apply`.
 It runs the same preflight, applies the full desired configuration through
 the authenticated no-reboot API, and checks for remaining differences.
+The [one-hour admin certificate policy](../security/security.md#kubernetes-admin-certificates)
+is pending rollout. After applying it, run `make -C clusters/backup smoke-test`
+to check the expiry of a newly issued Kubernetes admin certificate.
+
 Use [the installation targets](#first-encrypted-boot) for a fresh machine
 in maintenance mode.
 

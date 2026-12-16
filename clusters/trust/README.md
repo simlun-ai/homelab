@@ -41,9 +41,10 @@ The real install config and physical disk/network checks are separate steps.
 
 Source fragments live in `talos/patches/`: cluster-wide documents, optional
 control-plane documents, and `nodes/trust-cp1/`. Each file owns **one distinct
-native Talos configuration document** (`apiVersion`, `kind`, optional `name`).
-We do not maintain a second node inventory schema or implement Talos patch
-merging ourselves.
+native Talos configuration document**. Most use `apiVersion`, `kind` and an
+optional `name`. The [admin kubeconfig patch](talos/patches/cluster/admin-kubeconfig.yaml)
+uses the single `version: v1alpha1` base document for cluster settings.
+Talos merges these documents during generation.
 
 ```sh
 make -C clusters/trust render
