@@ -63,7 +63,7 @@ certificate verification disabled on that connection. The Kubernetes API
 server verifies Metrics Server using cert-manager's CA bundle.
 
 ```sh
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='top nodes'
+make -C clusters/trust kubectl KUBECTL_ARGS='top nodes'
 ```
 
 Expect CPU and memory usage for `trust-cp1`, then refresh Headlamp's Nodes page.

@@ -13,6 +13,7 @@ help:
 	  'installer-image SCHEMATIC=path.yaml: resolve and verify the pinned ARM64 installer' \
 	  'iso: download or verify the pinned arm64 Factory ISO in boot/' \
 	  'iso-write DEVICE=/dev/sda: overwrite a USB disk with the verified ISO' \
+	  'kubectl KUBECTL_ARGS=...: run pinned kubectl with in-memory cluster credentials' \
 	  'render: regenerate committed public Talos YAML' \
 	  'check-rendered: verify committed YAML is current' \
 	  'validate: validate a disposable control-plane config with the public patches' \
@@ -49,7 +50,6 @@ help:
 	  'headlamp-login-token: stream a one-hour Headlamp viewer token to a pipe' \
 	  'openbao-ui-token: stream a one-hour OpenBao root token to a pipe' \
 	  'openbao-secrets-zot-publisher: stream the Zot publisher password to a pipe' \
-	  'trust-kubectl KUBECTL_ARGS=...: use Trust Kubernetes credentials from memory' \
 	  'kms-enroll / kms-key-verify: create or recover the wrapped trust-cp1 KMS key' \
 	  'kms-window-open / kms-window-status / kms-window-lock: control the trust-cp1 KMS window'
 tools:
@@ -61,9 +61,7 @@ render:
 check-rendered:
 	@$(PYTHON) "$(SCOPE)/render.py" check
 
-smoke-test:
-	@$(PYTHON) -I -B "$(SCOPE)/tooling.py" check --tool talosctl
-	@$(PYTHON) -I -B "$(SCOPE)/tooling.py" check --tool kubectl
+smoke-test: check-talosctl check-kubectl
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/smoke-tests/run_smoke_tests.py" --ram-root "$(RAM_ROOT)"
 
 admin-inspect: check-tools check-rendered
@@ -125,6 +123,7 @@ iso-write:
 	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --write-iso="$$DEVICE" \
 	  --arch arm64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/trust-cp1-early-network.schematic.yaml"
 
+include $(SCOPE)/../common/kubectl.mk
 include $(SCOPE)/../common/zfs.mk
 
 include $(SCOPE)/../common/tofu.mk
@@ -145,11 +144,9 @@ headlamp-login-token:
 	@$(MAKE) --no-print-directory check-tools >&2
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_headlamp.py" --ram-root "$(RAM_ROOT)"
 
-export KUBECTL_ARGS R2_REPOSITORY KMS_CLUSTER OPENBAO_RESTORE_SNAPSHOT
-.PHONY: trust-kubectl openbao-restore-unseal openbao-restore-shell
+export R2_REPOSITORY KMS_CLUSTER OPENBAO_RESTORE_SNAPSHOT
+.PHONY: openbao-restore-unseal openbao-restore-shell
 .PHONY: openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-kms-auth
-trust-kubectl: check-tools
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao.py" kubectl --ram-root "$(RAM_ROOT)"
 
 .PHONY: openbao-eso-preview openbao-secrets-bootstrap openbao-secrets-check openbao-secrets-seed
 .PHONY: openbao-jobs-repository-enroll openbao-jobs-repository-capture

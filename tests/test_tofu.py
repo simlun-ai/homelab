@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 import yaml
 
+import cluster_clients
 import tofu
 import tofu_roots
 import trust_clients
@@ -23,6 +24,7 @@ class TofuTests(unittest.TestCase):
         parser = argparse.ArgumentParser(exit_on_error=False)
         tofu.tofu_key.add_scope_argument(parser)
         for scope in tofu_roots.PROFILES:
+            self.assertIn(scope.cluster, cluster_clients.LOADERS)
             self.assertEqual(parser.parse_args(["--scope", str(scope)]).scope, scope)
         for invalid in ("workload", "../workload", "backup/other", "unknown/workload"):
             with self.assertRaises(argparse.ArgumentError):
@@ -41,7 +43,7 @@ class TofuTests(unittest.TestCase):
             config.mkdir(parents=True)
             (config / ".terraform.lock.hcl").touch()
             (config / "backend.tf").write_text("fixture")
-            profile = tofu_roots.RootProfile((), (), lambda _: b"fixture")
+            profile = tofu_roots.RootProfile((), ())
             with (
                 patch.object(tofu_roots, "ROOT", root),
                 patch.dict(tofu_roots.PROFILES, {scope: profile}),
@@ -88,10 +90,6 @@ class TofuTests(unittest.TestCase):
                 "file": f"wrapped/{scope.record.name}",
             },
             manifest["records"],
-        )
-        self.assertIs(
-            tofu_roots.PROFILES[scope].load_kubeconfig,
-            tofu_roots.PROFILES[StateScope("backup", "infrastructure")].load_kubeconfig,
         )
         with TemporaryDirectory() as directory:
             work = Path(directory)

@@ -305,11 +305,11 @@ make -C clusters/trust bootstrap
 ```
 
 Confirm `/readyz`, node readiness, all `kube-system` pods, workload DNS, and
-pod-to-pod and ClusterIP networking. The `trust-kubectl` Make target
+pod-to-pod and ClusterIP networking. The `kubectl` Make target
 recovers a Kubernetes client in memory.
 
 ```sh
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='get nodes -o wide'
+make -C clusters/trust kubectl KUBECTL_ARGS='get nodes -o wide'
 make -C clusters/trust kms-window-lock
 ```
 

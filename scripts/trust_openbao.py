@@ -7,7 +7,6 @@ import hmac
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 import time
@@ -493,7 +492,6 @@ def main() -> int:
             "kms-auth",
             "secrets-bootstrap",
             "eso-preview",
-            "kubectl",
         ),
     )
     parser.add_argument("--ram-root", type=Path, default=Path("/dev/shm"))
@@ -537,11 +535,6 @@ def main() -> int:
                 with open("/dev/tty", "w", encoding="utf-8") as tty:
                     enroll_repository(value, tty.fileno())
                 return 0
-            if args.action == "kubectl":
-                argv = shlex.split(os.environ.get("KUBECTL_ARGS", ""))
-                return subprocess.run(
-                    [*kube, *argv], pass_fds=(fd,), check=False
-                ).returncode
             if args.action == "restart":
                 restart(kube, fd)
                 return 0

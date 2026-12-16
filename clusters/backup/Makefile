@@ -7,13 +7,14 @@ TOOLING := "$(SCOPE)/../common/tooling.py"
 TALOSCTL := "$(SCOPE)/bin/talosctl"
 KUBERNETES_VERSION := $(shell awk '/^kubernetes:$$/ {getline; print $$2}' "$(SCOPE)/versions.yaml")
 
-.PHONY: help tools check-tools check-kubectl render check-rendered validate schematic-id installer-image iso iso-write
+.PHONY: help tools check-tools render check-rendered validate schematic-id installer-image iso iso-write
 .PHONY: secrets-init install-config-validate install-config-apply install-status smoke-test bootstrap reboot cluster-health storage-inventory storage-wipe
 .PHONY: eso-preflight eso-issuer-enroll zfs-pool-create config-preview config-apply
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
 	@printf '%s\n' 'tools: install the pinned Backup talosctl and kubectl' \
 	  'check-tools / check-kubectl: verify the pinned Backup clients' \
+	  'kubectl KUBECTL_ARGS=...: run pinned kubectl with in-memory cluster credentials' \
 	  'render: regenerate committed public Talos YAML' \
 	  'check-rendered: verify committed YAML is current' \
 	  'validate: validate the rendered Backup YAML offline with disposable credentials' \
@@ -49,10 +50,7 @@ help:
 tools:
 	@$(PYTHON) -I -B $(TOOLING) install --tool talosctl --scope "$(SCOPE)"
 	@$(PYTHON) -I -B $(TOOLING) install --tool kubectl --scope "$(SCOPE)"
-check-tools:
-	@$(PYTHON) -I -B $(TOOLING) check --tool talosctl --scope "$(SCOPE)"
-check-kubectl:
-	@$(PYTHON) -I -B $(TOOLING) check --tool kubectl --scope "$(SCOPE)"
+check-tools: check-talosctl
 
 zfs-key-install: check-kubectl
 
@@ -60,7 +58,7 @@ eso-issuer-enroll: private ESO_OPTION := --enroll-issuer
 eso-preflight eso-issuer-enroll: check-tools check-kubectl
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/backup_eso_preflight.py" $(ESO_OPTION) --ram-root "$(RAM_ROOT)"
 
-smoke-test: check-tools check-kubectl
+smoke-test: check-talosctl check-kubectl
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/smoke-tests/run_backup_smoke_tests.py" \
 	  --talosctl $(TALOSCTL) --unwrap "$(HSM_VENV)/bin/homelab-unwrap" --ram-root "$(RAM_ROOT)"
 
@@ -120,6 +118,7 @@ secrets-init install-config-validate install-config-apply install-status bootstr
 	  --ram-root "$(RAM_ROOT)"
 
 include $(SCOPE)/../common/upgrade.mk
+include $(SCOPE)/../common/kubectl.mk
 include $(SCOPE)/../common/zfs.mk
 
 include $(SCOPE)/../common/tofu.mk

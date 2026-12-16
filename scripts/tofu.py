@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cluster_clients
 import tofu_key
 import tofu_roots
 from homelab import helm
@@ -318,7 +319,7 @@ def run(
                     print(f"PASS: recovered state persisted to {state}.", flush=True)
                     return
                 if needs_cluster:
-                    credential = profile.load_kubeconfig(ram_root)
+                    credential = cluster_clients.get_kubeconfig(scope.cluster, ram_root)
                     with (work / "kubeconfig").open("xb") as destination:
                         destination.write(credential)
                     if profile.load_environment:

@@ -168,9 +168,9 @@ to KV version 2. The temporary namespace, KV entry, publisher role, and
 policy were removed after verification. Namespaced PushSecret processing
 is enabled in the Trust workload release.
 
-Backup's Garage HTTPS endpoint will be the first consumer. Configure an
-`ExternalSecret` there to fetch the production certificate and verify that
-Garage serves the renewed certificate.
+Backup's [Garage ExternalSecret](03-backup.md#configure-the-garage-reader-identity)
+reported a successful initial sync. Verify renewal at the HTTPS endpoint
+once the Garage Ingress is deployed.
 
 ## Publish the Garage certificate
 

@@ -9,7 +9,6 @@ from pathlib import Path
 
 import yaml
 
-import backup_talos_install
 import trust_certificates
 import trust_clients
 from homelab.openbao_consumers import load_consumers
@@ -37,7 +36,6 @@ def cert_manager_environment() -> dict[str, str]:
 class RootProfile:
     charts: tuple[str, ...]
     local_charts: tuple[str, ...]
-    load_kubeconfig: Callable[[Path], bytes]
     check_credentials: Callable[[], None] | None = None
     load_environment: Callable[[], dict[str, str]] | None = None
     stage_extra: Callable[[Path, Path, Path], None] | None = None
@@ -80,26 +78,22 @@ PROFILES = {
     StateScope("trust", "infrastructure"): RootProfile(
         ("zfs-localpv", "cert-manager", "metallb", "metrics-server"),
         ("trust-acme-issuers", "trust-metallb-config"),
-        trust_clients.get_kubeconfig,
         check_credentials=check_cert_manager_record,
         load_environment=cert_manager_environment,
     ),
     StateScope("trust", "workload"): RootProfile(
         ("openbao", "openbao-restore", "external-secrets", "zot", "headlamp"),
         ("openbao-jobs", "talos-kms", "certificate-factory"),
-        trust_clients.get_kubeconfig,
         stage_extra=stage_trust_workload,
     ),
     StateScope("backup", "workload"): RootProfile(
         (),
         ("garage",),
-        backup_talos_install.get_kubeconfig,
         stage_extra=stage_openbao_readers,
     ),
     StateScope("backup", "infrastructure"): RootProfile(
         ("zfs-localpv", "metallb", "traefik", "external-secrets"),
         ("backup-metallb-config",),
-        backup_talos_install.get_kubeconfig,
     ),
 }
 

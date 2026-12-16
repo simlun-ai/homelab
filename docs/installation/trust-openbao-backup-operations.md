@@ -147,7 +147,7 @@ For a new repository, initialize it once using the pinned backup tools.
 
 ```sh
 make -C clusters/trust openbao-backup-init-repo
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n openbao wait --for=condition=complete job/openbao-restic-init --timeout=180s'
 ```
 
@@ -161,8 +161,8 @@ After 05:00 Europe/Stockholm, find the Jobs created by the 03:00 backup
 and 05:00 restore schedules.
 
 ```sh
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n openbao get cronjob,jobs'
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n openbao-restore get cronjob,jobs'
+make -C clusters/trust kubectl KUBECTL_ARGS='-n openbao get cronjob,jobs'
+make -C clusters/trust kubectl KUBECTL_ARGS='-n openbao-restore get cronjob,jobs'
 ```
 
 Use the actual scheduled Job names from the output. Check that both Jobs
@@ -187,8 +187,8 @@ prefix. The listing uses the existing writer credential. If a measurement
 fails, the job logs `R2 BUCKET SIZE UNAVAILABLE` and continues maintenance.
 
 ```sh
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n openbao logs job/BACKUP_JOB_NAME'
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n openbao-restore logs job/RESTORE_JOB_NAME'
+make -C clusters/trust kubectl KUBECTL_ARGS='-n openbao logs job/BACKUP_JOB_NAME'
+make -C clusters/trust kubectl KUBECTL_ARGS='-n openbao-restore logs job/RESTORE_JOB_NAME'
 ```
 
 After deployment verification, run the [encrypted workload state
@@ -201,9 +201,9 @@ before inspection or upgrade testing. The backup continues on its own
 schedule. The next enabled restore discards the rehearsal claim.
 
 ```sh
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS="-n openbao-restore patch cronjob openbao-restore --type=merge -p '{\"spec\":{\"suspend\":true}}'"
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n openbao-restore get cronjob,jobs'
+make -C clusters/trust kubectl KUBECTL_ARGS='-n openbao-restore get cronjob,jobs'
 ```
 
 ```sh

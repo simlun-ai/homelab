@@ -43,11 +43,11 @@ the certificate and the adapter.
 
 ```sh
 make -C clusters/trust tofu-workload-apply
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n talos-kms wait --for=condition=Ready certificate/talos-backup --timeout=5m'
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n talos-kms rollout status deployment/talos-backup --timeout=5m'
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n talos-kms get service/talos-backup'
 ```
 

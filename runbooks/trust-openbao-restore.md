@@ -55,8 +55,8 @@ and [old Raft registration manifest](../clusters/trust/recovery/openbao-rollback
 Update the recovery inventory and manifests if the bindings have changed.
 
 ```sh
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='get pvc,pv -A -o wide'
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n openebs-zfs get zfsvolumes'
+make -C clusters/trust kubectl KUBECTL_ARGS='get pvc,pv -A -o wide'
+make -C clusters/trust kubectl KUBECTL_ARGS='-n openebs-zfs get zfsvolumes'
 ```
 
 Keep Backup running during the Trust outage. Shut down Trust and wait for it
@@ -89,7 +89,7 @@ make -C clusters/trust kms-window-open
 Wait for Kubernetes readiness, then close the coordinator KMS window.
 
 ```sh
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='wait --for=condition=Ready node/trust-cp1 --timeout=5m' &&
+make -C clusters/trust kubectl KUBECTL_ARGS='wait --for=condition=Ready node/trust-cp1 --timeout=5m' &&
   make -C clusters/trust kms-window-lock &&
   make -C clusters/trust kms-window-status
 ```
@@ -149,14 +149,14 @@ Verify the node label and the retained datasets using the handles in the
 reviewed manifests.
 
 ```sh
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='get nodes -l openebs.io/nodeid=trust-cp1'
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n openebs-zfs exec daemonset/zfs-localpv-node -c openebs-zfs-plugin -- /sbin/zfs get -r -H -o name,property,value encryptionroot,keystatus trust-data'
+make -C clusters/trust kubectl KUBECTL_ARGS='get nodes -l openebs.io/nodeid=trust-cp1'
+make -C clusters/trust kubectl KUBECTL_ARGS='-n openebs-zfs exec daemonset/zfs-localpv-node -c openebs-zfs-plugin -- /sbin/zfs get -r -H -o name,property,value encryptionroot,keystatus trust-data'
 ```
 
 Register the existing Zot dataset before applying workloads.
 
 ```sh
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS="create -f '$PWD/clusters/trust/recovery/zot-retained.yaml'"
 ```
 
@@ -174,11 +174,11 @@ binds to its retained PV and `openbao/data-openbao-0` binds to a fresh
 the old Raft dataset.
 
 ```sh
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS="-n openbao patch cronjob openbao-backup --type=merge -p '{\"spec\":{\"suspend\":true}}'" &&
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS="-n openbao-restore patch cronjob openbao-restore --type=merge -p '{\"spec\":{\"suspend\":true}}'" &&
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='get pvc,cronjobs -A'
+make -C clusters/trust kubectl KUBECTL_ARGS='get pvc,cronjobs -A'
 ```
 
 ## Import and unseal
@@ -219,7 +219,7 @@ Remove the hold selector from the Services reported by the helper. The
 verified set was `openbao`, `openbao-https` and `openbao-internal`.
 
 ```sh
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS="-n openbao patch service openbao openbao-https openbao-internal --type=merge -p '{\"spec\":{\"selector\":{\"homelab.simlun.se/openbao-restore\":null}}}'"
 ```
 
@@ -227,12 +227,12 @@ Wait for Zot's ExternalSecret. If the wait fails, inspect the associated
 events.
 
 ```sh
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n zot wait --for=condition=Ready externalsecret/zot-publisher --timeout=5m'
 ```
 
 ```sh
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n zot get events --field-selector involvedObject.kind=ExternalSecret,involvedObject.name=zot-publisher --sort-by=.lastTimestamp'
 ```
 
@@ -265,7 +265,7 @@ Use the [Backup KMS check](../docs/installation/03-backup.md#verify-backup-kms-a
 to verify encrypted volume unlock when resuming Backup.
 
 ```sh
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n talos-kms get deployment/talos-backup service/talos-backup certificate/talos-backup' &&
 python3 - <<'PY'
 import json
@@ -295,11 +295,11 @@ make -C clusters/trust openbao-jobs-credentials
 ```
 
 ```sh
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS="-n openbao patch cronjob openbao-backup --type=merge -p '{\"spec\":{\"suspend\":false}}'" &&
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS="-n openbao-restore patch cronjob openbao-restore --type=merge -p '{\"spec\":{\"suspend\":false}}'" &&
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='get cronjobs,jobs -A'
+make -C clusters/trust kubectl KUBECTL_ARGS='get cronjobs,jobs -A'
 ```
 
 Review a clean workload plan before publishing the workload state.
@@ -324,7 +324,7 @@ import or unseal.
 
 ```sh
 make -C clusters/trust openbao-status
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='get pvc,pv -A -o wide'
+make -C clusters/trust kubectl KUBECTL_ARGS='get pvc,pv -A -o wide'
 ```
 
 If a retry needs an empty instance, quiesce OpenBao and verify the exact

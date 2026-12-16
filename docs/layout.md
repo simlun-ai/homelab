@@ -110,8 +110,10 @@ Use `tofu-*` for infrastructure and `tofu-workload-*` for workloads.
 Make derives the cluster from its directory and passes an explicit
 `<cluster>/<root>` scope to all OpenTofu helpers. Each root needs a
 [manifest entry](../secrets/manifest.json) for its key and a
-[root profile](../scripts/tofu_roots.py) for its charts, Kubernetes client
-and any cluster-specific inputs. No cluster is selected by default.
+[root profile](../scripts/tofu_roots.py) for its charts and any root-specific
+inputs. OpenTofu and `kubectl` use the same [Kubernetes client registry](../scripts/cluster_clients.py).
+Register each cluster's credential loader once, independently of its OpenTofu roots.
+No cluster is selected by default.
 [Backup workload setup](installation/03-backup.md#prepare-the-backup-workload-root)
 
 ### OpenBao consumer inventory
@@ -163,6 +165,20 @@ acquisition and Image Factory schematics. Their Makefiles select the scope and
 installer architecture. Shared [Talos helpers](../scripts/homelab/talos/)
 handle wrapping, in-memory configuration, and credential issuance. Each
 cluster owns its identity, node configuration, and install commands.
+
+Trust and Backup include the [shared kubectl target](../clusters/common/kubectl.mk).
+Run these from the repository root after installing tools in each scope.
+
+```zsh
+make -s -C clusters/trust kubectl KUBECTL_ARGS='get nodes -o wide'
+make -s -C clusters/backup kubectl KUBECTL_ARGS='get nodes -o wide'
+```
+
+The target checks the selected cluster's pinned talosctl and kubectl,
+recovers its identity with the YubiKey and passes kubectl a sealed in-memory
+kubeconfig. Use `-s` for pipelines so Make omits its directory banners.
+Tool checks and credential prompts go to stderr. Quote arguments as for a
+shell command and keep secrets out of `KUBECTL_ARGS`.
 
 Make verifies pins, uses absolute executable paths, and prepends the scope's `bin/` to subprocess `PATH`. Missing/mismatched tools fail or trigger pinned installation; never fall back to global tools. Document/check bootstrap Make and helper-runtime prerequisites.
 

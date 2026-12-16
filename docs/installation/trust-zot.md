@@ -39,13 +39,13 @@ verifier entry. ESO can read only the verifier and syncs it to the
 ```sh
 make -C clusters/trust openbao-secrets-bootstrap &&
 make -C clusters/trust openbao-secrets-seed &&
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n zot wait --for=condition=Ready externalsecret/zot-publisher --timeout=5m' &&
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n zot wait --for=condition=Ready certificate/zot --timeout=5m' &&
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n zot rollout status statefulset/zot --timeout=5m'
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n zot get pvc,pv,service'
+make -C clusters/trust kubectl KUBECTL_ARGS='-n zot get pvc,pv,service'
 ```
 
 Expect a bound `trust-zfs-retain` claim and `zot-https` at `10.10.0.201`.

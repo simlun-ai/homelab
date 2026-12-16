@@ -55,8 +55,8 @@ The Garage publisher has its own role scoped to `workload-kv/backup/garage/tls`.
 Trust verified the [Backup reader role](installation/trust-workload-secrets.md#backup-eso-reader-access)
 and its read-only policy for this entry. [ESO is ready on Backup](installation/03-backup.md#install-and-verify-backup-eso).
 Backup's [reader and TLS sync](installation/03-backup.md#configure-the-garage-reader-identity)
-are configured in Git. Verify login and initial delivery after deployment,
-then verify renewal once Traefik serves the Garage endpoint.
+passed the initial smoke checks. Compare the public leaf certificate on
+both clusters and verify renewal once Traefik serves the Garage endpoint.
 
 ## Backup
 

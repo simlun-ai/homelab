@@ -596,7 +596,7 @@ connected by hostname from the workstation.
 
 Trust [published the production certificate](trust-cert-manager.md#first-production-publication)
 to `workload-kv/backup/garage/tls` on 2026-12-13. Backup has ESO installed.
-The Garage reader still needs to sync that entry into a local TLS Secret. Once the Garage
+The Garage reader reported a successful sync into a local TLS Secret. Once the Garage
 Ingress references it, verify the chain and hostname served by Traefik.
 
 ### Check ESO prerequisites
@@ -612,7 +612,7 @@ URI and public signing key IDs and algorithms.
 
 If interrupted, check for the printed pod name in `default`. The pod has a
 90-second active deadline. No OpenBao login or service account token is
-requested by the probe. JWT authentication still needs separate verification.
+requested by the probe. The Garage reader exercises JWT authentication separately.
 
 ### Enroll Backup's public signing keys
 
@@ -691,7 +691,7 @@ make -C clusters/backup tofu-state-publish MESSAGE='Record Backup ESO infrastruc
 The operator installed ESO 2.11.0 and all 12 Backup smoke checks passed.
 The shared publisher verified the encrypted envelope and pushed infrastructure
 state serial 9 to the private state repository at `2d830fa`.
-Test JWT login and certificate synchronization after configuring the Garage reader.
+The [Garage reader](#configure-the-garage-reader-identity) uses this controller for certificate synchronization.
 
 ## Prepare the Backup workload root
 
@@ -766,6 +766,14 @@ check the target name, type and refresh timestamp. They never fetch
 the TLS Secret. Compare the public certificate fingerprint with Trust
 and check reader permissions separately. Publish verified state with
 `make -C clusters/backup tofu-workload-state-publish`.
+
+The initial apply created all three resources. All 15 Backup smoke checks
+passed. Inspect synchronization with the [shared kubectl target](../layout.md#tool-versions-and-command-scopes)
+without reading the Secret contents.
+
+```zsh
+make -s -C clusters/backup kubectl KUBECTL_ARGS='-n garage get secretstore,externalsecret'
+```
 
 ## Reconcile the running Talos configuration
 

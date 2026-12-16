@@ -5,9 +5,8 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Review the [Backup workload plan](../../docs/installation/03-backup.md#configure-the-garage-reader-identity)
-for the Garage namespace, shared OpenBao readers and Garage TLS sync.
-Expect three additions and no changes or deletions.
+Compare the public leaf certificate fingerprints on Trust and Backup
+using the shared `kubectl` target. Keep private keys out of the output.
 
 ## Plan
 
@@ -83,7 +82,8 @@ Update this checklist as results and operator decisions change the work.
 - [x] Publish the wrapped record in the private secrets repository and update the parent pin.
 - [x] Define the Garage namespace, reader service account and scoped token-request RBAC.
 - [x] Define the namespaced SecretStore and ExternalSecret. Map `tls.crt` and `tls.key` into a `kubernetes.io/tls` Secret.
-- [ ] Review the workload plan and apply it. Verify the store and synchronization status.
+- [x] Review the workload plan and apply it. Verify the store and synchronization status.
+- [x] Share the authenticated `kubectl` target across Trust and Backup.
 - [ ] Compare the public certificate fingerprint on Backup with Trust's certificate without printing private key material.
 - [ ] Verify the reader cannot write to the entry or read unrelated secrets using policy capability checks.
 - [x] Extend Backup smoke tests for reader grants, SecretStore readiness and TLS sync.
@@ -116,7 +116,7 @@ should be able to use the same pattern with their own identities and permissions
 Trust issued the production certificate for `s3.k8s-aux.simlun.se` and
 published it to `workload-kv/backup/garage/tls`. All 24 Trust smoke checks
 passed. Backup's shared Traefik listener is reachable at `10.10.0.210:443`.
-Delivery to Backup and the Garage Ingress are still pending.
+ESO reported a successful sync on Backup. The Garage Ingress is still pending.
 
 ```text
 Trust (verified)
@@ -187,7 +187,7 @@ The [consumer inventory](../../clusters/backup/openbao/consumers.json)
 defines only the Garage TLS reader. The [shared loader](../../scripts/homelab/openbao_consumers.py)
 validates its paths and derives the identities above independently of the
 [publisher inventory](../../clusters/trust/tofu-workload/certificate-publishers.json).
-Trust has applied the reader configuration. Backup's service account, RBAC, SecretStore and ExternalSecret await deployment.
+Trust has applied the reader configuration. Backup's service account, RBAC, SecretStore and ExternalSecret are deployed.
 
 ## Status
 
@@ -321,8 +321,8 @@ changes and removal of the test grant passed.
 The operator reviewed four changes and applied them on Trust through
 `openbao-secrets-bootstrap`. The `backup-eso` JWT mount, issuer and public
 key, `backup-eso-garage-tls` policy and `garage-tls` role matched the inventory.
-A second preview reported zero operations. JWT login and effective access
-still need verification with Backup's reader identity.
+A second preview reported zero operations. ESO successfully read the TLS
+entry. Negative capability checks remain pending.
 
 ### Backup ESO installation
 
@@ -344,7 +344,11 @@ for Garage and separate grants for two readers in a test namespace.
 The shared chart now includes a SecretStore per reader. The Garage chart
 maps one KV revision into the local TLS Secret. Both charts passed Helm lint
 and their rendered ESO resources passed validation against the 2.11.0 CRDs.
-Offline OpenTofu validation passed. No workload resources have been applied.
+Offline OpenTofu validation passed. The operator applied the reviewed plan.
+OpenTofu created the namespace and both releases with no changes or deletions.
+All 15 Backup smoke checks passed, including reader grants, SecretStore
+readiness and Garage TLS synchronization. The encrypted workload state
+still needs publication.
 
 ## Sources
 
