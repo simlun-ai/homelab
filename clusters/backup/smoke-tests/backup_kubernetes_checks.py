@@ -46,7 +46,7 @@ class BackupKubernetes(SmokeCase[Talos]):
             f"{workload} must have one ready instance",
         )
 
-    def test_kubernetes_admin_certificate_expires_in_one_hour(self) -> None:
+    def test_kubernetes_admin_certificate_expires_in_eight_hours(self) -> None:
         credentials.check_admin_kubeconfig_expiry(self.fd)
 
     def test_external_secrets_ready(self) -> None:

@@ -41,7 +41,7 @@ class TrustRenderTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Duplicate Talos document"):
                     module.render()
 
-    def test_one_hour_admin_kubeconfigs_in_both_bundles(self) -> None:
+    def test_eight_hour_admin_kubeconfigs_in_both_bundles(self) -> None:
         for cluster in ("trust", "backup"):
             path = (
                 SCRIPT.parents[1] / cluster / "talos/rendered" / f"{cluster}-cp1.yaml"
@@ -54,13 +54,13 @@ class TrustRenderTests(unittest.TestCase):
                 [
                     {
                         "version": "v1alpha1",
-                        "cluster": {"adminKubeconfig": {"certLifetime": "1h0m0s"}},
+                        "cluster": {"adminKubeconfig": {"certLifetime": "8h0m0s"}},
                     }
                 ],
             )
 
     def test_base_patch_rejects_mixed_metadata_secrets_and_duplicates(self) -> None:
-        base = "version: v1alpha1\ncluster:\n  adminKubeconfig:\n    certLifetime: 1h0m0s\n"
+        base = "version: v1alpha1\ncluster:\n  adminKubeconfig:\n    certLifetime: 8h0m0s\n"
         with (
             TemporaryDirectory() as directory,
             patch.object(module, "PATCHES", Path(directory)),

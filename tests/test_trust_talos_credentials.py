@@ -65,7 +65,7 @@ def fixtures(
     )
 
 
-def admin_kubeconfig(hours: int = 1) -> bytes:
+def admin_kubeconfig(hours: int = 8) -> bytes:
     _, crt, _, _ = fixtures(hours, "system:masters", now=datetime.now(UTC))
     return b"users:\n- user:\n    client-certificate-data: " + base64.b64encode(crt)
 
@@ -75,9 +75,9 @@ class CredentialTests(unittest.TestCase):
         with module.config.memory_file(admin_kubeconfig()) as fd:
             module.check_admin_kubeconfig_expiry(fd)
             self.assertEqual(os.lseek(fd, 0, os.SEEK_CUR), 0)
-        for hours in (0, 24, 365 * 24):
+        for hours in (0, 1, 7, 9, 24, 365 * 24):
             with module.config.memory_file(admin_kubeconfig(hours)) as fd:
-                with self.assertRaisesRegex(AssertionError, "one hour"):
+                with self.assertRaisesRegex(AssertionError, "eight hours"):
                     module.check_admin_kubeconfig_expiry(fd)
 
     def test_mount_identity_must_be_tmpfs(self) -> None:

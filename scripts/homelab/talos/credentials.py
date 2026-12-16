@@ -168,9 +168,9 @@ def check_admin_kubeconfig_expiry(fd: int) -> None:
     certificate = x509.load_pem_x509_certificate(pem)
     # Talos backdates NotBefore for clock skew. Compare expiry to fetch time.
     remaining = certificate.not_valid_after_utc - datetime.now(UTC)
-    if abs(remaining - timedelta(hours=1)) > timedelta(minutes=1):
+    if abs(remaining - timedelta(hours=8)) > timedelta(minutes=1):
         raise AssertionError(
-            "Expected a fresh Kubernetes admin certificate to expire in one hour"
+            "Expected a fresh Kubernetes admin certificate to expire in eight hours"
         )
 
 

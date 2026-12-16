@@ -193,22 +193,51 @@ and [online client issuance](https://github.com/siderolabs/talos/blob/v1.14.6/cm
 
 The [Trust](../../clusters/trust/talos/patches/cluster/admin-kubeconfig.yaml)
 and [Backup](../../clusters/backup/talos/patches/cluster/admin-kubeconfig.yaml)
-patches set `cluster.adminKubeconfig.certLifetime` to one hour. On 2026-12-16,
-the [Trust](../installation/02-trust.md#reconcile-the-running-talos-configuration)
-and [Backup](../installation/03-backup.md#reconcile-the-running-talos-configuration)
-smoke suites verified this lifetime on newly issued certificates after rollout.
+patches set `cluster.adminKubeconfig.certLifetime` to **eight hours**.
+Rollout is pending on both clusters. The last live checks on 2026-12-16
+verified one hour on [Trust](../installation/02-trust.md#reconcile-the-running-talos-configuration)
+and [Backup](../installation/03-backup.md#reconcile-the-running-talos-configuration).
 
 The setting applies to every new admin kubeconfig
 retrieved from Talos, including those used by kubectl and OpenTofu.
 The [Talos generator](https://github.com/siderolabs/talos/blob/v1.14.8/pkg/kubeconfig/generate.go#L76-L95)
 sets expiry from the time of issuance and backdates the start for clock
 skew. Each smoke suite checks that a freshly fetched certificate has
-one hour remaining within one minute of tolerance.
+eight hours remaining within one minute of tolerance.
 
 Existing [Kubernetes client certificates](https://kubernetes.io/docs/concepts/security/hardening-guide/authentication-mechanisms/#x509-client-certificates)
 remain valid until their original expiry. The 24-hour Talos client policy
 is independent. Current single-command helpers release credentials after
 the operation and do not renew them during long-running commands.
+
+### Planned interactive admin sessions
+
+One YubiKey touch will authorize a Bash or Zsh shell for one cluster.
+Issue the session's `os:admin` Talos client and Kubernetes admin certificate
+once, each for eight hours. Use the earlier certificate expiry for the prompt
+and repository helpers. There is no idle timeout or renewal. Start a new
+session for fresh credentials. Standalone Talos issuance stays at 24 hours.
+
+Use an operator-owned `0700` directory on verified tmpfs for each session.
+Keep only the two client configurations and non-secret metadata there,
+with file permissions `0600`. Discard the recovered bootstrap bundle, CA
+private key and YubiKey response before launching the shell. Disable
+persistent shell history. Keep credentials out of arguments, environment
+variables and logs. Export only paths to the session files.
+
+Repository helpers will use `HOMELAB_ADMIN_SESSION` to locate the workspace
+and verify its ownership, permissions, filesystem, cluster identity and
+certificate expiry. Reject invalid or mismatched sessions. When the marker
+is absent, preserve normal YubiKey authentication regardless of ambient
+`KUBECONFIG` or `TALOSCONFIG`. OpenTofu state keys, bootstrap material and
+other wrapped secrets still require independent authorization.
+
+The launcher will remove the workspace on shell exit and handled failures.
+A crash or forced termination can leave files in RAM for manual cleanup.
+Processes under the same account can read them. Native clients use the
+files directly and administrators can export credentials or issue new ones.
+Cleanup cannot revoke copies. Expiry does not terminate running commands
+or guarantee that established connections close.
 
 ## Disk encryption and OpenTofu
 

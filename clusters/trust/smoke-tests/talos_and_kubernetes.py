@@ -9,7 +9,7 @@ from homelab.talos import credentials
 
 
 class TalosAndKubernetes(TrustCase):
-    def test_kubernetes_admin_certificate_expires_in_one_hour(self) -> None:
+    def test_kubernetes_admin_certificate_expires_in_eight_hours(self) -> None:
         if self.session.kube_fd is None:
             self.fail("Trust Kubernetes client unavailable")
         credentials.check_admin_kubeconfig_expiry(self.session.kube_fd)

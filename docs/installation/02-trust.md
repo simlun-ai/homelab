@@ -45,8 +45,9 @@ make -C clusters/trust smoke-test
 The read-only checks report pass or fail individually. A nonzero exit status
 means at least one check failed.
 
-The suite checks that a newly issued Kubernetes admin certificate expires
-in one hour, as required by the [admin certificate policy](../security/security.md#kubernetes-admin-certificates).
+The suite checks the [eight-hour Kubernetes admin certificate policy](../security/security.md#kubernetes-admin-certificates)
+on a freshly issued certificate. This check will fail while Trust still
+issues one-hour certificates.
 
 ## Reconcile the running Talos configuration
 
@@ -63,6 +64,9 @@ It validates the configuration in strict metal mode and asks Talos to
 dry-run any changes without a reboot. Review the field names against the
 repository diff. Values stay private. Investigate any unexpected
 differences before applying.
+
+For the pending eight-hour rollout, expect only
+`Update cluster.adminKubeconfig.certLifetime`.
 
 After review, apply the full configuration and check the new credentials.
 

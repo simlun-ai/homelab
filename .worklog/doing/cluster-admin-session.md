@@ -2,95 +2,141 @@
 
 ## Goal
 
-Start a local shell for one cluster with one YubiKey touch. Let the operator
-run repeated Kubernetes and Talos commands while working, with automatic
-credential renewal inside a bounded session. Start with Trust and Backup
-and use the same interface for future clusters.
+Start a local Bash or Zsh shell for one cluster with one YubiKey touch.
+Reuse the cluster's administrator credentials for native tools and Make
+targets for up to eight hours. Preserve existing authentication outside
+the session. Start with Trust and Backup and share the implementation
+with future clusters.
 
 ## Status and next step
 
-Garage work is paused after Backup reported 15/15 smoke
-checks. Resume with the Trust and Backup leaf certificate comparison in
-[the Garage worklog](set-up-backup-and-garage.md) after this task.
-
 [PR #96](https://github.com/simlun-ai/homelab/pull/96) builds on the shared
 client registry in [PR #95](https://github.com/simlun-ai/homelab/pull/95).
-Both clusters now issue [one-hour Kubernetes admin certificates](../../docs/security/security.md#kubernetes-admin-certificates).
+Garage work is paused after Backup passed 15/15 checks. Resume with the
+Trust and Backup leaf certificate comparison in
+[the Garage worklog](set-up-backup-and-garage.md) after this task.
 
-**Verified on 2026-12-16.** Each live preview showed only
-`cluster.adminKubeconfig.certLifetime`. Both nodes accepted the change
-without a reboot. Both live configurations matched the repository afterward.
-The [Trust](../../docs/installation/02-trust.md#reconcile-the-running-talos-configuration)
-and [Backup](../../docs/installation/03-backup.md#reconcile-the-running-talos-configuration)
-smoke suites passed 25/25 and 16/16 checks respectively, including the
-expiry check on a freshly issued certificate in each cluster.
+**Phase 2, local review.** Both rendered bundles and smoke suites now
+target eight-hour Kubernetes admin certificates. Both live clusters still
+issue one-hour certificates. The shell and session reuse are planned.
 
-Next, review the session security design with the operator before
-implementing the shell or automatic renewal.
+After review, commit, push and check CI. Then preview Trust. Expect only
+`Update cluster.adminKubeconfig.certLifetime`. Pause for review before
+applying. Verify Trust before repeating the process on Backup.
 
-## Configuration checks
+## Verification history
 
-Trust and Backup now use the same `config-preview` and `config-apply`
-workflow for the full machine configuration. Trust's rendered bundle
-includes the OS mirror and install disk selectors. With the same disposable
-identity, the old and new Trust generators produced identical configuration
-documents. Both clusters passed strict validation. Offline comparisons
-with configurations generated without the lifetime patch identified only
-the expected certificate lifetime change.
+Trust and Backup share full configuration preview, no-reboot apply and
+drift checks. Trust's rendered bundle includes the OS mirror and install
+disk selectors. With the same disposable identity, the old and new Trust
+generators produced identical configuration documents.
 
-## Credential findings
+**One-hour rollout, 2026-12-16.** Both live previews showed only the
+certificate lifetime change. Both nodes accepted it without a reboot,
+and both live configurations matched the repository afterward.
+[Trust](../../docs/installation/02-trust.md#reconcile-the-running-talos-configuration)
+passed 25/25 smoke checks and
+[Backup](../../docs/installation/03-backup.md#reconcile-the-running-talos-configuration)
+passed 16/16, including fresh certificate expiry checks.
 
-The pinned Talos versions default to 365 days for Kubernetes admin
-certificates. Talos requires `os:admin` for both fetching a kubeconfig and
-issuing a new Talos client online. The latter accepts a requested lifetime.
-Kubeconfig retrieval uses the cluster setting for every request. Skip
-renewal when a full hour would exceed the session deadline, even if this
-ends access early. Local logout cannot revoke a copied certificate or
-guarantee that an established connection closes.
+**Eight-hour policy, offline only.** Both pinned Talos clients passed
+strict metal validation. Comparing full configurations using the same
+disposable credentials before and after the edit showed that only
+`cluster.adminKubeconfig.certLifetime` changed from one to eight hours.
+The 45 focused tests and local CI passed with the documented swap mock
+for disposable rehearsals.
 
-## Proposed behavior
+## Agreed design
 
-- Run `make -C clusters/<cluster> admin-session` from the workstation.
-  Support Bash and Zsh. Show the active cluster and remaining time. Leave
-  the parent shell alone.
-- Require fresh authorization after one hour without operator activity
-  or eight hours from the initial touch, whichever comes first. Background
-  renewal and long-running watches must not reset the idle clock.
-- Target one-hour Kubernetes credentials. Renew on demand during an active
-  session and cap renewed lifetimes at the remaining session budget.
-- End local access on shell exit. Never retain the Talos CA private key,
-  wrapped identity plaintext or YubiKey responses for renewal. Keep session
-  credentials in protected memory. Leave no persistent agent behind.
-- Preserve single-command access outside a session. Reject expired sessions
-  and cluster mismatches explicitly. Keep OpenTofu state key authorization
-  and other secret recovery separate.
+- Use `make -C clusters/<cluster> admin-session`. The launcher starts a
+  minimal child shell, waits for it to exit and cleans up. No background
+  supervisor, native command wrappers, idle timeout or renewal.
+- Issue one eight-hour Talos `os:admin` client and fetch one eight-hour
+  Kubernetes admin certificate at startup. The Kubernetes setting applies
+  cluster-wide. Standalone Talos issuance stays at 24 hours.
+- Show the cluster and time until the earlier certificate expiry at each
+  prompt, for example `[backup,7h59m] $` or `[backup,expired] $`. Start a
+  new session to reauthorize. Leave running commands alone.
+- Use a separate verified tmpfs workspace per shell. Expose its path via
+  `HOMELAB_ADMIN_SESSION`. Set `TALOSCONFIG`, `KUBECONFIG` and the pinned
+  client path in the child environment only. Keep the parent shell intact.
+- Resolve ordinary credentials centrally. Only an absent session marker
+  selects existing YubiKey recovery. Reject expired, invalid and mismatched
+  sessions. Keep other secret recovery independent.
+- Follow the [session security policy](../../docs/security/security.md#planned-interactive-admin-sessions)
+  for workspace protection, cleanup and the limits of local logout.
 
 ## Plan
 
-- [x] Trace existing Talos and Kubernetes issuance, expiration and cleanup.
-      Check whether both clusters can issue bounded credentials. Identify
-      the minimum authority needed for renewal and what remains usable after
-      logout, including copied credentials and established connections.
-- [x] Set the one-hour Kubernetes admin certificate lifetime in both
-      rendered bundles and add read-only smoke checks for newly issued clients.
-- [x] Share full-config preview, no-reboot apply and drift checks across
-      Trust and Backup. Verify the generated configurations offline.
-- [x] Preview Trust, review the changes, apply and verify with smoke tests.
-- [x] Preview Backup, review the changes, apply and verify with smoke tests.
-- [ ] Review the security design with the operator. Define activity, suspend
-      behavior, timeouts, reauthorization and handling of child processes.
-      Document any gap between local cutoff and server-side expiry.
-- [ ] Build a shared session launcher and lifecycle management with explicit
-      cluster selection, protected memory, status and cleanup on exit or failure.
-- [ ] Integrate pinned kubectl and talosctl with the selected session.
-      Verify that other shells and clusters keep their existing behavior.
-- [ ] Add bounded automatic renewal and test idle and absolute expiry with
-      a controllable clock, including renewal failure and overlapping commands.
-- [ ] Evaluate optional OpenTofu reuse of the Kubernetes client. Verify
-      that state encryption keys still require independent authorization.
-- [ ] Cover isolation, cleanup, secret-free diagnostics and non-session
-      regressions in local tests. Run local CI and check hosted CI.
-- [ ] Verify Bash and Zsh on Trust and Backup using read-only commands, repeated use,
-      renewal, expiry, logout and a fresh YubiKey authorization.
-- [ ] Update operator instructions and security policy, record the results
-      and remaining limitations, close this worklog and resume Garage.
+Pause for operator review between concrete steps. For each implementation
+checkpoint, run local CI, stage the changes for review and wait for approval
+before committing and pushing. Check hosted CI after each push.
+
+### 1. Establish the foundation
+
+- [x] Trace Talos and Kubernetes credential issuance, expiry and cleanup.
+- [x] Share full configuration reconciliation and verify both generators.
+- [x] Deploy and verify the initial one-hour policy on both clusters.
+
+### 2. Finalize credential policy
+
+- [x] Agree on the simplified design and document its security limits.
+- [x] Set both public patches to eight hours and regenerate both bundles.
+- [x] Update smoke checks and tests, including rejection of the old lifetime.
+- [x] Compare complete configurations offline and run local CI.
+- [ ] Review the staged policy changes, commit, push and verify hosted CI.
+
+### 3. Deploy eight-hour Kubernetes certificates
+
+- [ ] Preview Trust and review the field changes.
+- [ ] Apply Trust and verify live configuration and fresh expiry with smoke tests.
+- [ ] Preview Backup and review the field changes.
+- [ ] Apply Backup and verify live configuration and fresh expiry with smoke tests.
+- [ ] Record both results in the worklog, installation guides and security policy.
+
+### 4. Share credential resolution
+
+- [ ] Parameterize Talos signing and verification for eight-hour sessions,
+      preserving the 24-hour standalone default.
+- [ ] Consolidate ordinary client acquisition behind the cluster registry.
+- [ ] Validate workspace location, ownership, file modes, cluster identity,
+      certificate validity and expiry before reuse.
+- [ ] Test absent, expired, malformed and mismatched sessions. Verify ambient
+      native configuration alone cannot trigger session reuse.
+
+### 5. Launch the interactive shell
+
+- [ ] Add a shared Make target and launcher for Trust and Backup.
+- [ ] Verify tools and workspace safety, issue credentials and discard
+      bootstrap secrets before starting the shell.
+- [ ] Configure minimal Bash and Zsh startup, pinned clients, prompt and
+      private runtime storage. Disable persistent history.
+- [ ] Test simultaneous sessions, parent-shell isolation and cleanup on
+      normal exit, signals and startup failures.
+
+### 6. Integrate existing helpers
+
+- [ ] Route ordinary kubectl, Talos, health and ZFS inspection through the
+      shared resolver. Preserve hardware identity checks.
+- [ ] Reuse the Talos client in both smoke suites. Fetch a disposable fresh
+      kubeconfig for the expiry check without replacing the session credentials.
+- [ ] Audit remaining cluster helpers. Keep full configuration generation,
+      installation and recovery on their existing bootstrap authorization paths.
+- [ ] Verify OpenTofu reuses Kubernetes credentials while still requiring
+      separate state key and provider secret authorization. Check the same
+      separation for ZFS keys, OpenBao and KMS.
+
+### 7. Verify operator workflows
+
+- [ ] Verify one-touch startup and repeated native and Make commands on Trust.
+- [ ] Repeat on Backup and cover both Bash and Zsh.
+- [ ] Verify simultaneous sessions, mismatch rejection and secret-free diagnostics.
+- [ ] Verify cleanup and ordinary YubiKey authentication outside the session.
+- [ ] Exercise expiry with controlled time and verify fresh authorization.
+
+### 8. Document and hand off
+
+- [ ] Update installation guides, security policy, YubiKey catalogue and layout.
+- [ ] Document remaining independent prompts and manual cleanup after crashes.
+- [ ] Record results and limitations, complete the worklog and finish PR #96.
+- [ ] Resume Backup and Garage at the leaf certificate comparison.

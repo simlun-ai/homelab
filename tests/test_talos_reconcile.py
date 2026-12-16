@@ -16,7 +16,7 @@ NODE = b"spec: {uuid: REGISTERED}"
 MIRROR = b"spec: {diskID: md127}"
 LIVE = """version: v1alpha1
 machine: {token: old-sensitive-value}
-cluster: {secret: unchanged}
+cluster: {secret: unchanged, adminKubeconfig: {certLifetime: 1h0m0s}}
 ---
 apiVersion: v1alpha1
 kind: KubeNodeConfig
@@ -24,7 +24,7 @@ taints: {node-role.kubernetes.io/control-plane: NoSchedule}
 """
 DESIRED = b"""version: v1alpha1
 machine: {token: new-sensitive-value}
-cluster: {secret: unchanged, adminKubeconfig: {certLifetime: 1h0m0s}}
+cluster: {secret: unchanged, adminKubeconfig: {certLifetime: 8h0m0s}}
 ---
 apiVersion: v1alpha1
 kind: KubeNodeConfig

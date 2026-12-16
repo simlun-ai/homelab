@@ -788,12 +788,16 @@ changes in no-reboot dry-run mode. It summarizes changed fields without
 printing their values. Review the field names against the repository diff
 and investigate any unexpected changes before applying.
 
+For the pending eight-hour rollout, expect only
+`Update cluster.adminKubeconfig.certLifetime`.
+
 After reviewing the preview, run `make -C clusters/backup config-apply`.
 It runs the same preflight, applies the full desired configuration through
 the authenticated no-reboot API, and checks for remaining differences.
-Run `make -C clusters/backup smoke-test` to verify cluster health and check
-that a newly issued Kubernetes admin certificate expires in one hour, as
-required by the [admin certificate policy](../security/security.md#kubernetes-admin-certificates).
+Run `make -C clusters/backup smoke-test` to verify cluster health and the
+[eight-hour Kubernetes admin certificate policy](../security/security.md#kubernetes-admin-certificates)
+on a freshly issued certificate. This check will fail while Backup still
+issues one-hour certificates.
 
 Use [the installation targets](#first-encrypted-boot) for a fresh machine
 in maintenance mode.
