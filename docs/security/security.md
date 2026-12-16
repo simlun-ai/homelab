@@ -217,20 +217,40 @@ certificates independently of local Talos signing. Both checks use the same
 eight-hour policy. Single-command helpers release credentials after the
 operation and do not renew them during long-running commands.
 
-### Planned interactive admin sessions
+### Interactive admin sessions
 
-One YubiKey touch will authorize a Bash or Zsh shell for one cluster.
-Issue the session's `os:admin` Talos client and Kubernetes admin certificate
-once, each for eight hours. Use the earlier certificate expiry for the prompt
-and repository helpers. There is no idle timeout or renewal. Start a new
-session for fresh credentials.
+Run `make -C clusters/<cluster> admin-session` directly in a terminal.
+The [launcher](../../scripts/admin_session.py) selects Zsh when `$SHELL`
+names Zsh and Bash otherwise. To override it, pass `ADMIN_SHELL=bash` or
+`ADMIN_SHELL=zsh` to both `tools` and `admin-session`. The latter checks
+the shell and pinned clients before requesting a YubiKey touch.
 
-Use an operator-owned `0700` directory on verified tmpfs for each session.
-Keep only the two client configurations and non-secret metadata there,
-with file permissions `0600`. Discard the recovered bootstrap bundle, CA
-private key and YubiKey response before launching the shell. Disable
-persistent shell history. Keep credentials out of arguments, environment
-variables and logs. Export only paths to the session files.
+One touch issues an eight-hour Talos `os:admin` client and fetches an
+eight-hour Kubernetes admin certificate. The session adds a prefix such
+as `[backup,7h59m]` to your normal prompt and recalculates the time until
+the earlier expiry at each prompt. At `[backup,expired]`, type `exit` and
+start a fresh session. There is no renewal or idle timeout. Use separate
+terminals for concurrent sessions.
+
+The child shell starts at the repository root with your usual home,
+environment, startup files, aliases and history settings. Commands may
+persist in your usual history after logout. Keep secrets out of command
+lines. Shell startup files and plugins run with your account's access.
+
+The shell receives the selected client paths before startup and restores
+them after reading your configuration. It puts the cluster's `bin/` first
+on `PATH` and clears aliases and functions named
+`kubectl` or `talosctl` in the child so those names run the pinned clients.
+Shorthand aliases such as `k` remain available. Try `kubectl get nodes`,
+`talosctl version` or the matching cluster's `kubectl` Make target. Other
+helpers may still prompt separately.
+
+Each session uses its own operator-owned `0700` directory on verified
+tmpfs. The launcher writes only the two client configurations and
+non-secret session metadata there, with file permissions `0600`.
+Issuance finishes before shell startup. The shell receives paths through
+`TALOSCONFIG` and `KUBECONFIG`. It never receives the recovered bootstrap
+bundle, CA private key or YubiKey response.
 
 The [shared resolver](../../scripts/homelab/talos/session.py) uses
 `HOMELAB_ADMIN_SESSION` as the absolute path to a direct child of the
@@ -251,8 +271,10 @@ an absent marker selects ordinary YubiKey recovery, regardless of ambient
 `KUBECONFIG` or `TALOSCONFIG`. OpenTofu state keys, bootstrap material and
 other wrapped secrets still require independent authorization.
 
-The launcher will remove the workspace on shell exit and handled failures.
-A crash or forced termination can leave files in RAM for manual cleanup.
+The launcher removes the workspace on shell exit and handled failures.
+After a crash or forced termination, check the printed RAM workspace
+paths. Confirm the affected session has stopped and remove only its
+leftover directory. Other terminals may still have active sessions.
 Processes under the same account can read them. Native clients use the
 files directly and administrators can export credentials or issue new ones.
 Cleanup cannot revoke copies. Expiry does not terminate running commands

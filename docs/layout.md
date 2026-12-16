@@ -176,8 +176,9 @@ cluster owns its identity, node configuration, and install commands.
 A client profile selects the Talos node, Kubernetes API endpoint, wrapped
 bootstrap record, key ID and any node check required before fetching a
 kubeconfig. Backup verifies the enrolled hardware UUID. The registry checks
-for an [explicit admin session](security/security.md#planned-interactive-admin-sessions)
-before acquiring credentials. The shell launcher is still planned.
+for an [explicit admin session](security/security.md#interactive-admin-sessions)
+before acquiring credentials. The [shared Make target](../clusters/common/admin-session.mk)
+runs the [launcher](../scripts/admin_session.py) for the selected cluster.
 
 For a standalone command, `get_talos_client` recovers the
 selected identity with the YubiKey and issues a fresh client. Use
@@ -194,9 +195,9 @@ make -s -C clusters/trust kubectl KUBECTL_ARGS='get nodes -o wide'
 make -s -C clusters/backup kubectl KUBECTL_ARGS='get nodes -o wide'
 ```
 
-The target checks the selected cluster's pinned talosctl and kubectl,
-recovers its identity with the YubiKey and passes kubectl a sealed in-memory
-kubeconfig. Use `-s` for pipelines so Make omits its directory banners.
+The target checks the selected cluster's pinned talosctl and kubectl and
+passes kubectl a sealed in-memory kubeconfig. It reuses the active session
+for the same cluster or recovers the identity with the YubiKey outside a session. Use `-s` for pipelines so Make omits its directory banners.
 Tool checks and credential prompts go to stderr. Quote arguments as for a
 shell command and keep secrets out of `KUBECTL_ARGS`.
 

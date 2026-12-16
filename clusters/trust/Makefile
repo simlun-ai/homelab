@@ -13,6 +13,7 @@ help:
 	  'installer-image SCHEMATIC=path.yaml: resolve and verify the pinned ARM64 installer' \
 	  'iso: download or verify the pinned arm64 Factory ISO in boot/' \
 	  'iso-write DEVICE=/dev/sda: overwrite a USB disk with the verified ISO' \
+	  'admin-session [ADMIN_SHELL=bash|zsh]: open an eight-hour admin shell' \
 	  'kubectl KUBECTL_ARGS=...: run pinned kubectl with in-memory cluster credentials' \
 	  'render: regenerate committed public Talos YAML' \
 	  'check-rendered: verify committed YAML is current' \
@@ -124,6 +125,7 @@ iso-write:
 	  --arch arm64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/trust-cp1-early-network.schematic.yaml"
 
 include $(SCOPE)/../common/kubectl.mk
+include $(SCOPE)/../common/admin-session.mk
 include $(SCOPE)/../common/zfs.mk
 
 include $(SCOPE)/../common/tofu.mk

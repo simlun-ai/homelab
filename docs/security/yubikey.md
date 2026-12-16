@@ -91,6 +91,8 @@ the previously proposed `trust/talos/administration/r1` record is not used. See 
 [administration policy](security.md#talos-administration-credentials). Trust and Backup
 retrieve [Kubernetes admin certificates](security.md#kubernetes-admin-certificates)
 from Talos using that client. Neither needs a separate wrapped kubeconfig.
+One touch starts an [interactive admin session](security.md#interactive-admin-sessions)
+for one cluster. Standalone commands still recover fresh credentials per invocation.
 
 KMS authority and coordinator credentials are supplied from the workstation over SSH under the [session policy](coordinator-sessions.md): KMS expires after one hour; DNS, TLS, and ACME plaintext lasts for the coordinator process lifetime.
 

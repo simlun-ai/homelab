@@ -14,6 +14,7 @@ help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
 	@printf '%s\n' 'tools: install the pinned Backup talosctl and kubectl' \
 	  'check-tools / check-kubectl: verify the pinned Backup clients' \
+	  'admin-session [ADMIN_SHELL=bash|zsh]: open an eight-hour admin shell' \
 	  'kubectl KUBECTL_ARGS=...: run pinned kubectl with in-memory cluster credentials' \
 	  'render: regenerate committed public Talos YAML' \
 	  'check-rendered: verify committed YAML is current' \
@@ -119,6 +120,7 @@ secrets-init install-config-validate install-config-apply install-status bootstr
 
 include $(SCOPE)/../common/upgrade.mk
 include $(SCOPE)/../common/kubectl.mk
+include $(SCOPE)/../common/admin-session.mk
 include $(SCOPE)/../common/zfs.mk
 
 include $(SCOPE)/../common/tofu.mk

@@ -16,7 +16,7 @@ Garage work is paused after Backup passed 15/15 checks. Resume with the
 Trust and Backup leaf certificate comparison in
 [the Garage worklog](set-up-backup-and-garage.md) after this task.
 
-**Phase 4 complete.** Trust and Backup issue eight-hour Kubernetes
+**Phase 5 complete offline.** Trust and Backup issue eight-hour Kubernetes
 admin certificates. The shared workstation issuer now signs and verifies
 eight-hour Talos clients. This change requires no cluster configuration update.
 
@@ -25,8 +25,9 @@ OpenTofu and smoke tests. Backup verifies its hardware UUID before fetching
 a kubeconfig. The registry validates both clients in an explicitly marked
 session and uses normal YubiKey recovery when the marker is absent.
 
-Next, implement the shared `admin-session` launcher for Bash and Zsh.
-The shell and live session checks are still pending.
+The shared `admin-session` target now starts a Bash or Zsh shell for
+either cluster. Next, audit and integrate the remaining helpers in
+Phase 6. Live workstation checks with a YubiKey remain in Phase 7.
 
 ## Verification history
 
@@ -76,25 +77,38 @@ reused alongside fixture kubeconfigs. Tests covered unsafe paths and
 permissions, malformed clients, cluster mismatch, certificate expiry and
 standalone recovery with ambient client paths. No live credentials were used.
 
+**Interactive shells, offline checks, 2026-12-16.** All 27 focused tests
+and local CI passed with the documented swap mock for disposable inputs.
+Concurrent Bash and Zsh terminals used independent tmpfs workspaces and
+the resolver accepted both client pairs. Tests checked the earlier expiry,
+the expired prompt, Ctrl-C during a command, exit status and cleanup on
+exit, SIGHUP, SIGTERM and failed startup. Both cluster Makefiles passed
+offline shell checks with each shell. Disposable workstation profiles
+verified normal history, aliases, prompt hooks, custom Zsh startup paths,
+inherited environment and cluster selection despite conflicting defaults.
+Only the two client files and session metadata remained in the workspace.
+No live credentials were used.
+
 ## Agreed design
 
 - Use `make -C clusters/<cluster> admin-session`. The launcher starts a
-  minimal child shell, waits for it to exit and cleans up. No background
-  supervisor, native command wrappers, idle timeout or renewal.
+  child shell with the operator's usual home and startup files, waits
+  for it to exit and cleans up. No background supervisor, native command
+  wrappers, idle timeout or renewal.
 - Issue one eight-hour Talos `os:admin` client and fetch one eight-hour
   Kubernetes admin certificate at startup. The Kubernetes setting applies
   cluster-wide. Standalone commands use the same lifetimes and still
   recover a fresh client with a YubiKey touch for each operation.
-- Show the cluster and time until the earlier certificate expiry at each
-  prompt, for example `[backup,7h59m] $` or `[backup,expired] $`. Start a
-  new session to reauthorize. Leave running commands alone.
+- Prefix the normal prompt with the cluster and time until the earlier
+  certificate expiry, for example `[backup,7h59m]` or `[backup,expired]`.
+  Start a new session to reauthorize. Leave running commands alone.
 - Use a separate verified tmpfs workspace per shell. Expose its path via
   `HOMELAB_ADMIN_SESSION`. Set `TALOSCONFIG`, `KUBECONFIG` and the pinned
   client path in the child environment only. Keep the parent shell intact.
 - Resolve ordinary credentials centrally. Only an absent session marker
   selects existing YubiKey recovery. Reject expired, invalid and mismatched
   sessions. Keep other secret recovery independent.
-- Follow the [session security policy](../../docs/security/security.md#planned-interactive-admin-sessions)
+- Follow the [session security policy](../../docs/security/security.md#interactive-admin-sessions)
   for workspace protection, cleanup and the limits of local logout.
 
 ## Plan
@@ -137,12 +151,13 @@ before committing and pushing. Check hosted CI after each push.
 
 ### 5. Launch the interactive shell
 
-- [ ] Add a shared Make target and launcher for Trust and Backup.
-- [ ] Verify tools and workspace safety, issue credentials and discard
+- [x] Add a shared Make target and launcher for Trust and Backup.
+- [x] Verify tools and workspace safety, issue credentials and discard
       bootstrap secrets before starting the shell.
-- [ ] Configure minimal Bash and Zsh startup, pinned clients, prompt and
-      private runtime storage. Disable persistent history.
-- [ ] Test simultaneous sessions, parent-shell isolation and cleanup on
+- [x] Keep the operator's home, environment, startup files and normal history
+      settings. Prefix the Bash and Zsh prompts and select the pinned clients
+      after startup. Store only client files and session metadata in tmpfs.
+- [x] Test simultaneous sessions, parent-shell isolation and cleanup on
       normal exit, signals and startup failures.
 
 ### 6. Integrate existing helpers

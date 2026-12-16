@@ -21,6 +21,9 @@ RUN --mount=type=cache,id=homelab-ci-kms-rehearsal-pip,target=/root/.cache/pip,s
     make -C support/hsm kms-rehearsal-tools
 
 FROM kms-rehearsal-tools AS helpers
+RUN --mount=type=cache,id=homelab-ci-apt-packages,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,id=homelab-ci-apt-lists,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends zsh
 COPY --link support/hsm/kms_tls_rehearsal.py support/hsm/kms_tls_listener_rehearsal.py ./support/hsm/
 COPY --link scripts/ ./scripts/
 COPY --link tests/ ./tests/

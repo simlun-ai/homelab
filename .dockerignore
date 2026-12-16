@@ -51,6 +51,8 @@
 !clusters/trust/talos/upgrade.yaml
 !scripts/**/*.py
 !scripts/**/*.sh
+!scripts/admin-shell/.zshenv
+!scripts/admin-shell/.zshrc
 !tests/**/*.py
 !support/**/*.sh
 !support/hsm/Makefile

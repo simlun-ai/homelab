@@ -32,6 +32,25 @@ See the [hardware inventory](../inventory.md#trust) and the
   Garage certificate delivery and the Pi and Metal adapter rollouts are
   still pending.
 
+## Open an admin shell
+
+For repeated commands on a running Trust cluster, use the Linux
+operator workstation with the wrapped identity checked out. Run these
+commands directly in a terminal from the repository root.
+
+```zsh
+make -C support/hsm tools
+make -C clusters/trust tools
+make -C clusters/trust admin-session
+```
+
+Touch the YubiKey once. Your usual prompt gains a prefix such as
+`[trust,7h59m]`. Try `kubectl get nodes` and `talosctl version`.
+Type `exit` to clean up the session credentials. Your shell's normal
+history settings apply.
+See [interactive admin sessions](../security/security.md#interactive-admin-sessions)
+for Bash and Zsh selection, expiry and separate authorization.
+
 ## Smoke test the running installation
 
 From the operator workstation on the Trust LAN, use the [scoped tools and
