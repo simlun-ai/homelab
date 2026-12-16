@@ -297,6 +297,9 @@ recovery material and KMS secrets each require independent authorization.
 ZFS key installation reuses the Kubernetes client and prompts separately
 for the enrolled ZFS key. On Backup it also rechecks the live hardware UUID.
 
+The session startup hook defines `exit` so typing it without arguments
+at the prompt reports success to Make even after a failed or interrupted
+command. Explicit exit codes and subshell exit statuses are preserved.
 The launcher removes the workspace on shell exit and handled failures.
 To identify a running shell's directory, use `printenv HOMELAB_ADMIN_SESSION`
 inside that shell. After a crash or forced termination, check the RAM

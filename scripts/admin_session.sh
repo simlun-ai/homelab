@@ -33,3 +33,16 @@ if [ -n "${BASH_VERSION:-}" ]; then
 else
     precmd_functions+=(_admin_prompt)
 fi
+
+# A plain interactive exit closes the session successfully even after Ctrl-C.
+# Keep explicit statuses and the inherited status of subshells intact.
+function exit {
+    local previous=$?
+    if (( $# )); then
+        builtin exit "$@"
+    elif (( ${BASH_SUBSHELL:-0} || ${ZSH_SUBSHELL:-0} )); then
+        builtin exit "$previous"
+    else
+        builtin exit 0
+    fi
+}

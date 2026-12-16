@@ -171,6 +171,9 @@ precmd() { hook=ran; }
             self.read_until(fd, f"[{cluster},7h49m] work $ ")
             os.write(fd, b"date() { echo 9999999999; }\n")
             self.read_until(fd, f"[{cluster},expired] work $ ")
+            os.write(fd, b'(false; exit); echo "subshell=$?"\n')
+            output = self.read_until(fd, f"[{cluster},expired] work $ ")
+            self.assertIn("subshell=1", output)
             os.write(fd, b"exit 7\n")
             self.assertEqual(process.wait(5), 7)
             self.assertFalse(directory.exists())
@@ -180,6 +183,17 @@ precmd() { hook=ran; }
         self.assertNotIn(session.MARKER, os.environ)
         self.assertEqual(os.environ["KUBECONFIG"], "/ambient")
         self.assertEqual(os.environ["TALOSCONFIG"], "/ambient")
+
+    def test_plain_exit_after_failure_or_interrupt(self) -> None:
+        for shell in ("bash", "zsh"):
+            for command in (b"false", b"sh -c 'kill -INT $$'"):
+                with self.subTest(shell=shell, command=command):
+                    process, fd, directory = self.start("trust", shell)
+                    os.write(fd, command + b"\n")
+                    self.read_until(fd, "[trust,7h49m] work $ ")
+                    os.write(fd, b"exit\n")
+                    self.assertEqual(process.wait(5), 0)
+                    self.assertFalse(directory.exists())
 
     def test_zsh_completion_cache_is_temporary(self) -> None:
         # Capture the ZDOTDIR used before the operator's .zshrc runs.

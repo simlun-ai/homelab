@@ -85,6 +85,7 @@ Update this checklist as results and operator decisions change the work.
 - [x] Review the workload plan and apply it. Verify the store and synchronization status.
 - [x] Share the authenticated `kubectl` target across Trust and Backup.
 - [x] Keep Zsh completion caches out of the checkout when opening admin sessions for the comparison. Verify temporary startup directory cleanup in the shell tests.
+- [x] Verify that plain `exit` after a failed or interrupted command closes Bash and Zsh admin sessions successfully while preserving explicit exit codes.
 - [ ] Compare the public certificate fingerprint on Backup with Trust's certificate without printing private key material.
 - [ ] Verify the reader cannot write to the entry or read unrelated secrets using policy capability checks.
 - [x] Extend Backup smoke tests for reader grants, SecretStore readiness and TLS sync.
