@@ -16,13 +16,12 @@ Garage work is paused after Backup passed 15/15 checks. Resume with the
 Trust and Backup leaf certificate comparison in
 [the Garage worklog](set-up-backup-and-garage.md) after this task.
 
-**Phase 2, local review.** Both rendered bundles and smoke suites now
-target eight-hour Kubernetes admin certificates. Both live clusters still
-issue one-hour certificates. The shell and session reuse are planned.
+**Phase 3 complete.** Trust and Backup now issue eight-hour Kubernetes
+admin certificates. The interactive shell and credential reuse are planned.
 
-After review, commit, push and check CI. Then preview Trust. Expect only
-`Update cluster.adminKubeconfig.certLifetime`. Pause for review before
-applying. Verify Trust before repeating the process on Backup.
+Next, review the Phase 4 plan for shared credential resolution. Start with
+Talos client signing and verification for eight-hour sessions while keeping
+the 24-hour default for standalone commands.
 
 ## Verification history
 
@@ -39,12 +38,18 @@ passed 25/25 smoke checks and
 [Backup](../../docs/installation/03-backup.md#reconcile-the-running-talos-configuration)
 passed 16/16, including fresh certificate expiry checks.
 
-**Eight-hour policy, offline only.** Both pinned Talos clients passed
+**Eight-hour policy, offline checks.** Both pinned Talos clients passed
 strict metal validation. Comparing full configurations using the same
 disposable credentials before and after the edit showed that only
 `cluster.adminKubeconfig.certLifetime` changed from one to eight hours.
 The 45 focused tests and local CI passed with the documented swap mock
 for disposable rehearsals.
+
+**Eight-hour rollout, 2026-12-16.** Both live previews showed only
+`cluster.adminKubeconfig.certLifetime`. Each node accepted the change
+without a reboot and its live configuration matched the repository afterward.
+Trust passed 25/25 smoke checks and Backup passed 16/16. Both suites
+verified that a newly issued Kubernetes admin certificate expires in eight hours.
 
 ## Agreed design
 
@@ -84,15 +89,15 @@ before committing and pushing. Check hosted CI after each push.
 - [x] Set both public patches to eight hours and regenerate both bundles.
 - [x] Update smoke checks and tests, including rejection of the old lifetime.
 - [x] Compare complete configurations offline and run local CI.
-- [ ] Review the staged policy changes, commit, push and verify hosted CI.
+- [x] Review the staged policy changes, commit, push and verify hosted CI.
 
 ### 3. Deploy eight-hour Kubernetes certificates
 
-- [ ] Preview Trust and review the field changes.
-- [ ] Apply Trust and verify live configuration and fresh expiry with smoke tests.
-- [ ] Preview Backup and review the field changes.
-- [ ] Apply Backup and verify live configuration and fresh expiry with smoke tests.
-- [ ] Record both results in the worklog, installation guides and security policy.
+- [x] Preview Trust and review the field changes.
+- [x] Apply Trust and verify live configuration and fresh expiry with smoke tests.
+- [x] Preview Backup and review the field changes.
+- [x] Apply Backup and verify live configuration and fresh expiry with smoke tests.
+- [x] Record both results in the worklog, installation guides and security policy.
 
 ### 4. Share credential resolution
 

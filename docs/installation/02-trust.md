@@ -46,8 +46,7 @@ The read-only checks report pass or fail individually. A nonzero exit status
 means at least one check failed.
 
 The suite checks the [eight-hour Kubernetes admin certificate policy](../security/security.md#kubernetes-admin-certificates)
-on a freshly issued certificate. This check will fail while Trust still
-issues one-hour certificates.
+on a freshly issued certificate.
 
 ## Reconcile the running Talos configuration
 
@@ -65,9 +64,6 @@ dry-run any changes without a reboot. Review the field names against the
 repository diff. Values stay private. Investigate any unexpected
 differences before applying.
 
-For the pending eight-hour rollout, expect only
-`Update cluster.adminKubeconfig.certLifetime`.
-
 After review, apply the full configuration and check the new credentials.
 
 ```zsh
@@ -80,10 +76,11 @@ reads back any changes after a no-reboot apply. If Talos rejects a change,
 investigate before retrying. Use the [installation procedure](#apply-the-trust-install-configuration)
 only for maintenance mode.
 
-**Verified on 2026-12-16.** The preview showed only
-`cluster.adminKubeconfig.certLifetime`. After the no-reboot apply,
-the live configuration matched the repository. All 25 smoke checks passed,
-including the one-hour expiry check for a new Kubernetes admin certificate.
+**Verified on 2026-12-16.** Trust first issued one-hour Kubernetes admin
+certificates, then switched to eight hours. Both previews showed only
+`cluster.adminKubeconfig.certLifetime`. After each no-reboot apply,
+the live configuration matched the repository and all 25 smoke checks
+passed. The latest run verified eight hours on a freshly issued certificate.
 
 ## Inspect ZFS storage
 

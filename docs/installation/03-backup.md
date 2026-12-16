@@ -788,16 +788,12 @@ changes in no-reboot dry-run mode. It summarizes changed fields without
 printing their values. Review the field names against the repository diff
 and investigate any unexpected changes before applying.
 
-For the pending eight-hour rollout, expect only
-`Update cluster.adminKubeconfig.certLifetime`.
-
 After reviewing the preview, run `make -C clusters/backup config-apply`.
 It runs the same preflight, applies the full desired configuration through
 the authenticated no-reboot API, and checks for remaining differences.
 Run `make -C clusters/backup smoke-test` to verify cluster health and the
 [eight-hour Kubernetes admin certificate policy](../security/security.md#kubernetes-admin-certificates)
-on a freshly issued certificate. This check will fail while Backup still
-issues one-hour certificates.
+on a freshly issued certificate.
 
 Use [the installation targets](#first-encrypted-boot) for a fresh machine
 in maintenance mode.
@@ -807,10 +803,11 @@ post-apply check confirmed the installer configuration and scheduling
 matched the repository. The Talos health check passed, including
 Kubernetes readiness and node schedulability.
 
-**Verified on 2026-12-16.** The preview showed only
-`cluster.adminKubeconfig.certLifetime`. After the no-reboot apply,
-the live configuration matched the repository. All 16 smoke checks passed,
-including the one-hour expiry check for a new Kubernetes admin certificate.
+**Verified on 2026-12-16.** Backup first issued one-hour Kubernetes admin
+certificates, then switched to eight hours. Both previews showed only
+`cluster.adminKubeconfig.certLifetime`. After each no-reboot apply,
+the live configuration matched the repository and all 16 smoke checks
+passed. The latest run verified eight hours on a freshly issued certificate.
 
 ## Upgrade Talos
 
