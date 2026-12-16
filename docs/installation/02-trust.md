@@ -44,12 +44,24 @@ make -C clusters/trust tools
 make -C clusters/trust admin-session
 ```
 
-Touch the YubiKey once. Your usual prompt gains a prefix such as
-`[trust,7h59m]`. Try `kubectl get nodes` and `talosctl version`.
-Type `exit` to clean up the session credentials. Your shell's normal
-history settings apply.
+Touch the YubiKey once. When the prompt shows `[trust,7h59m]` or a
+similar countdown, check the selected node and run the smoke suite.
+
+```sh
+kubectl get nodes
+talosctl version
+make -C clusters/trust smoke-test
+```
+
+Expect `trust-cp1` and no further touches for these commands. Use a
+separate terminal for another cluster. Type `exit` to remove this session's
+credentials. Your shell's normal history settings apply.
 See [interactive admin sessions](../security/security.md#interactive-admin-sessions)
 for Bash and Zsh selection, expiry and separate authorization.
+
+**Verified 2026-12-16.** Both native commands reached `trust-cp1` in
+Zsh and 25/25 smoke checks passed. The Trust session remained usable
+after the concurrent Backup session closed.
 
 ## Smoke test the running installation
 

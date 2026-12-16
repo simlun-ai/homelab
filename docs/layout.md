@@ -177,10 +177,15 @@ A client profile selects the Talos node, Kubernetes API endpoint, wrapped
 bootstrap record, key ID and any node check required before fetching a
 kubeconfig. [Backup's identity helper](../scripts/backup_identity.py) checks
 the enrolled hardware UUID before acquisition and again when delivering a
-ZFS key with an existing session. The registry checks
-for an [explicit admin session](security/security.md#interactive-admin-sessions)
-before acquiring credentials. The [shared Make target](../clusters/common/admin-session.mk)
-runs the [launcher](../scripts/admin_session.py) for the selected cluster.
+ZFS key with an existing session.
+
+The [shared Make target](../clusters/common/admin-session.mk) runs the
+[launcher](../scripts/admin_session.py) for the selected cluster. The
+[Bash and Zsh startup hook](../scripts/admin_session.sh) sets the prompt
+and client paths. The [client registry](../scripts/cluster_clients.py)
+uses the [session resolver](../scripts/homelab/talos/session.py) to validate
+both clients before reuse. See the [admin session policy](security/security.md#interactive-admin-sessions)
+for expiry, independent prompts and cleanup.
 
 For a standalone command, `get_talos_client` recovers the
 selected identity with the YubiKey and issues a fresh client. Use
@@ -191,7 +196,8 @@ the session files. OpenTofu state keys and the Trust
 cert-manager DNS token still require independent recovery.
 
 Trust and Backup include the [shared kubectl target](../clusters/common/kubectl.mk).
-Run these from the repository root after installing tools in each scope.
+Run each example from the repository root in the matching cluster's
+admin shell or run both outside a session after installing each scope's tools.
 
 ```zsh
 make -s -C clusters/trust kubectl KUBECTL_ARGS='get nodes -o wide'

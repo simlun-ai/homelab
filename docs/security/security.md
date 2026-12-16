@@ -272,9 +272,17 @@ The earlier expiry ends reuse of both clients. These checks assume the
 operator account is trusted. They cannot detect replacement of the entire
 workspace by another process running as the same user.
 
-An empty, invalid, expired or mismatched marker stops the command. Only
-an absent marker selects ordinary YubiKey recovery, regardless of ambient
-`KUBECONFIG` or `TALOSCONFIG`.
+The resolver rejects an empty or invalid marker, an expired session or
+a request for a different cluster.
+Only an absent marker selects ordinary YubiKey recovery, regardless of
+ambient `KUBECONFIG` or `TALOSCONFIG`. On 2026-12-16 the operator verified
+that the `kubectl` Make target rejected a mismatched session in both
+directions between Trust and Backup without prompting for a touch.
+
+Native `kubectl` and `talosctl` read their own client files directly.
+Each API server checks the client certificate presented on a new
+connection. The two client certificates can expire at slightly different
+times. The prompt shows the earlier expiry and leaves running commands alone.
 
 Full configuration generation, installation, bootstrap, recovery, Trust
 `admin-inspect` and Backup disk wipe and pool creation still require the
@@ -284,13 +292,15 @@ ZFS key installation reuses the Kubernetes client and prompts separately
 for the enrolled ZFS key. On Backup it also rechecks the live hardware UUID.
 
 The launcher removes the workspace on shell exit and handled failures.
-After a crash or forced termination, check the printed RAM workspace
-paths. Confirm the affected session has stopped and remove only its
-leftover directory. Other terminals may still have active sessions.
-Processes under the same account can read them. Native clients use the
-files directly and administrators can export credentials or issue new ones.
-Cleanup cannot revoke copies. Expiry does not terminate running commands
-or guarantee that established connections close.
+To identify a running shell's directory, use `printenv HOMELAB_ADMIN_SESSION`
+inside that shell. After a crash or forced termination, check the RAM
+workspace paths printed at startup. Confirm the affected session has
+stopped and remove only its leftover directory. Other terminals may still
+have active sessions. Avoid wildcard cleanup.
+
+Processes under the same account can read session files. Administrators
+can export credentials or issue new ones. Cleanup cannot revoke copies
+and expiry does not guarantee that established connections close.
 
 ## Disk encryption and OpenTofu
 

@@ -19,12 +19,25 @@ make -C clusters/backup tools
 make -C clusters/backup admin-session
 ```
 
-Touch the YubiKey once. Your usual prompt gains a prefix such as
-`[backup,7h59m]`. Try `kubectl get nodes` and `talosctl version`.
-Type `exit` to clean up the session credentials. Your shell's normal
-history settings apply.
+Touch the YubiKey once. When the prompt shows `[backup,7h59m]` or a
+similar countdown, check the selected node and run the smoke suite.
+
+```sh
+kubectl get nodes
+talosctl version
+make -C clusters/backup smoke-test
+```
+
+Expect `backup-cp1` and no further touches for these commands. Use a
+separate terminal for another cluster. Type `exit` to remove this session's
+credentials. Your shell's normal history settings apply.
 See [interactive admin sessions](../security/security.md#interactive-admin-sessions)
 for Bash and Zsh selection, expiry and separate authorization.
+
+**Verified 2026-12-16.** Both native commands reached `backup-cp1` in
+Bash and 16/16 smoke checks passed. The shared `kubectl` Make target
+also reached `backup-cp1`. After exit, the temporary directory was gone
+and standalone access required a new YubiKey touch.
 
 ## Review and validate the config
 

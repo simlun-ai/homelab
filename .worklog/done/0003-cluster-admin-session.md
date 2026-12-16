@@ -8,27 +8,19 @@ targets for up to eight hours. Preserve existing authentication outside
 the session. Start with Trust and Backup and share the implementation
 with future clusters.
 
-## Status and next step
+## Outcome and handoff
 
 [PR #96](https://github.com/simlun-ai/homelab/pull/96) builds on the shared
 client registry in [PR #95](https://github.com/simlun-ai/homelab/pull/95).
-Garage work is paused after Backup passed 15/15 checks. Resume with the
-Trust and Backup leaf certificate comparison in
-[the Garage worklog](set-up-backup-and-garage.md) after this task.
+The operator verified concurrent [Trust](../../docs/installation/02-trust.md#open-an-admin-shell)
+and [Backup](../../docs/installation/03-backup.md#open-an-admin-shell) sessions
+on 2026-12-16. Both clusters issue eight-hour Kubernetes admin certificates.
+The workstation issues eight-hour Talos clients. One YubiKey touch starts
+a session for one cluster. Other wrapped secrets retain their own authorization.
 
-**Phase 6 complete offline.** Trust and Backup issue eight-hour Kubernetes
-admin certificates. The shared workstation issuer now signs and verifies
-eight-hour Talos clients. This change requires no cluster configuration update.
-
-Trust and Backup now share client acquisition for standalone kubectl,
-OpenTofu and smoke tests. Backup verifies its hardware UUID before fetching
-a kubeconfig. The registry validates both clients in an explicitly marked
-session and uses normal YubiKey recovery when the marker is absent.
-
-The shared `admin-session` target now starts a Bash or Zsh shell for
-either cluster. Routine Talos and ZFS commands reuse the session.
-Next, verify one-touch startup and repeated native and Make commands
-on the Trust workstation, then repeat for Backup in Phase 7.
+The next step in [Backup and Garage](../doing/set-up-backup-and-garage.md#next-step)
+is to compare the public Garage leaf certificate fingerprints on Trust and
+Backup using each cluster's own shell. That comparison remains pending.
 
 ## Verification history
 
@@ -68,8 +60,7 @@ native issuance, reissuance and inspection using a disposable Trust identity.
 local CI passed. With disposable identities, mocked recovery and the swap
 mock, both pinned Talos clients issued credentials for the expected context,
 endpoint, node and admin role. Tests verified one recovery per kubeconfig
-and rejection of a mismatched Backup UUID before fetching it. Live checks
-with a physical YubiKey remain in Phase 7.
+and rejection of a mismatched Backup UUID before fetching it.
 
 **Session resolution, offline checks, 2026-12-16.** All 45 focused tests
 and local CI passed with the documented swap mock for disposable inputs.
@@ -96,8 +87,26 @@ Tests covered session reuse, standalone recovery and hardware checks.
 Both smoke suites use one fresh kubeconfig per run for the expiry check.
 A simulated Trust OpenTofu plan reused the session kubeconfig and still
 requested the state key and DNS token. Tests also checked independent
-authorization for ZFS keys, OpenBao unseal and KMS. Live session use
-remains unverified.
+authorization for ZFS keys, OpenBao unseal and KMS.
+
+**Live workstation checks, 2026-12-16.** Native `kubectl get nodes` and
+`talosctl version` reached the intended cluster in both shells. Trust
+passed 25/25 smoke checks in Zsh. Backup passed 16/16 in Bash and its
+`kubectl` Make target returned `backup-cp1`. No additional touch was
+needed for these commands.
+
+With both sessions open, each cluster's `kubectl` Make target rejected
+the other cluster's session during preflight. Neither error exposed
+credentials or prompted for recovery. Exiting Backup removed its tmpfs
+directory and left the parent shell without a session marker. Trust
+remained usable. Standalone Backup access required a fresh YubiKey touch.
+
+**Expiry coverage.** The existing [resolver tests](../../tests/test_talos_session.py)
+accept a pair one second before the earlier certificate expires and reject
+both clients at expiry, whichever certificate expires first. The existing
+[shell tests](../../tests/test_admin_session.py) cover the expired prompt
+in Bash and Zsh. The operator opted to rely on these checks. Live sessions
+were not held open until expiry.
 
 ## Agreed design
 
@@ -184,15 +193,15 @@ before committing and pushing. Check hosted CI after each push.
 
 ### 7. Verify operator workflows
 
-- [ ] Verify one-touch startup and repeated native and Make commands on Trust.
-- [ ] Repeat on Backup and cover both Bash and Zsh.
-- [ ] Verify simultaneous sessions, mismatch rejection and secret-free diagnostics.
-- [ ] Verify cleanup and ordinary YubiKey authentication outside the session.
-- [ ] Exercise expiry with controlled time and verify fresh authorization.
+- [x] Verify one-touch startup and repeated native and Make commands on Trust.
+- [x] Repeat on Backup and cover both Bash and Zsh.
+- [x] Verify simultaneous sessions, mismatch rejection and secret-free diagnostics.
+- [x] Verify cleanup and ordinary YubiKey authentication outside the session.
+- [x] Review existing automated expiry coverage and record its limits.
 
 ### 8. Document and hand off
 
-- [ ] Update installation guides, security policy, YubiKey catalogue and layout.
-- [ ] Document remaining independent prompts and manual cleanup after crashes.
-- [ ] Record results and limitations, complete the worklog and finish PR #96.
-- [ ] Resume Backup and Garage at the leaf certificate comparison.
+- [x] Update installation guides, security policy, YubiKey catalogue and layout.
+- [x] Document remaining independent prompts and manual cleanup after crashes.
+- [x] Record results and limitations in the completed worklog for PR #96.
+- [x] Hand off the pending leaf certificate comparison to Backup and Garage.
