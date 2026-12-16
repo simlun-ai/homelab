@@ -80,8 +80,11 @@ Edit native patches, run
 `make check-rendered` detects stale bundles. Each node's committed bundle is
 the sole public patch input for generating its full machine configuration
 with recovered credentials in memory, then validating and applying it.
-See the [Trust operating instructions](../clusters/trust/README.md#scoped-tools-and-validation)
-and the [Backup runbook](installation/03-backup.md#review-and-validate-the-config).
+For installed nodes, [Trust](installation/02-trust.md#reconcile-the-running-talos-configuration)
+and [Backup](installation/03-backup.md#reconcile-the-running-talos-configuration)
+use `config-preview` and `config-apply`. Both call the [shared reconciliation
+helper](../scripts/homelab/talos/reconcile.py) after recovering the cluster's
+identity and generating its full configuration.
 
 Keep machine-readable node assignments synchronized with the inventory. A declaration does not authorize disk initialization.
 

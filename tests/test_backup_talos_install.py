@@ -275,39 +275,28 @@ spec: {type: partition, parent: sdd, partitionNumber: 1}
                 install.wipe_data_disks(["/talosctl"], 7)
         run.assert_not_called()
 
-    def test_full_config_preview_omits_values_and_uses_native_dry_run(self) -> None:
-        live = """version: v1alpha1
-machine: {token: old-sensitive-value}
----
-apiVersion: v1alpha1
-kind: KubeNodeConfig
-taints: {node-role.kubernetes.io/control-plane: NoSchedule}
-"""
-        desired = b"""version: v1alpha1
-machine: {token: new-sensitive-value}
----
-apiVersion: v1alpha1
-kind: KubeNodeConfig
-"""
-        self.assertEqual(
-            install.config_changes(live, desired),
-            [
-                "Update machine/cluster.machine",
-                "Remove node-role.kubernetes.io/control-plane: NoSchedule from KubeNodeConfig",
-            ],
-        )
-        with (
-            patch.object(install, "verify_backup_node"),
-            patch.object(
-                install, "authenticated_resource", return_value=b"spec: {diskID: md127}"
-            ),
-            patch.object(
-                install.bootstrap,
-                "capture_bundle",
-                return_value=yaml.safe_dump({"spec": live}).encode(),
-            ),
-            patch.object(install.config, "validate_machine"),
-            patch.object(install.config, "reconcile_machine") as apply,
-        ):
-            install.reconcile_config(["/talosctl"], 7, desired, preview=True)
-        apply.assert_called_once_with(["/talosctl"], 7, desired, preview=True)
+    def test_config_actions_use_the_enrolled_backup_node_and_full_config(self) -> None:
+        for action in ("config-preview", "config-apply"):
+            with (
+                self.subTest(action=action),
+                patch.object(install, "issue_client", return_value=b"client"),
+                patch.object(install, "generate", return_value=MACHINE) as generate,
+                patch.object(install.reconcile, "run") as reconcile,
+            ):
+                install.run_cluster_action(
+                    "/talosctl", b"identity", Path("/ram"), action
+                )
+                generate.assert_called_once_with("/talosctl", b"identity")
+                command, fd, machine = reconcile.call_args.args
+                self.assertEqual(
+                    command, install.authenticated_command("/talosctl", fd)
+                )
+                self.assertEqual(machine, MACHINE)
+                self.assertEqual(
+                    reconcile.call_args.kwargs,
+                    {
+                        "cluster": "Backup",
+                        "uuid": install.NODE_UUID,
+                        "preview": action == "config-preview",
+                    },
+                )

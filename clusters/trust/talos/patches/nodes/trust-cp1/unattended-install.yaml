@@ -1,0 +1,7 @@
+apiVersion: v1alpha1
+kind: UnattendedInstallConfig
+# The installer image comes from the digest in talos/release.json.
+installer: {}
+provisioning:
+  diskSelector:
+    match: '"/dev/disk/by-id/md-name-talos:boot" in disk.symlinks'

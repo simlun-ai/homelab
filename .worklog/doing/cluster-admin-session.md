@@ -19,11 +19,19 @@ Both rendered bundles now request [one-hour Kubernetes admin certificates](../..
 With the same disposable credentials before and after each change, strict
 validation passed and only `cluster.adminKubeconfig.certLifetime` changed.
 
-Neither cluster has been updated. Next, review how to share Backup's
-full-config preview and apply workflow with Trust before rollout.
-Trust's scheduling targets only patch the node taint. They cannot apply
-this setting. Expect the new expiry check to fail until each node issues
-one-hour credentials.
+Trust and Backup now use the same `config-preview` and `config-apply`
+workflow for the full machine configuration. Trust's rendered bundle
+includes the OS mirror and install disk selectors. With the same disposable
+identity, the old and new Trust generators produced identical configuration
+documents. Both offline previews identified only the certificate lifetime
+change when compared with configurations generated without that patch.
+
+Neither cluster has been updated. Next, preview Trust and review the
+redacted diff before applying. Expect only
+`Update cluster.adminKubeconfig.certLifetime`. Verify a newly issued
+Kubernetes certificate with the smoke suite after applying. Repeat
+separately on Backup. The expiry check should fail until each cluster
+issues one-hour credentials.
 
 ## Credential findings
 
@@ -60,8 +68,10 @@ guarantee that an established connection closes.
       logout, including copied credentials and established connections.
 - [x] Set the one-hour Kubernetes admin certificate lifetime in both
       rendered bundles and add read-only smoke checks for newly issued clients.
-- [ ] Review full-config reconciliation for Trust and Backup.
-- [ ] Apply and verify each cluster separately.
+- [x] Share full-config preview, no-reboot apply and drift checks across
+      Trust and Backup. Verify the generated configurations offline.
+- [ ] Preview Trust, review the changes, apply and verify with smoke tests.
+- [ ] Preview Backup, review the changes, apply and verify with smoke tests.
 - [ ] Review the security design with the operator. Define activity, suspend
       behavior, timeouts, reauthorization and handling of child processes.
       Document any gap between local cutoff and server-side expiry.

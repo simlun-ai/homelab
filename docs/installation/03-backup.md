@@ -297,7 +297,8 @@ The v1.14.8 [ZFS service](https://github.com/siderolabs/extensions/blob/v1.14.8/
 waits for `/dev/zfs`. On 2026-12-12, Backup reached
 `startAllServices` and waited for `ext-zfs-service` before eventually
 completing boot. If the machine configuration lacks the ZFS module
-document, apply it through the authenticated Talos API without rebooting.
+document, [preview the full configuration](#reconcile-the-running-talos-configuration)
+and review all differences before applying without a reboot.
 
 ```zsh
 make -C clusters/backup config-apply &&
@@ -306,7 +307,7 @@ make -C clusters/backup config-apply &&
 
 Once cluster health passes, check whether the original upgrade recorded
 `talos/release.json`. If it exited early, rerun the shared upgrade command
-to verify the running image and record it. If the patch cannot reach the
+to verify the running image and record it. If the client cannot reach the
 Talos API, capture the console and command output before another reboot.
 
 **Result (2026-12-13):** Talos reported that the module patch matched the
@@ -781,10 +782,12 @@ From the operator workstation, run `make -C clusters/backup config-preview`
 and touch the YubiKey for the Backup identity. The target checks that the
 committed bundle matches the patches, then generates the full machine
 configuration in memory from the bundle, pinned release, and recovered
-Talos identity. It checks the installed OS mirror, compares
+Talos identity. It checks the authenticated node UUID and MD system disk, compares
 all configuration documents, and asks the running node to validate any
 changes in no-reboot dry-run mode. It summarizes changed fields without
-printing their values.
+printing their values. For the one-hour certificate rollout, expect only
+`Update cluster.adminKubeconfig.certLifetime`. Investigate any other changes
+before applying.
 
 After reviewing the preview, run `make -C clusters/backup config-apply`.
 It runs the same preflight, applies the full desired configuration through

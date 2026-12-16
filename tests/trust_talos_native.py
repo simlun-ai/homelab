@@ -77,7 +77,7 @@ def validate_configuration(talosctl: str) -> None:
     print("Generating disposable secrets in memory.", flush=True)
     bundle = secrets.generate(talosctl)
     print(
-        "Generating disposable configurations with the public and install patches.",
+        "Generating disposable configurations from the public Trust bundle.",
         flush=True,
     )
     machine = config.generate(talosctl, bundle, "controlplane")

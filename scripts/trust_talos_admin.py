@@ -13,6 +13,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trust_talos_recovery as recovery
+from homelab.talos import reconcile
 
 credentials = recovery.credentials
 config = recovery.config
@@ -97,11 +98,10 @@ def inspect(
     return public
 
 
-def run_on_node(
-    talosctl: str, unwrap_cli: str, root: Path, arguments: list[str]
-) -> None:
+def run_on_node(talosctl: str, unwrap_cli: str, root: Path, action: str) -> None:
     secrets.require_private_repository()
     node = node_address()
+    print("Touch the YubiKey to recover the Trust Talos identity.", flush=True)
     with secrets.hsm_progress_terminal() as terminal:
         bundle = secrets.recover_bundle(
             unwrap_cli, record=secrets.RECORD, key_id=secrets.KEY_ID, stderr=terminal
@@ -109,31 +109,36 @@ def run_on_node(
     ca, key = recovery.talos_ca(bundle)
     client = credentials.issue(talosctl, ca, key, root, context=CONTEXT, node=node)
     with config.memory_file(client) as fd:
+        target = [
+            "--talosconfig",
+            f"/proc/self/fd/{fd}",
+            "--endpoints",
+            node,
+            "--nodes",
+            node,
+        ]
+        if action in ("config-preview", "config-apply"):
+            reconcile.run(
+                [talosctl, *target],
+                fd,
+                config.generate(talosctl, bundle, "controlplane", install=True),
+                cluster="Trust",
+                uuid=config.registration.NODE,
+                preview=action == "config-preview",
+            )
+            return
+        flags = {
+            "bootstrap": [],
+            "reboot": ["--mode=powercycle", "--wait=false"],
+            "shutdown": ["--wait=false"],
+        }
         subprocess.run(
-            [
-                talosctl,
-                *arguments,
-                "--talosconfig",
-                f"/proc/self/fd/{fd}",
-                "--endpoints",
-                node,
-                "--nodes",
-                node,
-            ],
+            [talosctl, action, *flags[action], *target],
             pass_fds=(fd,),
             check=True,
             timeout=60,
         )
-
-
-def configure_workload_scheduling(
-    talosctl: str, unwrap_cli: str, root: Path, *, dry_run: bool
-) -> None:
-    patch = config.SCOPE / "talos/patches/nodes/trust-cp1/workload-scheduling.yaml"
-    arguments = ["patch", "machineconfig", "--mode=no-reboot", "--patch", f"@{patch}"]
-    if dry_run:
-        arguments.append("--dry-run")
-    run_on_node(talosctl, unwrap_cli, root, arguments)
+        print(f"PASS: Talos accepted the {action} request for trust-cp1.")
 
 
 def main() -> int:
@@ -145,8 +150,8 @@ def main() -> int:
             "bootstrap",
             "reboot",
             "shutdown",
-            "scheduling-preview",
-            "scheduling-apply",
+            "config-preview",
+            "config-apply",
         ),
     )
     parser.add_argument("--talosctl", type=Path, required=True)
@@ -161,25 +166,8 @@ def main() -> int:
         unwrap = secrets.executable(args.unwrap, "homelab-unwrap")
         if args.action == "inspect":
             inspect(talosctl, unwrap, args.ram_root)
-        elif args.action == "bootstrap":
-            run_on_node(talosctl, unwrap, args.ram_root, ["bootstrap"])
-            print("PASS: Talos accepted the bootstrap request for trust-cp1.")
-        elif args.action in ("reboot", "shutdown"):
-            reboot_args = ["--mode=powercycle"] if args.action == "reboot" else []
-            run_on_node(
-                talosctl,
-                unwrap,
-                args.ram_root,
-                [args.action, *reboot_args, "--wait=false"],
-            )
-            print(f"PASS: Talos accepted the {args.action} request for trust-cp1.")
         else:
-            configure_workload_scheduling(
-                talosctl,
-                unwrap,
-                args.ram_root,
-                dry_run=args.action == "scheduling-preview",
-            )
+            run_on_node(talosctl, unwrap, args.ram_root, args.action)
     except secrets.PreflightError as exc:
         print(f"Administration preflight failed: {exc}", file=sys.stderr)
         return 1

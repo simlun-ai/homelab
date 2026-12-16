@@ -24,7 +24,7 @@ help:
 	  'admin-inspect: recover existing production authority and inspect a fresh client locally' \
 	  'reboot: reboot trust-cp1 through UEFI (open the KMS window first)' \
 	  'shutdown: request a graceful shutdown of trust-cp1' \
-	  'scheduling-preview / scheduling-apply: preview or apply the Trust node taint patch' \
+	  'config-preview / config-apply: reconcile the running Trust Talos configuration' \
 	  'zfs-key-enroll / zfs-key-verify: enroll or verify the wrapped Trust ZFS key' \
 	  'zfs-key-install: deliver the enrolled key to encrypted EPHEMERAL' \
 	  'zfs-status: report pool health, capacity, datasets, and snapshots' \
@@ -128,8 +128,10 @@ include $(SCOPE)/../common/zfs.mk
 
 include $(SCOPE)/../common/tofu.mk
 
-.PHONY: bootstrap reboot shutdown scheduling-preview scheduling-apply
-bootstrap reboot shutdown scheduling-preview scheduling-apply: check-tools check-rendered
+.PHONY: bootstrap reboot shutdown config-preview config-apply
+bootstrap reboot shutdown: check-tools
+config-preview config-apply: check-talosctl
+bootstrap reboot shutdown config-preview config-apply: check-rendered
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_admin.py" \
 	  $@ --talosctl "$(SCOPE)/bin/talosctl" --ram-root "$(RAM_ROOT)" \
 	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"

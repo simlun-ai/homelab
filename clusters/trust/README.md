@@ -56,11 +56,11 @@ edits. CI byte-compares the regenerated output and rejects duplicate document
 identities and common secret-bearing fields. This is a defense-in-depth guard,
 not a substitute for reviewing content before committing it.
 
-The public render omits Talos-generated defaults, PKI, secrets,
-installation disks, early boot configuration and the private KMS key.
-`install-config-validate` combines the public patches with the OS mirror
-and the existing Trust identity in memory. Keep the resulting configuration
-off workstation disk.
+The public render includes the OS mirror and install disk selectors.
+Talos-generated defaults, PKI, secrets, early boot arguments and the private
+KMS key stay outside the bundle. `install-config-validate` combines the bundle
+with the pinned installer image and existing Trust identity in memory.
+Keep the resulting configuration off workstation disk.
 
 ## Talos bootstrap identity
 
@@ -93,8 +93,8 @@ fresh 24-hour client. The `trust` context uses the single IPv4 address in
 the committed node LinkConfig as both endpoint and target node. Output
 contains only the context, endpoint, node, roles, and certificate dates.
 The signed client stays in protected memory. Use `kubectl` for
-authenticated Kubernetes operations and `scheduling-preview` to inspect
-the Trust workload scheduling patch.
+authenticated Kubernetes operations. Use `config-preview` and `config-apply`
+to [reconcile the running Talos configuration](../../docs/installation/02-trust.md#reconcile-the-running-talos-configuration).
 
 ## Install and recover Trust
 
