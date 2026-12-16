@@ -16,7 +16,7 @@ Garage work is paused after Backup passed 15/15 checks. Resume with the
 Trust and Backup leaf certificate comparison in
 [the Garage worklog](set-up-backup-and-garage.md) after this task.
 
-**Phase 5 complete offline.** Trust and Backup issue eight-hour Kubernetes
+**Phase 6 complete offline.** Trust and Backup issue eight-hour Kubernetes
 admin certificates. The shared workstation issuer now signs and verifies
 eight-hour Talos clients. This change requires no cluster configuration update.
 
@@ -26,8 +26,9 @@ a kubeconfig. The registry validates both clients in an explicitly marked
 session and uses normal YubiKey recovery when the marker is absent.
 
 The shared `admin-session` target now starts a Bash or Zsh shell for
-either cluster. Next, audit and integrate the remaining helpers in
-Phase 6. Live workstation checks with a YubiKey remain in Phase 7.
+either cluster. Routine Talos and ZFS commands reuse the session.
+Next, verify one-touch startup and repeated native and Make commands
+on the Trust workstation, then repeat for Backup in Phase 7.
 
 ## Verification history
 
@@ -88,6 +89,15 @@ verified normal history, aliases, prompt hooks, custom Zsh startup paths,
 inherited environment and cluster selection despite conflicting defaults.
 Only the two client files and session metadata remained in the workspace.
 No live credentials were used.
+
+**Helper integration, offline checks, 2026-12-16.** All 106 focused tests
+and local CI passed with the documented swap mock for disposable inputs.
+Tests covered session reuse, standalone recovery and hardware checks.
+Both smoke suites use one fresh kubeconfig per run for the expiry check.
+A simulated Trust OpenTofu plan reused the session kubeconfig and still
+requested the state key and DNS token. Tests also checked independent
+authorization for ZFS keys, OpenBao unseal and KMS. Live session use
+remains unverified.
 
 ## Agreed design
 
@@ -162,13 +172,13 @@ before committing and pushing. Check hosted CI after each push.
 
 ### 6. Integrate existing helpers
 
-- [ ] Route ordinary kubectl, Talos, health and ZFS inspection through the
+- [x] Route ordinary kubectl, Talos, health and ZFS inspection through the
       shared resolver. Preserve hardware identity checks.
-- [ ] Reuse the Talos client in both smoke suites. Fetch a disposable fresh
+- [x] Reuse the Talos client in both smoke suites. Fetch a disposable fresh
       kubeconfig for the expiry check without replacing the session credentials.
-- [ ] Audit remaining cluster helpers. Keep full configuration generation,
+- [x] Audit remaining cluster helpers. Keep full configuration generation,
       installation and recovery on their existing bootstrap authorization paths.
-- [ ] Verify OpenTofu reuses Kubernetes credentials while still requiring
+- [x] Verify OpenTofu reuses Kubernetes credentials while still requiring
       separate state key and provider secret authorization. Check the same
       separation for ZFS keys, OpenBao and KMS.
 

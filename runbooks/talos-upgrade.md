@@ -4,8 +4,10 @@ Run from the homelab checkout on the designated Linux workstation during a
 maintenance window. Install the [HSM tooling](../support/hsm/Makefile) and the
 cluster's pinned client as described in its installation runbook. Review the
 release notes and the cluster's backup and recovery prerequisites before
-starting. The command requires the enrolled wrapped Talos identity and a
-YubiKey touch.
+starting. If you use an [admin session](../docs/security/security.md#interactive-admin-sessions),
+allow enough time before expiry for the entire upgrade and verification.
+Outside a session, touch the YubiKey for the enrolled Talos identity.
+Trust KMS authorization remains separate.
 
 ```sh
 make -C clusters/trust upgrade TALOS_VERSION=v1.14.6
@@ -72,6 +74,8 @@ verification.
 
 ## Enroll a cluster scope
 
+Register the cluster in the [client registry](../scripts/cluster_clients.py).
+Its Talos node must be one of the control planes in the upgrade profile.
 An installed cluster supplies checked-in client pins and
 `talos/upgrade.yaml` under its own scope. List the provisioned node IPs,
 hardware UUIDs, roles (`controlplane` or `worker`), and public schematic

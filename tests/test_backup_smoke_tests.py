@@ -3,7 +3,7 @@
 import json
 import sys
 import unittest
-from contextlib import redirect_stdout
+from contextlib import ExitStack, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -17,6 +17,7 @@ import backup_kubernetes_checks  # noqa: E402
 import backup_storage_checks  # noqa: E402
 import backup_talos_checks  # noqa: E402
 import upgrade  # noqa: E402
+from backup_session import BackupSession  # noqa: E402
 
 import backup_talos_install as install  # noqa: E402
 from homelab import smoke  # noqa: E402
@@ -221,7 +222,8 @@ def run_with(
         return json.dumps(kube_responses[args]).encode()
 
     with (
-        patch.object(upgrade.Talos, "read", side_effect=read),
+        ExitStack() as stack,
+        patch.object(BackupSession, "read", side_effect=read),
         patch.object(
             install.maintenance, "debug_python", return_value=pool_report(key)
         ),
@@ -233,7 +235,7 @@ def run_with(
         ),
         patch.object(
             install.config, "kubernetes_client", return_value=admin_kubeconfig()
-        ),
+        ) as fetch,
         patch.object(
             backup_kubernetes_checks.subprocess,
             "check_output",
@@ -242,11 +244,12 @@ def run_with(
         redirect_stdout(output),
     ):
         result = smoke.run_checks(
-            upgrade.Talos([], -1),
+            BackupSession([], -1, stack),
             backup_talos_checks.BackupTalosNode,
             backup_storage_checks.BackupStorage,
             backup_kubernetes_checks.BackupKubernetes,
         )
+        fetch.assert_called_once()
     return result, output.getvalue()
 
 

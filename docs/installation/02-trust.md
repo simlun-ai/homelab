@@ -55,7 +55,8 @@ for Bash and Zsh selection, expiry and separate authorization.
 
 From the operator workstation on the Trust LAN, use the [scoped tools and
 HSM environment](#prepare-the-operator-workstation) and the existing wrapped
-Trust identity. Touch the YubiKey when prompted.
+Trust identity. The suite reuses an active Trust session. Otherwise,
+touch the YubiKey when prompted.
 
 ```sh
 make -C clusters/trust smoke-test
@@ -103,8 +104,8 @@ passed. The latest run verified eight hours on a freshly issued certificate.
 
 ## Inspect ZFS storage
 
-Run the read-only report from the operator workstation and touch the
-YubiKey when prompted for the Trust Talos identity.
+Run the read-only report from the operator workstation. Outside a Trust
+admin session, touch the YubiKey for the Talos identity.
 
 ```zsh
 make -C clusters/trust zfs-status
@@ -484,10 +485,10 @@ OS SSDs attached and the USB installer removed, run from the workstation:
 make -C clusters/trust reboot
 ```
 
-Touch the YubiKey to issue the Talos client in memory. The command requests a
-power-cycle reboot and returns when Talos accepts it. Watch the console and
-press **Esc** at the Raspberry Pi logo to enter UEFI setup. If the request
-loses its connection, check the console before retrying.
+Outside a Trust admin session, touch the YubiKey for the Talos identity.
+The command requests a power-cycle reboot and returns when Talos accepts it.
+Watch the console and press **Esc** at the Raspberry Pi logo to enter UEFI
+setup. If the request loses its connection, check the console before retrying.
 
 Configure and test the Pi's UEFI boot order with both OS SSDs ahead of PXE.
 A controlled v1.14.5 reinstall showed that the installer updated the EFI
@@ -534,8 +535,9 @@ connected, run from the homelab root:
 make -C clusters/trust zfs-key-install
 ```
 
-Touch the YubiKey for the Talos admin identity and again for the enrolled ZFS
-key. A temporary receiver pod on `trust-cp1` mounts only
+Outside a Trust admin session, touch the YubiKey for the Talos identity.
+Always authorize recovery of the enrolled ZFS key separately.
+A temporary receiver pod on `trust-cp1` mounts only
 `/var/lib/trust-zfs/keys` from the host. The receiver checks the mount against
 the LUKS2 `EPHEMERAL` mapper before accepting bytes and repeats that check
 during delivery. The key travels over authenticated Kubernetes exec stdin.

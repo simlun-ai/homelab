@@ -1,12 +1,13 @@
 """Check the enrolled Backup node and its running Talos release."""
 
-from upgrade import Talos, profile, schematic
+from backup_session import BackupSession
+from upgrade import profile, schematic
 
 import backup_talos_install as install
 from homelab.smoke import SmokeCase
 
 
-class BackupTalosNode(SmokeCase[Talos]):
+class BackupTalosNode(SmokeCase[BackupSession]):
     def test_authenticated_node_matches_enrolled_hardware(self) -> None:
         try:
             self.session.check_node_identity(install.NODE_UUID)

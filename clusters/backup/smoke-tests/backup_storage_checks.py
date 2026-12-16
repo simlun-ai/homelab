@@ -2,13 +2,13 @@
 
 import subprocess
 
-from upgrade import Talos
+from backup_session import BackupSession
 
 import backup_talos_install as install
 from homelab.smoke import SmokeCase
 
 
-class BackupStorage(SmokeCase[Talos]):
+class BackupStorage(SmokeCase[BackupSession]):
     def test_os_raid1_mirror_healthy(self) -> None:
         try:
             self.session.check_system_mirror()

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import backup_talos_install as backup
+import backup_identity as backup
 import trust_talos_config as trust
 from homelab.talos import authority, bootstrap, config, credentials, session
 
@@ -104,10 +104,16 @@ def kubeconfig_from_talos_client(cluster: str, fd: int) -> bytes:
     return config.kubernetes_client(command, fd)
 
 
-def get_kubeconfig(cluster: str, ram_root: Path) -> bytes:
+def get_kubeconfig(
+    cluster: str, ram_root: Path, *, recheck_node: bool = False
+) -> bytes:
     profile = profile_for(cluster)
     active = session.resolve(cluster, ram_root, profile.node, profile.endpoint)
     if active is not None:
+        # Key delivery requires a live hardware check even on session reuse.
+        if recheck_node and profile.verify_node:
+            with config.memory_file(active.talosconfig) as fd:
+                profile.verify_node(talos_command(cluster, fd), fd)
         return active.kubeconfig
     with config.memory_file(_issue_talos_client(cluster, profile, ram_root)) as fd:
         return kubeconfig_from_talos_client(cluster, fd)

@@ -23,6 +23,7 @@ sys.path[:0] = [str(COMMON), str(ROOT / "scripts")]
 import pi_efi  # noqa: E402
 import schematic  # noqa: E402
 
+import cluster_clients  # noqa: E402
 from homelab.talos import (  # noqa: E402
     authority,
     bootstrap,
@@ -381,18 +382,13 @@ def main() -> int:
     parser.add_argument("--scope", type=Path, required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--ram-root", type=Path, required=True)
-    parser.add_argument("--unwrap", type=Path, required=True)
     args = parser.parse_args()
     try:
         release_number(args.version)
         scope = args.scope.resolve()
-        if scope.parent != ROOT / "clusters" or scope.name not in (
-            "trust",
-            "backup",
-            "pi",
-            "metal",
-        ):
+        if scope.parent != cluster_clients.CLUSTERS:
             raise ValueError("Expected a homelab cluster scope")
+        client_profile = cluster_clients.profile_for(scope.name)
         nodes = [(node, schematic.read_id(node.schematic)) for node in profile(scope)]
         efi_image = (
             maintenance.python_image(scope) if scope.name in ("trust", "pi") else None
@@ -402,13 +398,12 @@ def main() -> int:
         ]
         workers = [node.address for node, _ in nodes if node.role == "worker"]
         rolling = len(nodes) > 1
-        record = ROOT / f"secrets/wrapped/{scope.name}-talos-bootstrap.json"
+        if client_profile.node not in controlplane:
+            raise ValueError("Client node is absent from the upgrade control plane")
         bootstrap.harden()
         signal.signal(signal.SIGTERM, credentials.interrupted)
         signal.signal(signal.SIGHUP, credentials.interrupted)
-        bootstrap.require_private_repository(root=ROOT, record=record)
         talosctl = bootstrap.executable(scope / "bin/talosctl", "talosctl")
-        unwrap = bootstrap.executable(args.unwrap, "homelab-unwrap")
         with credentials.ram_directory(args.ram_root):
             pass
         lock = os.open(
@@ -418,26 +413,7 @@ def main() -> int:
         )
         with os.fdopen(lock):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            print(
-                f"Touch the YubiKey to recover the {scope.name} Talos identity.",
-                flush=True,
-            )
-            with bootstrap.hsm_progress_terminal() as terminal:
-                bundle = bootstrap.recover_bundle(
-                    unwrap,
-                    record=record,
-                    key_id=f"homelab/v1/{scope.name}/talos/bootstrap/r1",
-                    stderr=terminal,
-                )
-            ca, key = authority.talos_ca(bundle)
-            client = credentials.issue(
-                talosctl,
-                ca,
-                key,
-                args.ram_root,
-                context=scope.name,
-                node=controlplane[0],
-            )
+            client = cluster_clients.get_talos_client(scope.name, args.ram_root)
             health_args = [
                 "health",
                 "--wait-timeout=5m",

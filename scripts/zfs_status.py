@@ -11,8 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "clusters/common")]
 from upgrade import Talos, profile  # noqa: E402
 
+import cluster_clients  # noqa: E402
 import zfs_status_host as report  # noqa: E402
-from homelab.talos import authority, bootstrap, config, credentials, maintenance  # noqa: E402
+from homelab.talos import bootstrap, config, maintenance  # noqa: E402
 
 
 def show_report(session: Talos, scope: Path) -> int:
@@ -41,8 +42,7 @@ def show_report(session: Talos, scope: Path) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scope", choices=("trust", "backup"), required=True)
-    parser.add_argument("--unwrap", type=Path, required=True)
+    parser.add_argument("--scope", choices=cluster_clients.PROFILES, required=True)
     parser.add_argument("--ram-root", type=Path, default=Path("/dev/shm"))
     args = parser.parse_args()
     scope = ROOT / "clusters" / str(args.scope)
@@ -50,46 +50,13 @@ def main() -> int:
     try:
         bootstrap.harden()
         (node,) = profile(scope)
-        record = ROOT / "secrets/wrapped" / f"{scope.name}-talos-bootstrap.json"
-        bootstrap.require_private_repository(root=ROOT, record=record)
-        if not record.is_file() or record.is_symlink():
-            raise bootstrap.PreflightError(
-                "Existing wrapped Talos identity is required"
-            )
-        talosctl = bootstrap.executable(scope / "bin/talosctl", "talosctl")
-        unwrap = bootstrap.executable(args.unwrap, "homelab-unwrap")
-        with credentials.ram_directory(args.ram_root):
-            pass
-        stage = "Talos identity recovery"
-        print(
-            f"Touch the YubiKey to recover the {scope.name.title()} Talos identity.",
-            flush=True,
-        )
-        with bootstrap.hsm_progress_terminal() as terminal:
-            bundle = bootstrap.recover_bundle(
-                unwrap,
-                record=record,
-                key_id=f"homelab/v1/{scope.name}/talos/bootstrap/r1",
-                stderr=terminal,
-            )
-        ca, key = authority.talos_ca(bundle)
-        blob = credentials.issue(
-            talosctl, ca, key, args.ram_root, context=scope.name, node=node.address
-        )
+        if node.address != cluster_clients.profile_for(scope.name).node:
+            raise bootstrap.PreflightError("ZFS node differs from the client profile")
+        stage = "Talos admin client acquisition"
+        client = cluster_clients.get_talos_client(scope.name, args.ram_root)
         stage = "authenticated node verification and ZFS inspection"
-        with config.memory_file(blob) as fd:
-            session = Talos(
-                [
-                    talosctl,
-                    "--talosconfig",
-                    f"/proc/self/fd/{fd}",
-                    "--endpoints",
-                    node.address,
-                    "--nodes",
-                    node.address,
-                ],
-                fd,
-            )
+        with config.memory_file(client) as fd:
+            session = Talos(cluster_clients.talos_command(scope.name, fd), fd)
             session.check_node_identity(node.uuid)
             return show_report(session, scope)
     except bootstrap.PreflightError as exc:

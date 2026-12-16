@@ -113,8 +113,9 @@ make -C clusters/trust tofu-apply
 ```
 
 Review the new plan printed by apply and confirm it at the prompt.
-Touch the YubiKey once to recover the OpenTofu state key and once for the
-Talos admin identity, plus one touch for the cert-manager token. Keep your finger off the key during each no-touch
+Touch the YubiKey once for the OpenTofu state key and once for the
+cert-manager token. Outside a Trust admin session, the Talos identity
+also requires a touch. Keep your finger off the key during each no-touch
 check, tap when prompted, and lift your finger when the helper confirms
 the touch. OpenTofu reuses the recovered state key for this invocation
 over a private Unix socket in the verified RAM workspace. The helper

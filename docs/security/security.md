@@ -242,8 +242,14 @@ them after reading your configuration. It puts the cluster's `bin/` first
 on `PATH` and clears aliases and functions named
 `kubectl` or `talosctl` in the child so those names run the pinned clients.
 Shorthand aliases such as `k` remain available. Try `kubectl get nodes`,
-`talosctl version` or the matching cluster's `kubectl` Make target. Other
-helpers may still prompt separately.
+`talosctl version` or the matching cluster's `kubectl` Make target.
+
+The matching cluster's Make targets reuse the session for kubectl, Talos
+upgrades, reboot, ZFS status and OpenTofu provider access. Trust shutdown
+and Backup install status, health and storage inventory also reuse it.
+Each smoke suite uses the Talos client to fetch one disposable kubeconfig
+so it can check the current issuance policy. The session files and their
+expiry stay unchanged.
 
 Each session uses its own operator-owned `0700` directory on verified
 tmpfs. The launcher writes only the two client configurations and
@@ -268,8 +274,14 @@ workspace by another process running as the same user.
 
 An empty, invalid, expired or mismatched marker stops the command. Only
 an absent marker selects ordinary YubiKey recovery, regardless of ambient
-`KUBECONFIG` or `TALOSCONFIG`. OpenTofu state keys, bootstrap material and
-other wrapped secrets still require independent authorization.
+`KUBECONFIG` or `TALOSCONFIG`.
+
+Full configuration generation, installation, bootstrap, recovery, Trust
+`admin-inspect` and Backup disk wipe and pool creation still require the
+wrapped identity. OpenTofu state keys, the Trust DNS token, OpenBao
+recovery material and KMS secrets each require independent authorization.
+ZFS key installation reuses the Kubernetes client and prompts separately
+for the enrolled ZFS key. On Backup it also rechecks the live hardware UUID.
 
 The launcher removes the workspace on shell exit and handled failures.
 After a crash or forced termination, check the printed RAM workspace

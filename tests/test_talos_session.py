@@ -3,7 +3,9 @@
 import base64
 import json
 import os
+import sys
 import unittest
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,7 +13,14 @@ from unittest.mock import patch
 
 import yaml
 
+import backup_talos_install
 import cluster_clients as clients
+import tofu
+import trust_clients
+import trust_kms_node_operator as kms
+import zfs_key
+import zfs_key_install
+import zfs_status
 from homelab.talos import bootstrap, credentials, session
 from test_trust_talos_credentials import fixtures
 
@@ -108,6 +117,173 @@ class SessionTests(unittest.TestCase):
                 clients.get_kubeconfig(cluster, self.root), kubeconfig(cluster)
             )
             self.rejected("backup" if cluster == "trust" else "trust")
+
+    def test_zfs_report_checks_hardware_before_using_session(self) -> None:
+        for cluster in ("trust", "backup"):
+            self.populate(cluster)
+            scope = clients.CLUSTERS / cluster
+            (node,) = zfs_status.profile(scope)
+            with (
+                self.subTest(cluster=cluster),
+                patch.object(
+                    sys,
+                    "argv",
+                    ["zfs_status", "--scope", cluster, "--ram-root", str(self.root)],
+                ),
+                patch.object(bootstrap, "harden"),
+                patch.object(bootstrap, "executable", return_value="/talosctl"),
+                patch.object(zfs_status.Talos, "check_node_identity") as verify,
+                patch.object(zfs_status, "show_report", return_value=0) as show,
+            ):
+                self.assertEqual(zfs_status.main(), 0)
+                verify.assert_called_once_with(node.uuid)
+                show.assert_called_once()
+                verify.side_effect = ValueError("wrong node")
+                self.assertEqual(zfs_status.main(), 1)
+                show.assert_called_once()
+
+    def test_key_delivery_rechecks_backup_uuid_without_fetching_a_new_client(
+        self,
+    ) -> None:
+        self.populate("backup")
+        with (
+            patch.object(bootstrap, "executable", return_value="/talosctl"),
+            patch.object(
+                bootstrap, "capture_bundle", return_value=b"spec: {uuid: other}"
+            ) as query,
+        ):
+            with self.assertRaisesRegex(bootstrap.PreflightError, "Backup UUID"):
+                clients.get_kubeconfig("backup", self.root, recheck_node=True)
+            query.return_value = f"spec: {{uuid: {clients.backup.NODE_UUID}}}".encode()
+            self.assertEqual(
+                clients.get_kubeconfig("backup", self.root, recheck_node=True),
+                kubeconfig("backup"),
+            )
+
+    def test_zfs_and_kms_keys_still_require_their_own_records(self) -> None:
+        key = zfs_key.ZFSKeyRecord(self.root / "zfs.json", "fixture-key-id")
+        key.record.touch()
+        with (
+            patch.object(
+                sys,
+                "argv",
+                [
+                    "install",
+                    "--scope",
+                    "trust",
+                    "--kubectl",
+                    "/kubectl",
+                    "--unwrap",
+                    "/unwrap",
+                    "--ram-root",
+                    str(self.root),
+                ],
+            ),
+            patch.object(bootstrap, "harden"),
+            patch.object(bootstrap, "require_private_repository"),
+            patch.object(bootstrap, "executable", side_effect=["/kubectl", "/unwrap"]),
+            patch.object(zfs_key, "key_for", return_value=key),
+            patch.object(zfs_key_install.subprocess, "run"),
+            patch.object(
+                bootstrap, "hsm_progress_terminal", return_value=nullcontext(7)
+            ),
+            patch.object(
+                bootstrap, "recover_bundle", return_value=bytes(32)
+            ) as recover,
+        ):
+            self.assertEqual(zfs_key_install.main(), 0)
+            recover.assert_called_once_with(
+                "/unwrap", record=key.record, key_id=key.key_id, stderr=7
+            )
+        with (
+            patch.object(
+                kms.secrets, "hsm_progress_terminal", return_value=nullcontext(8)
+            ),
+            patch.object(
+                kms.secrets, "recover_bundle", return_value=bytes(32)
+            ) as node_key,
+        ):
+            kms.recover("/unwrap")
+            node_key.assert_called_once_with(
+                "/unwrap", record=kms.RECORD, key_id=kms.registration.KEY_ID, stderr=8
+            )
+
+    def test_backup_admin_actions_skip_bootstrap_recovery(self) -> None:
+        self.populate("backup")
+        for action in backup_talos_install.ADMIN_ACTIONS:
+            with (
+                self.subTest(action=action),
+                patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "backup",
+                        action,
+                        "--ram-root",
+                        str(self.root),
+                        "--talosctl",
+                        "/talosctl",
+                        "--hsm-tool",
+                        "/unused",
+                    ],
+                ),
+                patch.object(bootstrap, "harden"),
+                patch.object(bootstrap, "executable", return_value="/talosctl"),
+                patch.object(bootstrap, "require_private_repository") as private,
+                patch.object(backup_talos_install, "recover_identity") as recover,
+                patch.object(
+                    backup_talos_install, "check_volumes", return_value=True
+                ) as volumes,
+                patch.object(backup_talos_install, "run_cluster_action") as run,
+            ):
+                self.assertEqual(backup_talos_install.main(), 0)
+                if action == "status":
+                    volumes.assert_called_once_with("/talosctl", talosconfig("backup"))
+                else:
+                    run.assert_called_once_with(
+                        "/talosctl", talosconfig("backup"), action
+                    )
+                private.assert_not_called()
+                recover.assert_not_called()
+
+    def test_tofu_reuses_kubeconfig_but_recovers_state_and_provider_secrets(
+        self,
+    ) -> None:
+        def run(
+            command: list[str], *, cwd: Path, env: dict[str, str], check: bool
+        ) -> None:
+            self.assertTrue(check)
+            self.assertEqual(command[-1], "plan")
+            self.assertEqual(env["TF_VAR_cert_manager_cloudflare_token"], "fixture")
+            self.assertEqual(Path(env["TF_VAR_kubeconfig_path"]), cwd / "kubeconfig")
+            self.assertEqual((cwd / "kubeconfig").read_bytes(), kubeconfig("trust"))
+
+        scope = tofu.tofu_key.StateScope("trust", "infrastructure")
+        with (
+            patch.object(tofu, "ROOT", self.root),
+            patch.object(tofu.tofu_key, "ROOT", self.root),
+            patch.object(tofu, "state_path", return_value=self.root / "state"),
+            patch.object(bootstrap, "executable", return_value="/fixture"),
+            patch.object(bootstrap, "require_private_repository"),
+            patch.object(trust_clients, "CLOUDFLARE_RECORD", self.root / "cloudflare"),
+            patch.object(
+                trust_clients, "recover_cloudflare_token", return_value="fixture"
+            ) as token,
+            patch.object(tofu.tofu_key, "recover", return_value=bytes(32)) as recover,
+            patch.object(tofu.tofu_roots, "stage_inputs"),
+            patch.object(tofu, "acquire_chart"),
+            patch.object(tofu, "init_backend"),
+            patch.object(tofu.subprocess, "run", side_effect=run) as plan,
+        ):
+            (self.root / "clusters/trust/bin").mkdir(parents=True)
+            scope.record.parent.mkdir(parents=True)
+            scope.record.touch()
+            trust_clients.CLOUDFLARE_RECORD.touch()
+            tofu.run("plan", self.root, scope=scope)
+            recover.assert_called_once_with("/fixture", scope)
+            token.assert_called_once()
+            plan.assert_called_once()
+        self.assertEqual((self.path / "kubeconfig").read_bytes(), kubeconfig("trust"))
 
     def test_earlier_certificate_ends_reuse_of_both_clients(self) -> None:
         for name, generate in (

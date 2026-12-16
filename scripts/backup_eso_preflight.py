@@ -9,7 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import backup_talos_install as backup
+import backup_identity as backup
 import cluster_clients
 from homelab.talos import authority, bootstrap, config, jwt_issuer, maintenance
 
@@ -130,7 +130,7 @@ def main() -> int:
                 destination = backup.SCOPE / "openbao/jwt-issuer.json"
                 content = jwt_issuer.enroll(
                     destination,
-                    f"https://{backup.NODE}:6443",
+                    backup.ENDPOINT,
                     lambda path: kub("get", "--raw=" + path),
                 )
                 print(f"Review public issuer record in {destination}")

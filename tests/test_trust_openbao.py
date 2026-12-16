@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import sys
 import unittest
 from contextlib import nullcontext, redirect_stdout
@@ -153,13 +154,20 @@ class TrustOpenBaoTests(unittest.TestCase):
 
     def test_unseal_share_uses_json_stdin(self) -> None:
         with (
+            patch.dict(os.environ, {"HOMELAB_ADMIN_SESSION": "/session"}),
             patch.object(
                 trust_openbao, "status", side_effect=((True, True), (True, False))
             ),
-            patch.object(trust_openbao.secrets, "recover_bundle", return_value=b"YQ=="),
+            patch.object(
+                trust_openbao.secrets, "recover_bundle", return_value=b"YQ=="
+            ) as recover,
             patch.object(trust_openbao.subprocess, "run") as run,
         ):
             trust_openbao.unseal(["kubectl", "exec"], 7, "/bin/homelab-unwrap", 8)
+        record, key_id = trust_openbao.UNSEAL
+        recover.assert_called_once_with(
+            "/bin/homelab-unwrap", record=record, key_id=key_id, stderr=8
+        )
         args = run.call_args.args[0]
         self.assertEqual(args[:6], ["kubectl", "exec", "-i", "--", "bao", "write"])
         self.assertEqual(args[-2:], ["sys/unseal", "-"])

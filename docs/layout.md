@@ -175,7 +175,9 @@ cluster owns its identity, node configuration, and install commands.
 
 A client profile selects the Talos node, Kubernetes API endpoint, wrapped
 bootstrap record, key ID and any node check required before fetching a
-kubeconfig. Backup verifies the enrolled hardware UUID. The registry checks
+kubeconfig. [Backup's identity helper](../scripts/backup_identity.py) checks
+the enrolled hardware UUID before acquisition and again when delivering a
+ZFS key with an existing session. The registry checks
 for an [explicit admin session](security/security.md#interactive-admin-sessions)
 before acquiring credentials. The [shared Make target](../clusters/common/admin-session.mk)
 runs the [launcher](../scripts/admin_session.py) for the selected cluster.
@@ -183,8 +185,9 @@ runs the [launcher](../scripts/admin_session.py) for the selected cluster.
 For a standalone command, `get_talos_client` recovers the
 selected identity with the YubiKey and issues a fresh client. Use
 `get_kubeconfig` for Kubernetes alone. Both smoke suites pass their existing
-Talos descriptor to `kubeconfig_from_talos_client` to check a fresh Kubernetes
-certificate without a second touch. OpenTofu state keys and the Trust
+Talos descriptor to `kubeconfig_from_talos_client` once per run. They check
+the fresh certificate and discard the kubeconfig on exit without changing
+the session files. OpenTofu state keys and the Trust
 cert-manager DNS token still require independent recovery.
 
 Trust and Backup include the [shared kubectl target](../clusters/common/kubectl.mk).

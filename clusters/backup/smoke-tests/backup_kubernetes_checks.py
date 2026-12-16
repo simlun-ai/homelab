@@ -4,24 +4,20 @@ import json
 import subprocess
 from typing import cast
 
-from upgrade import Talos
+from backup_session import BackupSession
 
 import backup_talos_install as install
-import cluster_clients
 from homelab.openbao_consumers import load_consumers
 from homelab.smoke import SmokeCase
-from homelab.talos import authority, bootstrap, config, credentials
+from homelab.talos import authority, bootstrap, credentials
 
 DRIVER = "zfs.csi.openebs.io"
 
 
-class BackupKubernetes(SmokeCase[Talos]):
+class BackupKubernetes(SmokeCase[BackupSession]):
     def setUp(self) -> None:
         self.kubectl = bootstrap.executable(install.SCOPE / "bin/kubectl", "kubectl")
-        kubeconfig = cluster_clients.kubeconfig_from_talos_client(
-            "backup", self.session.fd
-        )
-        self.fd = self.enterContext(config.memory_file(kubeconfig))
+        self.fd = self.session.kube_fd
 
     def read(self, *args: str) -> object:
         return json.loads(

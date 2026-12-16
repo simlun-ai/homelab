@@ -33,6 +33,44 @@ class TalosUpgradeTests(unittest.TestCase):
         self.talos.version.side_effect = ["v1.14.5", "v1.14.6"]
         self.talos.schematic_id.return_value = SCHEMATIC
 
+    def test_upgrade_uses_the_registered_client_and_enrolled_node(self) -> None:
+        for cluster in ("trust", "backup"):
+            scope = upgrade.ROOT / "clusters" / cluster
+            with (
+                self.subTest(cluster=cluster),
+                TemporaryDirectory(dir="/dev/shm") as ram,
+                patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "upgrade",
+                        "--scope",
+                        str(scope),
+                        "--ram-root",
+                        ram,
+                        "--version",
+                        "v1.14.8",
+                    ],
+                ),
+                patch.object(upgrade.bootstrap, "harden"),
+                patch.object(upgrade.signal, "signal"),
+                patch.object(upgrade.bootstrap, "executable", return_value="/talosctl"),
+                patch.object(
+                    upgrade.cluster_clients, "get_talos_client", return_value=b"client"
+                ) as acquire,
+                patch.object(upgrade, "upgrade", return_value=INSTALLER) as perform,
+                patch.object(
+                    upgrade.install_release,
+                    "write",
+                    return_value=scope / "talos/release.json",
+                ),
+            ):
+                self.assertEqual(upgrade.main(), 0)
+                acquire.assert_called_once_with(cluster, Path(ram))
+                node = perform.call_args.args[1]
+                self.assertEqual(node, upgrade.profile(scope)[0])
+                self.assertEqual(perform.call_args.args[2].command[-1], node.address)
+
     def test_preflight_checks_the_installed_system_mirror(self) -> None:
         talos = upgrade.Talos([], -1)
         with (

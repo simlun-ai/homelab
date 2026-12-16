@@ -165,8 +165,8 @@ recovered Trust KMS adapter.
 
 From the operator workstation on the Backup LAN, use the [scoped Talos
 client](#review-and-validate-the-config) and the [HSM environment and wrapped
-Backup identity](#enroll-and-validate-the-backup-identity). Touch the YubiKey
-when prompted.
+Backup identity](#enroll-and-validate-the-backup-identity). The suite reuses
+an active Backup session. Otherwise, touch the YubiKey when prompted.
 
 ```sh
 make -C clusters/backup smoke-test
@@ -182,8 +182,8 @@ encrypted system volumes were ready.
 
 ## Inspect ZFS storage
 
-Run the read-only report from the operator workstation and touch the
-YubiKey when prompted for the Backup Talos identity.
+Run the read-only report from the operator workstation. Outside a Backup
+admin session, touch the YubiKey for the Talos identity.
 
 ```zsh
 make -C clusters/backup zfs-status
@@ -263,7 +263,7 @@ The operator confirmed on 2026-12-11 that the existing contents of both
 assigned Seagates can be discarded. Keep both enclosures connected to
 `backup-cp1` throughout the operation. From the operator workstation on the
 Backup LAN, run the manual wipe and then inspect the live inventory. Touch
-the YubiKey when prompted for each command.
+the YubiKey for the wipe. The inventory also prompts outside a Backup session.
 
 ```zsh
 make -C clusters/backup storage-wipe &&
@@ -363,7 +363,9 @@ make -C clusters/backup tools &&
   make -C clusters/backup zfs-key-install
 ```
 
-Touch the YubiKey for the Talos identity and for the enrolled ZFS key.
+Outside a Backup admin session, touch the YubiKey for the Talos identity.
+The helper checks the live hardware UUID even inside a session. Always
+authorize recovery of the enrolled ZFS key separately.
 The same helper used by Trust runs a temporary receiver pod on
 `backup-cp1` with access to `/var/lib/backup-zfs/keys`. Before recovering
 the key, it checks that the directory is on encrypted `EPHEMERAL`. The key
@@ -414,8 +416,8 @@ passed on the same boot.
 
 Keep the [Trust-hosted KMS adapter](trust-talos-kms.md) and its unsealed
 OpenBao backend available. Leave both Seagate enclosures connected and keep
-the Backup console visible. From the operator workstation, run both targets
-and touch the YubiKey when each requests the Talos identity.
+the Backup console visible. Run both targets from the operator workstation.
+Outside a Backup admin session, each requests a YubiKey touch.
 
 ```zsh
 make -C clusters/backup reboot &&
@@ -622,7 +624,8 @@ Ingress references it, verify the chain and hostname served by Traefik.
 ### Check ESO prerequisites
 
 From the operator workstation at the repository root, run
-`make -C clusters/backup eso-preflight` and touch the YubiKey for Backup.
+`make -C clusters/backup eso-preflight`. Outside a Backup admin session,
+touch the YubiKey when prompted.
 The command creates a temporary non-root pod in `default` using the pinned
 maintenance image, with service account token mounting disabled. The pod
 must resolve `bao.k8s-aux.simlun.se` to `10.10.0.200`, validate HTTPS and
@@ -637,7 +640,7 @@ requested by the probe. The Garage reader exercises JWT authentication separatel
 ### Enroll Backup's public signing keys
 
 From the repository root on the operator workstation, run the following
-command and touch the YubiKey for Backup.
+command. Outside a Backup admin session, touch the YubiKey when prompted.
 
 ```sh
 make -C clusters/backup eso-issuer-enroll

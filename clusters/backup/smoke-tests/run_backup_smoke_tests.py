@@ -3,6 +3,7 @@
 import argparse
 import subprocess
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -12,23 +13,13 @@ sys.path[:0] = [
     str(HERE.parents[1] / "common"),
 ]
 from backup_kubernetes_checks import BackupKubernetes  # noqa: E402
+from backup_session import BackupSession  # noqa: E402
 from backup_storage_checks import BackupStorage  # noqa: E402
 from backup_talos_checks import BackupTalosNode  # noqa: E402
-from upgrade import Talos  # noqa: E402
 
 import cluster_clients  # noqa: E402
 from homelab import smoke  # noqa: E402
 from homelab.talos import bootstrap, config  # noqa: E402
-
-
-class BackupTalos(Talos):
-    def read(self, *args: str, timeout: float = 10) -> bytes:
-        try:
-            return bootstrap.capture_bundle(
-                [*self.command, *args], timeout=timeout, pass_fds=(self.fd,)
-            )
-        except (OSError, RuntimeError, ValueError):
-            raise AssertionError("Backup Talos query failed or timed out") from None
 
 
 def main() -> int:
@@ -38,8 +29,10 @@ def main() -> int:
     try:
         bootstrap.harden()
         client = cluster_clients.get_talos_client("backup", args.ram_root)
-        with config.memory_file(client) as fd:
-            session = BackupTalos(cluster_clients.talos_command("backup", fd), fd)
+        with config.memory_file(client) as fd, ExitStack() as stack:
+            session = BackupSession(
+                cluster_clients.talos_command("backup", fd), fd, stack
+            )
             result = smoke.run_checks(
                 session, BackupTalosNode, BackupStorage, BackupKubernetes
             )

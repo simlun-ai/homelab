@@ -1,4 +1,4 @@
-"""Use a fresh Trust admin client without persisting credentials."""
+"""Inspect a fresh Trust client or administer the enrolled Trust node."""
 
 import argparse
 import ipaddress
@@ -12,6 +12,7 @@ from typing import cast
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cluster_clients
 import trust_talos_recovery as recovery
 from homelab.talos import reconcile
 from homelab.talos.credentials import CLIENT_HOURS
@@ -102,15 +103,24 @@ def inspect(
 
 
 def run_on_node(talosctl: str, unwrap_cli: str, root: Path, action: str) -> None:
-    secrets.require_private_repository()
     node = node_address()
-    print("Touch the YubiKey to recover the Trust Talos identity.", flush=True)
-    with secrets.hsm_progress_terminal() as terminal:
-        bundle = secrets.recover_bundle(
-            unwrap_cli, record=secrets.RECORD, key_id=secrets.KEY_ID, stderr=terminal
-        )
-    ca, key = recovery.talos_ca(bundle)
-    client = credentials.issue(talosctl, ca, key, root, context=CONTEXT, node=node)
+    if node != cluster_clients.profile_for(CONTEXT).node:
+        raise secrets.PreflightError("Trust node differs from the client profile")
+    bundle = None
+    if action in ("reboot", "shutdown"):
+        client = cluster_clients.get_talos_client(CONTEXT, root)
+    else:
+        secrets.require_private_repository()
+        print("Touch the YubiKey to recover the Trust Talos identity.", flush=True)
+        with secrets.hsm_progress_terminal() as terminal:
+            bundle = secrets.recover_bundle(
+                unwrap_cli,
+                record=secrets.RECORD,
+                key_id=secrets.KEY_ID,
+                stderr=terminal,
+            )
+        ca, key = recovery.talos_ca(bundle)
+        client = credentials.issue(talosctl, ca, key, root, context=CONTEXT, node=node)
     with config.memory_file(client) as fd:
         target = [
             "--talosconfig",
@@ -121,6 +131,8 @@ def run_on_node(talosctl: str, unwrap_cli: str, root: Path, action: str) -> None
             node,
         ]
         if action in ("config-preview", "config-apply"):
+            if bundle is None:
+                raise ValueError("Full configuration requires the bootstrap identity")
             reconcile.run(
                 [talosctl, *target],
                 fd,

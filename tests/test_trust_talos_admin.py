@@ -111,12 +111,21 @@ class AdminTests(unittest.TestCase):
                 module.recovery, "talos_ca", return_value=(b"PUBLIC CA", b"PUBLIC key")
             ),
             patch.object(module.credentials, "issue", return_value=b"PUBLIC client"),
+            patch.object(
+                module.cluster_clients,
+                "get_talos_client",
+                return_value=b"PUBLIC client",
+            ) as get_client,
             patch.object(module.config, "memory_file") as memory_file,
             patch.object(module.subprocess, "run") as run,
             redirect_stdout(io.StringIO()),
         ):
             memory_file.return_value.__enter__.return_value = 17
             self.assertEqual(module.main(), 0)
+        if action == "bootstrap":
+            get_client.assert_not_called()
+        else:
+            get_client.assert_called_once_with("trust", Path("/ram"))
         memory_file.assert_called_once_with(b"PUBLIC client")
         run.assert_called_once_with(
             [

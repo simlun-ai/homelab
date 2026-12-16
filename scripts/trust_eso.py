@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-import backup_talos_install as backup
+import backup_identity as backup
 from homelab.openbao_consumers import Consumer, load_consumers
 from homelab.talos.jwt_issuer import verification_keys
 
@@ -168,7 +168,7 @@ def plan(bao: Bao, cluster: Path, issuer: str) -> list[Change]:
 
 
 def reconcile(bao: Bao, *, bootstrap: Callable[[], None] | None = None) -> None:
-    issuer = f"https://{backup.NODE}:6443"
+    issuer = backup.ENDPOINT
     changes = plan(bao, backup.SCOPE, issuer)
     print(f"Backup ESO issuer {issuer} (RS256)", flush=True)
     for change in changes:
