@@ -232,10 +232,22 @@ private key and YubiKey response before launching the shell. Disable
 persistent shell history. Keep credentials out of arguments, environment
 variables and logs. Export only paths to the session files.
 
-Repository helpers will use `HOMELAB_ADMIN_SESSION` to locate the workspace
-and verify its ownership, permissions, filesystem, cluster identity and
-certificate expiry. Reject invalid or mismatched sessions. When the marker
-is absent, preserve normal YubiKey authentication regardless of ambient
+The [shared resolver](../../scripts/homelab/talos/session.py) uses
+`HOMELAB_ADMIN_SESSION` as the absolute path to a direct child of the
+configured RAM root. It opens `session.json`, `talosconfig` and `kubeconfig`
+relative to the verified directory descriptor. Each must be a private,
+operator-owned regular file on tmpfs with a single link. The metadata
+contains just the cluster name, for example `{"cluster":"backup"}`.
+
+Before returning either client, the resolver checks both contexts against
+the requested cluster, Talos node and Kubernetes API endpoint. It verifies
+the keys, roles, signatures against the embedded CAs and certificate times.
+The earlier expiry ends reuse of both clients. These checks assume the
+operator account is trusted. They cannot detect replacement of the entire
+workspace by another process running as the same user.
+
+An empty, invalid, expired or mismatched marker stops the command. Only
+an absent marker selects ordinary YubiKey recovery, regardless of ambient
 `KUBECONFIG` or `TALOSCONFIG`. OpenTofu state keys, bootstrap material and
 other wrapped secrets still require independent authorization.
 

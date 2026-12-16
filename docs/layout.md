@@ -173,9 +173,13 @@ installer architecture. Shared [Talos helpers](../scripts/homelab/talos/)
 handle wrapping, in-memory configuration, and credential issuance. Each
 cluster owns its identity, node configuration, and install commands.
 
-A client profile selects the node, wrapped bootstrap record, key ID and any
-node check required before fetching a kubeconfig. Backup verifies the enrolled
-hardware UUID. For a standalone command, `get_talos_client` recovers the
+A client profile selects the Talos node, Kubernetes API endpoint, wrapped
+bootstrap record, key ID and any node check required before fetching a
+kubeconfig. Backup verifies the enrolled hardware UUID. The registry checks
+for an [explicit admin session](security/security.md#planned-interactive-admin-sessions)
+before acquiring credentials. The shell launcher is still planned.
+
+For a standalone command, `get_talos_client` recovers the
 selected identity with the YubiKey and issues a fresh client. Use
 `get_kubeconfig` for Kubernetes alone. Both smoke suites pass their existing
 Talos descriptor to `kubeconfig_from_talos_client` to check a fresh Kubernetes

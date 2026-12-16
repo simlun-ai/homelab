@@ -14,6 +14,10 @@ import cluster_clients as clients
 
 
 class ClusterClients(unittest.TestCase):
+    def setUp(self) -> None:
+        self.enterContext(patch.dict(os.environ))
+        os.environ.pop(clients.session.MARKER, None)
+
     def test_fresh_clients_use_registered_identity_and_one_touch(self) -> None:
         ram = Path("/dev/shm")
 

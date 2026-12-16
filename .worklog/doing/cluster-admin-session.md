@@ -16,16 +16,17 @@ Garage work is paused after Backup passed 15/15 checks. Resume with the
 Trust and Backup leaf certificate comparison in
 [the Garage worklog](set-up-backup-and-garage.md) after this task.
 
-**Phase 4 in progress.** Trust and Backup issue eight-hour Kubernetes
+**Phase 4 complete.** Trust and Backup issue eight-hour Kubernetes
 admin certificates. The shared workstation issuer now signs and verifies
 eight-hour Talos clients. This change requires no cluster configuration update.
 
 Trust and Backup now share client acquisition for standalone kubectl,
 OpenTofu and smoke tests. Backup verifies its hardware UUID before fetching
-a kubeconfig. The interactive shell and credential reuse are still planned.
+a kubeconfig. The registry validates both clients in an explicitly marked
+session and uses normal YubiKey recovery when the marker is absent.
 
-Next, validate marked session workspaces before reusing either credential.
-Keep ordinary YubiKey recovery when the session marker is absent.
+Next, implement the shared `admin-session` launcher for Bash and Zsh.
+The shell and live session checks are still pending.
 
 ## Verification history
 
@@ -67,6 +68,13 @@ mock, both pinned Talos clients issued credentials for the expected context,
 endpoint, node and admin role. Tests verified one recovery per kubeconfig
 and rejection of a mismatched Backup UUID before fetching it. Live checks
 with a physical YubiKey remain in Phase 7.
+
+**Session resolution, offline checks, 2026-12-16.** All 45 focused tests
+and local CI passed with the documented swap mock for disposable inputs.
+Both pinned Talos versions produced disposable clients that the resolver
+reused alongside fixture kubeconfigs. Tests covered unsafe paths and
+permissions, malformed clients, cluster mismatch, certificate expiry and
+standalone recovery with ambient client paths. No live credentials were used.
 
 ## Agreed design
 
@@ -122,9 +130,9 @@ before committing and pushing. Check hosted CI after each push.
 - [x] Use one eight-hour policy for Talos signing, verification and the
       Kubernetes expiry check. Test rejection of the old 24-hour lifetime.
 - [x] Consolidate ordinary client acquisition behind the cluster registry.
-- [ ] Validate workspace location, ownership, file modes, cluster identity,
+- [x] Validate workspace location, ownership, file modes, cluster identity,
       certificate validity and expiry before reuse.
-- [ ] Test absent, expired, malformed and mismatched sessions. Verify ambient
+- [x] Test absent, expired, malformed and mismatched sessions. Verify ambient
       native configuration alone cannot trigger session reuse.
 
 ### 5. Launch the interactive shell

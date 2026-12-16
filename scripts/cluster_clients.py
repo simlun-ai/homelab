@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backup_talos_install as backup
 import trust_talos_config as trust
-from homelab.talos import authority, bootstrap, config, credentials
+from homelab.talos import authority, bootstrap, config, credentials, session
 
 ROOT = Path(__file__).resolve().parents[1]
 CLUSTERS = ROOT / "clusters"
@@ -22,6 +22,7 @@ CLUSTERS = ROOT / "clusters"
 @dataclass(frozen=True)
 class ClientProfile:
     node: str
+    endpoint: str
     record: Path
     key_id: str
     verify_node: Callable[[list[str], int], None] | None = None
@@ -29,10 +30,17 @@ class ClientProfile:
 
 PROFILES = {
     "backup": ClientProfile(
-        backup.NODE, backup.RECORD, backup.KEY_ID, backup.verify_backup_node
+        backup.NODE,
+        backup.ENDPOINT,
+        backup.RECORD,
+        backup.KEY_ID,
+        backup.verify_backup_node,
     ),
     "trust": ClientProfile(
-        trust.INSTALL_NODE, trust.secrets.RECORD, trust.secrets.KEY_ID
+        trust.INSTALL_NODE,
+        trust.INSTALL_ENDPOINT,
+        trust.secrets.RECORD,
+        trust.secrets.KEY_ID,
     ),
 }
 
@@ -43,9 +51,8 @@ def profile_for(cluster: str) -> ClientProfile:
     return PROFILES[cluster]
 
 
-def get_talos_client(cluster: str, ram_root: Path) -> bytes:
+def _issue_talos_client(cluster: str, profile: ClientProfile, ram_root: Path) -> bytes:
     """Recover the registered authority once and return only the issued client."""
-    profile = profile_for(cluster)
     bootstrap.require_private_repository(root=ROOT, record=profile.record)
     talosctl = bootstrap.executable(CLUSTERS / cluster / "bin/talosctl", "talosctl")
     unwrap = bootstrap.executable(
@@ -65,6 +72,14 @@ def get_talos_client(cluster: str, ram_root: Path) -> bytes:
     return credentials.issue(
         talosctl, ca, key, ram_root, context=cluster, node=profile.node
     )
+
+
+def get_talos_client(cluster: str, ram_root: Path) -> bytes:
+    profile = profile_for(cluster)
+    active = session.resolve(cluster, ram_root, profile.node, profile.endpoint)
+    if active is not None:
+        return active.talosconfig
+    return _issue_talos_client(cluster, profile, ram_root)
 
 
 def talos_command(cluster: str, fd: int) -> list[str]:
@@ -90,7 +105,11 @@ def kubeconfig_from_talos_client(cluster: str, fd: int) -> bytes:
 
 
 def get_kubeconfig(cluster: str, ram_root: Path) -> bytes:
-    with config.memory_file(get_talos_client(cluster, ram_root)) as fd:
+    profile = profile_for(cluster)
+    active = session.resolve(cluster, ram_root, profile.node, profile.endpoint)
+    if active is not None:
+        return active.kubeconfig
+    with config.memory_file(_issue_talos_client(cluster, profile, ram_root)) as fd:
         return kubeconfig_from_talos_client(cluster, fd)
 
 

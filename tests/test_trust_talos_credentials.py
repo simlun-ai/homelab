@@ -24,6 +24,7 @@ def fixtures(
     role: str = "os:admin",
     *,
     now: datetime = datetime(2026, 11, 8, tzinfo=UTC),
+    backdate: timedelta = timedelta(),
 ) -> tuple[bytes, bytes, bytes, datetime]:
     # Fixed, PUBLIC seeds. These keys are not secret or valid cluster identities.
     ca_key = ed25519.Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
@@ -46,7 +47,7 @@ def fixtures(
         .issuer_name(issuer)
         .public_key(key.public_key())
         .serial_number(2)
-        .not_valid_before(now)
+        .not_valid_before(now - backdate)
         .not_valid_after(now + timedelta(hours=hours))
         .add_extension(
             x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False
