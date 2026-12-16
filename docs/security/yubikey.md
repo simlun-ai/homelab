@@ -1,6 +1,6 @@
 # YubiKey Credential Catalogue
 
-**Initial setup/wrapping helpers implemented; all four tokens physically verified 2026-11-04.** Coordinator administrator password, shared SSH key and ACME lookups are implemented; actual records require authorized generation with a verified token. Other production lookups remain proposed.
+**Initial setup/wrapping helpers implemented; all four tokens physically verified 2026-11-04.** Coordinator administrator password, shared SSH key and ACME lookups are implemented; actual records require authorized generation with a verified token. The catalogue below records the implementation status of individual lookups.
 
 This document owns the lookup catalogue. Hardware inventory belongs in [inventory.md](../inventory.md#security-keys); golden-key custody, secret handling, and encryption policy belong in [security.md](security.md); recovery requirements belong in [backup-and-restore.md](../backup-and-restore.md).
 
@@ -84,13 +84,20 @@ These identifiers cover the credential roles documented here. Entries are propos
 | `support-aux/acme/production/r1` | Combined production Certbot account, TLS key/certificate and renewal state under `golden-1`. Coordinator-local `acme-production/ups-aux-acme-production.json`; local archives, no Git copy. Supersedes the proposed separate `support-trust-backup/tls-private-key/kms/r1` and `support-trust-backup/acme-account/kms/r1` lookups. | Production initialization and certificate-reuse recovery verified 2026-11-11. Actual renewal/expiry and listener integration unverified. |
 | `recovery/r2/openbao-restore/r1` | Independently recoverable R2 download credentials. | Snapshot restore helper. |
 | `recovery/backup-decryption/openbao/r1` | Additional snapshot-decryption material, **if additional encryption is selected**. | Snapshot restore helper. |
-| `trust/talos/bootstrap/r1` | Secret-bearing Talos bootstrap material; bundle boundaries TBD. | Trust bootstrap/rebuild helper. |
-| `trust/kubernetes/administration/r1` | Kubernetes administration credentials. | Operator tooling. |
+| `trust/talos/bootstrap/r1` | Trust Talos bootstrap bundle in `trust-talos-bootstrap.json`. | [Trust bootstrap and administration](../installation/02-trust.md#open-an-admin-shell), implemented and verified. |
+| `backup/talos/bootstrap/r1` | Backup Talos bootstrap bundle in `backup-talos-bootstrap.json`. | [Backup bootstrap and administration](../installation/03-backup.md#open-an-admin-shell), implemented and verified. |
 
-Talos administration credentials are reissued from the wrapped bootstrap bundle;
-the previously proposed `trust/talos/administration/r1` record is not used. See the
-[administration policy](security.md#trust-administration-credentials). Kubernetes
-administration remains proposed pending its separate recovery/lifetime decision.
+One touch recovers the selected cluster's bootstrap bundle for the
+[workstation issuer](security.md#talos-administration-credentials). It signs
+an eight-hour Talos client, which can fetch an eight-hour
+[Kubernetes admin certificate](security.md#kubernetes-admin-certificates).
+Neither client needs a separate wrapped record. The proposed
+`trust/talos/administration/r1` lookup is unused.
+
+An [interactive admin session](security.md#interactive-admin-sessions)
+reuses the client pair for one cluster. Standalone commands recover fresh
+credentials per invocation. OpenTofu state keys, ZFS keys and other
+wrapped secrets still require their own touches.
 
 KMS authority and coordinator credentials are supplied from the workstation over SSH under the [session policy](coordinator-sessions.md): KMS expires after one hour; DNS, TLS, and ACME plaintext lasts for the coordinator process lifetime.
 

@@ -162,38 +162,39 @@ def install(tool: str, url: str, checksum: str, scope: Path) -> None:
             extracted.unlink(missing_ok=True)
 
 
-def htpasswd(action: str) -> None:
-    """Provision the distro utility used to generate Zot's bcrypt verifier."""
-    if shutil.which("htpasswd") is None:
+def admin_shell() -> str:
+    default = "zsh" if Path(os.environ.get("SHELL", "")).name == "zsh" else "bash"
+    name = os.environ.get("ADMIN_SHELL", default)
+    if name not in ("bash", "zsh"):
+        raise ValueError("Set ADMIN_SHELL to bash or zsh")
+    return name
+
+
+def distro_tool(action: str, scope: Path, name: str) -> None:
+    if shutil.which(name) is None:
         if action == "check":
-            raise ValueError("Missing htpasswd; run make -C clusters/trust tools")
+            raise ValueError(f"Missing {name}; run make -C clusters/{scope.name} tools")
         apt = shutil.which("apt-get")
-        pacman = shutil.which("pacman")
-        if apt:
-            commands = (
-                [apt, "update"],
-                [apt, "install", "-y", "--no-install-recommends", "apache2-utils"],
-            )
-        elif pacman:
-            commands = ([pacman, "-S", "--needed", "apache"],)
-        else:
-            raise ValueError(
-                "Install the Linux distribution package that provides htpasswd, then rerun make tools"
-            )
+        if apt is None:
+            raise ValueError(f"Installing {name} requires apt-get on Debian or Ubuntu")
+        package = "apache2-utils" if name == "htpasswd" else name
         prefix: list[str] = []
         if os.geteuid() != 0:
             sudo = shutil.which("sudo")
             if sudo is None:
                 raise ValueError(
-                    "Installing the htpasswd system package requires root or sudo"
+                    f"Installing the {name} system package requires root or sudo"
                 )
             prefix = [sudo, "--"]
-        progress("Installing htpasswd from the workstation package manager")
-        for command in commands:
-            subprocess.run([*prefix, *command], check=True)
-        if shutil.which("htpasswd") is None:
-            raise ValueError("htpasswd is unavailable after installation")
-    progress("Verified htpasswd is available")
+        progress(f"Installing {name} from the workstation package manager")
+        subprocess.run([*prefix, apt, "update"], check=True)
+        subprocess.run(
+            [*prefix, apt, "install", "-y", "--no-install-recommends", package],
+            check=True,
+        )
+        if shutil.which(name) is None:
+            raise ValueError(f"{name} is unavailable after installation")
+    progress(f"Verified {name} is available")
 
 
 def tools(action: str, selected: tuple[str, ...], *, scope: Path) -> None:
@@ -203,8 +204,8 @@ def tools(action: str, selected: tuple[str, ...], *, scope: Path) -> None:
     if (scope / "bin").is_symlink():
         raise ValueError("Tool directory must not be a symlink")
     for tool in selected:
-        if tool == "htpasswd":
-            htpasswd(action)
+        if tool in ("htpasswd", "admin-shell"):
+            distro_tool(action, scope, admin_shell() if tool == "admin-shell" else tool)
             continue
         url, checksum = specification(tool, arch, scope)
         if not verified(scope / "bin" / tool, checksum, url):
@@ -222,7 +223,7 @@ def tools(action: str, selected: tuple[str, ...], *, scope: Path) -> None:
 def main(default_scope: Path | None = None, default_tools: tuple[str, ...] = ()) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("install", "check"))
-    parser.add_argument("--tool", choices=(*PINS, "htpasswd"))
+    parser.add_argument("--tool", choices=(*PINS, "htpasswd", "admin-shell"))
     parser.add_argument("--scope", type=Path, default=default_scope)
     args = parser.parse_args()
     if args.scope is None:

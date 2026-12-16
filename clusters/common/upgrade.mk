@@ -8,5 +8,4 @@ upgrade:
 	@test -f "$(SCOPE)/talos/upgrade.yaml" || { printf '%s\n' 'This cluster does not have an enrolled Talos upgrade profile yet.' >&2; exit 2; }
 	@$(MAKE) --no-print-directory check-tools
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../common/upgrade.py" \
-	  --scope "$(SCOPE)" --version "$$TALOS_VERSION" --ram-root "$(RAM_ROOT)" \
-	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
+	  --scope "$(SCOPE)" --version "$$TALOS_VERSION" --ram-root "$(RAM_ROOT)"

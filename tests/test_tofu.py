@@ -24,7 +24,7 @@ class TofuTests(unittest.TestCase):
         parser = argparse.ArgumentParser(exit_on_error=False)
         tofu.tofu_key.add_scope_argument(parser)
         for scope in tofu_roots.PROFILES:
-            self.assertIn(scope.cluster, cluster_clients.LOADERS)
+            self.assertIn(scope.cluster, cluster_clients.PROFILES)
             self.assertEqual(parser.parse_args(["--scope", str(scope)]).scope, scope)
         for invalid in ("workload", "../workload", "backup/other", "unknown/workload"):
             with self.assertRaises(argparse.ArgumentError):
@@ -334,17 +334,17 @@ class TofuTests(unittest.TestCase):
     def test_cert_manager_token_recovery_uses_dedicated_record(self) -> None:
         with (
             patch.object(
-                trust_clients.recovery.secrets,
+                trust_clients.secrets,
                 "executable",
                 return_value="/disposable/homelab-unwrap",
             ),
             patch.object(
-                trust_clients.recovery.secrets,
+                trust_clients.secrets,
                 "hsm_progress_terminal",
                 return_value=nullcontext(2),
             ),
             patch.object(
-                trust_clients.recovery.secrets,
+                trust_clients.secrets,
                 "recover_bundle",
                 side_effect=(b"disposable-token", b"malformed\nrecord"),
             ) as recover,
@@ -358,5 +358,5 @@ class TofuTests(unittest.TestCase):
                 key_id="homelab/v1/trust/cert-manager/dns-api/cloudflare/r1",
                 stderr=2,
             )
-            with self.assertRaises(trust_clients.recovery.secrets.PreflightError):
+            with self.assertRaises(trust_clients.secrets.PreflightError):
                 trust_clients.recover_cloudflare_token()

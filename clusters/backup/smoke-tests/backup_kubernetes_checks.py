@@ -4,22 +4,20 @@ import json
 import subprocess
 from typing import cast
 
-from upgrade import Talos
+from backup_session import BackupSession
 
 import backup_talos_install as install
 from homelab.openbao_consumers import load_consumers
 from homelab.smoke import SmokeCase
-from homelab.talos import authority, bootstrap, config
+from homelab.talos import authority, bootstrap, credentials
 
 DRIVER = "zfs.csi.openebs.io"
 
 
-class BackupKubernetes(SmokeCase[Talos]):
+class BackupKubernetes(SmokeCase[BackupSession]):
     def setUp(self) -> None:
-        self.session.check_node_identity(install.NODE_UUID)
         self.kubectl = bootstrap.executable(install.SCOPE / "bin/kubectl", "kubectl")
-        kubeconfig = config.kubernetes_client(self.session.command, self.session.fd)
-        self.fd = self.enterContext(config.memory_file(kubeconfig))
+        self.fd = self.session.kube_fd
 
     def read(self, *args: str) -> object:
         return json.loads(
@@ -45,6 +43,9 @@ class BackupKubernetes(SmokeCase[Talos]):
             1,
             f"{workload} must have one ready instance",
         )
+
+    def test_kubernetes_admin_certificate_expires_in_eight_hours(self) -> None:
+        credentials.check_admin_kubeconfig_expiry(self.fd)
 
     def test_external_secrets_ready(self) -> None:
         for deployment in (

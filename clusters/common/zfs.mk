@@ -8,10 +8,9 @@ zfs-key-enroll zfs-key-verify:
 zfs-key-install: check-tools
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/zfs_key_install.py" \
 	  --scope "$(notdir $(SCOPE))" --ram-root "$(RAM_ROOT)" \
-	  --talosctl "$(SCOPE)/bin/talosctl" --kubectl "$(SCOPE)/bin/kubectl" \
+	  --kubectl "$(SCOPE)/bin/kubectl" \
 	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
 
 zfs-status: check-tools
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/zfs_status.py" \
-	  --scope "$(notdir $(SCOPE))" --ram-root "$(RAM_ROOT)" \
-	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
+	  --scope "$(notdir $(SCOPE))" --ram-root "$(RAM_ROOT)"

@@ -71,13 +71,20 @@ Every cluster follows this contract; optional directories appear only where need
 | `tofu/backend.tf` | Local state backend and encryption settings. The OpenTofu wrapper supplies the state file path. |
 | `tofu/.terraform.lock.hcl` | Committed provider lock. |
 
-Trust and Backup use the same Talos renderer. Edit native patches, run
+Trust and Backup use the same Talos renderer. Each bundle can include one
+`version: v1alpha1` base document for cluster settings such as the
+[admin kubeconfig lifetime](security/security.md#kubernetes-admin-certificates).
+Other documents have distinct `apiVersion`, `kind` and optional `name` identities.
+Edit native patches, run
 `make render`, and commit the regenerated bundle with its sources.
 `make check-rendered` detects stale bundles. Each node's committed bundle is
 the sole public patch input for generating its full machine configuration
 with recovered credentials in memory, then validating and applying it.
-See the [Trust operating instructions](../clusters/trust/README.md#scoped-tools-and-validation)
-and the [Backup runbook](installation/03-backup.md#review-and-validate-the-config).
+For installed nodes, [Trust](installation/02-trust.md#reconcile-the-running-talos-configuration)
+and [Backup](installation/03-backup.md#reconcile-the-running-talos-configuration)
+use `config-preview` and `config-apply`. Both call the [shared reconciliation
+helper](../scripts/homelab/talos/reconcile.py) after recovering the cluster's
+identity and generating its full configuration.
 
 Keep machine-readable node assignments synchronized with the inventory. A declaration does not authorize disk initialization.
 
@@ -111,9 +118,9 @@ Make derives the cluster from its directory and passes an explicit
 `<cluster>/<root>` scope to all OpenTofu helpers. Each root needs a
 [manifest entry](../secrets/manifest.json) for its key and a
 [root profile](../scripts/tofu_roots.py) for its charts and any root-specific
-inputs. OpenTofu and `kubectl` use the same [Kubernetes client registry](../scripts/cluster_clients.py).
-Register each cluster's credential loader once, independently of its OpenTofu roots.
-No cluster is selected by default.
+inputs. OpenTofu and `kubectl` use the same [cluster client registry](../scripts/cluster_clients.py).
+Register each cluster once, independently of its OpenTofu roots. No cluster
+is selected by default.
 [Backup workload setup](installation/03-backup.md#prepare-the-backup-workload-root)
 
 ### OpenBao consumer inventory
@@ -166,17 +173,40 @@ installer architecture. Shared [Talos helpers](../scripts/homelab/talos/)
 handle wrapping, in-memory configuration, and credential issuance. Each
 cluster owns its identity, node configuration, and install commands.
 
+A client profile selects the Talos node, Kubernetes API endpoint, wrapped
+bootstrap record, key ID and any node check required before fetching a
+kubeconfig. [Backup's identity helper](../scripts/backup_identity.py) checks
+the enrolled hardware UUID before acquisition and again when delivering a
+ZFS key with an existing session.
+
+The [shared Make target](../clusters/common/admin-session.mk) runs the
+[launcher](../scripts/admin_session.py) for the selected cluster. The
+[Bash and Zsh startup hook](../scripts/admin_session.sh) sets the prompt
+and client paths. The [client registry](../scripts/cluster_clients.py)
+uses the [session resolver](../scripts/homelab/talos/session.py) to validate
+both clients before reuse. See the [admin session policy](security/security.md#interactive-admin-sessions)
+for expiry, independent prompts and cleanup.
+
+For a standalone command, `get_talos_client` recovers the
+selected identity with the YubiKey and issues a fresh client. Use
+`get_kubeconfig` for Kubernetes alone. Both smoke suites pass their existing
+Talos descriptor to `kubeconfig_from_talos_client` once per run. They check
+the fresh certificate and discard the kubeconfig on exit without changing
+the session files. OpenTofu state keys and the Trust
+cert-manager DNS token still require independent recovery.
+
 Trust and Backup include the [shared kubectl target](../clusters/common/kubectl.mk).
-Run these from the repository root after installing tools in each scope.
+Run each example from the repository root in the matching cluster's
+admin shell or run both outside a session after installing each scope's tools.
 
 ```zsh
 make -s -C clusters/trust kubectl KUBECTL_ARGS='get nodes -o wide'
 make -s -C clusters/backup kubectl KUBECTL_ARGS='get nodes -o wide'
 ```
 
-The target checks the selected cluster's pinned talosctl and kubectl,
-recovers its identity with the YubiKey and passes kubectl a sealed in-memory
-kubeconfig. Use `-s` for pipelines so Make omits its directory banners.
+The target checks the selected cluster's pinned talosctl and kubectl and
+passes kubectl a sealed in-memory kubeconfig. It reuses the active session
+for the same cluster or recovers the identity with the YubiKey outside a session. Use `-s` for pipelines so Make omits its directory banners.
 Tool checks and credential prompts go to stderr. Quote arguments as for a
 shell command and keep secrets out of `KUBECTL_ARGS`.
 

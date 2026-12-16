@@ -13,6 +13,17 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backup_zfs_host as data_pool
+import cluster_clients
+from backup_identity import (
+    ENDPOINT,
+    KEY_ID,
+    NODE,
+    NODE_UUID,
+    RECORD,
+    ROOT,
+    SCOPE,
+    verify_backup_node,
+)
 from homelab.talos import (
     authority,
     bootstrap,
@@ -20,28 +31,19 @@ from homelab.talos import (
     credentials,
     install_release,
     maintenance,
+    reconcile,
 )
 from homelab.zfs_health import check_mirrored_pool
 
-ROOT = Path(__file__).resolve().parents[1]
-SCOPE = ROOT / "clusters/backup"
 RENDERED = SCOPE / "talos/rendered/backup-cp1.yaml"
-RECORD = ROOT / "secrets/wrapped/backup-talos-bootstrap.json"
-KEY_ID = "homelab/v1/backup/talos/bootstrap/r1"
-NODE = "10.10.0.15"
-# Verified in Talos maintenance mode and used for the KMS registration.
-NODE_UUID = "038e1b94-a0f6-11e4-9c0a-9d5496c01100"
-ENDPOINT = f"https://{NODE}:6443"
 DATA_DISK_LINKS = (
     "/dev/disk/by-id/usb-Seagate_Expansion_HDD_00000000NAC6HP6W-0:0",
     "/dev/disk/by-id/usb-Seagate_Expansion_SW_00000000NAC85XEH-0:0",
 )
 DATA_DISK_BYTES = 8_001_563_221_504
-CLUSTER_ACTIONS = (
+ADMIN_ACTIONS = ("status", "reboot", "health", "storage-inventory")
+BOOTSTRAP_ACTIONS = (
     "bootstrap",
-    "reboot",
-    "health",
-    "storage-inventory",
     "storage-wipe",
     "zfs-pool-create",
     "config-preview",
@@ -147,19 +149,6 @@ def issue_client(talosctl: str, bundle: bytes, ram_root: Path) -> bytes:
     return credentials.issue(talosctl, ca, key, ram_root, context="backup", node=NODE)
 
 
-def get_kubeconfig(ram_root: Path) -> bytes:
-    bootstrap.require_private_repository(root=ROOT, record=RECORD)
-    talosctl = bootstrap.executable(SCOPE / "bin/talosctl", "talosctl")
-    unwrap = bootstrap.executable(
-        Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
-    )
-    client = issue_client(talosctl, recover_identity(unwrap), ram_root)
-    with config.memory_file(client) as fd:
-        command = authenticated_command(talosctl, fd)
-        verify_backup_node(command, fd)
-        return config.kubernetes_client(command, fd)
-
-
 def authenticated_command(talosctl: str, fd: int) -> list[str]:
     return [
         talosctl,
@@ -172,8 +161,7 @@ def authenticated_command(talosctl: str, fd: int) -> list[str]:
     ]
 
 
-def check_volumes(talosctl: str, bundle: bytes, ram_root: Path) -> bool:
-    client = issue_client(talosctl, bundle, ram_root)
+def check_volumes(talosctl: str, client: bytes) -> bool:
     ready = True
     with config.memory_file(client) as fd:
         for name in ("STATE", "EPHEMERAL"):
@@ -214,15 +202,6 @@ def authenticated_resource(command: list[str], fd: int, resource: str) -> bytes:
         )
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         raise bootstrap.PreflightError(f"Unable to read Backup {resource}") from exc
-
-
-def verify_backup_node(command: list[str], fd: int) -> None:
-    report = authenticated_resource(command, fd, "systeminformation")
-    observed = authority.field(authority.field(yaml.safe_load(report), "spec"), "uuid")
-    if not isinstance(observed, str) or observed.lower() != NODE_UUID:
-        raise bootstrap.PreflightError(
-            "Responding node does not match the verified Backup UUID"
-        )
 
 
 def data_disk_targets(report: bytes) -> list[str]:
@@ -387,121 +366,9 @@ def create_data_pool(command: list[str], fd: int) -> None:
     )
 
 
-def config_documents(
-    content: str | bytes,
-) -> dict[tuple[str, str, str], dict[str, object]]:
-    result: dict[tuple[str, str, str], dict[str, object]] = {}
-    for row in yaml.safe_load_all(content):
-        if not isinstance(row, dict):
-            raise ValueError("Expected a Talos configuration document")
-        document = cast(dict[str, object], row)
-        identity = (
-            str(document.get("apiVersion", document.get("version", ""))),
-            str(document.get("kind", "machine/cluster")),
-            str(document.get("name", "")),
-        )
-        if identity in result:
-            raise ValueError("Duplicate Talos configuration document")
-        result[identity] = document
-    if not result:
-        raise ValueError("Empty Talos machine configuration")
-    return result
-
-
-def config_changes(current: str, desired: bytes) -> list[str]:
-    live, target = config_documents(current), config_documents(desired)
-    changes: list[str] = []
-    for identity, document in target.items():
-        _, kind, name = identity
-        label = f"{kind} {name}".rstrip()
-        if identity not in live:
-            changes.append(f"Add {label}")
-            continue
-        existing = live[identity]
-        for field in sorted(existing.keys() | document.keys()):
-            if (
-                field in existing
-                and field in document
-                and existing[field] == document[field]
-            ):
-                continue
-            if kind == "KubeNodeConfig" and field == "taints":
-                before, after = existing.get(field, {}), document.get(field, {})
-                if isinstance(before, dict) and isinstance(after, dict):
-                    before_taints = cast(dict[str, object], before)
-                    control_plane = "node-role.kubernetes.io/control-plane"
-                    if (
-                        before_taints.get(control_plane) == "NoSchedule"
-                        and {
-                            key: value
-                            for key, value in before_taints.items()
-                            if key != control_plane
-                        }
-                        == after
-                    ):
-                        changes.append(
-                            f"Remove {control_plane}: NoSchedule from {label}"
-                        )
-                        continue
-            changes.append(
-                f"Update {label}.{field}"
-                if field in document
-                else f"Remove an undeclared field from {label}"
-            )
-    removed = len(live.keys() - target.keys())
-    if removed:
-        changes.append(f"Remove {removed} undeclared configuration document(s)")
-    return changes
-
-
-def reconcile_config(
-    command: list[str], fd: int, machine: bytes, *, preview: bool
-) -> None:
-    verify_backup_node(command, fd)
-    installed = yaml.safe_load(
-        authenticated_resource(command, fd, "SystemDisks.block.talos.dev")
-    )
-    disk = authority.field(authority.field(installed, "spec"), "diskID")
-    if not isinstance(disk, str) or not re.fullmatch(r"md\d+", disk):
-        raise bootstrap.PreflightError(
-            "Backup must be running from its installed OS mirror"
-        )
-    config.validate_machine(command[0], machine)
-
-    def live_config() -> str:
-        report = bootstrap.capture_bundle(
-            [*command, "get", "machineconfig", "v1alpha1", "-o", "yaml"],
-            timeout=20,
-            pass_fds=(fd,),
-        )
-        body = authority.field(yaml.safe_load(report), "spec")
-        if not isinstance(body, str):
-            raise bootstrap.PreflightError(
-                "Talos did not return the full live machine config"
-            )
-        return body
-
-    changes = config_changes(live_config(), machine)
-    if not changes:
-        print("PASS: Backup's machine configuration matches the repository.")
-        return
-    config.reconcile_machine(command, fd, machine, preview=True)
-    print("Backup Talos configuration changes (field values omitted):", flush=True)
-    for change in changes:
-        print(f"  {change}", flush=True)
-    if not preview:
-        config.reconcile_machine(command, fd, machine, preview=False)
-        if config_changes(live_config(), machine):
-            raise bootstrap.PreflightError(
-                "Backup's live configuration still differs after apply"
-            )
-        print("PASS: Backup's live configuration matches the repository after apply.")
-
-
 def run_cluster_action(
-    talosctl: str, bundle: bytes, ram_root: Path, action: str
+    talosctl: str, client: bytes, action: str, *, bundle: bytes | None = None
 ) -> None:
-    client = issue_client(talosctl, bundle, ram_root)
     with config.memory_file(client) as fd:
         command = authenticated_command(talosctl, fd)
         if action == "bootstrap":
@@ -539,10 +406,14 @@ def run_cluster_action(
             verify_backup_node(command, fd)
             create_data_pool(command, fd)
         elif action in ("config-preview", "config-apply"):
-            reconcile_config(
+            if bundle is None:
+                raise ValueError("Full configuration requires the bootstrap identity")
+            reconcile.run(
                 command,
                 fd,
                 generate(talosctl, bundle),
+                cluster="Backup",
+                uuid=NODE_UUID,
                 preview=action == "config-preview",
             )
         else:
@@ -561,7 +432,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=("enroll", "validate", "apply", "status", *CLUSTER_ACTIONS),
+        choices=("enroll", "validate", "apply", *ADMIN_ACTIONS, *BOOTSTRAP_ACTIONS),
     )
     parser.add_argument("--talosctl", type=Path, required=True)
     parser.add_argument("--hsm-tool", type=Path, required=True)
@@ -570,8 +441,19 @@ def main() -> int:
     stage = "workstation and wrapped-record preflight"
     try:
         bootstrap.harden()
-        bootstrap.require_private_repository(root=ROOT, record=RECORD)
         talosctl = bootstrap.executable(args.talosctl, "talosctl")
+        if args.action in ADMIN_ACTIONS:
+            stage = "Backup admin client acquisition"
+            client = cluster_clients.get_talos_client("backup", args.ram_root)
+            stage = f"authenticated {args.action}"
+            if args.action == "status":
+                return 0 if check_volumes(talosctl, client) else 1
+            if args.action == "reboot":
+                stage += ". Check the console and run smoke-test before retrying"
+            run_cluster_action(talosctl, client, args.action)
+            return 0
+
+        bootstrap.require_private_repository(root=ROOT, record=RECORD)
         hsm_tool = bootstrap.executable(args.hsm_tool, "homelab-wrap/unwrap")
         if args.action == "enroll":
             if os.path.lexists(RECORD):
@@ -594,18 +476,14 @@ def main() -> int:
             print("Verified encrypted Backup bootstrap record created.")
             return 0
         stage = "Backup identity recovery"
-        if args.action == "status" or args.action in CLUSTER_ACTIONS:
+        if args.action in BOOTSTRAP_ACTIONS:
             with credentials.ram_directory(args.ram_root):
                 pass
         bundle = recover_identity(hsm_tool)
-        if args.action == "status":
-            stage = "authenticated encrypted volume status"
-            return 0 if check_volumes(talosctl, bundle, args.ram_root) else 1
-        if args.action in CLUSTER_ACTIONS:
+        if args.action in BOOTSTRAP_ACTIONS:
             stage = f"authenticated {args.action}"
-            if args.action == "reboot":
-                stage += ". Check the console and run smoke-test before retrying"
-            run_cluster_action(talosctl, bundle, args.ram_root, args.action)
+            client = issue_client(talosctl, bundle, args.ram_root)
+            run_cluster_action(talosctl, client, args.action, bundle=bundle)
             return 0
         stage = "in-memory configuration generation and strict validation"
         machine = generate(talosctl, bundle)

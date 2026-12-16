@@ -1,3 +1,8 @@
+version: v1alpha1
+cluster:
+  adminKubeconfig:
+    certLifetime: 8h0m0s
+---
 apiVersion: v1alpha1
 kind: KubeNetworkConfig
 podSubnets:

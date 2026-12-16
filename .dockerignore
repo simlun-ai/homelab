@@ -45,13 +45,14 @@
 !clusters/trust/openbao-kms-bootstrap.sh
 !clusters/trust/talos/patches/**/*.yaml
 !clusters/trust/talos/rendered/*.yaml
-!clusters/trust/talos/trust-cp1-raid1.yaml
 !clusters/trust/talos/trust-cp1-zfs.schematic.id
 !clusters/trust/talos/trust-cp1-zfs.schematic.yaml
 !clusters/trust/talos/release.json
 !clusters/trust/talos/upgrade.yaml
 !scripts/**/*.py
 !scripts/**/*.sh
+!scripts/admin-shell/.zshenv
+!scripts/admin-shell/.zshrc
 !tests/**/*.py
 !support/**/*.sh
 !support/hsm/Makefile

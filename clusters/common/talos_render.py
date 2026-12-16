@@ -6,7 +6,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-META = re.compile(r"^(apiVersion|kind|name):[ \t]*(.+?)[ \t]*$", re.M)
+META = re.compile(r"^(version|apiVersion|kind|name):[ \t]*(.+?)[ \t]*$", re.M)
 SENSITIVE = re.compile(
     r"^[ \t]*(?:token|secret|secrets|key|privateKey|crt|cert|certificate|"
     r"clientSecret|bootstrapToken|password|ca)[ \t]*:",
@@ -33,12 +33,23 @@ def render_documents(patches: Path, layers: tuple[str, ...]) -> bytes:
                 raise ValueError(f"Potential sensitive field in patch: {path}")
             pairs = META.findall(source)
             metadata = dict(pairs)
-            if len(pairs) != len(metadata) or metadata.get("apiVersion") != "v1alpha1":
-                raise ValueError(f"Expected one native v1alpha1 document: {path}")
-            kind = metadata.get("kind")
-            if not kind:
-                raise ValueError(f"Missing Talos kind: {path}")
-            identity = (metadata["apiVersion"], kind, metadata.get("name", ""))
+            if len(pairs) != len(metadata):
+                raise ValueError(f"Duplicate Talos document metadata: {path}")
+            if "version" in metadata:
+                # The cluster portion of the base machine config has no kind.
+                if metadata != {"version": "v1alpha1"} or not re.search(
+                    r"^cluster:$", source, re.M
+                ):
+                    raise ValueError(f"Expected a v1alpha1 cluster patch: {path}")
+                identity = ("v1alpha1", "machine/cluster", "")
+            else:
+                if metadata.get("apiVersion") != "v1alpha1" or not metadata.get("kind"):
+                    raise ValueError(f"Expected one native v1alpha1 document: {path}")
+                identity = (
+                    metadata["apiVersion"],
+                    metadata["kind"],
+                    metadata.get("name", ""),
+                )
             if identity in identities:
                 raise ValueError(f"Duplicate Talos document {identity}: {path}")
             identities.add(identity)

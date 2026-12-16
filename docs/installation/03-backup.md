@@ -7,6 +7,38 @@ Kubernetes is bootstrapped and healthy. The [encrypted data mirror](#create-the-
 is online and unlocked. A [controlled reboot](#verify-the-backup-data-mirror-after-reboot)
 verified automatic pool import and key availability.
 
+## Open an admin shell
+
+For repeated commands on a running Backup cluster, use the Linux
+operator workstation with the wrapped identity checked out. Run these
+commands directly in a terminal from the repository root.
+
+```zsh
+make -C support/hsm tools
+make -C clusters/backup tools
+make -C clusters/backup admin-session
+```
+
+Touch the YubiKey once. When the prompt shows `[backup,7h59m]` or a
+similar countdown, check the selected node and run the smoke suite.
+
+```sh
+kubectl get nodes
+talosctl version
+make -C clusters/backup smoke-test
+```
+
+Expect `backup-cp1` and no further touches for these commands. Use a
+separate terminal for another cluster. Type `exit` to remove this session's
+credentials. Your shell's normal history settings apply.
+See [interactive admin sessions](../security/security.md#interactive-admin-sessions)
+for Bash and Zsh selection, expiry and separate authorization.
+
+**Verified 2026-12-16.** Both native commands reached `backup-cp1` in
+Bash and 16/16 smoke checks passed. The shared `kubectl` Make target
+also reached `backup-cp1`. After exit, the temporary directory was gone
+and standalone access required a new YubiKey touch.
+
 ## Review and validate the config
 
 The [rendered bundle](../../clusters/backup/talos/rendered/backup-cp1.yaml) uses the two
@@ -146,8 +178,8 @@ recovered Trust KMS adapter.
 
 From the operator workstation on the Backup LAN, use the [scoped Talos
 client](#review-and-validate-the-config) and the [HSM environment and wrapped
-Backup identity](#enroll-and-validate-the-backup-identity). Touch the YubiKey
-when prompted.
+Backup identity](#enroll-and-validate-the-backup-identity). The suite reuses
+an active Backup session. Otherwise, touch the YubiKey when prompted.
 
 ```sh
 make -C clusters/backup smoke-test
@@ -163,8 +195,8 @@ encrypted system volumes were ready.
 
 ## Inspect ZFS storage
 
-Run the read-only report from the operator workstation and touch the
-YubiKey when prompted for the Backup Talos identity.
+Run the read-only report from the operator workstation. Outside a Backup
+admin session, touch the YubiKey for the Talos identity.
 
 ```zsh
 make -C clusters/backup zfs-status
@@ -244,7 +276,7 @@ The operator confirmed on 2026-12-11 that the existing contents of both
 assigned Seagates can be discarded. Keep both enclosures connected to
 `backup-cp1` throughout the operation. From the operator workstation on the
 Backup LAN, run the manual wipe and then inspect the live inventory. Touch
-the YubiKey when prompted for each command.
+the YubiKey for the wipe. The inventory also prompts outside a Backup session.
 
 ```zsh
 make -C clusters/backup storage-wipe &&
@@ -297,7 +329,8 @@ The v1.14.8 [ZFS service](https://github.com/siderolabs/extensions/blob/v1.14.8/
 waits for `/dev/zfs`. On 2026-12-12, Backup reached
 `startAllServices` and waited for `ext-zfs-service` before eventually
 completing boot. If the machine configuration lacks the ZFS module
-document, apply it through the authenticated Talos API without rebooting.
+document, [preview the full configuration](#reconcile-the-running-talos-configuration)
+and review all differences before applying without a reboot.
 
 ```zsh
 make -C clusters/backup config-apply &&
@@ -306,7 +339,7 @@ make -C clusters/backup config-apply &&
 
 Once cluster health passes, check whether the original upgrade recorded
 `talos/release.json`. If it exited early, rerun the shared upgrade command
-to verify the running image and record it. If the patch cannot reach the
+to verify the running image and record it. If the client cannot reach the
 Talos API, capture the console and command output before another reboot.
 
 **Result (2026-12-13):** Talos reported that the module patch matched the
@@ -343,7 +376,9 @@ make -C clusters/backup tools &&
   make -C clusters/backup zfs-key-install
 ```
 
-Touch the YubiKey for the Talos identity and for the enrolled ZFS key.
+Outside a Backup admin session, touch the YubiKey for the Talos identity.
+The helper checks the live hardware UUID even inside a session. Always
+authorize recovery of the enrolled ZFS key separately.
 The same helper used by Trust runs a temporary receiver pod on
 `backup-cp1` with access to `/var/lib/backup-zfs/keys`. Before recovering
 the key, it checks that the directory is on encrypted `EPHEMERAL`. The key
@@ -394,8 +429,8 @@ passed on the same boot.
 
 Keep the [Trust-hosted KMS adapter](trust-talos-kms.md) and its unsealed
 OpenBao backend available. Leave both Seagate enclosures connected and keep
-the Backup console visible. From the operator workstation, run both targets
-and touch the YubiKey when each requests the Talos identity.
+the Backup console visible. Run both targets from the operator workstation.
+Outside a Backup admin session, each requests a YubiKey touch.
 
 ```zsh
 make -C clusters/backup reboot &&
@@ -602,7 +637,8 @@ Ingress references it, verify the chain and hostname served by Traefik.
 ### Check ESO prerequisites
 
 From the operator workstation at the repository root, run
-`make -C clusters/backup eso-preflight` and touch the YubiKey for Backup.
+`make -C clusters/backup eso-preflight`. Outside a Backup admin session,
+touch the YubiKey when prompted.
 The command creates a temporary non-root pod in `default` using the pinned
 maintenance image, with service account token mounting disabled. The pod
 must resolve `bao.k8s-aux.simlun.se` to `10.10.0.200`, validate HTTPS and
@@ -617,7 +653,7 @@ requested by the probe. The Garage reader exercises JWT authentication separatel
 ### Enroll Backup's public signing keys
 
 From the repository root on the operator workstation, run the following
-command and touch the YubiKey for Backup.
+command. Outside a Backup admin session, touch the YubiKey when prompted.
 
 ```sh
 make -C clusters/backup eso-issuer-enroll
@@ -781,14 +817,19 @@ From the operator workstation, run `make -C clusters/backup config-preview`
 and touch the YubiKey for the Backup identity. The target checks that the
 committed bundle matches the patches, then generates the full machine
 configuration in memory from the bundle, pinned release, and recovered
-Talos identity. It checks the installed OS mirror, compares
+Talos identity. It checks the authenticated node UUID and MD system disk, compares
 all configuration documents, and asks the running node to validate any
 changes in no-reboot dry-run mode. It summarizes changed fields without
-printing their values.
+printing their values. Review the field names against the repository diff
+and investigate any unexpected changes before applying.
 
 After reviewing the preview, run `make -C clusters/backup config-apply`.
 It runs the same preflight, applies the full desired configuration through
 the authenticated no-reboot API, and checks for remaining differences.
+Run `make -C clusters/backup smoke-test` to verify cluster health and the
+[eight-hour Kubernetes admin certificate policy](../security/security.md#kubernetes-admin-certificates)
+on a freshly issued certificate.
+
 Use [the installation targets](#first-encrypted-boot) for a fresh machine
 in maintenance mode.
 
@@ -796,6 +837,12 @@ The operator applied the rendered configuration on `backup-cp1`. The
 post-apply check confirmed the installer configuration and scheduling
 matched the repository. The Talos health check passed, including
 Kubernetes readiness and node schedulability.
+
+**Verified on 2026-12-16.** Backup first issued one-hour Kubernetes admin
+certificates, then switched to eight hours. Both previews showed only
+`cluster.adminKubeconfig.certLifetime`. After each no-reboot apply,
+the live configuration matched the repository and all 16 smoke checks
+passed. The latest run verified eight hours on a freshly issued certificate.
 
 ## Upgrade Talos
 

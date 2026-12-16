@@ -13,8 +13,10 @@ from pathlib import Path
 from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cluster_clients
 import trust_clients
 import trust_openbao as trust  # noqa: E402
+from homelab.talos import config
 
 HOLD_LABEL = "homelab.simlun.se/openbao-restore"
 OLD_VOLUME = "pvc-587ad968-6542-4a8c-92ae-70dd09902cb6"
@@ -466,11 +468,11 @@ def main() -> int:
             )
             if args.action == "plan":
                 return 0
-        kubeconfig = trust_clients.get_kubeconfig(args.ram_root)
+        kubeconfig = cluster_clients.get_kubeconfig("trust", args.ram_root)
         kubectl = trust.secrets.executable(
             trust_clients.SCOPE / "bin/kubectl", "kubectl"
         )
-        with trust_clients.recovery.config.memory_file(kubeconfig) as fd:
+        with config.memory_file(kubeconfig) as fd:
             kube = [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}"]
             if selected is None:
                 verify(kube, fd, unwrap)

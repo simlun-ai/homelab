@@ -74,18 +74,19 @@ make -C clusters/trust tofu-validate
 Trust's only node runs both the control plane and workloads. Its
 `KubeNodeConfig` patch removes the standard control-plane scheduling
 taint. The install and rebuild configuration includes the patch. For an
-already installed node that still has the taint, preview the live change.
+already installed node that still has the taint, [preview the full Talos
+configuration](../docs/installation/02-trust.md#reconcile-the-running-talos-configuration).
 
 ```sh
-make -C clusters/trust scheduling-preview
+make -C clusters/trust config-preview
 ```
 
 Confirm that the preview removes only
 `node-role.kubernetes.io/control-plane: NoSchedule` from the node's
-taints. Apply it live.
+taints. Resolve any other differences before applying the full configuration.
 
 ```sh
-make -C clusters/trust scheduling-apply
+make -C clusters/trust config-apply
 ```
 
 Use the Trust administration flow to confirm the taint is absent in the
@@ -112,8 +113,9 @@ make -C clusters/trust tofu-apply
 ```
 
 Review the new plan printed by apply and confirm it at the prompt.
-Touch the YubiKey once to recover the OpenTofu state key and once for the
-Talos admin identity, plus one touch for the cert-manager token. Keep your finger off the key during each no-touch
+Touch the YubiKey once for the OpenTofu state key and once for the
+cert-manager token. Outside a Trust admin session, the Talos identity
+also requires a touch. Keep your finger off the key during each no-touch
 check, tap when prompted, and lift your finger when the helper confirms
 the touch. OpenTofu reuses the recovered state key for this invocation
 over a private Unix socket in the verified RAM workspace. The helper

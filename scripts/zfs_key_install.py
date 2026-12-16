@@ -8,12 +8,11 @@ from pathlib import Path
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import backup_talos_install as backup  # noqa: E402
+import cluster_clients
 import zfs_key  # noqa: E402
-from homelab.talos import authority, config, credentials, maintenance  # noqa: E402
 from homelab.talos import bootstrap as secrets  # noqa: E402
+from homelab.talos import config, maintenance  # noqa: E402
 
-NODE_ADDRESSES = {"trust": "10.10.0.10", "backup": backup.NODE}
 RECEIVER = Path(__file__).with_name("zfs_key_receiver.py")
 
 
@@ -129,7 +128,7 @@ def main(scope: str | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     if scope is None:
         parser.add_argument("--scope", choices=zfs_key.SCOPES, required=True)
-    for argument in ("talosctl", "kubectl", "unwrap"):
+    for argument in ("kubectl", "unwrap"):
         parser.add_argument(f"--{argument}", type=Path, required=True)
     parser.add_argument("--ram-root", type=Path, default=Path("/dev/shm"))
     args = parser.parse_args()
@@ -140,47 +139,15 @@ def main(scope: str | None = None) -> int:
         secrets.require_private_repository(root=zfs_key.ROOT, record=key.record)
         if not key.record.is_file() or key.record.is_symlink():
             raise secrets.PreflightError("Existing wrapped ZFS key is required")
-        identity = zfs_key.ROOT / "secrets/wrapped" / f"{scope}-talos-bootstrap.json"
-        if not identity.is_file() or identity.is_symlink():
-            raise secrets.PreflightError("Existing wrapped Talos identity is required")
-        talosctl = secrets.executable(args.talosctl, "talosctl")
         kubectl = secrets.executable(args.kubectl, "kubectl")
         unwrap = secrets.executable(args.unwrap, "homelab-unwrap")
         try:
             image = maintenance.python_image(zfs_key.ROOT / "clusters" / scope)
         except ValueError as exc:
             raise secrets.PreflightError(str(exc)) from exc
-        node = NODE_ADDRESSES[scope]
-        with credentials.ram_directory(args.ram_root):
-            pass
-        print(
-            f"Touch the YubiKey to recover the {scope.title()} Talos identity.",
-            flush=True,
+        kubeconfig = cluster_clients.get_kubeconfig(
+            scope, args.ram_root, recheck_node=True
         )
-        with secrets.hsm_progress_terminal() as terminal:
-            bundle = secrets.recover_bundle(
-                unwrap,
-                record=identity,
-                key_id=f"homelab/v1/{scope}/talos/bootstrap/r1",
-                stderr=terminal,
-            )
-        ca, ca_key = authority.talos_ca(bundle)
-        client = credentials.issue(
-            talosctl, ca, ca_key, args.ram_root, context=scope, node=node
-        )
-        with config.memory_file(client) as fd:
-            command = [
-                talosctl,
-                "--talosconfig",
-                f"/proc/self/fd/{fd}",
-                "--endpoints",
-                node,
-                "--nodes",
-                node,
-            ]
-            if scope == "backup":
-                backup.verify_backup_node(command, fd)
-            kubeconfig = config.kubernetes_client(command, fd)
         deliver(scope, kubectl, kubeconfig, unwrap, image, key)
     except secrets.PreflightError as exc:
         print(f"ZFS key delivery preflight failed: {exc}", file=sys.stderr)

@@ -140,21 +140,25 @@ Application/service secrets are fetched from OpenBao; dependent clusters use Ext
 
 Touch is required when querying a token, not for each scheduled backup. Runtime credentials may be provisioned at setup and held securely server-side; backup-job authentication and lifecycle belong in [backup-and-restore.md](../backup-and-restore.md#openbao-online-backups).
 
-## Trust administration credentials
+## Talos administration credentials
 
 The wrapped Talos bootstrap bundle is the durable Talos recovery authority.
 Recover it with YubiKey authorization and issue fresh client credentials from
 the existing Talos CA; do not create a separately wrapped `talosconfig` record
-or implicitly replace the cluster identity. Routine Talos administration targets
-`os:admin` credentials valid for **24 hours**, held only for the operation in
-protected memory. Reissuance does not revoke previously issued credentials.
+or implicitly replace the cluster identity. The [shared issuer](../../scripts/homelab/talos/credentials.py)
+signs and verifies **eight-hour** `os:admin` clients locally for Trust and Backup.
+Standalone commands require YubiKey authorization each time and hold the
+client in protected memory only for the operation. Previously issued
+clients retain their original expiry. The verifier checks the exact UTC
+validity interval in the client certificate because `talosctl config info`
+reports only the expiry date.
 
 **Pinned-tool findings:** `talosctl gen config --with-secrets` supports offline
 administration credential recovery, but its generated client certificates use
 the native one-year default and offer no TTL flag. These are not the selected
-routine credential policy. The native `gen csr` / `gen crt --hours 24` path
+routine credential policy. The native `gen csr` / `gen crt --hours 8` path
 supports offline signing with the existing Talos CA. Conversely,
-`config new --crt-ttl 24h` calls a running node's API; it cannot provide
+`config new --crt-ttl 8h` calls a running node's API; it cannot provide
 independent offline recovery.
 
 The CSR/signing commands require named key/certificate paths and write named
@@ -165,7 +169,9 @@ per-file limit and a seven-file private regular-file allowlist checked after eac
 command. Approved OS paging, dump suppression and handled-failure cleanup
 remain required. SIGKILL/crashes can leave private RAM files; printed workspace
 paths support manual cleanup. Never substitute an ordinary temporary directory. The existing sealed-descriptor configuration rehearsal
-does not implement this named-file workflow or demonstrate 24-hour issuance.
+does not implement this named-file workflow or verify client expiry.
+
+### Trust administration credentials
 
 The native CSR/signing path was smoke-tested with fixed public dummy CA/client
 keys on 2026-11-08: issuer signature, client key match, `os:admin`, client-auth
@@ -175,8 +181,8 @@ Talos CA and included in offline tmpfs CI. The operator verified the disposable
 rehearsal on 2026-11-08; see the
 [verification record](../experiments/trust/bootstrap-notes.md#protected-24-hour-client-issuer).
 The [wrapped recovery rehearsal](../experiments/trust/talos-tooling.md#wrapped-recovery-rehearsal)
-now integrates disposable bundle recovery, native machine validation and fresh
-24-hour clients with authority continuity checks. CI uses real record cryptography
+checks disposable bundle recovery, native machine validation and reissuance
+of eight-hour clients from the same authority. CI uses real record cryptography
 and a public fake responder. The operator also verified the complete disposable
 flow with the physical YubiKey on 2026-11-08; see the
 [verification record](../experiments/trust/bootstrap-notes.md#wrapped-recovery-and-reissuance-rehearsal).
@@ -188,8 +194,113 @@ verified the disposable wrapper with the physical YubiKey on 2026-11-08; see the
 [verification record](../experiments/trust/bootstrap-notes.md#operating-entry-points-point-5).
 Production bundle recovery and live-node authentication were verified on Trust. See [native signing](https://github.com/siderolabs/talos/blob/v1.14.6/cmd/talosctl/cmd/mgmt/gen/crt.go)
 and [online client issuance](https://github.com/siderolabs/talos/blob/v1.14.6/cmd/talosctl/cmd/talos/config.go).
-Kubernetes administration credential retrieval/lifetimes remain a separate
-decision after bootstrap; the Talos policy does not set Kubernetes lifetimes.
+
+## Kubernetes admin certificates
+
+The [Trust](../../clusters/trust/talos/patches/cluster/admin-kubeconfig.yaml)
+and [Backup](../../clusters/backup/talos/patches/cluster/admin-kubeconfig.yaml)
+patches set `cluster.adminKubeconfig.certLifetime` to **eight hours**.
+On 2026-12-16 the [Trust](../installation/02-trust.md#reconcile-the-running-talos-configuration)
+and [Backup](../installation/03-backup.md#reconcile-the-running-talos-configuration)
+smoke suites verified the eight-hour lifetime on newly issued certificates.
+
+The setting applies to every new admin kubeconfig
+retrieved from Talos, including those used by kubectl and OpenTofu.
+The [Talos generator](https://github.com/siderolabs/talos/blob/v1.14.8/pkg/kubeconfig/generate.go#L76-L95)
+sets expiry from the time of issuance and backdates the start for clock
+skew. Each smoke suite checks that a freshly fetched certificate has
+eight hours remaining within one minute of tolerance.
+
+Existing [Kubernetes client certificates](https://kubernetes.io/docs/concepts/security/hardening-guide/authentication-mechanisms/#x509-client-certificates)
+remain valid until their original expiry. The cluster setting controls Kubernetes
+certificates independently of local Talos signing. Both checks use the same
+eight-hour policy. Single-command helpers release credentials after the
+operation and do not renew them during long-running commands.
+
+### Interactive admin sessions
+
+Run `make -C clusters/<cluster> admin-session` directly in a terminal.
+The [launcher](../../scripts/admin_session.py) selects Zsh when `$SHELL`
+names Zsh and Bash otherwise. To override it, pass `ADMIN_SHELL=bash` or
+`ADMIN_SHELL=zsh` to both `tools` and `admin-session`. The latter checks
+the shell and pinned clients before requesting a YubiKey touch.
+
+One touch issues an eight-hour Talos `os:admin` client and fetches an
+eight-hour Kubernetes admin certificate. The session adds a prefix such
+as `[backup,7h59m]` to your normal prompt and recalculates the time until
+the earlier expiry at each prompt. At `[backup,expired]`, type `exit` and
+start a fresh session. There is no renewal or idle timeout. Use separate
+terminals for concurrent sessions.
+
+The child shell starts at the repository root with your usual home,
+environment, startup files, aliases and history settings. Commands may
+persist in your usual history after logout. Keep secrets out of command
+lines. Shell startup files and plugins run with your account's access.
+
+The shell receives the selected client paths before startup and restores
+them after reading your configuration. It puts the cluster's `bin/` first
+on `PATH` and clears aliases and functions named
+`kubectl` or `talosctl` in the child so those names run the pinned clients.
+Shorthand aliases such as `k` remain available. Try `kubectl get nodes`,
+`talosctl version` or the matching cluster's `kubectl` Make target.
+
+The matching cluster's Make targets reuse the session for kubectl, Talos
+upgrades, reboot, ZFS status and OpenTofu provider access. Trust shutdown
+and Backup install status, health and storage inventory also reuse it.
+Each smoke suite uses the Talos client to fetch one disposable kubeconfig
+so it can check the current issuance policy. The session files and their
+expiry stay unchanged.
+
+Each session uses its own operator-owned `0700` directory on verified
+tmpfs. The launcher writes only the two client configurations and
+non-secret session metadata there, with file permissions `0600`.
+Issuance finishes before shell startup. The shell receives paths through
+`TALOSCONFIG` and `KUBECONFIG`. It never receives the recovered bootstrap
+bundle, CA private key or YubiKey response.
+
+The [shared resolver](../../scripts/homelab/talos/session.py) uses
+`HOMELAB_ADMIN_SESSION` as the absolute path to a direct child of the
+configured RAM root. It opens `session.json`, `talosconfig` and `kubeconfig`
+relative to the verified directory descriptor. Each must be a private,
+operator-owned regular file on tmpfs with a single link. The metadata
+contains just the cluster name, for example `{"cluster":"backup"}`.
+
+Before returning either client, the resolver checks both contexts against
+the requested cluster, Talos node and Kubernetes API endpoint. It verifies
+the keys, roles, signatures against the embedded CAs and certificate times.
+The earlier expiry ends reuse of both clients. These checks assume the
+operator account is trusted. They cannot detect replacement of the entire
+workspace by another process running as the same user.
+
+The resolver rejects an empty or invalid marker, an expired session or
+a request for a different cluster.
+Only an absent marker selects ordinary YubiKey recovery, regardless of
+ambient `KUBECONFIG` or `TALOSCONFIG`. On 2026-12-16 the operator verified
+that the `kubectl` Make target rejected a mismatched session in both
+directions between Trust and Backup without prompting for a touch.
+
+Native `kubectl` and `talosctl` read their own client files directly.
+Each API server checks the client certificate presented on a new
+connection. The two client certificates can expire at slightly different
+times. The prompt shows the earlier expiry and leaves running commands alone.
+
+Full configuration generation, installation, bootstrap, recovery, Trust
+`admin-inspect` and Backup disk wipe and pool creation still require the
+wrapped identity. OpenTofu state keys, the Trust DNS token, OpenBao
+recovery material and KMS secrets each require independent authorization.
+ZFS key installation reuses the Kubernetes client and prompts separately
+for the enrolled ZFS key. On Backup it also rechecks the live hardware UUID.
+
+The launcher removes the workspace on shell exit and handled failures.
+To identify a running shell's directory, use `printenv HOMELAB_ADMIN_SESSION`
+inside that shell. After a crash or forced termination, check the RAM
+workspace paths printed at startup. Confirm the affected session has
+stopped and remove only its leftover directory. Other terminals may still
+have active sessions. Avoid wildcard cleanup.
+
+Processes under the same account can read session files. Administrators
+can export credentials or issue new ones. Cleanup cannot revoke copies
+and expiry does not guarantee that established connections close.
 
 ## Disk encryption and OpenTofu
 
