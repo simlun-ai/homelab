@@ -10,6 +10,7 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backup_talos_install as backup
+import cluster_clients
 from homelab.talos import authority, bootstrap, config, jwt_issuer, maintenance
 
 PROBE = """
@@ -121,7 +122,9 @@ def main() -> int:
     try:
         bootstrap.harden()
         kubectl = bootstrap.executable(backup.SCOPE / "bin/kubectl", "kubectl")
-        with config.memory_file(backup.get_kubeconfig(args.ram_root)) as fd:
+        with config.memory_file(
+            cluster_clients.get_kubeconfig("backup", args.ram_root)
+        ) as fd:
             if args.enroll_issuer:
                 kub = client(kubectl, fd)
                 destination = backup.SCOPE / "openbao/jwt-issuer.json"

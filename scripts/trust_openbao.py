@@ -15,12 +15,14 @@ from pathlib import Path
 from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cluster_clients
 import tofu_key  # noqa: E402
 import trust_certificates  # noqa: E402
 import trust_clients  # noqa: E402
 import trust_eso  # noqa: E402
+from homelab.talos import config
 
-secrets = trust_clients.recovery.secrets
+secrets = trust_clients.secrets
 RECORDS = trust_clients.ROOT / "secrets/wrapped"
 UNSEAL = (
     RECORDS / "trust-openbao-unseal-share-1-r1.json",
@@ -513,8 +515,8 @@ def main() -> int:
             for record, _ in (UNSEAL, ROOT_TOKEN):
                 secrets.require_private_repository(record=record)
         kubectl = secrets.executable(trust_clients.SCOPE / "bin/kubectl", "kubectl")
-        kubeconfig = trust_clients.get_kubeconfig(args.ram_root)
-        with trust_clients.recovery.config.memory_file(kubeconfig) as fd:
+        kubeconfig = cluster_clients.get_kubeconfig("trust", args.ram_root)
+        with config.memory_file(kubeconfig) as fd:
             kube = [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}"]
             if args.action == "jobs-repository-capture":
                 encoded = secrets.capture_bundle(

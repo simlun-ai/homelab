@@ -55,10 +55,10 @@ class TrustOpenBaoTests(unittest.TestCase):
             patch.object(trust_openbao.secrets, "executable", return_value="kubectl"),
             patch.object(trust_openbao.os, "umask"),
             patch.object(
-                trust_openbao.trust_clients, "get_kubeconfig", return_value=b"config"
+                trust_openbao.cluster_clients, "get_kubeconfig", return_value=b"config"
             ),
             patch.object(
-                trust_openbao.trust_clients.recovery.config,
+                trust_openbao.config,
                 "memory_file",
                 return_value=nullcontext(7),
             ),

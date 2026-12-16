@@ -1,4 +1,4 @@
-"""Select cluster credentials for OpenTofu and run the cluster's pinned kubectl."""
+"""Acquire scoped Talos and Kubernetes clients and run the cluster's pinned kubectl."""
 
 import argparse
 import os
@@ -7,24 +7,91 @@ import subprocess
 import sys
 from collections.abc import Callable
 from contextlib import redirect_stdout
+from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import backup_talos_install
-import trust_clients
-from homelab.talos import bootstrap, config
+import backup_talos_install as backup
+import trust_talos_config as trust
+from homelab.talos import authority, bootstrap, config, credentials
 
-CLUSTERS = Path(__file__).resolve().parents[1] / "clusters"
-LOADERS: dict[str, Callable[[Path], bytes]] = {
-    "backup": backup_talos_install.get_kubeconfig,
-    "trust": trust_clients.get_kubeconfig,
+ROOT = Path(__file__).resolve().parents[1]
+CLUSTERS = ROOT / "clusters"
+
+
+@dataclass(frozen=True)
+class ClientProfile:
+    node: str
+    record: Path
+    key_id: str
+    verify_node: Callable[[list[str], int], None] | None = None
+
+
+PROFILES = {
+    "backup": ClientProfile(
+        backup.NODE, backup.RECORD, backup.KEY_ID, backup.verify_backup_node
+    ),
+    "trust": ClientProfile(
+        trust.INSTALL_NODE, trust.secrets.RECORD, trust.secrets.KEY_ID
+    ),
 }
 
 
+def profile_for(cluster: str) -> ClientProfile:
+    if cluster not in PROFILES:
+        raise bootstrap.PreflightError(f"No client profile for {cluster}")
+    return PROFILES[cluster]
+
+
+def get_talos_client(cluster: str, ram_root: Path) -> bytes:
+    """Recover the registered authority once and return only the issued client."""
+    profile = profile_for(cluster)
+    bootstrap.require_private_repository(root=ROOT, record=profile.record)
+    talosctl = bootstrap.executable(CLUSTERS / cluster / "bin/talosctl", "talosctl")
+    unwrap = bootstrap.executable(
+        Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
+    )
+    with credentials.ram_directory(ram_root):
+        pass
+    print(
+        f"Touch the YubiKey to recover the {cluster.title()} Talos identity.",
+        flush=True,
+    )
+    with bootstrap.hsm_progress_terminal() as terminal:
+        bundle = bootstrap.recover_bundle(
+            unwrap, record=profile.record, key_id=profile.key_id, stderr=terminal
+        )
+    ca, key = authority.talos_ca(bundle)
+    return credentials.issue(
+        talosctl, ca, key, ram_root, context=cluster, node=profile.node
+    )
+
+
+def talos_command(cluster: str, fd: int) -> list[str]:
+    node = profile_for(cluster).node
+    return [
+        bootstrap.executable(CLUSTERS / cluster / "bin/talosctl", "talosctl"),
+        "--talosconfig",
+        f"/proc/self/fd/{fd}",
+        "--endpoints",
+        node,
+        "--nodes",
+        node,
+    ]
+
+
+def kubeconfig_from_talos_client(cluster: str, fd: int) -> bytes:
+    """Fetch a fresh kubeconfig using the caller's existing Talos descriptor."""
+    command = talos_command(cluster, fd)
+    verify = profile_for(cluster).verify_node
+    if verify is not None:
+        verify(command, fd)
+    return config.kubernetes_client(command, fd)
+
+
 def get_kubeconfig(cluster: str, ram_root: Path) -> bytes:
-    if cluster not in LOADERS:
-        raise bootstrap.PreflightError(f"No Kubernetes client for {cluster}")
-    return LOADERS[cluster](ram_root)
+    with config.memory_file(get_talos_client(cluster, ram_root)) as fd:
+        return kubeconfig_from_talos_client(cluster, fd)
 
 
 def kubectl(cluster: str, ram_root: Path, arguments: str) -> int:
@@ -44,7 +111,7 @@ def kubectl(cluster: str, ram_root: Path, arguments: str) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scope", required=True, choices=LOADERS)
+    parser.add_argument("--scope", required=True, choices=PROFILES)
     parser.add_argument("--ram-root", type=Path, default=Path("/dev/shm"))
     args = parser.parse_args()
     try:

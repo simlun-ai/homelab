@@ -98,15 +98,16 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path("scripts").resolve()))
-import trust_clients as trust
+import cluster_clients
+from homelab.talos import bootstrap, config
 
-trust.recovery.secrets.harden()
+bootstrap.harden()
 ram_root = Path("/dev/shm")
-kubeconfig = trust.get_kubeconfig(ram_root)
-kubectl = str(trust.SCOPE / "bin/kubectl")
+kubeconfig = cluster_clients.get_kubeconfig("trust", ram_root)
+kubectl = str(cluster_clients.CLUSTERS / "trust/bin/kubectl")
 namespace = "trust-acme-check-" + random.token_hex(4)
 
-with trust.recovery.config.memory_file(kubeconfig) as fd:
+with config.memory_file(kubeconfig) as fd:
     def kub(*args, **kwargs):
         return subprocess.run(
             [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}",

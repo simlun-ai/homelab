@@ -227,6 +227,11 @@ def run_with(
         ),
         patch.object(install.bootstrap, "executable", return_value="/kubectl"),
         patch.object(
+            install.bootstrap,
+            "capture_bundle",
+            return_value=read("get", "systeminformation", "-o", "yaml"),
+        ),
+        patch.object(
             install.config, "kubernetes_client", return_value=admin_kubeconfig()
         ),
         patch.object(

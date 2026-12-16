@@ -18,7 +18,8 @@ from openbao_backups import SCHEDULED_AT, scheduled_job_result  # noqa: E402
 from run_smoke_tests import run_checks  # noqa: E402
 from smoke_support import TrustSession  # noqa: E402
 
-import trust_clients  # noqa: E402
+import cluster_clients  # noqa: E402
+from homelab.talos import bootstrap  # noqa: E402
 
 NOW = datetime(2026, 12, 12, 10, tzinfo=UTC)
 CRONJOB: dict[str, object] = {
@@ -78,24 +79,23 @@ class RuntimeSmokeTests(unittest.TestCase):
     def test_one_talos_client_supplies_kubernetes_credentials(self) -> None:
         with (
             ExitStack() as stack,
-            patch.object(trust_clients.recovery.secrets, "harden"),
+            patch.object(bootstrap, "harden"),
+            patch.object(bootstrap, "executable", return_value="/talosctl"),
             patch.object(
-                trust_clients, "get_talos_client", return_value=b"talos"
+                cluster_clients, "get_talos_client", return_value=b"talos"
             ) as issue,
             patch.object(
-                trust_clients, "kubeconfig_from_talos_client", return_value=b"kube"
+                cluster_clients, "kubeconfig_from_talos_client", return_value=b"kube"
             ) as kubeconfig,
-            patch.object(
-                trust_clients.recovery.secrets, "capture_bundle", return_value=b"ok"
-            ) as run,
+            patch.object(bootstrap, "capture_bundle", return_value=b"ok") as run,
             redirect_stdout(StringIO()),
         ):
             session = TrustSession()
             session.connect(stack, Path("/dev/shm"))
             self.assertEqual(session.kubectl("get", "--raw=/readyz"), b"ok")
             self.assertEqual(session.talos("read", "/proc/mdstat"), b"ok")
-            issue.assert_called_once_with(Path("/dev/shm"))
-            kubeconfig.assert_called_once_with(session.talos_fd)
+            issue.assert_called_once_with("trust", Path("/dev/shm"))
+            kubeconfig.assert_called_once_with("trust", session.talos_fd)
             self.assertEqual(
                 run.call_args_list[0].kwargs["pass_fds"],
                 (session.kube_fd, session.cache_fd),

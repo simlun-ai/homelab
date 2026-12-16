@@ -20,8 +20,12 @@ Trust and Backup leaf certificate comparison in
 admin certificates. The shared workstation issuer now signs and verifies
 eight-hour Talos clients. This change requires no cluster configuration update.
 
-Next, consolidate ordinary client acquisition behind the cluster registry.
-The interactive shell and credential reuse are still planned.
+Trust and Backup now share client acquisition for standalone kubectl,
+OpenTofu and smoke tests. Backup verifies its hardware UUID before fetching
+a kubeconfig. The interactive shell and credential reuse are still planned.
+
+Next, validate marked session workspaces before reusing either credential.
+Keep ordinary YubiKey recovery when the session marker is absent.
 
 ## Verification history
 
@@ -56,6 +60,13 @@ date-only check that rejected valid clients expiring the same day. The
 verifier now checks the embedded certificate's UTC timestamps. All 45
 focused tests and local CI passed with the documented swap mock, including
 native issuance, reissuance and inspection using a disposable Trust identity.
+
+**Shared clients, offline checks, 2026-12-16.** All 60 focused tests and
+local CI passed. With disposable identities, mocked recovery and the swap
+mock, both pinned Talos clients issued credentials for the expected context,
+endpoint, node and admin role. Tests verified one recovery per kubeconfig
+and rejection of a mismatched Backup UUID before fetching it. Live checks
+with a physical YubiKey remain in Phase 7.
 
 ## Agreed design
 
@@ -110,7 +121,7 @@ before committing and pushing. Check hosted CI after each push.
 
 - [x] Use one eight-hour policy for Talos signing, verification and the
       Kubernetes expiry check. Test rejection of the old 24-hour lifetime.
-- [ ] Consolidate ordinary client acquisition behind the cluster registry.
+- [x] Consolidate ordinary client acquisition behind the cluster registry.
 - [ ] Validate workspace location, ownership, file modes, cluster identity,
       certificate validity and expiry before reuse.
 - [ ] Test absent, expired, malformed and mismatched sessions. Verify ambient

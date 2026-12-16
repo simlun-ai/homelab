@@ -60,7 +60,7 @@ eso-preflight eso-issuer-enroll: check-tools check-kubectl
 
 smoke-test: check-talosctl check-kubectl
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/smoke-tests/run_backup_smoke_tests.py" \
-	  --talosctl $(TALOSCTL) --unwrap "$(HSM_VENV)/bin/homelab-unwrap" --ram-root "$(RAM_ROOT)"
+	  --ram-root "$(RAM_ROOT)"
 
 render:
 	@$(PYTHON) "$(SCOPE)/render.py" render

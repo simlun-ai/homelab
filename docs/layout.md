@@ -118,9 +118,9 @@ Make derives the cluster from its directory and passes an explicit
 `<cluster>/<root>` scope to all OpenTofu helpers. Each root needs a
 [manifest entry](../secrets/manifest.json) for its key and a
 [root profile](../scripts/tofu_roots.py) for its charts and any root-specific
-inputs. OpenTofu and `kubectl` use the same [Kubernetes client registry](../scripts/cluster_clients.py).
-Register each cluster's credential loader once, independently of its OpenTofu roots.
-No cluster is selected by default.
+inputs. OpenTofu and `kubectl` use the same [cluster client registry](../scripts/cluster_clients.py).
+Register each cluster once, independently of its OpenTofu roots. No cluster
+is selected by default.
 [Backup workload setup](installation/03-backup.md#prepare-the-backup-workload-root)
 
 ### OpenBao consumer inventory
@@ -172,6 +172,15 @@ acquisition and Image Factory schematics. Their Makefiles select the scope and
 installer architecture. Shared [Talos helpers](../scripts/homelab/talos/)
 handle wrapping, in-memory configuration, and credential issuance. Each
 cluster owns its identity, node configuration, and install commands.
+
+A client profile selects the node, wrapped bootstrap record, key ID and any
+node check required before fetching a kubeconfig. Backup verifies the enrolled
+hardware UUID. For a standalone command, `get_talos_client` recovers the
+selected identity with the YubiKey and issues a fresh client. Use
+`get_kubeconfig` for Kubernetes alone. Both smoke suites pass their existing
+Talos descriptor to `kubeconfig_from_talos_client` to check a fresh Kubernetes
+certificate without a second touch. OpenTofu state keys and the Trust
+cert-manager DNS token still require independent recovery.
 
 Trust and Backup include the [shared kubectl target](../clusters/common/kubectl.mk).
 Run these from the repository root after installing tools in each scope.

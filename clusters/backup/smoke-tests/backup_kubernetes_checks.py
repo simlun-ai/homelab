@@ -7,6 +7,7 @@ from typing import cast
 from upgrade import Talos
 
 import backup_talos_install as install
+import cluster_clients
 from homelab.openbao_consumers import load_consumers
 from homelab.smoke import SmokeCase
 from homelab.talos import authority, bootstrap, config, credentials
@@ -16,9 +17,10 @@ DRIVER = "zfs.csi.openebs.io"
 
 class BackupKubernetes(SmokeCase[Talos]):
     def setUp(self) -> None:
-        self.session.check_node_identity(install.NODE_UUID)
         self.kubectl = bootstrap.executable(install.SCOPE / "bin/kubectl", "kubectl")
-        kubeconfig = config.kubernetes_client(self.session.command, self.session.fd)
+        kubeconfig = cluster_clients.kubeconfig_from_talos_client(
+            "backup", self.session.fd
+        )
         self.fd = self.enterContext(config.memory_file(kubeconfig))
 
     def read(self, *args: str) -> object:
