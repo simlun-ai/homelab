@@ -46,9 +46,7 @@ The read-only checks report pass or fail individually. A nonzero exit status
 means at least one check failed.
 
 The suite checks that a newly issued Kubernetes admin certificate expires
-in one hour. The [admin certificate policy](../security/security.md#kubernetes-admin-certificates)
-is in the rendered bundle. Expect this check to fail until the running
-node uses the new configuration.
+in one hour, as required by the [admin certificate policy](../security/security.md#kubernetes-admin-certificates).
 
 ## Reconcile the running Talos configuration
 
@@ -63,9 +61,8 @@ The target checks the committed render, generates the full configuration
 in memory and verifies the authenticated node UUID and MD system disk.
 It validates the configuration in strict metal mode and asks Talos to
 dry-run any changes without a reboot. Review the field names against the
-repository diff. Values stay private. For the one-hour certificate rollout,
-expect only `Update cluster.adminKubeconfig.certLifetime`. Stop and investigate
-any unexpected differences before applying.
+repository diff. Values stay private. Investigate any unexpected
+differences before applying.
 
 After review, apply the full configuration and check the new credentials.
 
@@ -78,6 +75,11 @@ Apply repeats the preview checks, skips an unchanged configuration and
 reads back any changes after a no-reboot apply. If Talos rejects a change,
 investigate before retrying. Use the [installation procedure](#apply-the-trust-install-configuration)
 only for maintenance mode.
+
+**Verified on 2026-12-16.** The preview showed only
+`cluster.adminKubeconfig.certLifetime`. After the no-reboot apply,
+the live configuration matched the repository. All 25 smoke checks passed,
+including the one-hour expiry check for a new Kubernetes admin certificate.
 
 ## Inspect ZFS storage
 

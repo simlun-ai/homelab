@@ -15,23 +15,28 @@ checks. Resume with the Trust and Backup leaf certificate comparison in
 
 [PR #96](https://github.com/simlun-ai/homelab/pull/96) builds on the shared
 client registry in [PR #95](https://github.com/simlun-ai/homelab/pull/95).
-Both rendered bundles now request [one-hour Kubernetes admin certificates](../../docs/security/security.md#kubernetes-admin-certificates).
-With the same disposable credentials before and after each change, strict
-validation passed and only `cluster.adminKubeconfig.certLifetime` changed.
+Both clusters now issue [one-hour Kubernetes admin certificates](../../docs/security/security.md#kubernetes-admin-certificates).
+
+**Verified on 2026-12-16.** Each live preview showed only
+`cluster.adminKubeconfig.certLifetime`. Both nodes accepted the change
+without a reboot. Both live configurations matched the repository afterward.
+The [Trust](../../docs/installation/02-trust.md#reconcile-the-running-talos-configuration)
+and [Backup](../../docs/installation/03-backup.md#reconcile-the-running-talos-configuration)
+smoke suites passed 25/25 and 16/16 checks respectively, including the
+expiry check on a freshly issued certificate in each cluster.
+
+Next, review the session security design with the operator before
+implementing the shell or automatic renewal.
+
+## Configuration checks
 
 Trust and Backup now use the same `config-preview` and `config-apply`
 workflow for the full machine configuration. Trust's rendered bundle
 includes the OS mirror and install disk selectors. With the same disposable
 identity, the old and new Trust generators produced identical configuration
-documents. Both offline previews identified only the certificate lifetime
-change when compared with configurations generated without that patch.
-
-Neither cluster has been updated. Next, preview Trust and review the
-redacted diff before applying. Expect only
-`Update cluster.adminKubeconfig.certLifetime`. Verify a newly issued
-Kubernetes certificate with the smoke suite after applying. Repeat
-separately on Backup. The expiry check should fail until each cluster
-issues one-hour credentials.
+documents. Both clusters passed strict validation. Offline comparisons
+with configurations generated without the lifetime patch identified only
+the expected certificate lifetime change.
 
 ## Credential findings
 
@@ -70,8 +75,8 @@ guarantee that an established connection closes.
       rendered bundles and add read-only smoke checks for newly issued clients.
 - [x] Share full-config preview, no-reboot apply and drift checks across
       Trust and Backup. Verify the generated configurations offline.
-- [ ] Preview Trust, review the changes, apply and verify with smoke tests.
-- [ ] Preview Backup, review the changes, apply and verify with smoke tests.
+- [x] Preview Trust, review the changes, apply and verify with smoke tests.
+- [x] Preview Backup, review the changes, apply and verify with smoke tests.
 - [ ] Review the security design with the operator. Define activity, suspend
       behavior, timeouts, reauthorization and handling of child processes.
       Document any gap between local cutoff and server-side expiry.

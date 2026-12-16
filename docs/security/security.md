@@ -193,10 +193,12 @@ and [online client issuance](https://github.com/siderolabs/talos/blob/v1.14.6/cm
 
 The [Trust](../../clusters/trust/talos/patches/cluster/admin-kubeconfig.yaml)
 and [Backup](../../clusters/backup/talos/patches/cluster/admin-kubeconfig.yaml)
-patches set `cluster.adminKubeconfig.certLifetime` to one hour. Rollout
-and live verification are pending on both clusters.
+patches set `cluster.adminKubeconfig.certLifetime` to one hour. On 2026-12-16,
+the [Trust](../installation/02-trust.md#reconcile-the-running-talos-configuration)
+and [Backup](../installation/03-backup.md#reconcile-the-running-talos-configuration)
+smoke suites verified this lifetime on newly issued certificates after rollout.
 
-After reconciliation, the setting applies to every new admin kubeconfig
+The setting applies to every new admin kubeconfig
 retrieved from Talos, including those used by kubectl and OpenTofu.
 The [Talos generator](https://github.com/siderolabs/talos/blob/v1.14.8/pkg/kubeconfig/generate.go#L76-L95)
 sets expiry from the time of issuance and backdates the start for clock

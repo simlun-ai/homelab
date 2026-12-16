@@ -785,16 +785,15 @@ configuration in memory from the bundle, pinned release, and recovered
 Talos identity. It checks the authenticated node UUID and MD system disk, compares
 all configuration documents, and asks the running node to validate any
 changes in no-reboot dry-run mode. It summarizes changed fields without
-printing their values. For the one-hour certificate rollout, expect only
-`Update cluster.adminKubeconfig.certLifetime`. Investigate any other changes
-before applying.
+printing their values. Review the field names against the repository diff
+and investigate any unexpected changes before applying.
 
 After reviewing the preview, run `make -C clusters/backup config-apply`.
 It runs the same preflight, applies the full desired configuration through
 the authenticated no-reboot API, and checks for remaining differences.
-The [one-hour admin certificate policy](../security/security.md#kubernetes-admin-certificates)
-is pending rollout. After applying it, run `make -C clusters/backup smoke-test`
-to check the expiry of a newly issued Kubernetes admin certificate.
+Run `make -C clusters/backup smoke-test` to verify cluster health and check
+that a newly issued Kubernetes admin certificate expires in one hour, as
+required by the [admin certificate policy](../security/security.md#kubernetes-admin-certificates).
 
 Use [the installation targets](#first-encrypted-boot) for a fresh machine
 in maintenance mode.
@@ -803,6 +802,11 @@ The operator applied the rendered configuration on `backup-cp1`. The
 post-apply check confirmed the installer configuration and scheduling
 matched the repository. The Talos health check passed, including
 Kubernetes readiness and node schedulability.
+
+**Verified on 2026-12-16.** The preview showed only
+`cluster.adminKubeconfig.certLifetime`. After the no-reboot apply,
+the live configuration matched the repository. All 16 smoke checks passed,
+including the one-hour expiry check for a new Kubernetes admin certificate.
 
 ## Upgrade Talos
 
