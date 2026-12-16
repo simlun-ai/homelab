@@ -5,8 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Compare the public leaf certificate fingerprints on Trust and Backup
-using the shared `kubectl` target. Keep private keys out of the output.
+Verify DNS resolution and TCP connectivity to `s3.k8s-aux.simlun.se:443`
+from the intended backup clients. The Garage Ingress and S3 API checks
+follow deployment.
 
 ## Plan
 
@@ -86,10 +87,10 @@ Update this checklist as results and operator decisions change the work.
 - [x] Share the authenticated `kubectl` target across Trust and Backup.
 - [x] Keep Zsh completion caches out of the checkout when opening admin sessions for the comparison. Verify temporary startup directory cleanup in the shell tests.
 - [x] Verify that plain `exit` after a failed or interrupted command closes Bash and Zsh admin sessions successfully while preserving explicit exit codes.
-- [ ] Compare the public certificate fingerprint on Backup with Trust's certificate without printing private key material.
-- [ ] Verify the reader cannot write to the entry or read unrelated secrets using policy capability checks.
+- [x] Compare the public certificate fingerprint on Backup with Trust's certificate without printing private key material.
+- [x] Compare the live Garage reader role and ACL with the reviewed read-only configuration. Record the limits of this check.
 - [x] Extend Backup smoke tests for reader grants, SecretStore readiness and TLS sync.
-- [ ] Publish the encrypted workload state.
+- [x] Publish the encrypted workload state.
 
 ### Deploy Garage and verify the endpoint
 
@@ -324,7 +325,15 @@ The operator reviewed four changes and applied them on Trust through
 `openbao-secrets-bootstrap`. The `backup-eso` JWT mount, issuer and public
 key, `backup-eso-garage-tls` policy and `garage-tls` role matched the inventory.
 A second preview reported zero operations. ESO successfully read the TLS
-entry. Negative capability checks remain pending.
+entry.
+
+On 2026-12-16 the operator ran `make -C clusters/trust openbao-eso-preview`
+again. It reported zero planned operations. The managed role and ACL
+matched Git. The role omits the default policy and its ACL grants only
+`read` on `auth/token/lookup-self` and `workload-kv/data/backup/garage/tls`.
+The operator accepted this configuration check in place of probing
+effective permissions. The reader lacks `sys/capabilities-self` access.
+We left its grants unchanged and attempted no writes or unrelated reads.
 
 ### Backup ESO installation
 
@@ -349,8 +358,25 @@ and their rendered ESO resources passed validation against the 2.11.0 CRDs.
 Offline OpenTofu validation passed. The operator applied the reviewed plan.
 OpenTofu created the namespace and both releases with no changes or deletions.
 All 15 Backup smoke checks passed, including reader grants, SecretStore
-readiness and Garage TLS synchronization. The encrypted workload state
-still needs publication.
+readiness and Garage TLS synchronization.
+
+On 2026-12-16 the operator used each cluster's `kubectl` Make target to
+select only `tls.crt` from Trust's `cert-backup-garage/endpoint-tls` and
+Backup's `garage/garage-tls` Secrets. After Base64 decoding, both leaf
+certificates produced the same fingerprint with
+`openssl x509 -noout -fingerprint -sha256`. No private key was printed.
+
+```text
+9F:74:E8:87:86:23:59:C2:57:2C:73:B3:07:30:CA:3B:CE:32:79:D6:F6:03:E8:03:6C:7E:7E:D5:A2:60:B7:EB
+```
+
+This verifies delivery to the Backup Secret. Checking the certificate
+served by Traefik remains part of the Garage Ingress rollout.
+
+The operator ran `make -C clusters/backup tofu-workload-state-publish`
+and published encrypted `backup-workload.tfstate` serial 1 to
+`homelab-opentofu-state`. The private repository's `main` branch matched
+commit `c28ef5f28165f1830938d1398f8c405ac74f8b51` after publication.
 
 ## Sources
 
