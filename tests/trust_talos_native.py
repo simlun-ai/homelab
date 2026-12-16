@@ -112,11 +112,12 @@ def validate_credentials(talosctl: str, root: Path) -> None:
         run_native(talosctl, ["gen", "ca", "--organization", "ca"], path, fd)
         ca_crt, ca_key = read_file(path / "ca.crt"), read_file(path / "ca.key")
     print(
-        "Issuing a 24-hour administration credential from the supplied CA.", flush=True
+        "Issuing an eight-hour administration credential from the supplied CA.",
+        flush=True,
     )
     credentials.issue(talosctl, ca_crt, ca_key, root)
     print(
-        "PASS: issuer signature, client key, os:admin role, client-auth usage and 24-hour expiry."
+        "PASS: issuer signature, client key, os:admin role, client-auth usage and eight-hour expiry."
     )
     print("PASS: native talosconfig assembly and inspection; RAM workspaces removed.")
 
@@ -172,7 +173,9 @@ def exercise(talosctl: str, root: Path, recover: Callable[[], bytes]) -> None:
         first[2], second[2]
     ):
         raise ValueError("Reissuance reused client certificate or key")
-    print("PASS: fresh 24-hour clients from repeated recovery of the same authority.")
+    print(
+        "PASS: fresh eight-hour clients from repeated recovery of the same authority."
+    )
 
 
 def validate_recovery(talosctl: str, root: Path) -> None:

@@ -6,9 +6,11 @@ import os
 import subprocess
 from collections.abc import Generator
 from contextlib import contextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
-from . import bootstrap
+from cryptography import x509
+
+from . import authority, bootstrap
 
 INSTALL_DISK = "/dev/REHEARSAL-DO-NOT-INSTALL"
 # Linux UAPI values; some Python builds omit the symbolic fcntl constants.
@@ -167,9 +169,12 @@ def validate_client(
     info: dict[str, object] = json.loads(result)
     if info.get("context") != expected_context or info.get("roles") != ["os:admin"]:
         raise ValueError("Unexpected generated client identity or roles")
-    expiry = info.get("certNotAfter")
-    if not isinstance(expiry, str):
-        raise ValueError("Missing client certificate expiry")
-    if date.fromisoformat(expiry) <= datetime.now(UTC).date():
-        raise ValueError("Generated client certificate is expired")
+    # talosctl reports only the date. An eight-hour client can expire today.
+    contexts = authority.field(authority.load(config), "contexts")
+    context = authority.field(contexts, expected_context)
+    pem = authority.decode(authority.field(context, "crt"))
+    certificate = x509.load_pem_x509_certificate(pem)
+    now = datetime.now(UTC)
+    if not certificate.not_valid_before_utc <= now < certificate.not_valid_after_utc:
+        raise ValueError("Generated client certificate is outside its validity period")
     return info

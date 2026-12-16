@@ -14,6 +14,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trust_talos_recovery as recovery
 from homelab.talos import reconcile
+from homelab.talos.credentials import CLIENT_HOURS
 
 credentials = recovery.credentials
 config = recovery.config
@@ -94,7 +95,9 @@ def inspect(
         if name in info
     }
     print(json.dumps(public, indent=2), flush=True)
-    print("PASS: 24-hour client inspected locally; protected workspaces removed.")
+    print(
+        f"PASS: {CLIENT_HOURS}-hour client inspected locally; protected workspaces removed."
+    )
     return public
 
 

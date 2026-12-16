@@ -88,7 +88,7 @@ These identifiers cover the credential roles documented here. Entries are propos
 
 Talos administration credentials are reissued from the wrapped bootstrap bundle;
 the previously proposed `trust/talos/administration/r1` record is not used. See the
-[administration policy](security.md#trust-administration-credentials). Trust and Backup
+[administration policy](security.md#talos-administration-credentials). Trust and Backup
 retrieve [Kubernetes admin certificates](security.md#kubernetes-admin-certificates)
 from Talos using that client. Neither needs a separate wrapped kubeconfig.
 

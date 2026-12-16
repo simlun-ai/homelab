@@ -1,5 +1,6 @@
 """Protected descriptor tests with disposable bytes, never real credentials."""
 
+import base64
 import errno
 import importlib.util
 import json
@@ -7,6 +8,7 @@ import os
 import subprocess
 import sys
 import unittest
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,6 +17,8 @@ spec = importlib.util.spec_from_file_location("trust_talos_config", SCRIPT)
 assert spec is not None and spec.loader is not None
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
+
+from test_trust_talos_credentials import fixtures  # noqa: E402
 
 
 class TalosConfigTests(unittest.TestCase):
@@ -116,30 +120,38 @@ class TalosConfigTests(unittest.TestCase):
     def test_client_metadata_requires_admin_context_and_unexpired_certificate(
         self,
     ) -> None:
+        _, crt, _, issued = fixtures()
+        encoded = base64.b64encode(crt).decode()
+        client = f"contexts:\n  {module.CLUSTER}:\n    crt: {encoded}\n".encode()
+        expiry = issued + timedelta(hours=8)
         valid = {
             "context": module.CLUSTER,
             "roles": ["os:admin"],
-            "certNotAfter": "2999-01-01",
+            "certNotAfter": expiry.date().isoformat(),
         }
-        for info, succeeds in [
-            (valid, True),
-            ({**valid, "roles": ["os:reader"]}, False),
-            ({**valid, "context": "another-cluster"}, False),
-            ({**valid, "certNotAfter": "2000-01-01"}, False),
+        for info, now, succeeds in [
+            (valid, issued, True),
+            (valid, expiry - timedelta(seconds=1), True),
+            (valid, expiry, False),
+            (valid, issued - timedelta(seconds=1), False),
+            ({**valid, "roles": ["os:reader"]}, issued, False),
+            ({**valid, "context": "another-cluster"}, issued, False),
         ]:
             with (
-                self.subTest(info=info),
+                self.subTest(info=info, now=now),
+                patch.object(module.common_config, "datetime") as clock,
                 patch.object(
                     module.common_config.bootstrap,
                     "capture_bundle",
                     return_value=json.dumps(info).encode(),
                 ),
             ):
+                clock.now.return_value = now
                 if succeeds:
-                    module.validate_client("/abs/talosctl", b"disposable")
+                    module.validate_client("/abs/talosctl", client)
                 else:
                     with self.assertRaises(ValueError):
-                        module.validate_client("/abs/talosctl", b"disposable")
+                        module.validate_client("/abs/talosctl", client)
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ Python dependencies, and pinned Trust CLI downloads during preparation.
 | `trust-render` | Verifies the committed Trust node bundle against its native patches. |
 | `backup-render` | Verifies the committed Backup node bundle against its native patches. |
 | `trust-validate` | Acquires checksum-verified scoped clients, then runs `make -C clusters/trust validate` offline with native strict Talos validation after applying the public patches to a disposable control-plane configuration. |
-| `trust-native` | Offline native validation of the public and full install configurations, 24-hour credential issuance and reissuance, and inspection after recovery of a disposable wrapped identity. Uses the HSM library’s public fake responder and a dedicated tmpfs mount. |
+| `trust-native` | Offline native validation of the public and full install configurations, eight-hour credential issuance and reissuance, and inspection after recovery of a disposable wrapped identity. Uses the HSM library’s public fake responder and a dedicated tmpfs mount. |
 | `syntax` | Parent Python compilation and `bash -n`, including standalone support scripts. Checked scripts are not executed. |
 
 Run one target with `docker buildx bake --file docker-bake.hcl --progress=plain helpers`

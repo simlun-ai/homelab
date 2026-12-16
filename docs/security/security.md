@@ -140,21 +140,25 @@ Application/service secrets are fetched from OpenBao; dependent clusters use Ext
 
 Touch is required when querying a token, not for each scheduled backup. Runtime credentials may be provisioned at setup and held securely server-side; backup-job authentication and lifecycle belong in [backup-and-restore.md](../backup-and-restore.md#openbao-online-backups).
 
-## Trust administration credentials
+## Talos administration credentials
 
 The wrapped Talos bootstrap bundle is the durable Talos recovery authority.
 Recover it with YubiKey authorization and issue fresh client credentials from
 the existing Talos CA; do not create a separately wrapped `talosconfig` record
-or implicitly replace the cluster identity. Routine Talos administration targets
-`os:admin` credentials valid for **24 hours**, held only for the operation in
-protected memory. Reissuance does not revoke previously issued credentials.
+or implicitly replace the cluster identity. The [shared issuer](../../scripts/homelab/talos/credentials.py)
+signs and verifies **eight-hour** `os:admin` clients locally for Trust and Backup.
+Standalone commands require YubiKey authorization each time and hold the
+client in protected memory only for the operation. Previously issued
+clients retain their original expiry. The verifier checks the exact UTC
+validity interval in the client certificate because `talosctl config info`
+reports only the expiry date.
 
 **Pinned-tool findings:** `talosctl gen config --with-secrets` supports offline
 administration credential recovery, but its generated client certificates use
 the native one-year default and offer no TTL flag. These are not the selected
-routine credential policy. The native `gen csr` / `gen crt --hours 24` path
+routine credential policy. The native `gen csr` / `gen crt --hours 8` path
 supports offline signing with the existing Talos CA. Conversely,
-`config new --crt-ttl 24h` calls a running node's API; it cannot provide
+`config new --crt-ttl 8h` calls a running node's API; it cannot provide
 independent offline recovery.
 
 The CSR/signing commands require named key/certificate paths and write named
@@ -165,7 +169,9 @@ per-file limit and a seven-file private regular-file allowlist checked after eac
 command. Approved OS paging, dump suppression and handled-failure cleanup
 remain required. SIGKILL/crashes can leave private RAM files; printed workspace
 paths support manual cleanup. Never substitute an ordinary temporary directory. The existing sealed-descriptor configuration rehearsal
-does not implement this named-file workflow or demonstrate 24-hour issuance.
+does not implement this named-file workflow or verify client expiry.
+
+### Trust administration credentials
 
 The native CSR/signing path was smoke-tested with fixed public dummy CA/client
 keys on 2026-11-08: issuer signature, client key match, `os:admin`, client-auth
@@ -175,8 +181,8 @@ Talos CA and included in offline tmpfs CI. The operator verified the disposable
 rehearsal on 2026-11-08; see the
 [verification record](../experiments/trust/bootstrap-notes.md#protected-24-hour-client-issuer).
 The [wrapped recovery rehearsal](../experiments/trust/talos-tooling.md#wrapped-recovery-rehearsal)
-now integrates disposable bundle recovery, native machine validation and fresh
-24-hour clients with authority continuity checks. CI uses real record cryptography
+checks disposable bundle recovery, native machine validation and reissuance
+of eight-hour clients from the same authority. CI uses real record cryptography
 and a public fake responder. The operator also verified the complete disposable
 flow with the physical YubiKey on 2026-11-08; see the
 [verification record](../experiments/trust/bootstrap-notes.md#wrapped-recovery-and-reissuance-rehearsal).
@@ -206,9 +212,10 @@ skew. Each smoke suite checks that a freshly fetched certificate has
 eight hours remaining within one minute of tolerance.
 
 Existing [Kubernetes client certificates](https://kubernetes.io/docs/concepts/security/hardening-guide/authentication-mechanisms/#x509-client-certificates)
-remain valid until their original expiry. The 24-hour Talos client policy
-is independent. Current single-command helpers release credentials after
-the operation and do not renew them during long-running commands.
+remain valid until their original expiry. The cluster setting controls Kubernetes
+certificates independently of local Talos signing. Both checks use the same
+eight-hour policy. Single-command helpers release credentials after the
+operation and do not renew them during long-running commands.
 
 ### Planned interactive admin sessions
 
@@ -216,7 +223,7 @@ One YubiKey touch will authorize a Bash or Zsh shell for one cluster.
 Issue the session's `os:admin` Talos client and Kubernetes admin certificate
 once, each for eight hours. Use the earlier certificate expiry for the prompt
 and repository helpers. There is no idle timeout or renewal. Start a new
-session for fresh credentials. Standalone Talos issuance stays at 24 hours.
+session for fresh credentials.
 
 Use an operator-owned `0700` directory on verified tmpfs for each session.
 Keep only the two client configurations and non-secret metadata there,

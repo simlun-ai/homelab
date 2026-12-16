@@ -89,7 +89,7 @@ make -C clusters/trust admin-inspect
 ```
 
 The helper recovers the existing Talos authority and locally inspects a
-fresh 24-hour client. The `trust` context uses the single IPv4 address in
+fresh eight-hour client. The `trust` context uses the single IPv4 address in
 the committed node LinkConfig as both endpoint and target node. Output
 contains only the context, endpoint, node, roles, and certificate dates.
 The signed client stays in protected memory. Use `kubectl` for

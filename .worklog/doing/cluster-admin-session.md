@@ -16,12 +16,12 @@ Garage work is paused after Backup passed 15/15 checks. Resume with the
 Trust and Backup leaf certificate comparison in
 [the Garage worklog](set-up-backup-and-garage.md) after this task.
 
-**Phase 3 complete.** Trust and Backup now issue eight-hour Kubernetes
-admin certificates. The interactive shell and credential reuse are planned.
+**Phase 4 in progress.** Trust and Backup issue eight-hour Kubernetes
+admin certificates. The shared workstation issuer now signs and verifies
+eight-hour Talos clients. This change requires no cluster configuration update.
 
-Next, review the Phase 4 plan for shared credential resolution. Start with
-Talos client signing and verification for eight-hour sessions while keeping
-the 24-hour default for standalone commands.
+Next, consolidate ordinary client acquisition behind the cluster registry.
+The interactive shell and credential reuse are still planned.
 
 ## Verification history
 
@@ -51,6 +51,12 @@ without a reboot and its live configuration matched the repository afterward.
 Trust passed 25/25 smoke checks and Backup passed 16/16. Both suites
 verified that a newly issued Kubernetes admin certificate expires in eight hours.
 
+**Talos clients, offline checks, 2026-12-16.** Native issuance exposed a
+date-only check that rejected valid clients expiring the same day. The
+verifier now checks the embedded certificate's UTC timestamps. All 45
+focused tests and local CI passed with the documented swap mock, including
+native issuance, reissuance and inspection using a disposable Trust identity.
+
 ## Agreed design
 
 - Use `make -C clusters/<cluster> admin-session`. The launcher starts a
@@ -58,7 +64,8 @@ verified that a newly issued Kubernetes admin certificate expires in eight hours
   supervisor, native command wrappers, idle timeout or renewal.
 - Issue one eight-hour Talos `os:admin` client and fetch one eight-hour
   Kubernetes admin certificate at startup. The Kubernetes setting applies
-  cluster-wide. Standalone Talos issuance stays at 24 hours.
+  cluster-wide. Standalone commands use the same lifetimes and still
+  recover a fresh client with a YubiKey touch for each operation.
 - Show the cluster and time until the earlier certificate expiry at each
   prompt, for example `[backup,7h59m] $` or `[backup,expired] $`. Start a
   new session to reauthorize. Leave running commands alone.
@@ -101,8 +108,8 @@ before committing and pushing. Check hosted CI after each push.
 
 ### 4. Share credential resolution
 
-- [ ] Parameterize Talos signing and verification for eight-hour sessions,
-      preserving the 24-hour standalone default.
+- [x] Use one eight-hour policy for Talos signing, verification and the
+      Kubernetes expiry check. Test rejection of the old 24-hour lifetime.
 - [ ] Consolidate ordinary client acquisition behind the cluster registry.
 - [ ] Validate workspace location, ownership, file modes, cluster identity,
       certificate validity and expiry before reuse.

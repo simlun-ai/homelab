@@ -400,7 +400,7 @@ The durable authority is `homelab/v1/trust/talos/bootstrap/r1` in the private
 wrapped-record submodule. Recover the same Talos identity for installs, repairs,
 and credential issuance. Initialization is for a deliberately new identity.
 See the [Trust operator entry points](../../clusters/trust/README.md#talos-bootstrap-identity)
-and the [administration policy](../security/security.md#trust-administration-credentials).
+and the [administration policy](../security/security.md#talos-administration-credentials).
 The public render omits the secret-bearing machine configuration. Use
 `install-config-validate` and `install-config-apply` to assemble it in memory.
 

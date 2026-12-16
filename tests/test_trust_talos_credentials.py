@@ -20,7 +20,7 @@ from homelab.talos import credentials as module
 
 
 def fixtures(
-    hours: int = 24,
+    hours: int = 8,
     role: str = "os:admin",
     *,
     now: datetime = datetime(2026, 11, 8, tzinfo=UTC),
@@ -77,7 +77,7 @@ class CredentialTests(unittest.TestCase):
             self.assertEqual(os.lseek(fd, 0, os.SEEK_CUR), 0)
         for hours in (0, 1, 7, 9, 24, 365 * 24):
             with module.config.memory_file(admin_kubeconfig(hours)) as fd:
-                with self.assertRaisesRegex(AssertionError, "eight hours"):
+                with self.assertRaisesRegex(AssertionError, "8 hours"):
                     module.check_admin_kubeconfig_expiry(fd)
 
     def test_mount_identity_must_be_tmpfs(self) -> None:
@@ -184,10 +184,14 @@ class CredentialTests(unittest.TestCase):
         module.verify_client(ca, crt, key, now, now)
         native_key = key.replace(b"PRIVATE KEY", b"ED25519 PRIVATE KEY")
         module.verify_client(ca, crt, native_key, now, now)
-        for hours, role in ((25, "os:admin"), (24, "os:reader")):
-            ca, crt, key, now = fixtures(hours, role)
-            with self.assertRaises(ValueError):
-                module.verify_client(ca, crt, key, now, now)
+        for hours in (7, 9, 24):
+            with self.subTest(hours=hours):
+                ca, crt, key, now = fixtures(hours)
+                with self.assertRaisesRegex(ValueError, "certificate expiry"):
+                    module.verify_client(ca, crt, key, now, now)
+        ca, crt, key, now = fixtures(role="os:reader")
+        with self.assertRaisesRegex(ValueError, "client roles"):
+            module.verify_client(ca, crt, key, now, now)
         ca, crt, _, now = fixtures()
         other_key = ed25519.Ed25519PrivateKey.from_private_bytes(bytes([99]) * 32)
         encoded = other_key.private_bytes(
