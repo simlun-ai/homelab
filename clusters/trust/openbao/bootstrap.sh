@@ -1,5 +1,9 @@
 #!/bin/sh
 set -eu
+# The operator supplies two public policies, followed by publisher pairs.
+check_policy=$1
+seed_policy=$2
+shift 2
 IFS= read -r BAO_TOKEN
 export BAO_TOKEN
 export BAO_ADDR=https://127.0.0.1:8200
@@ -13,15 +17,8 @@ fi
 # Seeding uses cas=0 to create a new entry. Updating an existing entry requires its current version.
 bao write workload-kv/config cas_required=true
 
-bao policy write trust-workload-check - <<'EOF'
-path "workload-kv/metadata/trust/*" { capabilities = ["read"] }
-EOF
-bao policy write trust-workload-seed - <<'EOF'
-path "workload-kv/metadata/trust/*" { capabilities = ["read"] }
-path "workload-kv/data/trust/*" { capabilities = ["create"] }
-# OpenBao declaration: secrets/openbao/workload-kv/trust/zot/publisher-password.yaml
-path "workload-kv/data/trust/zot/publisher-password" { capabilities = ["create", "read"] }
-EOF
+printf '%s' "$check_policy" | bao policy write trust-workload-check -
+printf '%s' "$seed_policy" | bao policy write trust-workload-seed -
 bao policy write trust-zot-publisher - <<'EOF'
 # OpenBao declaration: secrets/openbao/workload-kv/trust/zot/publisher-password.yaml
 path "workload-kv/data/trust/zot/publisher-password" { capabilities = ["read"] }

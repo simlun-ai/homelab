@@ -12,6 +12,7 @@ from pathlib import Path
 
 import yaml
 
+from homelab import openbao_inventory
 from homelab import secret_inventory as inventory
 
 GENERATE = {"method": "generate", "format": "base64url", "bytes": 32}
@@ -176,6 +177,45 @@ class SecretInventoryTests(unittest.TestCase):
         self.assertEqual(entries["workload-kv/pi/web/tls"].used_by, (CONSUMER,))
         self.assertEqual(entries["transit/talos-pi"].recovery, "snapshot")
 
+    def test_check_and_seed_policies_follow_declarations_across_clusters(self) -> None:
+        self.add_verifier()
+        self.write("workload-kv/metal/service/token", GENERATE)
+        self.write("workload-kv/backup/web/tls", CERTIFICATE, "reissue")
+        self.write("transit/talos-pi", TRANSIT)
+        with self.consumer.open("a") as out:
+            out.write(marker("workload-kv/metal/service/token"))
+            out.write(marker("workload-kv/backup/web/tls"))
+            out.write(marker("transit/talos-pi"))
+        check, seed = openbao_inventory.policies(inventory.load_inventory(self.root))
+        self.assertEqual(
+            check.splitlines(),
+            [
+                'path "transit/keys/talos-pi" { capabilities = ["read"] }',
+                'path "workload-kv/metadata/backup/web/tls" { capabilities = ["read"] }',
+                'path "workload-kv/metadata/metal/service/token" { capabilities = ["read"] }',
+                'path "workload-kv/metadata/pi/zot/htpasswd" { capabilities = ["read"] }',
+                'path "workload-kv/metadata/pi/zot/password" { capabilities = ["read"] }',
+            ],
+        )
+        self.assertEqual(
+            seed.splitlines(),
+            [
+                'path "workload-kv/metadata/metal/service/token" { capabilities = ["read"] }',
+                'path "workload-kv/data/metal/service/token" { capabilities = ["create"] }',
+                'path "workload-kv/metadata/pi/zot/htpasswd" { capabilities = ["read"] }',
+                'path "workload-kv/data/pi/zot/htpasswd" { capabilities = ["create"] }',
+                'path "workload-kv/metadata/pi/zot/password" { capabilities = ["read"] }',
+                'path "workload-kv/data/pi/zot/password" { capabilities = ["create", "read"] }',
+            ],
+        )
+
+    def test_removing_last_seedable_entry_renders_a_policy_without_grants(self) -> None:
+        self.password.unlink()
+        self.write("transit/talos-pi", TRANSIT)
+        self.consumer.write_text(marker("transit/talos-pi"))
+        _, seed = openbao_inventory.policies(inventory.load_inventory(self.root))
+        self.assertEqual(seed, "# No generated or derived entries\n")
+
     def test_bad_wrapped_records(self) -> None:
         for change in (
             {"file": "../wrapped/key.json"},
@@ -325,6 +365,9 @@ class SecretInventoryTests(unittest.TestCase):
             "kv/pi/zot/key",
             "workload-kv/data/pi/zot",
             "workload-kv/pi/*",
+            "workload-kv/pi/+/token",
+            'workload-kv/pi/bad"key',
+            "workload-kv/pi/token*",
             "transit/keys/name",
         ):
             with self.subTest(key=key):

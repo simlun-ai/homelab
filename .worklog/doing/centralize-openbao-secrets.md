@@ -19,12 +19,11 @@ The public inventory now covers 21 wrapped records and four OpenBao
 declarations. Existing workflows still provision the secrets. Garage
 deployment is paused. No live OpenBao changes have been made.
 
-Both [inventory views](../../docs/layout.md#public-secret-inventory) run
-the same offline checks as the `secrets-validate` Bake target. Trust's
-inventory helper now uses the [shared HTTPS client](#shared-openbao-http-client).
-Next, share the inventory logic across clusters and scope the check and
-seed policies to the declared paths. Keep Trust's short-lived operator
-authorization.
+Trust's bootstrap now generates [exact operator policies](../../docs/installation/trust-workload-secrets.md#inventory-policies)
+from the public declarations. These policies have only been exercised on
+a disposable server. Review and apply them separately before live checks.
+Next, implement the proposed `make -C secrets check` and `make -C secrets seed`
+commands using the shared inventory helpers and Trust's short-lived tokens.
 
 ## Plan
 
@@ -56,7 +55,7 @@ authorization.
 ### 3. Migrate generated and derived secrets
 
 - [x] Extract the HTTPS request code from `scripts/trust_openbao_inventory.py` into `scripts/homelab/openbao.py`. Test JSON responses, timeouts, permission failures and concurrent creation with mocked HTTP responses.
-- [ ] Share inventory logic across clusters and retain Trust's short-lived operator authorization. Scope the check and seed policies to the paths and operations each command needs.
+- [x] Share inventory logic across clusters and retain Trust's short-lived operator authorization. Scope the check and seed policies to the paths and operations each command needs.
 - [ ] Implement `make -C secrets check` for live metadata and `make -C secrets seed` for eligible missing entries. Preserve Zot field names, password format, bcrypt settings and recovery safeguards.
 - [ ] Automate the [idempotency checks](#idempotency-guarantees) with disposable inputs. Assert zero generation, hashing and secret writes on a second seed. Compare stored values and version numbers across runs.
 - [ ] Test interrupted and concurrent seeds, partial loss, deleted or destroyed versions, missing metadata and failed reads. Check exit codes, suggested actions and that output never includes test secrets or tokens.
@@ -95,9 +94,10 @@ without installing the `bao` CLI or opening a Kubernetes admin session.
 
 The client verifies TLS, sets a ten-second socket timeout and limits JSON
 responses to 64 KiB. It preserves HTTP error codes without reading error
-bodies or retrying requests. The [Trust helper](../../scripts/trust_openbao_inventory.py)
-still handles YubiKey authorization, KV recovery decisions and checks for
-concurrent creation.
+bodies or retrying requests. The [shared inventory helper](../../scripts/homelab/openbao_inventory.py)
+handles KV metadata reads, create-only writes and checks for concurrent
+creation. The [Trust helper](../../scripts/trust_openbao_inventory.py)
+still handles YubiKey authorization and Zot recovery decisions.
 
 For each live inventory command, use the existing Trust authorization flow.
 
@@ -294,6 +294,23 @@ accepted the result only when a second read confirmed a present entry.
 No live requests were made. Local `CI_MOCK_SWAP=1 make ci` passed all
 eleven targets, including 309 parent tests.
 
+Both GitHub Actions runs for `8684005` passed. The policy checkpoint
+passed 58 focused tests and `make -C secrets validate`. These checks cover
+exact grants across clusters, invalid paths, malformed KV versions, the
+five-minute batch tokens and the bootstrap script's publisher arguments.
+With a mock `bao` command, all bootstrap operations and policies outside
+check and seed matched `8684005` byte for byte. Local
+`CI_MOCK_SWAP=1 make ci` passed all eleven targets, including 314 parent tests.
+
+An isolated BuildKit run used the pinned OpenBao 2.7.3 image, an in-memory
+development server, disposable values and no external network. With the
+rendered policies, check could read metadata for the three declared KV
+entries and inspect the Backup Transit key. Seed could create both Zot
+entries and read only the password value. Attempts to list, overwrite,
+delete or access unrelated paths failed. OpenBao rejected an empty policy
+body. A comment-only seed policy removed the old permissions when there
+were no eligible entries. This rehearsal did not contact Trust.
+
 ### Existing provisioning and recovery
 
 | Logical OpenBao path | Current producer | Consumer and recovery |
@@ -303,11 +320,12 @@ eleven targets, including 309 parent tests.
 | `workload-kv/backup/garage/tls` | Trust cert-manager and ESO PushSecret publish `tls.crt` and `tls.key` from `cert-backup-garage/endpoint-tls` | Backup ESO syncs `garage/garage-tls`. Republish or reissue. Garage Ingress is pending. |
 | `transit/talos-backup` | Trust KMS bootstrap creates an `aes256-gcm96` key | The Trust-hosted Talos KMS adapter uses Transit for Backup. Restore all required key versions from a Raft snapshot. |
 
-The Trust seed reads `clusters/trust/openbao/inventory.json` through
-`scripts/trust_openbao_inventory.py`. The current seed policy in
-`clusters/trust/openbao/bootstrap.sh` grants creation under `trust/*` and
-a specific read for deriving the Zot verifier. Preserve the separate Zot
-publisher and ESO permissions.
+The Trust seed still reads `clusters/trust/openbao/inventory.json` through
+`scripts/trust_openbao_inventory.py`. The bootstrap replaces the former
+`trust/*` grants under the existing `trust-workload-check` and
+`trust-workload-seed` policy names. The separate Zot publisher and ESO
+permissions are unchanged. The Backup ESO preview does not show changes
+to the operator policies.
 
 `scripts/trust_certificates.py` reads `certificate-publishers.json` for
 both Trust bootstrap and OpenTofu. Keep the `cert-backup-garage` resource

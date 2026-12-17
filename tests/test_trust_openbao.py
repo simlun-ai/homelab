@@ -11,21 +11,113 @@ from unittest.mock import Mock, patch
 
 import trust_openbao
 import trust_openbao_inventory
-from homelab import openbao
+from homelab import openbao, openbao_inventory
 
 
 class TrustOpenBaoTests(unittest.TestCase):
     def test_bootstrap_preserves_policies_without_repository_links(self) -> None:
         script = trust_openbao.trust_clients.SCOPE / "openbao/bootstrap.sh"
+        args = trust_openbao.workload_policy_args()
         with patch.object(trust_openbao.subprocess, "run") as run:
-            trust_openbao.configure_auth(["kubectl"], 7, b"fixture", script)
+            trust_openbao.configure_auth(["kubectl"], 7, b"fixture", script, *args)
         command = run.call_args.args[0]
         text = command[command.index("-ec") + 1]
         self.assertNotIn("OpenBao declaration:", text)
+        self.assertNotIn("trust/*", text)
+        self.assertNotIn("fixture", " ".join(command))
+        self.assertEqual(run.call_args.kwargs["input"], b"fixture\n")
+        self.assertEqual(command[-len(args) :], args)
+        check, seed = args[:2]
+        self.assertIn(
+            'path "transit/keys/talos-backup" { capabilities = ["read"] }', check
+        )
+        self.assertIn(
+            'path "workload-kv/metadata/backup/garage/tls" { capabilities = ["read"] }',
+            check,
+        )
+        self.assertNotIn("workload-kv/data/", check)
+        self.assertNotIn("backup/garage/tls", seed)
+        self.assertNotIn("transit/", seed)
+        self.assertIn(
+            'path "workload-kv/data/trust/zot/publisher-password" { capabilities = ["create", "read"] }',
+            seed,
+        )
+        self.assertIn(
+            'path "workload-kv/data/trust/zot/publisher-verifier" { capabilities = ["create"] }',
+            seed,
+        )
         self.assertIn(
             'path "workload-kv/data/trust/zot/publisher-verifier" { capabilities = ["read"] }',
             text,
         )
+
+    def test_invalid_declarations_stop_bootstrap_before_authorization(self) -> None:
+        with (
+            patch.object(sys, "argv", ["trust_openbao.py", "secrets-bootstrap"]),
+            patch.object(trust_openbao.secrets, "harden"),
+            patch.object(trust_openbao.os, "umask"),
+            patch.object(trust_openbao, "load_inventory", side_effect=ValueError),
+            patch.object(trust_openbao.cluster_clients, "get_kubeconfig") as kube,
+            patch.object(trust_openbao, "bootstrap_token") as token,
+            patch.object(trust_openbao, "configure_auth") as apply,
+            redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(trust_openbao.main(), 1)
+        kube.assert_not_called()
+        token.assert_not_called()
+        apply.assert_not_called()
+
+    def test_inventory_authorization_mints_only_the_requested_five_minute_policy(
+        self,
+    ) -> None:
+        helpers = trust_openbao.secrets
+        for action in ("check", "seed"):
+            with (
+                self.subTest(action=action),
+                patch.object(sys, "argv", ["trust_openbao_inventory.py", action]),
+                patch.object(helpers, "harden"),
+                patch.object(helpers, "require_private_repository"),
+                patch.object(helpers, "executable", return_value="homelab-unwrap"),
+                patch.object(
+                    helpers, "hsm_progress_terminal", return_value=nullcontext(7)
+                ),
+                patch.object(
+                    helpers, "recover_bundle", return_value=b"root-fixture"
+                ) as recover,
+                patch.object(openbao, "Client") as client,
+                patch.object(
+                    trust_openbao_inventory, "populate", return_value=True
+                ) as populate,
+                redirect_stderr(io.StringIO()),
+            ):
+                root, scoped = Mock(), Mock()
+                client.side_effect = [root, scoped]
+                root.request.return_value = {"auth": {"client_token": "scoped-fixture"}}
+                self.assertEqual(trust_openbao_inventory.main(), 0)
+                recover.assert_called_once()
+                self.assertEqual(
+                    [call.args[0] for call in client.call_args_list],
+                    ["root-fixture", "scoped-fixture"],
+                )
+                root.request.assert_called_once_with(
+                    "POST",
+                    "auth/token/create",
+                    {
+                        "policies": [f"trust-workload-{action}"],
+                        "type": "batch",
+                        "ttl": "5m",
+                        "no_default_policy": True,
+                    },
+                )
+                self.assertIs(populate.call_args.args[0], scoped)
+                self.assertEqual(populate.call_args.kwargs["seed"], action == "seed")
+
+    def test_malformed_version_cannot_authorize_creation(self) -> None:
+        client = Mock(spec=openbao.Client)
+        for version in (False, True, 0.0, "0"):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                client.request.return_value = {"data": {"current_version": version}}
+                openbao_inventory.state(client, "other/service/key")
 
     def test_ui_token_is_piped_with_root_policy_and_one_hour_expiry(self) -> None:
         helpers = trust_openbao.secrets

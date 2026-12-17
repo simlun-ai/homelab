@@ -14,9 +14,8 @@ from typing import cast
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trust_clients
 import trust_openbao  # noqa: E402
-from homelab import openbao
+from homelab import openbao, openbao_inventory
 
-MOUNT = "workload-kv"
 INVENTORY = trust_clients.SCOPE / "openbao/inventory.json"
 # OpenBao declaration: secrets/openbao/workload-kv/trust/zot/publisher-password.yaml
 ZOT_PASSWORD = "trust/zot/publisher-password"
@@ -56,38 +55,8 @@ def inventory(path: Path) -> dict[str, str]:
     return result
 
 
-def state(client: openbao.Client, key: str) -> str:
-    try:
-        result = client.request("GET", f"{MOUNT}/metadata/{key}")
-    except openbao.APIError as error:
-        if error.status == 404:
-            return "missing"
-        raise
-    match result:
-        case {
-            "data": {
-                "current_version": int() as version,
-                "versions": versions,  # pyright: ignore[reportUnknownVariableType]
-            }
-        } if version > 0 and isinstance(versions, dict):
-            # JSON object keys are strings, including the KV version number.
-            current = cast(dict[str, object], versions).get(str(version))
-            match current:
-                case {"destroyed": False, "deletion_time": ""}:
-                    return "present"
-                case {"destroyed": bool(), "deletion_time": str()}:
-                    return "recover"
-                case _:
-                    pass
-        case {"data": {"current_version": 0}}:
-            return "missing"
-        case _:
-            pass
-    raise ValueError("Invalid OpenBao KV metadata")
-
-
 def zot_password(client: openbao.Client) -> str:
-    result = client.request("GET", f"{MOUNT}/data/{ZOT_PASSWORD}")
+    result = client.request("GET", openbao_inventory.data_path(ZOT_PASSWORD))
     match result:
         case {"data": {"data": {"value": str() as password}}} if re.fullmatch(
             r"[A-Za-z0-9_-]{43}", password
@@ -116,17 +85,17 @@ def zot_verifier(client: openbao.Client) -> str:
 def populate(client: openbao.Client, entries: dict[str, str], *, seed: bool) -> bool:
     ready = True
     for key, strategy in entries.items():
-        status = state(client, key)
+        status = openbao_inventory.state(client, key)
         if (
             status == "missing"
             and strategy == "zot-password"
-            and state(client, ZOT_VERIFIER) != "missing"
+            and openbao_inventory.state(client, ZOT_VERIFIER) != "missing"
         ):
             status = "recover"
         if (
             status == "missing"
             and strategy == "zot-htpasswd"
-            and state(client, ZOT_PASSWORD) != "present"
+            and openbao_inventory.state(client, ZOT_PASSWORD) != "present"
         ):
             status = "waiting-for-password"
         if (
@@ -139,21 +108,7 @@ def populate(client: openbao.Client, entries: dict[str, str], *, seed: bool) -> 
                 if strategy == "zot-htpasswd"
                 else ("value", random.token_urlsafe(32))
             )
-            try:
-                client.request(
-                    "POST",
-                    f"{MOUNT}/data/{key}",
-                    {
-                        "options": {"cas": 0},
-                        "data": {field: value},
-                    },
-                )
-                status = "created"
-            except openbao.APIError as error:
-                # Another seed invocation may have created it first.
-                if error.status not in (400, 403) or state(client, key) != "present":
-                    raise
-                status = "present"
+            status = openbao_inventory.create(client, key, {field: value})
         if status == "missing" and strategy in ("operator-input", "restore"):
             status = strategy
         print(f"{key}: {status}")

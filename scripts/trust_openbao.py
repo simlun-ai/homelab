@@ -20,6 +20,8 @@ import tofu_key  # noqa: E402
 import trust_certificates  # noqa: E402
 import trust_clients  # noqa: E402
 import trust_eso  # noqa: E402
+from homelab import openbao_inventory
+from homelab.secret_inventory import load_inventory
 from homelab.secret_references import DECLARATION_COMMENT
 from homelab.talos import config
 
@@ -422,6 +424,12 @@ def bootstrap_token(unwrap: str, tty: int) -> bytes:
     return secrets.recover_bundle(unwrap, record=path, key_id=key_id, stderr=tty)
 
 
+def workload_policy_args() -> list[str]:
+    """Public check and seed policies followed by the certificate publishers."""
+    check, seed = openbao_inventory.policies(load_inventory())
+    return [check, seed, *trust_certificates.policy_args()]
+
+
 def configure_auth(
     command: list[str],
     fd: int,
@@ -504,6 +512,9 @@ def main() -> int:
     try:
         secrets.harden()
         os.umask(0o077)
+        policy_args = (
+            workload_policy_args() if args.action == "secrets-bootstrap" else []
+        )
         if args.action == "jobs-repository-enroll":
             with open("/dev/tty", "w", encoding="utf-8") as tty:
                 value = getpass.getpass("Private R2 bucket or restic URL: ", stream=tty)
@@ -614,7 +625,7 @@ def main() -> int:
                         fd,
                         token,
                         trust_clients.SCOPE / "openbao/bootstrap.sh",
-                        *trust_certificates.policy_args(),
+                        *policy_args,
                     )
                     trust_eso.reconcile(reader, bootstrap=bootstrap)
                     print(

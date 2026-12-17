@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import trust_certificates
+import trust_openbao
 
 
 class CertificatePublishers(unittest.TestCase):
@@ -16,11 +17,13 @@ class CertificatePublishers(unittest.TestCase):
             {"cluster": "west", "service": "docs", "dnsNames": ["c.test"]},
         ]
         with patch.object(Path, "read_text", return_value=json.dumps(inventory)):
-            args = trust_certificates.policy_args()
+            publishers = trust_certificates.publishers()
             self.assertEqual(
-                trust_certificates.publishers()["cert-east-docs"]["dnsNames"],
+                publishers["cert-east-docs"]["dnsNames"],
                 ["a.test", "b.test"],
             )
+        with patch.object(trust_certificates, "publishers", return_value=publishers):
+            args = trust_openbao.workload_policy_args()
         script = trust_certificates.trust_clients.SCOPE / "openbao/bootstrap.sh"
         fake = """
 bao() {
@@ -32,6 +35,12 @@ bao() {
             ["sh", "-ec", fake + script.read_text(), "bootstrap", *args],
             input="dummy\n",
             text=True,
+        )
+        self.assertIn(
+            f"policy write trust-workload-check -\n{args[0]}"
+            f"policy write trust-workload-seed -\n{args[1]}"
+            "policy write trust-zot-publisher -\n",
+            output,
         )
         for cluster in ("east", "west"):
             name = f"cert-{cluster}-docs"

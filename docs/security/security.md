@@ -127,6 +127,11 @@ credentials](../installation/trust-workload-secrets.md) from External
 Secrets Operator. Keep the bootstrap and recovery inputs for OpenBao and
 its supporting services independently available.
 
+Trust's [inventory policies](../installation/trust-workload-secrets.md#inventory-policies)
+use exact paths from the public declarations. Issue a five-minute batch
+token without the default policy for each check or seed. Keep checks
+read-only and limit seed value reads to declared derivation sources.
+
 The [Backup reader bootstrap](../installation/trust-workload-secrets.md#backup-eso-reader-access)
 uses a dedicated [JWT mount](https://openbao.org/docs/auth/jwt/) with reviewed
 public keys and issuer `https://10.10.0.15:6443`. Bind each role to the

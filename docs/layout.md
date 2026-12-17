@@ -158,14 +158,14 @@ It cannot establish whether a secret exists in either store.
 The [OpenBao declarations](../secrets/openbao/) mirror the `workload-kv`
 and `transit` mounts. For example, [Garage TLS](../secrets/openbao/workload-kv/backup/garage/tls.yaml)
 describes `workload-kv/backup/garage/tls`. Its `usedBy` list points to
-the publisher, reader grant and delivery template. These declarations are for
-comparison during migration. The existing provisioning workflows and
-access policies remain in effect.
+the publisher, reader grant and delivery template. Trust's workload bootstrap
+uses the declarations to build the [check and seed policies](installation/trust-workload-secrets.md#inventory-policies).
+The existing provisioning workflows still supply the values.
 
-The [Trust inventory helper](../scripts/trust_openbao_inventory.py) uses the
-[shared HTTPS client](../scripts/homelab/openbao.py) for live OpenBao requests.
-Trust handles YubiKey authorization, token policies and decisions about
-whether to create or recover an entry.
+The [shared inventory helper](../scripts/homelab/openbao_inventory.py) renders
+the policies and handles KV metadata and create-only writes through the
+[HTTPS client](../scripts/homelab/openbao.py). The [Trust commands](../scripts/trust_openbao_inventory.py)
+still handle YubiKey authorization and use Trust's JSON inventory during migration.
 
 Give each secret one owner. For a [wrapped identifier](security/yubikey.md#identifier-and-challenge-format),
 the validator checks for a verbatim match in KV, then removes

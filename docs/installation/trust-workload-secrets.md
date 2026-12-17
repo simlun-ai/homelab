@@ -13,6 +13,7 @@ With Trust running and OpenBao unsealed, run from the homelab checkout:
 ```sh
 make -C clusters/trust tofu-workload-plan
 make -C clusters/trust tofu-workload-apply
+make -C secrets validate
 make -C clusters/trust openbao-eso-preview
 make -C clusters/trust openbao-secrets-bootstrap
 ```
@@ -20,8 +21,27 @@ make -C clusters/trust openbao-secrets-bootstrap
 Expect the `external-secrets` namespace and Helm release in the plan.
 Bootstrap uses the existing wrapped OpenBao root credential to create or
 reconcile the mount, policies, and ESO roles. It leaves existing KV
-entries intact. The inventory commands use that credential to mint a
-five-minute token scoped to metadata reads and, for seeding, creation.
+entries intact.
+
+## Inventory policies
+
+The [workload bootstrap](../../clusters/trust/openbao/bootstrap.sh) replaces
+the two operator policies under their existing names. The [policy generator](../../scripts/homelab/openbao_inventory.py)
+uses the validated [OpenBao declarations](../../secrets/openbao/) across all
+clusters. Review declaration paths, provisioning methods and derivation
+sources before running bootstrap. The ESO preview covers Backup reader
+changes only.
+
+| Five-minute batch token policy | Exact permissions |
+| --- | --- |
+| `trust-workload-check` | Read [KV metadata](https://openbao.org/docs/api/secret/kv/kv-v2/#read-secret-metadata) and [Transit key information](https://openbao.org/docs/api/secret/transit/#read-key) for each declared entry. |
+| `trust-workload-seed` | Read metadata and create values for `generate` and `derive` entries. Read values only where a derivation names the entry as its source. |
+
+For Zot, seed can read the publisher password to derive the bcrypt verifier.
+It cannot read the verifier, update existing values or access Garage TLS
+or Transit. The separate Zot publisher, ESO reader and certificate publisher
+policies retain their own grants. Changes to the generated policies take
+effect when bootstrap runs. Offline validation does not check live grants.
 
 ## Backup ESO reader access
 
@@ -74,12 +94,12 @@ make -C clusters/trust openbao-secrets-seed
 make -C clusters/trust openbao-secrets-check
 ```
 
-The first check will report missing entries on a fresh mount. Seed
-creates missing `generate` entries with KV v2 check-and-set. Reruns keep
-existing entries. The inventory is in
-[`clusters/trust/openbao/inventory.json`](../../clusters/trust/openbao/inventory.json).
-Include a path, [declaration link](../layout.md#link-consumers-to-declarations),
-owner, consumers, strategy and recovery instruction for each entry.
+These Trust commands still process only the entries in
+[`clusters/trust/openbao/inventory.json`](../../clusters/trust/openbao/inventory.json)
+during migration. Each command uses a YubiKey touch to mint its scoped token
+without the default policy. The first check reports missing entries on a
+fresh mount. Seed uses [KV v2 check-and-set](https://openbao.org/docs/api/secret/kv/kv-v2/#createupdate-secret)
+with `cas=0` to create missing entries. Reruns keep existing entries.
 `operator-input` and `restore` entries report required
 action when missing. Deleted or destroyed KV versions report `recover`.
 The commands report statuses and exit nonzero when any entry needs action.
