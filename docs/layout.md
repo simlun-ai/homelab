@@ -162,6 +162,11 @@ the publisher, reader grant and delivery template. These declarations are for
 comparison during migration. The existing provisioning workflows and
 access policies remain in effect.
 
+The [Trust inventory helper](../scripts/trust_openbao_inventory.py) uses the
+[shared HTTPS client](../scripts/homelab/openbao.py) for live OpenBao requests.
+Trust handles YubiKey authorization, token policies and decisions about
+whether to create or recover an entry.
+
 Give each secret one owner. For a [wrapped identifier](security/yubikey.md#identifier-and-challenge-format),
 the validator checks for a verbatim match in KV, then removes
 `homelab/v1/` and the final `/rN` generation. It rejects the same path

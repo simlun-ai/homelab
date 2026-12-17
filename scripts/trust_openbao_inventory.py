@@ -7,50 +7,21 @@ import secrets as random
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable
-from contextlib import closing
-from http.client import HTTPException, HTTPSConnection
+from http.client import HTTPException
 from pathlib import Path
 from typing import cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trust_clients
 import trust_openbao  # noqa: E402
+from homelab import openbao
 
-HOST = "bao.k8s-aux.simlun.se"
 MOUNT = "workload-kv"
 INVENTORY = trust_clients.SCOPE / "openbao/inventory.json"
 # OpenBao declaration: secrets/openbao/workload-kv/trust/zot/publisher-password.yaml
 ZOT_PASSWORD = "trust/zot/publisher-password"
 # OpenBao declaration: secrets/openbao/workload-kv/trust/zot/publisher-verifier.yaml
 ZOT_VERIFIER = "trust/zot/publisher-verifier"
-Api = Callable[[str, str, dict[str, object] | None], object]
-
-
-class APIError(RuntimeError):
-    def __init__(self, status: int) -> None:
-        super().__init__(f"OpenBao request failed with HTTP {status}")
-        self.status = status
-
-
-def api(
-    token: str, method: str, path: str, payload: dict[str, object] | None
-) -> object:
-    body = None if payload is None else json.dumps(payload)
-    with closing(HTTPSConnection(HOST, timeout=10)) as connection:
-        connection.request(
-            method,
-            f"/v1/{path}",
-            body,
-            {"X-Vault-Token": token, "Content-Type": "application/json"},
-        )
-        response = connection.getresponse()
-        if response.status not in (200, 204):
-            raise APIError(response.status)
-        raw = response.read(65537)
-        if len(raw) > 65536:
-            raise ValueError("OpenBao response exceeded the limit")
-        return json.loads(raw) if raw else None
 
 
 def inventory(path: Path) -> dict[str, str]:
@@ -85,10 +56,10 @@ def inventory(path: Path) -> dict[str, str]:
     return result
 
 
-def state(request: Api, key: str) -> str:
+def state(client: openbao.Client, key: str) -> str:
     try:
-        result = request("GET", f"{MOUNT}/metadata/{key}", None)
-    except APIError as error:
+        result = client.request("GET", f"{MOUNT}/metadata/{key}")
+    except openbao.APIError as error:
         if error.status == 404:
             return "missing"
         raise
@@ -115,8 +86,8 @@ def state(request: Api, key: str) -> str:
     raise ValueError("Invalid OpenBao KV metadata")
 
 
-def zot_password(request: Api) -> str:
-    result = request("GET", f"{MOUNT}/data/{ZOT_PASSWORD}", None)
+def zot_password(client: openbao.Client) -> str:
+    result = client.request("GET", f"{MOUNT}/data/{ZOT_PASSWORD}")
     match result:
         case {"data": {"data": {"value": str() as password}}} if re.fullmatch(
             r"[A-Za-z0-9_-]{43}", password
@@ -126,13 +97,13 @@ def zot_password(request: Api) -> str:
             raise ValueError("Invalid Zot publisher password entry")
 
 
-def zot_verifier(request: Api) -> str:
+def zot_verifier(client: openbao.Client) -> str:
     htpasswd = shutil.which("htpasswd")
     if htpasswd is None:
         raise ValueError("Missing htpasswd; run make -C clusters/trust tools")
     verifier = subprocess.run(
         [htpasswd, "-niB", "-C", "12", "publisher"],
-        input=zot_password(request).encode("ascii") + b"\n",
+        input=zot_password(client).encode("ascii") + b"\n",
         capture_output=True,
         check=True,
         timeout=15,
@@ -142,20 +113,20 @@ def zot_verifier(request: Api) -> str:
     return verifier.decode("ascii") + "\n"
 
 
-def populate(request: Api, entries: dict[str, str], *, seed: bool) -> bool:
+def populate(client: openbao.Client, entries: dict[str, str], *, seed: bool) -> bool:
     ready = True
     for key, strategy in entries.items():
-        status = state(request, key)
+        status = state(client, key)
         if (
             status == "missing"
             and strategy == "zot-password"
-            and state(request, ZOT_VERIFIER) != "missing"
+            and state(client, ZOT_VERIFIER) != "missing"
         ):
             status = "recover"
         if (
             status == "missing"
             and strategy == "zot-htpasswd"
-            and state(request, ZOT_PASSWORD) != "present"
+            and state(client, ZOT_PASSWORD) != "present"
         ):
             status = "waiting-for-password"
         if (
@@ -164,12 +135,12 @@ def populate(request: Api, entries: dict[str, str], *, seed: bool) -> bool:
             and seed
         ):
             field, value = (
-                ("htpasswd", zot_verifier(request))
+                ("htpasswd", zot_verifier(client))
                 if strategy == "zot-htpasswd"
                 else ("value", random.token_urlsafe(32))
             )
             try:
-                request(
+                client.request(
                     "POST",
                     f"{MOUNT}/data/{key}",
                     {
@@ -178,9 +149,9 @@ def populate(request: Api, entries: dict[str, str], *, seed: bool) -> bool:
                     },
                 )
                 status = "created"
-            except APIError as error:
+            except openbao.APIError as error:
                 # Another seed invocation may have created it first.
-                if error.status not in (400, 403) or state(request, key) != "present":
+                if error.status not in (400, 403) or state(client, key) != "present":
                     raise
                 status = "present"
         if status == "missing" and strategy in ("operator-input", "restore"):
@@ -204,8 +175,7 @@ def operator_token(policy: str, **options: object) -> str:
         root = helpers.recover_bundle(
             unwrap, record=record, key_id=key_id, stderr=terminal
         )
-    result = api(
-        root.decode("ascii"),
+    result = openbao.Client(root.decode("ascii")).request(
         "POST",
         "auth/token/create",
         {
@@ -254,24 +224,12 @@ def main() -> int:
         if args.action == "zot-publisher":
             trust_openbao.secrets.require_pipe()
             token = operator_token("trust-zot-publisher")
-
-            def read_publisher(
-                method: str, path: str, payload: dict[str, object] | None
-            ) -> object:
-                return api(token, method, path, payload)
-
-            print(zot_password(read_publisher))
+            print(zot_password(openbao.Client(token)))
             return 0
         entries = inventory(INVENTORY)
-        token = operator_token(f"trust-workload-{args.action}")
-
-        def request(
-            method: str, path: str, payload: dict[str, object] | None
-        ) -> object:
-            return api(token, method, path, payload)
-
-        return 0 if populate(request, entries, seed=args.action == "seed") else 1
-    except APIError as error:
+        client = openbao.Client(operator_token(f"trust-workload-{args.action}"))
+        return 0 if populate(client, entries, seed=args.action == "seed") else 1
+    except openbao.APIError as error:
         print(str(error), file=sys.stderr)
     except (ValueError, subprocess.SubprocessError):
         print(

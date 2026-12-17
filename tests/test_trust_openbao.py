@@ -5,12 +5,13 @@ import json
 import os
 import sys
 import unittest
-from contextlib import nullcontext, redirect_stdout
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from subprocess import CompletedProcess
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import trust_openbao
 import trust_openbao_inventory
+from homelab import openbao
 
 
 class TrustOpenBaoTests(unittest.TestCase):
@@ -37,17 +38,16 @@ class TrustOpenBaoTests(unittest.TestCase):
             patch.object(helpers, "executable", return_value="homelab-unwrap"),
             patch.object(helpers, "hsm_progress_terminal", return_value=nullcontext(7)),
             patch.object(helpers, "recover_bundle", return_value=b"root-fixture"),
-            patch.object(
-                trust_openbao_inventory,
-                "api",
-                return_value={"auth": {"client_token": "ui-fixture"}},
-            ) as api,
+            patch.object(openbao, "Client") as client,
             redirect_stdout(output),
         ):
+            client.return_value.request.return_value = {
+                "auth": {"client_token": "ui-fixture"}
+            }
             self.assertEqual(trust_openbao_inventory.main(), 0)
         pipe.assert_called_once_with()
-        api.assert_called_once_with(
-            "root-fixture",
+        client.assert_called_once_with("root-fixture")
+        client.return_value.request.assert_called_once_with(
             "POST",
             "auth/token/create",
             {
@@ -60,6 +60,83 @@ class TrustOpenBaoTests(unittest.TestCase):
             },
         )
         self.assertEqual(output.getvalue(), "ui-fixture\n")
+
+    def test_seed_only_accepts_a_conflict_if_metadata_confirms_creation(self) -> None:
+        present = Mock(status=200)
+        present.read.return_value = (
+            b'{"data":{"current_version":1,"versions":'
+            b'{"1":{"destroyed":false,"deletion_time":""}}}}'
+        )
+        for status, reread, exit_code in (
+            (400, present, 0),
+            (403, present, 0),
+            (400, Mock(status=404), 1),
+            (403, Mock(status=404), 1),
+        ):
+            output, errors = io.StringIO(), io.StringIO()
+            with (
+                self.subTest(status=status, reread=reread.status),
+                patch.object(sys, "argv", ["trust_openbao_inventory.py", "seed"]),
+                patch.object(trust_openbao.secrets, "harden"),
+                patch.object(
+                    trust_openbao_inventory,
+                    "operator_token",
+                    return_value="fixture-token",
+                ) as token,
+                patch.object(
+                    trust_openbao_inventory,
+                    "inventory",
+                    return_value={"trust/demo": "generate"},
+                ),
+                patch.object(
+                    trust_openbao_inventory.random,
+                    "token_urlsafe",
+                    return_value="fixture-value",
+                ),
+                patch.object(openbao, "HTTPSConnection") as connect,
+                redirect_stdout(output),
+                redirect_stderr(errors),
+            ):
+                connection = connect.return_value
+                connection.getresponse.side_effect = [
+                    Mock(status=404),
+                    Mock(status=status),
+                    reread,
+                ]
+                self.assertEqual(trust_openbao_inventory.main(), exit_code)
+                token.assert_called_once_with("trust-workload-seed")
+                get, post, recheck = connection.request.call_args_list
+                self.assertEqual(
+                    get.args[:3], ("GET", "/v1/workload-kv/metadata/trust/demo", None)
+                )
+                self.assertEqual(recheck, get)
+                self.assertEqual(
+                    post.args[:2], ("POST", "/v1/workload-kv/data/trust/demo")
+                )
+                self.assertEqual(
+                    json.loads(post.args[2]),
+                    {"options": {"cas": 0}, "data": {"value": "fixture-value"}},
+                )
+                self.assertEqual(post.args[3]["X-Vault-Token"], "fixture-token")
+                self.assertEqual(
+                    output.getvalue(), "" if exit_code else "trust/demo: present\n"
+                )
+                self.assertEqual(
+                    errors.getvalue(),
+                    f"OpenBao request failed with HTTP {status}\n" if exit_code else "",
+                )
+
+    @patch("homelab.openbao.HTTPSConnection")
+    def test_denied_metadata_read_never_triggers_a_write(self, connect: Mock) -> None:
+        connection = connect.return_value
+        connection.getresponse.return_value.status = 403
+        with self.assertRaises(openbao.APIError) as caught:
+            trust_openbao_inventory.populate(
+                openbao.Client("fixture-token"), {"trust/demo": "generate"}, seed=True
+            )
+        self.assertEqual(caught.exception.status, 403)
+        connection.request.assert_called_once()
+        self.assertEqual(connection.request.call_args.args[0], "GET")
 
     def test_restart_is_a_cli_action(self) -> None:
         with (

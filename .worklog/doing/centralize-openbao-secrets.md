@@ -20,9 +20,11 @@ declarations. Existing workflows still provision the secrets. Garage
 deployment is paused. No live OpenBao changes have been made.
 
 Both [inventory views](../../docs/layout.md#public-secret-inventory) run
-the same offline checks as the `secrets-validate` Bake target. Next,
-extract the shared OpenBao HTTPS client and test it with mocked responses
-before migrating the generated and derived secrets in Phase 3.
+the same offline checks as the `secrets-validate` Bake target. Trust's
+inventory helper now uses the [shared HTTPS client](#shared-openbao-http-client).
+Next, share the inventory logic across clusters and scope the check and
+seed policies to the declared paths. Keep Trust's short-lived operator
+authorization.
 
 ## Plan
 
@@ -53,7 +55,7 @@ before migrating the generated and derived secrets in Phase 3.
 
 ### 3. Migrate generated and derived secrets
 
-- [ ] Extract the HTTPS request code from `scripts/trust_openbao_inventory.py` into `scripts/homelab/openbao.py`. Test JSON responses, timeouts, permission failures and concurrent creation with mocked HTTP responses.
+- [x] Extract the HTTPS request code from `scripts/trust_openbao_inventory.py` into `scripts/homelab/openbao.py`. Test JSON responses, timeouts, permission failures and concurrent creation with mocked HTTP responses.
 - [ ] Share inventory logic across clusters and retain Trust's short-lived operator authorization. Scope the check and seed policies to the paths and operations each command needs.
 - [ ] Implement `make -C secrets check` for live metadata and `make -C secrets seed` for eligible missing entries. Preserve Zot field names, password format, bcrypt settings and recovery safeguards.
 - [ ] Automate the [idempotency checks](#idempotency-guarantees) with disposable inputs. Assert zero generation, hashing and secret writes on a second seed. Compare stored values and version numbers across runs.
@@ -86,16 +88,16 @@ before migrating the generated and derived secrets in Phase 3.
 ## Shared OpenBao HTTP client
 
 Use OpenBao's HTTP API over verified HTTPS as the default for new Python
-automation. The planned client in `scripts/homelab/openbao.py` will use
+automation. The [shared client](../../scripts/homelab/openbao.py) uses
 Python's standard library (`http.client` and `json`) to talk directly to
 `https://bao.k8s-aux.simlun.se/v1/`. The operator can run inventory commands
 without installing the `bao` CLI or opening a Kubernetes admin session.
 
-Keep TLS verification, timeouts, response size limits and JSON handling
-in the shared client. Preserve HTTP status codes so the inventory can
-distinguish missing entries, denied access and possible write conflicts.
-Keep declaration validation, recovery decisions and Trust's YubiKey
-integration outside the client.
+The client verifies TLS, sets a ten-second socket timeout and limits JSON
+responses to 64 KiB. It preserves HTTP error codes without reading error
+bodies or retrying requests. The [Trust helper](../../scripts/trust_openbao_inventory.py)
+still handles YubiKey authorization, KV recovery decisions and checks for
+concurrent creation.
 
 For each live inventory command, use the existing Trust authorization flow.
 
@@ -282,6 +284,15 @@ lists showed all 21 wrapped records and four OpenBao declarations offline.
 With a broken reference in a disposable checkout, both views failed before
 printing any rows. All 23 inventory tests passed. Local
 `CI_MOCK_SWAP=1 make ci` passed all eleven targets, including 301 parent tests.
+
+Both GitHub Actions runs for `1883cf6` passed. At the shared client
+checkpoint, all 16 focused tests and `make -C secrets validate` passed.
+Mocked responses verified the TLS settings, timeout, response limit,
+JSON handling and HTTP errors. A denied metadata read stopped the seed
+before any write. After HTTP 400 or 403 on a create-only write, the seed
+accepted the result only when a second read confirmed a present entry.
+No live requests were made. Local `CI_MOCK_SWAP=1 make ci` passed all
+eleven targets, including 309 parent tests.
 
 ### Existing provisioning and recovery
 
