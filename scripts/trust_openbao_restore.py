@@ -415,12 +415,15 @@ export BAO_TOKEN
 fixture=$1
 shift
 bao token lookup "$@" >/dev/null
+# OpenBao declaration: secrets/openbao/workload-kv/trust/zot/publisher-password.yaml
 bao read "$@" workload-kv/data/trust/zot/publisher-password >/dev/null
+# OpenBao declaration: secrets/openbao/transit/talos-backup.yaml
 ciphertext=$(bao write "$@" -field=ciphertext transit/encrypt/talos-backup "plaintext=$fixture" key_version=1)
 case "$ciphertext" in
     vault:v1:*) ;;
     *) exit 1 ;;
 esac
+# OpenBao declaration: secrets/openbao/transit/talos-backup.yaml
 recovered=$(bao write "$@" -field=plaintext transit/decrypt/talos-backup "ciphertext=$ciphertext")
 test "$recovered" = "$fixture"
 """,

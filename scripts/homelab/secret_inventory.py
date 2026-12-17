@@ -15,6 +15,10 @@ from yaml.error import MarkedYAMLError
 from yaml.events import CollectionStartEvent, ScalarEvent
 from yaml.nodes import MappingNode, Node
 
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from homelab.secret_references import validate_links
+
 ROOT = Path(__file__).resolve().parents[2]
 PATH_PART = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]*")
 
@@ -321,7 +325,34 @@ def _ordered(entries: dict[str, Declaration]) -> dict[str, Declaration]:
         # bcrypt uses at most 72 bytes of the encoded password.
         if password.bytes > (36 if password.format == "hex" else 54):
             raise ValueError(f"{field} exceeds bcrypt's 72-byte limit")
+        if f"secrets/openbao/{key}.yaml" not in entries[source].used_by:
+            raise ValueError(
+                f"{field} must be listed in secrets/openbao/{source}.yaml usedBy"
+            )
     return ordered
+
+
+def _check_ownership(
+    wrapped: tuple[WrappedRecord, ...], entries: dict[str, Declaration]
+) -> None:
+    for record in wrapped:
+        # A new wrapping generation does not change the owner of the secret.
+        identity = record.key_id.removeprefix("homelab/v1/").rsplit("/", 1)[0]
+        # KV paths include the cluster. Transit key names are mount-wide.
+        scoped = identity.partition("/")[2]
+        candidates = [
+            f"workload-kv/{identity}",
+            identity,
+            f"workload-kv/{record.key_id}",
+        ]
+        if scoped.startswith("transit/"):
+            candidates.append(scoped)
+        for key in candidates:
+            if key in entries:
+                raise ValueError(
+                    f"secrets/manifest.json: {record.key_id} conflicts with "
+                    f"secrets/openbao/{key}.yaml; choose one owner"
+                )
 
 
 def load_inventory(root: Path = ROOT) -> Inventory:
@@ -351,7 +382,16 @@ def load_inventory(root: Path = ROOT) -> Inventory:
             raise ValueError(f"{path.relative_to(root)}: {exc}") from exc
     if not entries:
         raise ValueError("secrets/openbao: no declarations found")
-    return Inventory(wrapped, _ordered(entries))
+    _check_ownership(wrapped, entries)
+    ordered = _ordered(entries)
+    validate_links(
+        root,
+        {
+            f"secrets/openbao/{key}.yaml": entry.used_by
+            for key, entry in ordered.items()
+        },
+    )
+    return Inventory(wrapped, ordered)
 
 
 def main(root: Path = ROOT) -> int:

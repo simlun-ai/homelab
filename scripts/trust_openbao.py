@@ -20,6 +20,7 @@ import tofu_key  # noqa: E402
 import trust_certificates  # noqa: E402
 import trust_clients  # noqa: E402
 import trust_eso  # noqa: E402
+from homelab.secret_references import DECLARATION_COMMENT
 from homelab.talos import config
 
 secrets = trust_clients.secrets
@@ -428,8 +429,10 @@ def configure_auth(
     script: Path,
     *args: str,
 ) -> None:
+    # Keep repository links out of the policy documents in shell heredocs.
+    bootstrap = DECLARATION_COMMENT.sub("", script.read_text())
     subprocess.run(
-        [*command, "-i", "--", "sh", "-ec", script.read_text(), "bootstrap", *args],
+        [*command, "-i", "--", "sh", "-ec", bootstrap, "bootstrap", *args],
         input=token + b"\n",
         pass_fds=(fd,),
         check=True,

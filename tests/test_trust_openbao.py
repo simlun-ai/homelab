@@ -14,6 +14,18 @@ import trust_openbao_inventory
 
 
 class TrustOpenBaoTests(unittest.TestCase):
+    def test_bootstrap_preserves_policies_without_repository_links(self) -> None:
+        script = trust_openbao.trust_clients.SCOPE / "openbao/bootstrap.sh"
+        with patch.object(trust_openbao.subprocess, "run") as run:
+            trust_openbao.configure_auth(["kubectl"], 7, b"fixture", script)
+        command = run.call_args.args[0]
+        text = command[command.index("-ec") + 1]
+        self.assertNotIn("OpenBao declaration:", text)
+        self.assertIn(
+            'path "workload-kv/data/trust/zot/publisher-verifier" { capabilities = ["read"] }',
+            text,
+        )
+
     def test_ui_token_is_piped_with_root_policy_and_one_hour_expiry(self) -> None:
         helpers = trust_openbao.secrets
         output = io.StringIO()

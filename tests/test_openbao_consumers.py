@@ -10,6 +10,10 @@ from homelab.openbao_consumers import load_consumers
 CLUSTERS = Path(__file__).resolve().parents[1] / "clusters"
 
 
+def grant(path: str) -> dict[str, str]:
+    return {"path": path, "declaredIn": f"secrets/openbao/workload-kv/{path}.yaml"}
+
+
 class ConsumerTests(unittest.TestCase):
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
@@ -20,7 +24,7 @@ class ConsumerTests(unittest.TestCase):
         self.entry: dict[str, object] = {
             "namespace": "example",
             "name": "example-tls",
-            "read": ["pi/example/tls"],
+            "read": [grant("pi/example/tls")],
         }
 
     def test_backup_garage_reader(self) -> None:
@@ -38,7 +42,7 @@ class ConsumerTests(unittest.TestCase):
     def test_independent_readers_in_one_namespace(self) -> None:
         server = self.entry | {
             "name": "server",
-            "read": ["pi/example/api", "pi/example/rpc"],
+            "read": [grant("pi/example/api"), grant("pi/example/rpc")],
         }
         self.path.write_text(json.dumps({"consumers": [self.entry, server]}))
         readers = load_consumers(self.cluster)
@@ -59,11 +63,29 @@ class ConsumerTests(unittest.TestCase):
             "pi/%2e%2e",
             "pi/a\nb",
             'pi/a"b',
-            None,
         ):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 self.path.write_text(
-                    json.dumps({"consumers": [self.entry | {"read": [path]}]})
+                    json.dumps({"consumers": [self.entry | {"read": [grant(path)]}]})
+                )
+                load_consumers(self.cluster)
+
+    def test_require_the_matching_declaration_for_every_grant(self) -> None:
+        valid = grant("pi/example/tls")
+        for invalid in (
+            "pi/example/tls",
+            {"path": valid["path"]},
+            {"declaredIn": valid["declaredIn"]},
+            valid | {"path": None},
+            valid | {"declaredIn": None},
+            valid | {"extra": True},
+            valid | {"declaredIn": "secrets/openbao/workload-kv/pi/example/other.yaml"},
+            valid | {"declaredIn": "secrets/openbao/transit/talos-pi.yaml"},
+        ):
+            reads = [grant("pi/example/other"), invalid]
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.path.write_text(
+                    json.dumps({"consumers": [self.entry | {"read": reads}]})
                 )
                 load_consumers(self.cluster)
 
@@ -76,7 +98,7 @@ class ConsumerTests(unittest.TestCase):
             {"name": "a" * 57},
             {"read": list[str]()},
             {"read": "pi/key"},
-            {"read": ["pi/a", "pi/a"]},
+            {"read": [grant("pi/a"), grant("pi/a")]},
         ):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 self.path.write_text(json.dumps({"consumers": [self.entry | change]}))

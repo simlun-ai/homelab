@@ -2,6 +2,7 @@
   {
     "cluster": "backup",
     "service": "garage",
+    "declaredIn": "secrets/openbao/workload-kv/backup/garage/tls.yaml",
     "dnsNames": ["s3.k8s-aux.simlun.se"]
   }
 ]

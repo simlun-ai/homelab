@@ -21,6 +21,7 @@ Python dependencies, and pinned Trust CLI downloads during preparation.
 | `typecheck` | Pinned strict Pyright across all parent Python, targeting Python 3.13 on Linux and resolving the pinned HSM library source. |
 | `ansible-lint` | Pinned Ansible lint with the `safety` profile across UPS playbooks, tasks, role, and inventory. |
 | `helpers` | Offline hashed-wheel installation into `/opt/homelab-hsm`; `pip check`; parent unit/integration tests (including interactive Bash and Zsh sessions with disposable clients, native OpenSSL production-certificate trust checks with public test fixtures, Trust KMS envelope vectors, controlled-clock sessions and in-flight race cases) and component unit tests through `make -C support/hsm test`. |
+| `secrets-validate` | Runs [`make -C secrets validate`](../docs/layout.md#public-secret-inventory) offline. Checks the public inventory, ownership, dependencies, links in both directions and cluster read grants. |
 | `ups` | Pinned Ansible environment, exact tool-version checks, inventory parsing, and all playbook syntax checks through the UPS Makefile. |
 | `trust-render` | Verifies the committed Trust node bundle against its native patches. |
 | `backup-render` | Verifies the committed Backup node bundle against its native patches. |
@@ -35,10 +36,14 @@ build cache; nothing is loaded or published.
 
 Only the public code submodule is required. `.dockerignore` allowlists validation
 inputs and excludes private records, Git metadata, local environments, and offline
-wheelhouses except the pinned HSM bundles and parent YAML wheel. The helper
-stage checks the public inventory with [`make -C secrets validate`](../docs/layout.md#public-secret-inventory).
-It asserts that `secrets/wrapped` is absent. Tests use
-public disposable key material and temporary Git fixtures, without a YubiKey,
+wheelhouses except the pinned HSM bundles and parent YAML wheel.
+Both `helpers` and `secrets-validate` assert that `secrets/wrapped` is absent.
+For an isolated inventory check run `docker buildx bake secrets-validate`.
+The [source scan](../scripts/homelab/secret_references.py) and the Docker
+allowlist include consumer files independently of `usedBy` so CI can catch
+unlisted consumers. Keep the two in sync when adding source types.
+
+Tests use public disposable key material and temporary Git fixtures, without a YubiKey,
 SSH agent, or coordinator connections. Ansible is parsed and syntax checked;
 provisioning, hardware behavior, and deployment verification remain manual.
 

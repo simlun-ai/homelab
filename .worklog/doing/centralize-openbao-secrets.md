@@ -20,9 +20,9 @@ declarations. Existing workflows still provision the secrets. Garage
 deployment is paused. No live OpenBao changes have been made.
 
 The [offline validator](../../docs/layout.md#public-secret-inventory) checks
-the public manifest and YAML declarations, including the existence of
-`usedBy` files. Next, add the references back to the declarations and
-validate them in both directions. The dedicated Bake target is still pending.
+both directions of the declaration links, secret ownership and cluster
+read grants. Bake runs it as `secrets-validate`. Next, implement and test
+`make -C secrets list` and its verbose view.
 
 ## Plan
 
@@ -42,13 +42,14 @@ validate them in both directions. The dedicated Bake target is still pending.
 - [x] Add both missing Talos bootstrap references to the public wrapped manifest and test agreement with the existing helpers.
 - [x] Add one YAML declaration for each of the four existing OpenBao entries. Preserve the current writers during the comparison.
 - [x] Implement a shared strict loader and `make -C secrets validate`. Check paths, fields, method parameters, recovery combinations, derivation dependencies and cycles.
-- [ ] Add declaration references at existing uses of all four secrets. Update the strict JSON consumer loader and its tests while preserving the effective read grants.
-- [ ] Validate both directions of `usedBy` and check cluster read grants against the declared paths. Reject duplicate identities and conflicting declarations across the two stores.
+- [x] Add declaration references at existing uses of all four secrets. Update the strict JSON consumer loader and its tests while preserving the effective read grants.
+- [x] Validate both directions of `usedBy` and check cluster read grants against the declared paths. Reject duplicate identities and conflicting declarations across the two stores.
 - [ ] Implement `make -C secrets list` for both stores, including provisioning and recovery. Add `VERBOSE=1` for descriptions and consumer files.
 - [x] Test malformed declarations, duplicate fields, missing consumer files and invalid dependencies. Check that diagnostics identify the affected files without dumping values.
-- [ ] Test both list views, broken links in either direction and mismatched grants.
-- [ ] Add the `secrets-validate` Bake target to `ci` and `default`, its offline stage in `ci/Dockerfile` and the public inputs in `.dockerignore`. Document it in `ci/README.md`.
-- [ ] Verify the direct command, isolated Bake target and full `make ci` run. Prove the filtered build detects a consumer omitted from `usedBy` and excludes `secrets/wrapped/`.
+- [x] Test broken links in either direction, conflicting ownership and mismatched grants.
+- [ ] Test both list views.
+- [x] Add the `secrets-validate` Bake target to `ci` and `default`, its offline stage in `ci/Dockerfile` and the public inputs in `.dockerignore`. Document it in `ci/README.md`.
+- [x] Verify the direct command, isolated Bake target and full `make ci` run. Prove the filtered build detects a consumer omitted from `usedBy` and excludes `secrets/wrapped/`.
 
 ### 3. Migrate generated and derived secrets
 
@@ -121,7 +122,7 @@ printing secret values, hashes or tokens.
 | --- | --- | --- |
 | `make -C secrets list` | Browse wrapped records and OpenBao declarations side by side | No |
 | `make -C secrets list VERBOSE=1` | See descriptions and the repository files in `usedBy` where declared | No |
-| `make -C secrets validate` | Check schemas, dependencies and consumer file paths offline. Ownership and reverse links are planned. | No |
+| `make -C secrets validate` | Check schemas, dependencies, ownership, reader grants and consumer links in both directions offline. | No |
 | `make -C secrets check` | Compare declared OpenBao entries with live metadata, read-only | Yes |
 | `make -C secrets seed` | Create reviewed, missing generated or derived KV entries | Yes |
 
@@ -146,6 +147,7 @@ openbao   workload-kv/backup/garage/tls             certificate  reissue
   usedBy
     clusters/backup/openbao/consumers.json
     clusters/backup/helm/charts/garage/templates/tls.yaml
+    clusters/trust/tofu-workload/certificate-publishers.json
 
 $ make -C secrets validate
 PASS  21 wrapped records, 4 OpenBao declarations
@@ -256,6 +258,23 @@ declarations. Local `CI_MOCK_SWAP=1 make ci` passed, including 12 inventory
 tests. The network-disabled `helpers` stage ran the Make target with only
 the allowlisted inputs and confirmed that `secrets/wrapped/` was absent.
 
+Both GitHub Actions runs for `760c36b` passed. The reference checks passed
+`make -C secrets validate` and `docker buildx bake secrets-validate`. A
+disposable checkout included a mock private record. The filtered build
+excluded it and passed, then failed as expected when an unlisted Helm
+template referenced Garage TLS. The error named the template and the
+declaration missing its `usedBy` entry.
+
+The first full run caught a missing Trust workload lockfile in the Docker
+allowlist. With the public lockfiles included, `CI_MOCK_SWAP=1 make ci`
+passed all eleven targets, including 298 parent tests. The 54 focused
+tests also passed outside Docker.
+
+An offline comparison with `760c36b` found byte-for-byte identical
+OpenTofu workload inputs for Trust (40 files) and Backup (13 files).
+The Trust bootstrap script sent to the pod and the generated Backup
+reader policy were also identical. No live credentials were used.
+
 ### Existing provisioning and recovery
 
 | Logical OpenBao path | Current producer | Consumer and recovery |
@@ -328,8 +347,8 @@ must fit [bcrypt's 72-byte input limit](https://cheatsheetseries.owasp.org/cheat
 after encoding.
 
 The [Garage TLS declaration](../../secrets/openbao/workload-kv/backup/garage/tls.yaml)
-describes the existing certificate publisher and points to the Backup
-reader and delivery template.
+points to the Trust certificate publisher, Backup reader and delivery
+template.
 
 ```yaml
 description: Garage S3 endpoint TLS certificate
@@ -343,6 +362,7 @@ recovery:
 usedBy:
   - clusters/backup/openbao/consumers.json
   - clusters/backup/helm/charts/garage/templates/tls.yaml
+  - clusters/trust/tofu-workload/certificate-publishers.json
 ```
 
 Defer `operator-input` until a consumer needs it. Reject undeclared fields
@@ -354,8 +374,8 @@ OpenTofu inputs and state, command lines, logs and workstation files.
 List each consumer file once in the declaration's `usedBy`. At each use,
 point back to the declaration with its full repository-relative path.
 In YAML, Helm templates, Python, shell and Terraform, place the comment
-immediately above the reference. This example shows the proposed change
-to [`garage/templates/tls.yaml`](../../clusters/backup/helm/charts/garage/templates/tls.yaml).
+immediately above the reference, as in
+[`garage/templates/tls.yaml`](../../clusters/backup/helm/charts/garage/templates/tls.yaml).
 
 ```yaml
 dataFrom:
@@ -365,9 +385,8 @@ dataFrom:
 ```
 
 In JSON, use a `declaredIn` field beside the relevant reference. For
-[`consumers.json`](../../clusters/backup/openbao/consumers.json), the
-proposed shape pairs each read path with its own declaration so a reader
-can have several grants.
+[`consumers.json`](../../clusters/backup/openbao/consumers.json), pair
+each read path with its own declaration so a reader can have several grants.
 
 ```json
 {
@@ -400,14 +419,12 @@ from both directions independently.
 3. Exit nonzero on any mismatch. Report both paths and which reference
    needs correcting.
 
-In `docker-bake.hcl`, add `secrets-validate` to both `ci` and `default`.
-Inherit `_common` and set `no-cache-filter` for the matching check stage.
-In `ci/Dockerfile`, use `RUN --network=none make -C secrets validate`.
-Allowlist the public manifest, declarations, validation tooling and
-supported consumer source paths in `.dockerignore`. Include those paths
-independently of `usedBy` so an unlisted consumer also reaches the scan.
-Keep private records, historical archives and generated files out of the
-scan. Validation must work without a YubiKey, private checkout or live service.
+The `secrets-validate` target belongs to both `ci` and `default`. It
+inherits `_common` and disables caching for the network-disabled check
+stage. The Docker allowlist includes the public source paths independently
+of `usedBy`. The [scan](../../scripts/homelab/secret_references.py) excludes
+private records, historical archives and generated files. It checks explicit
+links at file level. It cannot infer unmarked uses in arbitrary code.
 
 Run `docker buildx bake secrets-validate` for isolated feedback. Both local
 development and GitHub Actions already use `make ci` for the full suite.

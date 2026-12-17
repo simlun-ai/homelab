@@ -50,11 +50,19 @@ def _label(value: object, field: str) -> str:
     return value
 
 
+def kv_declaration(path: str) -> str:
+    return f"secrets/openbao/workload-kv/{path}.yaml"
+
+
 def _reads(cluster: str, value: object) -> tuple[str, ...]:
     if not isinstance(value, list) or not value:
         raise ValueError("Expected a nonempty read list")
     paths: list[str] = []
-    for path in cast(list[object], value):
+    for grant in cast(list[object], value):
+        if not isinstance(grant, dict) or grant.keys() != {"path", "declaredIn"}:
+            raise ValueError("Each read grant must contain only path and declaredIn")
+        entry = cast(dict[str, object], grant)
+        path = entry["path"]
         if not isinstance(path, str) or not path.startswith(cluster + "/"):
             raise ValueError("Expected a path under the consuming cluster")
         if not all(
@@ -64,6 +72,10 @@ def _reads(cluster: str, value: object) -> tuple[str, ...]:
             raise ValueError("Expected a literal KV path")
         if path in paths:
             raise ValueError("Duplicate KV path in consumer grant")
+        if entry["declaredIn"] != kv_declaration(path):
+            raise ValueError(
+                f"read grant for {path} requires declaredIn {kv_declaration(path)}"
+            )
         paths.append(path)
     return tuple(paths)
 

@@ -28,6 +28,12 @@ CERTIFICATE = {
 }
 TRANSIT = {"method": "transit", "type": "aes256-gcm96"}
 PASSWORD = "workload-kv/pi/zot/password"
+VERIFIER = "workload-kv/pi/zot/htpasswd"  # sorts before password
+CONSUMER = "scripts/consumer.py"
+
+
+def marker(key: str) -> str:
+    return f"# OpenBao declaration: secrets/openbao/{key}.yaml\n"
 
 
 class SecretInventoryTests(unittest.TestCase):
@@ -35,7 +41,9 @@ class SecretInventoryTests(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.public = self.root / "secrets"
         self.public.mkdir()
-        (self.root / "consumer.py").touch()
+        self.consumer = self.root / CONSUMER
+        self.consumer.parent.mkdir()
+        self.consumer.write_text(marker(PASSWORD))
         self.manifest = self.public / "manifest.json"
         self.record = {
             "key_id": "homelab/v1/pi/talos/bootstrap/r1",
@@ -62,13 +70,21 @@ class SecretInventoryTests(unittest.TestCase):
             "description": "Test entry",
             "provision": provision,
             "recovery": {"method": recovery},
-            "usedBy": ["consumer.py"],
+            "usedBy": [CONSUMER],
             **changes,
         }
         path = self.public / "openbao" / (name + ".yaml")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(yaml.safe_dump(declaration))
         return path
+
+    def add_verifier(self, password: object = GENERATE) -> None:
+        self.write(
+            PASSWORD, password, usedBy=[CONSUMER, f"secrets/openbao/{VERIFIER}.yaml"]
+        )
+        verifier = self.write(VERIFIER, DERIVE, "rederive")
+        verifier.write_text(marker(PASSWORD) + verifier.read_text())
+        self.consumer.write_text(marker(PASSWORD) + marker(VERIFIER))
 
     def test_validate_repository(self) -> None:
         result = subprocess.run(
@@ -90,10 +106,11 @@ class SecretInventoryTests(unittest.TestCase):
         )
 
     def test_load_all_methods_and_sort_dependencies_before_consumers(self) -> None:
-        verifier = "workload-kv/pi/zot/htpasswd"  # sorts before password
-        self.write(verifier, DERIVE, "rederive")
+        self.add_verifier()
         self.write("workload-kv/pi/web/tls", CERTIFICATE, "reissue")
         self.write("transit/talos-pi", TRANSIT)
+        with self.consumer.open("a") as out:
+            out.write(marker("workload-kv/pi/web/tls") + marker("transit/talos-pi"))
         self.assertFalse((self.public / "wrapped").exists())
         loaded = inventory.load_inventory(self.root)
         self.assertEqual(loaded.wrapped[0].file, self.record["file"])
@@ -101,12 +118,12 @@ class SecretInventoryTests(unittest.TestCase):
         self.assertEqual(
             entries[PASSWORD].provision, inventory.Generate("base64url", 32)
         )
-        self.assertLess(list(entries).index(PASSWORD), list(entries).index(verifier))
+        self.assertLess(list(entries).index(PASSWORD), list(entries).index(VERIFIER))
         self.assertEqual(
-            entries[verifier].provision,
+            entries[VERIFIER].provision,
             inventory.Derive("htpasswd-bcrypt", "pi/zot/password", "publisher", 12),
         )
-        self.assertEqual(entries["workload-kv/pi/web/tls"].used_by, ("consumer.py",))
+        self.assertEqual(entries["workload-kv/pi/web/tls"].used_by, (CONSUMER,))
         self.assertEqual(entries["transit/talos-pi"].recovery, "snapshot")
 
     def test_bad_wrapped_records(self) -> None:
@@ -183,16 +200,16 @@ class SecretInventoryTests(unittest.TestCase):
         private = self.public / "wrapped"
         private.mkdir()
         (private / "record.json").touch()
-        (self.root / "alias.py").symlink_to(self.root / "consumer.py")
+        (self.root / "alias.py").symlink_to(self.consumer)
         for changes in (
             {"description": " "},
             {"value": "sensitive-fixture"},
             {"recovery": {"method": "snapshot", "extra": True}},
             {"recovery": "snapshot"},
             {"usedBy": list[str]()},
-            {"usedBy": "consumer.py"},
+            {"usedBy": CONSUMER},
             {"usedBy": [False]},
-            {"usedBy": ["consumer.py", "consumer.py"]},
+            {"usedBy": [CONSUMER, CONSUMER]},
             {"usedBy": ["missing.py"]},
             {"usedBy": ["alias.py"]},
             {"usedBy": ["/etc/hosts"]},
@@ -282,13 +299,127 @@ class SecretInventoryTests(unittest.TestCase):
                 inventory.load_inventory(self.root)
 
     def test_bcrypt_requires_a_generated_password_that_fits(self) -> None:
-        self.write("workload-kv/pi/zot/verifier", DERIVE, "rederive")
+        self.add_verifier()
         self.write(PASSWORD, CERTIFICATE, "reissue")
         with self.assertRaisesRegex(ValueError, "generated password"):
             inventory.load_inventory(self.root)
         for encoding, limit in (("hex", 36), ("base64url", 54)):
-            self.write(PASSWORD, GENERATE | {"format": encoding, "bytes": limit})
+            self.add_verifier(GENERATE | {"format": encoding, "bytes": limit})
             inventory.load_inventory(self.root)
-            self.write(PASSWORD, GENERATE | {"format": encoding, "bytes": limit + 1})
+            self.add_verifier(GENERATE | {"format": encoding, "bytes": limit + 1})
             with self.assertRaisesRegex(ValueError, "72-byte"):
                 inventory.load_inventory(self.root)
+
+    def test_reject_conflicting_wrapped_ownership_across_generations(self) -> None:
+        transit = "transit/talos-pi"
+        self.write(transit, TRANSIT)
+        self.consumer.write_text(marker(PASSWORD) + marker(transit))
+        for identity in ("pi/zot/password", PASSWORD, "pi/transit/talos-pi"):
+            self.records(self.record | {"key_id": f"homelab/v1/{identity}/r2"})
+            with (
+                self.subTest(identity=identity),
+                self.assertRaisesRegex(
+                    ValueError, "manifest.json.*secrets/openbao/.*yaml"
+                ),
+            ):
+                inventory.load_inventory(self.root)
+
+    def test_reject_a_wrapped_identifier_used_verbatim_as_a_kv_path(self) -> None:
+        self.write(f"workload-kv/{self.record['key_id']}", GENERATE)
+        with self.assertRaisesRegex(ValueError, "manifest.json.*conflicts"):
+            inventory.load_inventory(self.root)
+
+    def test_require_the_source_link_even_if_missing_on_both_sides(self) -> None:
+        self.write(VERIFIER, DERIVE, "rederive")
+        self.consumer.write_text(marker(PASSWORD) + marker(VERIFIER))
+        with self.assertRaisesRegex(ValueError, "htpasswd.yaml.*password.yaml.*usedBy"):
+            inventory.load_inventory(self.root)
+
+    def test_require_a_link_back_to_each_declaration(self) -> None:
+        self.consumer.write_text(f"# Unrelated: secrets/openbao/{PASSWORD}.yaml\n")
+        with self.assertRaisesRegex(ValueError, "consumer.py.*missing.*password.yaml"):
+            inventory.load_inventory(self.root)
+        self.consumer.write_text(marker("transit/missing"))
+        with self.assertRaisesRegex(
+            ValueError, "consumer.py.*no such.*transit/missing.yaml"
+        ):
+            inventory.load_inventory(self.root)
+        self.consumer.write_text(marker(PASSWORD) + marker(PASSWORD))
+        inventory.load_inventory(self.root)
+
+    def test_discover_unlisted_consumers_independently_of_used_by(self) -> None:
+        for name in (
+            "clusters/new/tofu-workload/app.tf",
+            "clusters/new/helm/templates/secret.yaml",
+            "scripts/other.sh",
+            "support/tools/config.json",
+        ):
+            with self.subTest(name=name):
+                path = self.root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(
+                    json.dumps(
+                        {"items": [{"declaredIn": f"secrets/openbao/{PASSWORD}.yaml"}]}
+                    )
+                    if name.endswith(".json")
+                    else "  " + marker(PASSWORD)
+                )
+                with self.assertRaisesRegex(
+                    ValueError, "password.yaml.*usedBy"
+                ) as error:
+                    inventory.load_inventory(self.root)
+                self.assertIn(name, str(error.exception))
+                path.unlink()
+
+    def test_malformed_markers_report_the_file_without_printing_values(self) -> None:
+        for name, content in (
+            ("bad.yaml", "# OpenBao declaration: sensitive-fixture"),
+            ("bad.json", '{"declaredIn":"sensitive-fixture"}'),
+            ("bad.json", '{"declaredIn":null}'),
+            ("bad.json", '{"declaredIn":"a","declaredIn":"b"}'),
+        ):
+            with self.subTest(content=content):
+                path = self.consumer.with_name(name)
+                path.write_text(content)
+                with self.assertRaisesRegex(ValueError, name) as error:
+                    inventory.load_inventory(self.root)
+                self.assertNotIn("sensitive-fixture", str(error.exception))
+                path.unlink()
+
+    def test_check_json_links_and_grants_together(self) -> None:
+        name = "clusters/pi/openbao/consumers.json"
+        path = self.root / name
+        path.parent.mkdir(parents=True)
+        self.write(PASSWORD, GENERATE, usedBy=[CONSUMER, name])
+        grant = {
+            "path": "pi/zot/password",
+            "declaredIn": f"secrets/openbao/{PASSWORD}.yaml",
+        }
+        entry = {"namespace": "zot", "name": "zot", "read": [grant]}
+        path.write_text(json.dumps({"consumers": [entry]}))
+        inventory.load_inventory(self.root)
+        grant["path"] = "pi/zot/other"
+        path.write_text(json.dumps({"consumers": [entry]}))
+        with self.assertRaisesRegex(
+            ValueError, "consumers.json.*declaredIn.*other.yaml"
+        ):
+            inventory.load_inventory(self.root)
+        path.write_text('{"consumers":[]}')
+        with self.assertRaisesRegex(
+            ValueError, "consumers.json.*missing declaredIn.*password.yaml"
+        ):
+            inventory.load_inventory(self.root)
+
+    def test_exclude_archives_private_and_generated_files(self) -> None:
+        for name in (
+            ".worklog/done/archive.py",
+            "docs/experiments/example.sh",
+            "secrets/wrapped/record.json",
+            "clusters/pi/talos/rendered/node.yaml",
+            "clusters/pi/tofu/.terraform/provider.json",
+            "clusters/pi/tofu/readers.generated.json",
+        ):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(marker("transit/nonexistent"))
+        inventory.load_inventory(self.root)

@@ -176,7 +176,8 @@ once the Garage Ingress is deployed.
 ## Publish the Garage certificate
 
 Register each service in the [publisher inventory](../../clusters/trust/tofu-workload/certificate-publishers.json)
-with a cluster, service and list of DNS names. All names in an entry share a
+with a cluster, service, list of DNS names and a [`declaredIn` link](../layout.md#link-consumers-to-declarations)
+to the certificate declaration. All names in an entry share a
 certificate. The same inventory drives OpenTofu, OpenBao bootstrap and the
 Trust smoke checks. Each entry gets its own namespace and role named
 `cert-<cluster>-<service>` and writes only to `workload-kv/<cluster>/<service>/tls`.

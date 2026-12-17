@@ -13,7 +13,9 @@ and push the ARM64 adapter to Trust's Zot registry and record its digest.
 In `clusters/trust/tofu-workload/talos-kms.json`, set `image` to
 `registry.k8s-aux.simlun.se/homelab/talos-kms@sha256:...` using that digest. In
 `clusters.backup.nodes`, add the first Backup node's actual Talos hardware
-UUID as the key and its static early-boot IP as the value. Commit those
+UUID as the key and its static early-boot IP as the value. Point
+`clusters.backup.declaredIn` to the [Transit declaration](../../secrets/openbao/transit/talos-backup.yaml)
+and verify the links with `make -C secrets validate`. Commit those
 non-secret settings as part of the deployment. An empty node map leaves
 that cluster undeployed.
 

@@ -2,6 +2,7 @@
   "secrets": [
     {
       "path": "trust/zot/publisher-password",
+      "declaredIn": "secrets/openbao/workload-kv/trust/zot/publisher-password.yaml",
       "owner": "Trust operator",
       "consumers": [
         "Zot image publishers"
@@ -11,6 +12,7 @@
     },
     {
       "path": "trust/zot/publisher-verifier",
+      "declaredIn": "secrets/openbao/workload-kv/trust/zot/publisher-verifier.yaml",
       "owner": "Trust operator",
       "consumers": [
         "Zot via External Secrets Operator"

@@ -20,7 +20,9 @@ import trust_openbao  # noqa: E402
 HOST = "bao.k8s-aux.simlun.se"
 MOUNT = "workload-kv"
 INVENTORY = trust_clients.SCOPE / "openbao/inventory.json"
+# OpenBao declaration: secrets/openbao/workload-kv/trust/zot/publisher-password.yaml
 ZOT_PASSWORD = "trust/zot/publisher-password"
+# OpenBao declaration: secrets/openbao/workload-kv/trust/zot/publisher-verifier.yaml
 ZOT_VERIFIER = "trust/zot/publisher-verifier"
 Api = Callable[[str, str, dict[str, object] | None], object]
 

@@ -19,13 +19,16 @@ EOF
 bao policy write trust-workload-seed - <<'EOF'
 path "workload-kv/metadata/trust/*" { capabilities = ["read"] }
 path "workload-kv/data/trust/*" { capabilities = ["create"] }
+# OpenBao declaration: secrets/openbao/workload-kv/trust/zot/publisher-password.yaml
 path "workload-kv/data/trust/zot/publisher-password" { capabilities = ["create", "read"] }
 EOF
 bao policy write trust-zot-publisher - <<'EOF'
+# OpenBao declaration: secrets/openbao/workload-kv/trust/zot/publisher-password.yaml
 path "workload-kv/data/trust/zot/publisher-password" { capabilities = ["read"] }
 EOF
 bao policy write trust-eso-zot - <<'EOF'
 path "sys/mounts/workload-kv" { capabilities = ["read"] }
+# OpenBao declaration: secrets/openbao/workload-kv/trust/zot/publisher-verifier.yaml
 path "workload-kv/data/trust/zot/publisher-verifier" { capabilities = ["read"] }
 EOF
 if ! bao auth list -format=json | grep -q '"trust-eso/":'; then

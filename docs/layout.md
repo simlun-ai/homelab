@@ -140,16 +140,47 @@ make -C secrets validate
 
 The [loader](../scripts/homelab/secret_inventory.py) checks wrapped record
 identifiers and filenames, declaration paths, provisioning and recovery
-methods, derivation dependencies and the existence of files in `usedBy`.
+methods, derivation dependencies, ownership, reader grants and both
+directions of the links described below.
 It runs offline without a YubiKey or the private records checkout.
 It cannot establish whether a secret exists in either store.
 
 The [OpenBao declarations](../secrets/openbao/) mirror the `workload-kv`
 and `transit` mounts. For example, [Garage TLS](../secrets/openbao/workload-kv/backup/garage/tls.yaml)
 describes `workload-kv/backup/garage/tls`. Its `usedBy` list points to
-the reader grant and delivery template. These declarations are for
+the publisher, reader grant and delivery template. These declarations are for
 comparison during migration. The existing provisioning workflows and
 access policies remain in effect.
+
+Give each secret one owner. For a [wrapped identifier](security/yubikey.md#identifier-and-challenge-format),
+the validator checks for a verbatim match in KV, then removes
+`homelab/v1/` and the final `/rN` generation. It rejects the same path
+in OpenBao, with or without the `workload-kv/` prefix.
+A wrapped `<scope>/transit/<key>` also conflicts with the
+mount-wide `transit/<key>`. This compares names only. It cannot detect
+identical values stored under unrelated names.
+
+#### Link consumers to declarations
+
+List each file that uses the secret once in `usedBy`, relative to the
+repository root. Include the current producer configuration and any
+declaration that derives a value from the secret. In the consumer, put
+a standalone comment immediately above each use, as in the
+[Garage ExternalSecret](../clusters/backup/helm/charts/garage/templates/tls.yaml).
+
+```yaml
+# OpenBao declaration: secrets/openbao/workload-kv/backup/garage/tls.yaml
+key: backup/garage/tls
+```
+
+In JSON, add `declaredIn` alongside the reference. The [validator](../scripts/homelab/secret_references.py)
+scans public Python, shell, Terraform, Helm, YAML and JSON sources under
+`clusters/`, `scripts/` and `support/`, plus the declarations themselves.
+It checks file-level links, including references missing from `usedBy`.
+It cannot infer an unmarked use in arbitrary code. OpenTofu staging
+removes the reserved comment lines from Helm YAML and templates and
+omits `declaredIn` from KMS values so the links leave release inputs unchanged.
+Trust also removes these lines before sending bootstrap policies to OpenBao.
 
 ### OpenBao consumer inventory
 
@@ -157,8 +188,19 @@ Each consuming cluster owns `clusters/<cluster>/openbao/consumers.json`.
 [Backup's inventory](../clusters/backup/openbao/consumers.json) sits beside
 its public JWT issuer record. The [shared loader](../scripts/homelab/openbao_consumers.py)
 takes the cluster name from the directory. Each entry supplies a namespace,
-a cluster-unique name and a nonempty `read` list of literal KV keys under
-that cluster's prefix. Keep secret values out of the inventory.
+a cluster-unique name and a nonempty `read` list. Pair each literal KV
+path under the cluster's prefix with its exact declaration.
+
+```json
+{
+  "path": "backup/garage/tls",
+  "declaredIn": "secrets/openbao/workload-kv/backup/garage/tls.yaml"
+}
+```
+
+Only `path` determines the read grant. The loader rejects mismatched
+links. Neither `declaredIn` nor `usedBy` grants access. Keep secret
+values out of the inventory.
 
 The name identifies both the OpenBao role and namespaced SecretStore.
 The service account adds `-reader` to that name. The JWT mount is

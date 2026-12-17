@@ -110,6 +110,10 @@ class TofuTests(unittest.TestCase):
                 )
             self.assertTrue((work / "garage/Chart.yaml").is_file())
             self.assertTrue((work / "garage/templates/tls.yaml").is_file())
+            tls = (work / "garage/templates/tls.yaml").read_text()
+            self.assertNotIn("OpenBao declaration:", tls)
+            self.assertIn("key: backup/garage/tls", tls)
+            self.assertIn("# Read both halves", tls)
             self.assertTrue((work / "openbao-readers/Chart.yaml").is_file())
             self.assertTrue((work / "openbao-readers/templates/readers.yaml").is_file())
             self.assertEqual(
@@ -127,13 +131,40 @@ class TofuTests(unittest.TestCase):
             self.assertFalse((work / "external-secrets.tf").exists())
             self.assertFalse((work / "certificate-publishers.generated.json").exists())
 
+    def test_trust_declaration_references_stay_out_of_helm_values(self) -> None:
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            tofu_roots.stage_inputs(StateScope("trust", "workload"), work)
+            values = (work / "zot-values.yaml").read_text()
+            self.assertNotIn("OpenBao declaration:", values)
+            self.assertIn("key: trust/zot/publisher-verifier", values)
+            kms = json.loads((work / "talos-kms.json").read_text())
+            self.assertEqual(
+                set(kms["clusters"]["backup"]), {"hostname", "serviceIP", "nodes"}
+            )
+            publisher = json.loads(
+                (work / "certificate-publishers.generated.json").read_text()
+            )
+            self.assertEqual(
+                set(publisher["cert-backup-garage"]), {"remoteKey", "dnsNames"}
+            )
+
     def test_readers_group_by_namespace_across_clusters(self) -> None:
         with TemporaryDirectory() as directory:
             work = Path(directory)
             cluster = work / "lab-east"
             (cluster / "openbao").mkdir(parents=True)
             entries = [
-                {"namespace": ns, "name": name, "read": [f"lab-east/{ns}/{name}"]}
+                {
+                    "namespace": ns,
+                    "name": name,
+                    "read": [
+                        {
+                            "path": f"lab-east/{ns}/{name}",
+                            "declaredIn": f"secrets/openbao/workload-kv/lab-east/{ns}/{name}.yaml",
+                        }
+                    ],
+                }
                 for ns, name in (("app", "tls"), ("app", "rpc"), ("other", "api"))
             ]
             (cluster / "openbao/consumers.json").write_text(

@@ -27,6 +27,8 @@ five-minute token scoped to metadata reads and, for seeding, creation.
 
 Use the reviewed [public issuer record](../../clusters/backup/openbao/jwt-issuer.json)
 and [consumer inventory](../../clusters/backup/openbao/consumers.json).
+Pair each `read` path with its [declaration](../layout.md#openbao-consumer-inventory),
+list the inventory in `usedBy` and run `make -C secrets validate` before preview.
 From the operator workstation at the repository root, run
 `make -C clusters/trust openbao-eso-preview`. Touch the YubiKey for Trust
 and the OpenBao bootstrap credential. Preview reads the live auth and ACL
@@ -53,9 +55,11 @@ Verify login and effective permissions separately when Backup ESO is deployed.
 - After rebuilding Backup, verify the issuer and public keys against the
   replacement cluster before re-enrolling. Remove obsolete keys promptly.
   After restoring Trust, preview and reconcile against current Git.
-- To revoke a grant, remove the consumer from the inventory. Keep an
-  explicit empty `consumers` list when removing the final reader. Preview
-  and bootstrap to delete the role and its marked policy. The mount and
+- To revoke a grant, remove the consumer from the inventory. Remove the
+  inventory from the declaration's `usedBy` once the last grant for that
+  path is gone. Keep an explicit empty `consumers` list when removing
+  the final reader. Preview and bootstrap to delete the role and its
+  marked policy. The mount and
   KV entry remain. Remove the local Secret and workload references separately.
   Rotate exposed credentials if needed.
 - The bootstrap checks the mount description, policy ownership comment
@@ -74,8 +78,9 @@ The first check will report missing entries on a fresh mount. Seed
 creates missing `generate` entries with KV v2 check-and-set. Reruns keep
 existing entries. The inventory is in
 [`clusters/trust/openbao/inventory.json`](../../clusters/trust/openbao/inventory.json).
-Add an entry with a path, owner, consumers, strategy, and recovery
-instruction. `operator-input` and `restore` entries report required
+Include a path, [declaration link](../layout.md#link-consumers-to-declarations),
+owner, consumers, strategy and recovery instruction for each entry.
+`operator-input` and `restore` entries report required
 action when missing. Deleted or destroyed KV versions report `recover`.
 The commands report statuses and exit nonzero when any entry needs action.
 

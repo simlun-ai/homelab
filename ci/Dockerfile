@@ -15,6 +15,13 @@ COPY --link support/hsm/wheels/ ./support/hsm/wheels/
 COPY --link tools/homelab-hsm/homelab_secrets/ ./tools/homelab-hsm/homelab_secrets/
 RUN --network=none make -C support/hsm tools
 
+FROM helper-tools AS secrets-validate
+COPY --link scripts/ ./scripts/
+COPY --link clusters/ ./clusters/
+COPY --link support/ ./support/
+COPY --link secrets/ ./secrets/
+RUN --network=none test ! -e secrets/wrapped && make -C secrets validate
+
 FROM helper-tools AS kms-rehearsal-tools
 COPY --link support/hsm/kms-rehearsal-requirements.txt ./support/hsm/
 RUN --mount=type=cache,id=homelab-ci-kms-rehearsal-pip,target=/root/.cache/pip,sharing=locked \
@@ -24,12 +31,11 @@ FROM kms-rehearsal-tools AS helpers
 RUN --mount=type=cache,id=homelab-ci-apt-packages,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,id=homelab-ci-apt-lists,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends zsh
-COPY --link support/hsm/kms_tls_rehearsal.py support/hsm/kms_tls_listener_rehearsal.py ./support/hsm/
+COPY --link support/ ./support/
 COPY --link scripts/ ./scripts/
 COPY --link tests/ ./tests/
 COPY --link clusters/ ./clusters/
-COPY --link secrets/manifest.json secrets/Makefile ./secrets/
-COPY --link secrets/openbao/ ./secrets/openbao/
+COPY --link secrets/ ./secrets/
 COPY --link tools/homelab-hsm/homelab_secrets/scripts/ ./tools/homelab-hsm/homelab_secrets/scripts/
 COPY --link tools/homelab-hsm/homelab_secrets/tests/ ./tools/homelab-hsm/homelab_secrets/tests/
 ARG CI_MOCK_SWAP=0
