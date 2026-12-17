@@ -13,14 +13,15 @@ and RPC secrets, S3 credentials and Garage deployment belong to the
 
 ## Status and next step
 
-Phase 1 is ready for review. The inventory below describes the repository
-at `73292c2` on [Backup PR #95](https://github.com/simlun-ai/homelab/pull/95).
-Garage deployment is paused. No live OpenBao changes have been made.
+Phase 2 is underway on [draft PR #97](https://github.com/simlun-ai/homelab/pull/97),
+stacked on [Backup PR #95](https://github.com/simlun-ai/homelab/pull/95).
+The public inventory now covers 21 wrapped records and four OpenBao
+declarations. Existing workflows still provision the secrets. Garage
+deployment is paused. No live OpenBao changes have been made.
 
-Keep this worklog in `.worklog/doing/` on `codex/centralize-openbao-secrets`.
-After the first approved push, open a draft PR against `codex/verify-backup-kms-recovery`.
-Start implementation with the offline inventory and validation. Compare
-the resulting inventory with the existing inputs before switching any writers.
+Next, implement the strict offline loader and `make -C secrets validate`.
+Consumer references back to the declarations and the dedicated Bake
+target are still pending.
 
 ## Plan
 
@@ -33,12 +34,12 @@ the resulting inventory with the existing inputs before switching any writers.
 - [x] Specify [bidirectional references](#bidirectional-references) and how [Bake will validate them](#offline-validation-in-bake).
 - [x] Choose the [shared OpenBao HTTP client](#shared-openbao-http-client) and define its scope and authentication flow.
 - [x] Specify the [operator experience](#operator-experience) and [idempotency guarantees](#idempotency-guarantees).
-- [ ] Link the stacked draft PR here after the first approved push.
+- [x] Link the stacked draft PR here after the first approved push.
 
 ### 2. Build the offline inventory
 
-- [ ] Add both missing Talos bootstrap references to the public wrapped manifest and test agreement with the existing helpers.
-- [ ] Add one YAML declaration for each of the four existing OpenBao entries. Preserve the current writers during the comparison.
+- [x] Add both missing Talos bootstrap references to the public wrapped manifest and test agreement with the existing helpers.
+- [x] Add one YAML declaration for each of the four existing OpenBao entries. Preserve the current writers during the comparison.
 - [ ] Implement a shared strict loader and `make -C secrets validate`. Check paths, fields, method parameters, recovery combinations, derivation dependencies and cycles.
 - [ ] Add declaration references at existing uses of all four secrets. Update the strict JSON consumer loader and its tests while preserving the effective read grants.
 - [ ] Validate both directions of `usedBy` and check cluster read grants against the declared paths. Reject duplicate identities and conflicting declarations across the two stores.
@@ -147,7 +148,6 @@ $ make -C secrets validate
 PASS  21 wrapped records, 4 OpenBao declarations
 ```
 
-The counts assume the two missing bootstrap references have been added.
 On failure, `validate` identifies the file, offending field and suggested
 correction, then exits nonzero. Fix the declaration before proceeding.
 
@@ -229,11 +229,25 @@ It did not read private record contents or enumerate live OpenBao values.
 | `main` at `8e74e00` | 16 | 18 |
 | Backup PR #95 at `73292c2` | 19 | 21 |
 
-Both pins contain two records missing from the [public manifest](../../secrets/manifest.json),
-`trust-talos-bootstrap.json` and `backup-talos-bootstrap.json`. Every listed
-filename exists at its corresponding pin. Use the existing
-`homelab/v1/<cluster>/talos/bootstrap/r1` identifiers and `golden-1` when
-adding these references. No new wrapping or private submodule update is needed.
+Both audited revisions omitted `trust-talos-bootstrap.json` and
+`backup-talos-bootstrap.json` from their manifests. Phase 2 added both to
+the [public manifest](../../secrets/manifest.json) using the existing
+`homelab/v1/<cluster>/talos/bootstrap/r1` identifiers and `golden-1`.
+The original 19 entries and private submodule pin are unchanged.
+
+### Offline verification
+
+Both GitHub Actions runs for the plan at `7a19113` passed. For the first
+Phase 2 checkpoint, local `CI_MOCK_SWAP=1 make ci` passed, including the
+new test comparing every registered Talos client with the manifest.
+Separate offline checks parsed all four declarations and confirmed each
+`usedBy` file exists. With disposable inputs and mocked calls, the Zot
+seed matched the password length, encoding, bcrypt settings and ESO field.
+Garage matched the issuer, DNS names, publisher path, grant and delivery
+template. The Backup KMS registration, simulated Transit bootstrap and
+restore checks agreed on the key name and type.
+
+### Existing provisioning and recovery
 
 | Logical OpenBao path | Current producer | Consumer and recovery |
 | --- | --- | --- |
@@ -298,9 +312,9 @@ detect two different names holding identical secret bytes.
 | `certificate` | `issuer`, `dnsNames` | `reissue` |
 | `transit` | `type` | `snapshot` |
 
-For example, the proposed `secrets/openbao/workload-kv/backup/garage/tls.yaml`
-uses the existing certificate publisher and points to the Backup reader and
-delivery template.
+The [Garage TLS declaration](../../secrets/openbao/workload-kv/backup/garage/tls.yaml)
+describes the existing certificate publisher and points to the Backup
+reader and delivery template.
 
 ```yaml
 description: Garage S3 endpoint TLS certificate

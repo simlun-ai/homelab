@@ -14,6 +14,7 @@ from cryptography.exceptions import InvalidTag
 from homelab_secrets import wrapping
 from homelab_secrets.cli import FAKE_ROOT, fake_responder
 
+import cluster_clients
 import trust_zfs_key
 import zfs_key
 from homelab import coordinator_password as passwords
@@ -78,6 +79,19 @@ class WrappedSecretsIntegrationTests(unittest.TestCase):
                         ),
                         plaintext,
                     )
+
+    def test_talos_bootstrap_records_match_registered_clients(self) -> None:
+        for cluster, profile in cluster_clients.PROFILES.items():
+            with self.subTest(cluster=cluster):
+                record = profile.record.relative_to(cluster_clients.ROOT / "secrets")
+                self.assertIn(
+                    {
+                        "key_id": profile.key_id,
+                        "root_key": cluster_clients.bootstrap.ROOT_KEY,
+                        "file": str(record),
+                    },
+                    self.manifest,
+                )
 
     def test_zfs_key_contexts_match_manifest_and_preserve_trust(self) -> None:
         trust = zfs_key.key_for("trust")

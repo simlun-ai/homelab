@@ -33,7 +33,8 @@ Keep details in their owning document and link from other documents. The recover
 | `/ci/`, `/docker-bake.hcl`, `/.github/workflows/ci.yml` | Container-based validation; [CI instructions](../ci/README.md). |
 | `/docs/` | Documents listed above. |
 | `/docs/installation/` | Installation plan and `NN-<headline>.md` runbooks; grow implementation as each step is tried. |
-| `/secrets/manifest.json` | Public credential catalogue; no secrets or checksums. |
+| `/secrets/manifest.json` | Public catalogue of directly wrapped records. Contains only key identifiers, wrapping root names and relative filenames. |
+| [`/secrets/openbao/`](../secrets/openbao/) | Public OpenBao declarations. Each `<mount>/<path>.yaml` describes provisioning, recovery and consumer files without storing secret values. |
 | `/tools/homelab-hsm/` | `homelab-hsm` code submodule: shared Python library/CLI, dependency pins, bundles, and tests. |
 | `/secrets/wrapped/` | Private `homelab-secrets` Git submodule containing authenticated encrypted records only; [storage policy](security/encrypted-record-storage.md). |
 | `/clusters/{trust,backup,pi,metal}/` | Independent cluster configuration and operational pins. |
@@ -124,6 +125,13 @@ is selected by default.
 [Backup workload setup](installation/03-backup.md#prepare-the-backup-workload-root)
 
 ### OpenBao consumer inventory
+
+The [OpenBao declarations](../secrets/openbao/) mirror the `workload-kv`
+and `transit` mounts. For example, [Garage TLS](../secrets/openbao/workload-kv/backup/garage/tls.yaml)
+describes `workload-kv/backup/garage/tls`. Its `usedBy` list points to
+the reader grant and delivery template. These declarations are for
+comparison during migration. The existing provisioning workflows and
+access policies remain in effect.
 
 Each consuming cluster owns `clusters/<cluster>/openbao/consumers.json`.
 [Backup's inventory](../clusters/backup/openbao/consumers.json) sits beside
