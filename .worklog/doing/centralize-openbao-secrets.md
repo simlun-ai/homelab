@@ -13,17 +13,17 @@ and RPC secrets, S3 credentials and Garage deployment belong to the
 
 ## Status and next step
 
-The offline inventory is implemented on [draft PR #97](https://github.com/simlun-ai/homelab/pull/97),
+The central inventory is implemented on [draft PR #97](https://github.com/simlun-ai/homelab/pull/97),
 stacked on [Backup PR #95](https://github.com/simlun-ai/homelab/pull/95).
 The public inventory now covers 21 wrapped records and four OpenBao
 declarations. Existing workflows still provision the secrets. Garage
 deployment is paused. No live OpenBao changes have been made.
 
-Trust's bootstrap now generates [exact operator policies](../../docs/installation/trust-workload-secrets.md#inventory-policies)
-from the public declarations. These policies have only been exercised on
-a disposable server. Review and apply them separately before live checks.
-Next, implement the proposed `make -C secrets check` and `make -C secrets seed`
-commands using the shared inventory helpers and Trust's short-lived tokens.
+Trust's bootstrap generates [exact operator policies](../../docs/installation/trust-workload-secrets.md#inventory-policies)
+from the public declarations. The central `check` and `seed` commands have
+passed disposable OpenBao tests. Next, review the policy changes before
+applying them on Trust. Verify live metadata and a repeat seed with
+unchanged versions before retiring Trust's JSON inventory and commands.
 
 ## Plan
 
@@ -56,9 +56,9 @@ commands using the shared inventory helpers and Trust's short-lived tokens.
 
 - [x] Extract the HTTPS request code from `scripts/trust_openbao_inventory.py` into `scripts/homelab/openbao.py`. Test JSON responses, timeouts, permission failures and concurrent creation with mocked HTTP responses.
 - [x] Share inventory logic across clusters and retain Trust's short-lived operator authorization. Scope the check and seed policies to the paths and operations each command needs.
-- [ ] Implement `make -C secrets check` for live metadata and `make -C secrets seed` for eligible missing entries. Preserve Zot field names, password format, bcrypt settings and recovery safeguards.
-- [ ] Automate the [idempotency checks](#idempotency-guarantees) with disposable inputs. Assert zero generation, hashing and secret writes on a second seed. Compare stored values and version numbers across runs.
-- [ ] Test interrupted and concurrent seeds, partial loss, deleted or destroyed versions, missing metadata and failed reads. Check exit codes, suggested actions and that output never includes test secrets or tokens.
+- [x] Implement `make -C secrets check` for live metadata and `make -C secrets seed` for eligible missing entries. Preserve Zot field names, password format, bcrypt settings and recovery safeguards.
+- [x] Automate the [idempotency checks](#idempotency-guarantees) with disposable inputs. Assert zero generation, hashing and secret writes on a second seed. Compare stored values and version numbers across runs.
+- [x] Test interrupted and concurrent seeds, partial loss, deleted or destroyed versions, missing metadata and failed reads. Check exit codes, suggested actions and that output never includes test secrets or tokens.
 - [ ] Migrate callers and runbooks, then remove the superseded Trust inventory and old check and seed entry points. Keep the scoped Zot publisher workflow.
 
 ### 4. Migrate certificate publication
@@ -95,9 +95,10 @@ without installing the `bao` CLI or opening a Kubernetes admin session.
 The client verifies TLS, sets a ten-second socket timeout and limits JSON
 responses to 64 KiB. It preserves HTTP error codes without reading error
 bodies or retrying requests. The [shared inventory helper](../../scripts/homelab/openbao_inventory.py)
-handles KV metadata reads, create-only writes and checks for concurrent
-creation. The [Trust helper](../../scripts/trust_openbao_inventory.py)
-still handles YubiKey authorization and Zot recovery decisions.
+handles KV and Transit metadata, password generation, verifier derivation
+and create-only writes. The [central commands](../../scripts/openbao_secrets.py)
+and [existing Trust commands](../../scripts/trust_openbao_inventory.py) share
+[Trust's YubiKey authorization](../../scripts/trust_openbao.py).
 
 For each live inventory command, use the existing Trust authorization flow.
 
@@ -116,9 +117,11 @@ For each live inventory command, use the existing Trust authorization flow.
 ## Operator experience
 
 Run the commands from the repository root on the operator workstation.
-`list` and `validate` are available offline. The live `check` and `seed`
-commands and their outputs are proposed. Show paths, actions and next
-steps without printing secret values, hashes or tokens.
+`make -C secrets tools` installs the shared environment and `htpasswd`.
+`list` and `validate` run offline. The [live commands](../../docs/installation/trust-workload-secrets.md#check-and-seed)
+require the private records checkout and Trust's operator policies.
+They show paths, actions and next steps without printing values, hashes
+or tokens. The examples below omit the YubiKey prompt.
 
 | Command | What the operator learns or changes | YubiKey |
 | --- | --- | --- |
@@ -170,10 +173,10 @@ verifier.
 
 ```text
 $ make -C secrets check
-PRESENT  workload-kv/trust/zot/publisher-password
-MISSING  workload-kv/trust/zot/publisher-verifier  Review first creation from the existing password
-PRESENT  workload-kv/backup/garage/tls
-PRESENT  transit/talos-backup
+PRESENT    workload-kv/trust/zot/publisher-password
+MISSING    workload-kv/trust/zot/publisher-verifier  Review first creation from the existing password
+PRESENT    transit/talos-backup
+PRESENT    workload-kv/backup/garage/tls
 ```
 
 Confirm that each proposed creation is new. If an entry previously existed
@@ -184,8 +187,8 @@ first creation, run `seed` and then `check` again.
 $ make -C secrets seed
 UNCHANGED  workload-kv/trust/zot/publisher-password
 CREATED    workload-kv/trust/zot/publisher-verifier
-EXTERNAL   workload-kv/backup/garage/tls
 EXTERNAL   transit/talos-backup
+EXTERNAL   workload-kv/backup/garage/tls
 
 1 created, 1 unchanged, 2 externally managed
 ```
@@ -207,8 +210,8 @@ For the example above, a repeat run must produce this result.
 $ make -C secrets seed
 UNCHANGED  workload-kv/trust/zot/publisher-password
 UNCHANGED  workload-kv/trust/zot/publisher-verifier
-EXTERNAL   workload-kv/backup/garage/tls
 EXTERNAL   transit/talos-backup
+EXTERNAL   workload-kv/backup/garage/tls
 
 0 created, 2 unchanged, 2 externally managed
 ```
@@ -310,6 +313,24 @@ entries and read only the password value. Attempts to list, overwrite,
 delete or access unrelated paths failed. OpenBao rejected an empty policy
 body. A comment-only seed policy removed the old permissions when there
 were no eligible entries. This rehearsal did not contact Trust.
+
+Both GitHub Actions runs for `1ca0344` passed. At the central commands
+checkpoint, 71 focused tests and `make -C secrets validate` passed.
+The tests confirmed a repeat seed did no generation, hashing or writes.
+Unreadable or contradictory metadata stopped the run before generation.
+Local `CI_MOCK_SWAP=1 make ci` passed all eleven targets, including 327
+parent tests and 91 component tests.
+
+An ad hoc rehearsal used OpenBao 2.7.3 in memory with external networking
+disabled. Both Make targets stopped without operator credentials. With
+disposable bootstrap credentials in place of the YubiKey flow, the commands
+used verified HTTPS and real scoped tokens. After an interruption between
+Zot writes, seed reused the stored password and created only the verifier.
+`htpasswd` verified the pair. Both central and Trust seed reruns preserved
+the values and version 1. Two simultaneous creation attempts on a separate
+test path produced one version. A soft-deleted password blocked seeding.
+Live policy rollout, hardware authorization and production checks remain
+unverified.
 
 ### Existing provisioning and recovery
 

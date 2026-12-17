@@ -30,7 +30,7 @@ RUN --mount=type=cache,id=homelab-ci-kms-rehearsal-pip,target=/root/.cache/pip,s
 FROM kms-rehearsal-tools AS helpers
 RUN --mount=type=cache,id=homelab-ci-apt-packages,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,id=homelab-ci-apt-lists,target=/var/lib/apt/lists,sharing=locked \
-    apt-get update && apt-get install -y --no-install-recommends zsh
+    apt-get update && apt-get install -y --no-install-recommends apache2-utils zsh
 COPY --link support/ ./support/
 COPY --link scripts/ ./scripts/
 COPY --link tests/ ./tests/
@@ -41,6 +41,7 @@ COPY --link tools/homelab-hsm/homelab_secrets/tests/ ./tools/homelab-hsm/homelab
 ARG CI_MOCK_SWAP=0
 RUN --network=none test ! -e secrets/wrapped && \
     /opt/homelab-hsm/bin/python -m pip check && \
+    make -C secrets check-seed-tools && \
     make -C support/hsm test && \
     make -C support/hsm kms-tls-rehearse
 

@@ -38,6 +38,8 @@ Only the public code submodule is required. `.dockerignore` allowlists validatio
 inputs and excludes private records, Git metadata, local environments, and offline
 wheelhouses except the pinned HSM bundles and parent YAML wheel.
 Both `helpers` and `secrets-validate` assert that `secrets/wrapped` is absent.
+The `helpers` stage installs `apache2-utils` and checks for `htpasswd` so
+the offline OpenBao seed tests exercise bcrypt with disposable passwords.
 For an isolated inventory check run `docker buildx bake secrets-validate`.
 The [source scan](../scripts/homelab/secret_references.py) and the Docker
 allowlist include consumer files independently of `usedBy` so CI can catch

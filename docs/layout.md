@@ -128,7 +128,8 @@ is selected by default.
 ### Public secret inventory
 
 From the repository root, initialize the public code submodule and install
-the shared Python environment once per new checkout.
+the shared Python environment. The tools target also installs `htpasswd`
+from `apache2-utils` on Debian or Ubuntu if missing. Only `seed` requires it.
 
 ```sh
 git submodule update --init --recursive -- tools/homelab-hsm
@@ -160,12 +161,13 @@ and `transit` mounts. For example, [Garage TLS](../secrets/openbao/workload-kv/b
 describes `workload-kv/backup/garage/tls`. Its `usedBy` list points to
 the publisher, reader grant and delivery template. Trust's workload bootstrap
 uses the declarations to build the [check and seed policies](installation/trust-workload-secrets.md#inventory-policies).
-The existing provisioning workflows still supply the values.
-
-The [shared inventory helper](../scripts/homelab/openbao_inventory.py) renders
-the policies and handles KV metadata and create-only writes through the
-[HTTPS client](../scripts/homelab/openbao.py). The [Trust commands](../scripts/trust_openbao_inventory.py)
-still handle YubiKey authorization and use Trust's JSON inventory during migration.
+The [central commands](../scripts/openbao_secrets.py) use those declarations
+to [check live metadata and seed missing entries](installation/trust-workload-secrets.md#check-and-seed).
+The [shared inventory helper](../scripts/homelab/openbao_inventory.py)
+renders policies, checks KV and Transit metadata and creates generated
+and derived KV entries through the [HTTPS client](../scripts/homelab/openbao.py).
+The [Trust commands](../scripts/trust_openbao_inventory.py) still use Trust's
+JSON inventory during migration. Both workflows share [YubiKey authorization](../scripts/trust_openbao.py).
 
 Give each secret one owner. For a [wrapped identifier](security/yubikey.md#identifier-and-challenge-format),
 the validator checks for a verbatim match in KV, then removes

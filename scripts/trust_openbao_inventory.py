@@ -4,7 +4,6 @@ import argparse
 import json
 import re
 import secrets as random
-import shutil
 import subprocess
 import sys
 from http.client import HTTPException
@@ -15,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trust_clients
 import trust_openbao  # noqa: E402
 from homelab import openbao, openbao_inventory
+from homelab.secret_inventory import Generate
 
 INVENTORY = trust_clients.SCOPE / "openbao/inventory.json"
 # OpenBao declaration: secrets/openbao/workload-kv/trust/zot/publisher-password.yaml
@@ -56,30 +56,7 @@ def inventory(path: Path) -> dict[str, str]:
 
 
 def zot_password(client: openbao.Client) -> str:
-    result = client.request("GET", openbao_inventory.data_path(ZOT_PASSWORD))
-    match result:
-        case {"data": {"data": {"value": str() as password}}} if re.fullmatch(
-            r"[A-Za-z0-9_-]{43}", password
-        ):
-            return password
-        case _:
-            raise ValueError("Invalid Zot publisher password entry")
-
-
-def zot_verifier(client: openbao.Client) -> str:
-    htpasswd = shutil.which("htpasswd")
-    if htpasswd is None:
-        raise ValueError("Missing htpasswd; run make -C clusters/trust tools")
-    verifier = subprocess.run(
-        [htpasswd, "-niB", "-C", "12", "publisher"],
-        input=zot_password(client).encode("ascii") + b"\n",
-        capture_output=True,
-        check=True,
-        timeout=15,
-    ).stdout.rstrip(b"\n")
-    if not re.fullmatch(rb"publisher:\$2[aby]\$12\$[./A-Za-z0-9]{53}", verifier):
-        raise ValueError("htpasswd returned an invalid Zot verifier")
-    return verifier.decode("ascii") + "\n"
+    return openbao_inventory.password(client, ZOT_PASSWORD, Generate("base64url", 32))
 
 
 def populate(client: openbao.Client, entries: dict[str, str], *, seed: bool) -> bool:
@@ -104,7 +81,10 @@ def populate(client: openbao.Client, entries: dict[str, str], *, seed: bool) -> 
             and seed
         ):
             field, value = (
-                ("htpasswd", zot_verifier(client))
+                (
+                    "htpasswd",
+                    openbao_inventory.verifier(zot_password(client), "publisher", 12),
+                )
                 if strategy == "zot-htpasswd"
                 else ("value", random.token_urlsafe(32))
             )
@@ -114,38 +94,6 @@ def populate(client: openbao.Client, entries: dict[str, str], *, seed: bool) -> 
         print(f"{key}: {status}")
         ready = status in ("present", "created") and ready
     return ready
-
-
-def operator_token(policy: str, **options: object) -> str:
-    helpers = trust_openbao.secrets
-    record, key_id = trust_openbao.ROOT_TOKEN
-    helpers.require_private_repository(record=record)
-    unwrap = helpers.executable(
-        Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
-    )
-    print(
-        "Touch the YubiKey to authorize a short-lived OpenBao token.", file=sys.stderr
-    )
-    with helpers.hsm_progress_terminal() as terminal:
-        root = helpers.recover_bundle(
-            unwrap, record=record, key_id=key_id, stderr=terminal
-        )
-    result = openbao.Client(root.decode("ascii")).request(
-        "POST",
-        "auth/token/create",
-        {
-            "ttl": "5m",
-            "type": "batch",
-            "no_default_policy": True,
-            **options,
-            "policies": [policy],
-        },
-    )
-    match result:
-        case {"auth": {"client_token": str() as token}} if token:
-            return token
-        case _:
-            raise ValueError("OpenBao did not return a token")
 
 
 def main() -> int:
@@ -166,7 +114,7 @@ def main() -> int:
                 )
                 return 1
             print(
-                operator_token(
+                trust_openbao.operator_token(
                     "root",
                     type="service",
                     ttl="1h",
@@ -178,11 +126,13 @@ def main() -> int:
             return 0
         if args.action == "zot-publisher":
             trust_openbao.secrets.require_pipe()
-            token = operator_token("trust-zot-publisher")
+            token = trust_openbao.operator_token("trust-zot-publisher")
             print(zot_password(openbao.Client(token)))
             return 0
         entries = inventory(INVENTORY)
-        client = openbao.Client(operator_token(f"trust-workload-{args.action}"))
+        client = openbao.Client(
+            trust_openbao.operator_token(f"trust-workload-{args.action}")
+        )
         return 0 if populate(client, entries, seed=args.action == "seed") else 1
     except openbao.APIError as error:
         print(str(error), file=sys.stderr)

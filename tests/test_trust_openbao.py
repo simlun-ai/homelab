@@ -171,7 +171,7 @@ class TrustOpenBaoTests(unittest.TestCase):
                 patch.object(sys, "argv", ["trust_openbao_inventory.py", "seed"]),
                 patch.object(trust_openbao.secrets, "harden"),
                 patch.object(
-                    trust_openbao_inventory,
+                    trust_openbao,
                     "operator_token",
                     return_value="fixture-token",
                 ) as token,

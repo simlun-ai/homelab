@@ -20,7 +20,7 @@ import tofu_key  # noqa: E402
 import trust_certificates  # noqa: E402
 import trust_clients  # noqa: E402
 import trust_eso  # noqa: E402
-from homelab import openbao_inventory
+from homelab import openbao, openbao_inventory
 from homelab.secret_inventory import load_inventory
 from homelab.secret_references import DECLARATION_COMMENT
 from homelab.talos import config
@@ -422,6 +422,37 @@ def bootstrap_token(unwrap: str, tty: int) -> bytes:
     secrets.require_private_repository(record=path)
     print("Touch the YubiKey for the production OpenBao bootstrap token.", flush=True)
     return secrets.recover_bundle(unwrap, record=path, key_id=key_id, stderr=tty)
+
+
+def operator_token(policy: str, **options: object) -> str:
+    record, key_id = ROOT_TOKEN
+    secrets.require_private_repository(record=record)
+    unwrap = secrets.executable(
+        Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
+    )
+    print(
+        "Touch the YubiKey to authorize a short-lived OpenBao token.", file=sys.stderr
+    )
+    with secrets.hsm_progress_terminal() as terminal:
+        root = secrets.recover_bundle(
+            unwrap, record=record, key_id=key_id, stderr=terminal
+        )
+    result = openbao.Client(root.decode("ascii")).request(
+        "POST",
+        "auth/token/create",
+        {
+            "ttl": "5m",
+            "type": "batch",
+            "no_default_policy": True,
+            **options,
+            "policies": [policy],
+        },
+    )
+    match result:
+        case {"auth": {"client_token": str() as token}} if token:
+            return token
+        case _:
+            raise ValueError("OpenBao did not return a token")
 
 
 def workload_policy_args() -> list[str]:

@@ -88,6 +88,59 @@ Verify login and effective permissions separately when Backup ESO is deployed.
 
 ## Check and seed
 
+The [central commands](../../scripts/openbao_secrets.py) use the public YAML
+inventory across clusters. They have been tested on disposable OpenBao.
+Review and apply the [inventory policies](#inventory-policies) on Trust
+before the first live check. An HTTP 403 can mean the existing policies
+still cover only Trust.
+
+Start from the repository root on the operator workstation with the
+[public code submodule](../layout.md#public-secret-inventory) and private
+`secrets/wrapped` checkout initialized. OpenBao must be reachable and
+unsealed. Each command that contacts OpenBao needs a YubiKey touch to
+authorize a five-minute token. No Kubernetes session is required.
+
+```sh
+make -C secrets tools
+make -C secrets check
+```
+
+`check` reads KV metadata and Transit key information. It exits nonzero
+if any entry needs attention. Review each reported path before proceeding.
+
+| Result | Operator action |
+| --- | --- |
+| `PRESENT` | Leave the entry in place. Check delivery and authentication separately. |
+| `MISSING` | Confirm a first creation. For certificates, inspect the Trust publisher. For Transit, investigate recovery before using the key. |
+| `RECOVER` | Stop and investigate. A deleted or destroyed version, a surviving verifier without its password or a mismatched Transit key needs recovery review. |
+| `ERROR` | Check connectivity, permissions and the reported entry. Repeat the check. |
+
+**After data loss, restore OpenBao before seeding.** Removing all KV
+metadata makes a previously used path look new. If any missing password
+or verifier may have existed, establish its history first.
+
+Once every missing generated or derived entry is approved for creation,
+run the following commands. The first command acts on all eligible paths.
+
+```sh
+make -C secrets seed
+make -C secrets check
+```
+
+`seed` inspects every eligible path before writing. It stops on unreadable
+metadata or evidence of partial loss. It creates missing entries with
+[KV v2 check-and-set](https://openbao.org/docs/api/secret/kv/kv-v2/#createupdate-secret)
+and `cas=0`. After an interruption or a concurrent creation, it derives
+a missing verifier from the password stored in OpenBao. If a command fails,
+run `check` to see which entries were created before retrying.
+
+A repeat run leaves existing values and versions unchanged. For the
+current inventory expect `0 created, 2 unchanged, 2 externally managed`.
+`EXTERNAL` means seed skipped the certificate and Transit key. Only
+`check` inspects those entries. Expect four `PRESENT` results.
+
+### Existing Trust commands
+
 ```sh
 make -C clusters/trust openbao-secrets-check
 make -C clusters/trust openbao-secrets-seed
