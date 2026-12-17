@@ -1,0 +1,384 @@
+# Centralize OpenBao secret management
+
+## Goal and scope
+
+Make the repository answer four questions for every managed OpenBao secret.
+Where does it live, how is it provisioned, how is it recovered and which
+files use it? Drive provisioning from those same declarations.
+
+Keep all existing paths, values, Transit key versions and workload identities
+intact. The migration should leave workloads running. Garage administration
+and RPC secrets, S3 credentials and Garage deployment belong to the
+[Backup and Garage task](set-up-backup-and-garage.md).
+
+## Status and next step
+
+Phase 1 is ready for review. The inventory below describes the repository
+at `73292c2` on [Backup PR #95](https://github.com/simlun-ai/homelab/pull/95).
+Garage deployment is paused. No live OpenBao changes have been made.
+
+Keep this worklog in `.worklog/doing/` on `codex/centralize-openbao-secrets`.
+After the first approved push, open a draft PR against `codex/verify-backup-kms-recovery`.
+Start implementation with the offline inventory and validation. Compare
+the resulting inventory with the existing inputs before switching any writers.
+
+## Plan
+
+### 1. Inventory and design
+
+- [x] Review active worklogs and identify the Backup branch as the implementation base.
+- [x] Compare public wrapped records with the filenames at the private submodule pin.
+- [x] Trace the KV, certificate and Transit provisioning paths, their consumers and recovery dependencies.
+- [x] Define the ownership boundary, directory layout and declaration fields below.
+- [x] Specify [bidirectional references](#bidirectional-references) and how [Bake will validate them](#offline-validation-in-bake).
+- [x] Choose the [shared OpenBao HTTP client](#shared-openbao-http-client) and define its scope and authentication flow.
+- [x] Specify the [operator experience](#operator-experience) and [idempotency guarantees](#idempotency-guarantees).
+- [ ] Link the stacked draft PR here after the first approved push.
+
+### 2. Build the offline inventory
+
+- [ ] Add both missing Talos bootstrap references to the public wrapped manifest and test agreement with the existing helpers.
+- [ ] Add one YAML declaration for each of the four existing OpenBao entries. Preserve the current writers during the comparison.
+- [ ] Implement a shared strict loader and `make -C secrets validate`. Check paths, fields, method parameters, recovery combinations, derivation dependencies and cycles.
+- [ ] Add declaration references at existing uses of all four secrets. Update the strict JSON consumer loader and its tests while preserving the effective read grants.
+- [ ] Validate both directions of `usedBy` and check cluster read grants against the declared paths. Reject duplicate identities and conflicting declarations across the two stores.
+- [ ] Implement `make -C secrets list` for both stores, including provisioning and recovery. Add `VERBOSE=1` for descriptions and consumer files.
+- [ ] Test malformed inputs, both list views, missing files, broken links in either direction and mismatched grants. Check that errors identify the affected files.
+- [ ] Add the `secrets-validate` Bake target to `ci` and `default`, its offline stage in `ci/Dockerfile` and the public inputs in `.dockerignore`. Document it in `ci/README.md`.
+- [ ] Verify the direct command, isolated Bake target and full `make ci` run. Prove the filtered build detects a consumer omitted from `usedBy` and excludes `secrets/wrapped/`.
+
+### 3. Migrate generated and derived secrets
+
+- [ ] Extract the HTTPS request code from `scripts/trust_openbao_inventory.py` into `scripts/homelab/openbao.py`. Test JSON responses, timeouts, permission failures and concurrent creation with mocked HTTP responses.
+- [ ] Share inventory logic across clusters and retain Trust's short-lived operator authorization. Scope the check and seed policies to the paths and operations each command needs.
+- [ ] Implement `make -C secrets check` for live metadata and `make -C secrets seed` for eligible missing entries. Preserve Zot field names, password format, bcrypt settings and recovery safeguards.
+- [ ] Automate the [idempotency checks](#idempotency-guarantees) with disposable inputs. Assert zero generation, hashing and secret writes on a second seed. Compare stored values and version numbers across runs.
+- [ ] Test interrupted and concurrent seeds, partial loss, deleted or destroyed versions, missing metadata and failed reads. Check exit codes, suggested actions and that output never includes test secrets or tokens.
+- [ ] Migrate callers and runbooks, then remove the superseded Trust inventory and old check and seed entry points. Keep the scoped Zot publisher workflow.
+
+### 4. Migrate certificate publication
+
+- [ ] Generate the existing certificate factory inputs, publisher policies and smoke expectations from certificate declarations. Preserve the issuer, DNS names, release and namespace, Secret names and KV path.
+- [ ] Compare rendered resources and the Trust workload plan. Investigate any proposed change before applying. Remove the superseded publisher JSON and update references.
+
+### 5. Migrate Transit provisioning
+
+- [ ] Use the Transit declaration for the key name and type. Validate the association with the registered KMS cluster and retain deployment settings in Trust.
+- [ ] Keep provisioning explicit. Use the shared HTTP client to inspect Transit key metadata and verify the required versions without recreating, replacing or rotating the key. Cover missing and mismatched keys with disposable tests.
+
+### 6. Verify the migration
+
+- [ ] Compare live metadata, role grants and policies with the reviewed inventory. Review any policy changes separately before applying.
+- [ ] Compare live versions before and after seeding the populated inventory. Expect zero creations and unchanged versions. Inspect both workload plans for unintended changes.
+- [ ] Verify Zot publisher authentication, Garage certificate delivery, Backup KMS health and snapshot coverage for required Transit versions.
+- [ ] Run Trust and Backup smoke tests. Record results and any checks still outstanding.
+
+### 7. Document and hand off
+
+- [ ] Update the active architecture, security and recovery guides, inventory authoring instructions and operator workflows. Leave historical records intact.
+- [ ] Record recovery and explicit rotation responsibilities, outstanding limitations and verification results. Move this log to `.worklog/done/` in the final commit before merge.
+- [ ] Resume Garage with separate RPC and administration declarations. Check client connectivity as clients become available.
+
+## Shared OpenBao HTTP client
+
+Use OpenBao's HTTP API over verified HTTPS as the default for new Python
+automation. The planned client in `scripts/homelab/openbao.py` will use
+Python's standard library (`http.client` and `json`) to talk directly to
+`https://bao.k8s-aux.simlun.se/v1/`. The operator can run inventory commands
+without installing the `bao` CLI or opening a Kubernetes admin session.
+
+Keep TLS verification, timeouts, response size limits and JSON handling
+in the shared client. Preserve HTTP status codes so the inventory can
+distinguish missing entries, denied access and possible write conflicts.
+Keep declaration validation, recovery decisions and Trust's YubiKey
+integration outside the client.
+
+For each live inventory command, use the existing Trust authorization flow.
+
+1. Touch the YubiKey to recover the wrapped OpenBao bootstrap credential.
+2. Use that credential only to [mint a five-minute batch token](https://openbao.org/docs/api/auth/token/) with the command's policy and no default policy.
+3. Use the scoped token for the operation. Keep both credentials in process memory and discard them on exit.
+
+| Workflow | Access and responsibility |
+| --- | --- |
+| `list` and `validate` | Read public files offline. |
+| `check` | Read KV metadata and [Transit key information](https://openbao.org/docs/api/secret/transit/#read-key) for declared paths. |
+| `seed` | Read KV metadata, read only the source values required for derivation and create missing entries with [KV v2 check-and-set](https://openbao.org/docs/api/secret/kv/kv-v2/) (`cas=0`). |
+| Certificate publication and workload delivery | Keep cert-manager and ESO responsible for reconciliation. |
+| Bootstrap, Transit provisioning and disaster recovery | Retain the dedicated workflows. Review existing CLI helpers individually as those workflows change. |
+
+## Operator experience
+
+These are proposed commands and illustrative outputs for the operator
+workstation, run from the repository root. Show paths, actions and next
+steps without printing secret values, hashes or tokens.
+
+| Command | What the operator learns or changes | YubiKey |
+| --- | --- | --- |
+| `make -C secrets list` | Browse wrapped records and OpenBao declarations side by side | No |
+| `make -C secrets list VERBOSE=1` | See descriptions and the repository files in `usedBy` where declared | No |
+| `make -C secrets validate` | Find invalid declarations, conflicting ownership and broken references offline | No |
+| `make -C secrets check` | Compare declared OpenBao entries with live metadata, read-only | Yes |
+| `make -C secrets seed` | Create reviewed, missing generated or derived KV entries | Yes |
+
+### Review a declaration offline
+
+Start with `list` to find the authoritative store and recovery method.
+Use `VERBOSE=1` to trace a consumer before editing its declaration.
+Both views use public repository files. These examples show excerpts.
+
+```text
+$ make -C secrets list
+STORE     ID OR PATH                                PROVISION    RECOVERY
+wrapped   homelab/v1/trust/kms/trust-cp1/r1         wrap         unwrap (golden-1)
+openbao   workload-kv/trust/zot/publisher-password  generate     snapshot
+openbao   workload-kv/trust/zot/publisher-verifier  derive       rederive
+openbao   workload-kv/backup/garage/tls             certificate  reissue
+openbao   transit/talos-backup                      transit      snapshot
+
+$ make -C secrets list VERBOSE=1
+openbao   workload-kv/backup/garage/tls             certificate  reissue
+  Garage S3 endpoint TLS certificate
+  usedBy
+    clusters/backup/openbao/consumers.json
+    clusters/backup/helm/charts/garage/templates/tls.yaml
+
+$ make -C secrets validate
+PASS  21 wrapped records, 4 OpenBao declarations
+```
+
+The counts assume the two missing bootstrap references have been added.
+On failure, `validate` identifies the file, offending field and suggested
+correction, then exits nonzero. Fix the declaration before proceeding.
+
+### Check, review, seed and verify
+
+With Trust's OpenBao unsealed, authorize each live command with a YubiKey
+touch for a short-lived, scoped OpenBao token. Run `check` first. It reads
+metadata only and exits nonzero when an entry needs attention. For example,
+an interrupted first setup might leave the password in place without its
+verifier.
+
+```text
+$ make -C secrets check
+PRESENT  workload-kv/trust/zot/publisher-password
+MISSING  workload-kv/trust/zot/publisher-verifier  Review first creation from the existing password
+PRESENT  workload-kv/backup/garage/tls
+PRESENT  transit/talos-backup
+```
+
+Confirm that each proposed creation is new. If an entry previously existed
+or its history is unclear, stop and investigate recovery. For a confirmed
+first creation, run `seed` and then `check` again.
+
+```text
+$ make -C secrets seed
+UNCHANGED  workload-kv/trust/zot/publisher-password
+CREATED    workload-kv/trust/zot/publisher-verifier
+EXTERNAL   workload-kv/backup/garage/tls
+EXTERNAL   transit/talos-backup
+
+1 created, 1 unchanged, 2 externally managed
+```
+
+Expect the follow-up check to report all four entries as `PRESENT`.
+`EXTERNAL` identifies entries handled by other workflows. Only `check`
+reports their live metadata status. Verify delivery and authentication
+separately. On failure, report the affected path and next action, exit
+nonzero and use `check` to see what succeeded before retrying.
+
+## Idempotency guarantees
+
+`seed` handles only OpenBao KV entries declared with `generate` or `derive`.
+It uses randomness only for a first creation attempt. Running it again
+against a populated inventory must preserve every value and version.
+For the example above, a repeat run must produce this result.
+
+```text
+$ make -C secrets seed
+UNCHANGED  workload-kv/trust/zot/publisher-password
+UNCHANGED  workload-kv/trust/zot/publisher-verifier
+EXTERNAL   workload-kv/backup/garage/tls
+EXTERNAL   transit/talos-backup
+
+0 created, 2 unchanged, 2 externally managed
+```
+
+| Condition | Required behavior |
+| --- | --- |
+| Current KV version is present | Skip generation, derivation and writes. Preserve even a salted bcrypt verifier byte for byte. |
+| Reviewed first creation | Read metadata before generating. Create with KV v2 `cas=0`. Derive a missing verifier from the stored password, including after an interrupted run. |
+| Another seed wins the race | Discard the local candidate and recheck metadata. Proceed only if the stored version is present. Use the winning password for any subsequent derivation. |
+| Current version deleted or destroyed, or Zot verifier survives without its password | Report `RECOVER` and exit nonzero. Never generate a replacement. |
+| Metadata cannot be read or validated | Report the error and stop. A failed read cannot authorize creation. |
+| Certificate or Transit entry | Leave publication, provisioning and recovery to the dedicated workflows. Never infer that a missing Transit key is new. |
+| Declaration changes or disappears | Never rotate, replace or delete an existing secret implicitly. Rotation and destructive recovery require separate operator decisions. |
+
+Missing metadata can mean a new path or a complete
+[KV metadata deletion](https://openbao.org/docs/secrets/kv/kv-v2/).
+After data loss, restore and reconcile before seeding. A successful
+create-only write cannot establish that the path has never existed.
+
+## Repository audit
+
+The audit used public configuration, helper code and pinned filenames.
+It did not read private record contents or enumerate live OpenBao values.
+
+| Source | Public wrapped entries | Pinned JSON filenames |
+| --- | ---: | ---: |
+| `main` at `8e74e00` | 16 | 18 |
+| Backup PR #95 at `73292c2` | 19 | 21 |
+
+Both pins contain two records missing from the [public manifest](../../secrets/manifest.json),
+`trust-talos-bootstrap.json` and `backup-talos-bootstrap.json`. Every listed
+filename exists at its corresponding pin. Use the existing
+`homelab/v1/<cluster>/talos/bootstrap/r1` identifiers and `golden-1` when
+adding these references. No new wrapping or private submodule update is needed.
+
+| Logical OpenBao path | Current producer | Consumer and recovery |
+| --- | --- | --- |
+| `workload-kv/trust/zot/publisher-password` | Trust inventory seed generates 32 random bytes as unpadded base64url in `value` | Operator publishing to Zot and verifier derivation. Restore from a snapshot. |
+| `workload-kv/trust/zot/publisher-verifier` | The same seed derives `htpasswd` for user `publisher` with bcrypt cost 12 | Trust ESO supplies Zot. Rederive from the original password when recovery permits. |
+| `workload-kv/backup/garage/tls` | Trust cert-manager and ESO PushSecret publish `tls.crt` and `tls.key` from `cert-backup-garage/endpoint-tls` | Backup ESO syncs `garage/garage-tls`. Republish or reissue. Garage Ingress is pending. |
+| `transit/talos-backup` | Trust KMS bootstrap creates an `aes256-gcm96` key | The Trust-hosted Talos KMS adapter uses Transit for Backup. Restore all required key versions from a Raft snapshot. |
+
+The Trust seed reads `clusters/trust/openbao/inventory.json` through
+`scripts/trust_openbao_inventory.py`. The current seed policy in
+`clusters/trust/openbao/bootstrap.sh` grants creation under `trust/*` and
+a specific read for deriving the Zot verifier. Preserve the separate Zot
+publisher and ESO permissions.
+
+`scripts/trust_certificates.py` reads `certificate-publishers.json` for
+both Trust bootstrap and OpenTofu. Keep the `cert-backup-garage` resource
+identity. The chart currently fixes the issuer to `letsencrypt-production`.
+Backup's `clusters/backup/openbao/consumers.json` grants access to the
+mount-relative `backup/garage/tls` path.
+
+`clusters/trust/openbao-kms-bootstrap.sh` builds the key name from the
+cluster. Keep adapter image, hostname, service address and nodes in
+`clusters/trust/tofu-workload/talos-kms.json`. The Transit key, adapter
+and restore checks must continue to agree on `talos-backup`.
+
+## Declaration contract
+
+Each managed secret has one authoritative store. Directly wrapped bootstrap
+and recovery records remain independent of OpenBao. Workload entries and
+Transit keys use OpenBao and its Raft backups. Kubernetes delivery copies,
+certificate issuance and encrypted backups do not create a second wrapped
+inventory entry. Preserve the [coordinator-local storage rules](../../docs/security/encrypted-record-storage.md).
+
+Use one public file per logical OpenBao entry. Strip `secrets/openbao/`
+and `.yaml` to obtain the logical path. The first directory is the literal
+mount name. KV v2 API segments such as `data` and `metadata` belong in
+the client. The Transit API uses `transit/keys/<name>` for key management.
+
+```text
+secrets/openbao/
+├── workload-kv/
+│   ├── trust/zot/
+│   │   ├── publisher-password.yaml
+│   │   └── publisher-verifier.yaml
+│   └── backup/garage/
+│       └── tls.yaml
+└── transit/
+    └── talos-backup.yaml
+```
+
+Require a nonempty `description`, `provision.method` and its parameters,
+`recovery.method` and a nonempty `usedBy` list of repository-relative files.
+These references help trace consumers. They grant no permissions. Keep
+reader grants with the consuming cluster and delivery in workload charts.
+Check declared paths and identities offline. A metadata audit cannot
+detect two different names holding identical secret bytes.
+
+| Provision method | Inputs | Recovery method |
+| --- | --- | --- |
+| `generate` | `format` (`base64url` or `hex`), `bytes` | `snapshot` |
+| `derive` | `algorithm` (`htpasswd-bcrypt`), mount-relative `source`, `username`, `cost` | `rederive` |
+| `certificate` | `issuer`, `dnsNames` | `reissue` |
+| `transit` | `type` | `snapshot` |
+
+For example, the proposed `secrets/openbao/workload-kv/backup/garage/tls.yaml`
+uses the existing certificate publisher and points to the Backup reader and
+delivery template.
+
+```yaml
+description: Garage S3 endpoint TLS certificate
+provision:
+  method: certificate
+  issuer: letsencrypt-production
+  dnsNames:
+    - s3.k8s-aux.simlun.se
+recovery:
+  method: reissue
+usedBy:
+  - clusters/backup/openbao/consumers.json
+  - clusters/backup/helm/charts/garage/templates/tls.yaml
+```
+
+Defer `operator-input` until a consumer needs it. Reject undeclared fields
+and duplicate YAML keys. Keep secret values out of the declarations,
+OpenTofu inputs and state, command lines, logs and workstation files.
+
+## Bidirectional references
+
+List each consumer file once in the declaration's `usedBy`. At each use,
+point back to the declaration with its full repository-relative path.
+In YAML, Helm templates, Python, shell and Terraform, place the comment
+immediately above the reference. This example shows the proposed change
+to [`garage/templates/tls.yaml`](../../clusters/backup/helm/charts/garage/templates/tls.yaml).
+
+```yaml
+dataFrom:
+  - extract:
+      # OpenBao declaration: secrets/openbao/workload-kv/backup/garage/tls.yaml
+      key: backup/garage/tls
+```
+
+In JSON, use a `declaredIn` field beside the relevant reference. For
+[`consumers.json`](../../clusters/backup/openbao/consumers.json), the
+proposed shape pairs each read path with its own declaration so a reader
+can have several grants.
+
+```json
+{
+  "namespace": "garage",
+  "name": "garage-tls",
+  "read": [
+    {
+      "path": "backup/garage/tls",
+      "declaredIn": "secrets/openbao/workload-kv/backup/garage/tls.yaml"
+    }
+  ]
+}
+```
+
+The explicit read path still determines access. Check that it matches
+the declaration under `workload-kv/` and belongs to the consuming cluster.
+Neither `declaredIn` nor `usedBy` grants access.
+
+## Offline validation in Bake
+
+Use `make -C secrets validate` as the single entry point for declaration,
+ownership, dependency, grant and reference checks. Compare the links
+from both directions independently.
+
+1. Follow every `usedBy` path. Require an existing consumer file that
+   points back to the same declaration.
+2. Scan the supported public consumer files for declaration comments
+   and `declaredIn` fields, including files absent from all `usedBy` lists.
+   Require each referenced YAML declaration to exist and list the consumer.
+3. Exit nonzero on any mismatch. Report both paths and which reference
+   needs correcting.
+
+In `docker-bake.hcl`, add `secrets-validate` to both `ci` and `default`.
+Inherit `_common` and set `no-cache-filter` for the matching check stage.
+In `ci/Dockerfile`, use `RUN --network=none make -C secrets validate`.
+Allowlist the public manifest, declarations, validation tooling and
+supported consumer source paths in `.dockerignore`. Include those paths
+independently of `usedBy` so an unlisted consumer also reaches the scan.
+Keep private records, historical archives and generated files out of the
+scan. Validation must work without a YubiKey, private checkout or live service.
+
+Run `docker buildx bake secrets-validate` for isolated feedback. Both local
+development and GitHub Actions already use `make ci` for the full suite.
