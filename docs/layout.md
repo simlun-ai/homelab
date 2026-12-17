@@ -33,6 +33,7 @@ Keep details in their owning document and link from other documents. The recover
 | `/ci/`, `/docker-bake.hcl`, `/.github/workflows/ci.yml` | Container-based validation; [CI instructions](../ci/README.md). |
 | `/docs/` | Documents listed above. |
 | `/docs/installation/` | Installation plan and `NN-<headline>.md` runbooks; grow implementation as each step is tried. |
+| [`/secrets/Makefile`](../secrets/Makefile) | Offline validation of the [public secret inventory](#public-secret-inventory). |
 | `/secrets/manifest.json` | Public catalogue of directly wrapped records. Contains only key identifiers, wrapping root names and relative filenames. |
 | [`/secrets/openbao/`](../secrets/openbao/) | Public OpenBao declarations. Each `<mount>/<path>.yaml` describes provisioning, recovery and consumer files without storing secret values. |
 | `/tools/homelab-hsm/` | `homelab-hsm` code submodule: shared Python library/CLI, dependency pins, bundles, and tests. |
@@ -124,7 +125,24 @@ Register each cluster once, independently of its OpenTofu roots. No cluster
 is selected by default.
 [Backup workload setup](installation/03-backup.md#prepare-the-backup-workload-root)
 
-### OpenBao consumer inventory
+### Public secret inventory
+
+Run `make -C secrets validate` from the repository root after changing
+the [wrapped manifest](../secrets/manifest.json) or an OpenBao declaration.
+For a new checkout, initialize the public code submodule and install the
+shared Python environment once.
+
+```sh
+git submodule update --init --recursive -- tools/homelab-hsm
+make -C secrets tools
+make -C secrets validate
+```
+
+The [loader](../scripts/homelab/secret_inventory.py) checks wrapped record
+identifiers and filenames, declaration paths, provisioning and recovery
+methods, derivation dependencies and the existence of files in `usedBy`.
+It runs offline without a YubiKey or the private records checkout.
+It cannot establish whether a secret exists in either store.
 
 The [OpenBao declarations](../secrets/openbao/) mirror the `workload-kv`
 and `transit` mounts. For example, [Garage TLS](../secrets/openbao/workload-kv/backup/garage/tls.yaml)
@@ -132,6 +150,8 @@ describes `workload-kv/backup/garage/tls`. Its `usedBy` list points to
 the reader grant and delivery template. These declarations are for
 comparison during migration. The existing provisioning workflows and
 access policies remain in effect.
+
+### OpenBao consumer inventory
 
 Each consuming cluster owns `clusters/<cluster>/openbao/consumers.json`.
 [Backup's inventory](../clusters/backup/openbao/consumers.json) sits beside

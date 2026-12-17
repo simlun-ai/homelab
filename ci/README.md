@@ -35,7 +35,9 @@ build cache; nothing is loaded or published.
 
 Only the public code submodule is required. `.dockerignore` allowlists validation
 inputs and excludes private records, Git metadata, local environments, and offline
-wheelhouses except the pinned HSM bundles and parent YAML wheel. The helper stage asserts that `secrets/wrapped` is absent. Tests use
+wheelhouses except the pinned HSM bundles and parent YAML wheel. The helper
+stage checks the public inventory with [`make -C secrets validate`](../docs/layout.md#public-secret-inventory).
+It asserts that `secrets/wrapped` is absent. Tests use
 public disposable key material and temporary Git fixtures, without a YubiKey,
 SSH agent, or coordinator connections. Ansible is parsed and syntax checked;
 provisioning, hardware behavior, and deployment verification remain manual.

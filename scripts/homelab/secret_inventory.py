@@ -1,0 +1,370 @@
+"""Load public secret metadata offline. Never open the wrapped records."""
+
+import json
+import re
+import sys
+from collections.abc import Hashable, Iterator
+from dataclasses import dataclass
+from graphlib import CycleError, TopologicalSorter
+from pathlib import Path
+from typing import ClassVar, cast
+
+import yaml
+from homelab_secrets import wrapping
+from yaml.error import MarkedYAMLError
+from yaml.events import CollectionStartEvent, ScalarEvent
+from yaml.nodes import MappingNode, Node
+
+ROOT = Path(__file__).resolve().parents[2]
+PATH_PART = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]*")
+
+
+@dataclass(frozen=True)
+class WrappedRecord:
+    key_id: str
+    root_key: str
+    file: str
+
+
+@dataclass(frozen=True)
+class Generate:
+    method: ClassVar[str] = "generate"
+    format: str
+    bytes: int
+
+
+@dataclass(frozen=True)
+class Derive:
+    method: ClassVar[str] = "derive"
+    algorithm: str
+    source: str
+    username: str
+    cost: int
+
+
+@dataclass(frozen=True)
+class Certificate:
+    method: ClassVar[str] = "certificate"
+    issuer: str
+    dns_names: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Transit:
+    method: ClassVar[str] = "transit"
+    type: str
+
+
+@dataclass(frozen=True)
+class Declaration:
+    description: str
+    provision: Generate | Derive | Certificate | Transit
+    recovery: str
+    used_by: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Inventory:
+    wrapped: tuple[WrappedRecord, ...]
+    openbao: dict[str, Declaration]  # Logical paths, in dependency order.
+
+
+class _Loader(yaml.SafeLoader):
+    def compose_node(self, parent: Node | None, index: int) -> Node | None:
+        # Explicit tags can coerce values or expose malformed input in errors.
+        event = cast(object, self.peek_event())  # pyright: ignore[reportUnknownMemberType] -- untyped PyYAML parser
+        if isinstance(event, (ScalarEvent, CollectionStartEvent)) and event.tag:
+            raise ValueError(f"remove the YAML tag at line {event.start_mark.line + 1}")
+        return super().compose_node(parent, index)
+
+    def construct_mapping(
+        self, node: MappingNode, deep: bool = False
+    ) -> dict[Hashable, object]:
+        seen: set[str] = set()
+        for key, _ in node.value:
+            if key.tag != "tag:yaml.org,2002:str":
+                raise ValueError(
+                    f"expected a string key at line {key.start_mark.line + 1}"
+                )
+            if key.value in seen:
+                raise ValueError(
+                    f"duplicate YAML key {key.value} at line {key.start_mark.line + 1}"
+                )
+            seen.add(key.value)
+        return super().construct_mapping(node, deep)
+
+
+def _unique_json(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key}")
+        result[key] = value
+    return result
+
+
+def _fields(value: object, label: str, *names: str) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise ValueError(f"{label} must be a mapping")
+    data = cast(dict[str, object], value)
+    if missing := set(names) - data.keys():
+        raise ValueError(f"{label} requires {', '.join(sorted(missing))}")
+    if extra := data.keys() - set(names):
+        raise ValueError(f"{label} has unexpected fields: {', '.join(sorted(extra))}")
+    return data
+
+
+def _text(value: object, label: str) -> str:
+    if not isinstance(value, str) or not value.strip() or value != value.strip():
+        raise ValueError(
+            f"{label} must be a nonempty string without surrounding whitespace"
+        )
+    return value
+
+
+def _strings(value: object, label: str) -> tuple[str, ...]:
+    if not isinstance(value, list) or not value:
+        raise ValueError(f"{label} must be a nonempty list")
+    items = tuple(_text(s, label) for s in cast(list[object], value))
+    if len(set(items)) != len(items):
+        raise ValueError(f"{label} contains duplicates")
+    return items
+
+
+def _manifest(path: Path) -> tuple[WrappedRecord, ...]:
+    data = _fields(
+        json.loads(path.read_text(), object_pairs_hook=_unique_json),
+        "manifest",
+        "format",
+        "records",
+    )
+    if data["format"] != "homelab-wrapped-manifest-v1":
+        raise ValueError("format must be homelab-wrapped-manifest-v1")
+    if not isinstance(data["records"], list):
+        raise ValueError("records must be a list")
+    records: list[WrappedRecord] = []
+    ids: set[str] = set()
+    files: set[str] = set()
+    for i, raw in enumerate(cast(list[object], data["records"])):
+        label = f"records[{i}]"
+        item = _fields(raw, label, "key_id", "root_key", "file")
+        key = _text(item["key_id"], f"{label}.key_id")
+        root = _text(item["root_key"], f"{label}.root_key")
+        file = _text(item["file"], f"{label}.file")
+        try:
+            wrapping.validate_context(key, root)
+        except ValueError as exc:
+            raise ValueError(f"{label}: {exc}") from exc
+        if (
+            not file.startswith("wrapped/")
+            or not file.endswith(".json")
+            or not all(PATH_PART.fullmatch(part) for part in file.split("/"))
+        ):
+            raise ValueError(f"{label}.file must name a JSON record under wrapped/")
+        if key in ids or file in files:
+            raise ValueError(f"{label} has a duplicate key_id or file")
+        ids.add(key)
+        files.add(file)
+        records.append(WrappedRecord(key, root, file))
+    return tuple(records)
+
+
+def _kv_path(value: str, label: str) -> None:
+    parts = value.split("/")
+    if (
+        len(parts) < 2
+        or parts[0] in {"data", "metadata", "workload-kv", "transit"}
+        or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", parts[0])
+        or not all(PATH_PART.fullmatch(part) for part in parts[1:])
+    ):
+        raise ValueError(
+            f"{label} must be a mount-relative KV path starting with the cluster"
+        )
+
+
+def _dns_name(name: str) -> bool:
+    return len(name) <= 253 and all(
+        re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", part)
+        for part in name.split(".")
+    )
+
+
+def _provision(value: object, mount: str) -> Generate | Derive | Certificate | Transit:
+    match value:
+        case {"method": "generate"} if mount == "workload-kv":
+            data = _fields(value, "provision", "method", "format", "bytes")
+            encoding = data["format"]
+            size = data["bytes"]
+            if encoding not in ("base64url", "hex"):
+                raise ValueError("provision.format must be base64url or hex")
+            if type(size) is not int or size < 1:
+                raise ValueError("provision.bytes must be a positive integer")
+            return Generate(encoding, size)
+        case {"method": "derive"} if mount == "workload-kv":
+            data = _fields(
+                value, "provision", "method", "algorithm", "source", "username", "cost"
+            )
+            if data["algorithm"] != "htpasswd-bcrypt":
+                raise ValueError("provision.algorithm must be htpasswd-bcrypt")
+            source = _text(data["source"], "provision.source")
+            _kv_path(source, "provision.source")
+            username = _text(data["username"], "provision.username")
+            if username.startswith("-") or not PATH_PART.fullmatch(username):
+                raise ValueError(
+                    "provision.username must be a literal htpasswd username"
+                )
+            cost = data["cost"]
+            if type(cost) is not int or not 4 <= cost <= 17:
+                raise ValueError("provision.cost must be an integer from 4 to 17")
+            return Derive("htpasswd-bcrypt", source, username, cost)
+        case {"method": "certificate"} if mount == "workload-kv":
+            data = _fields(value, "provision", "method", "issuer", "dnsNames")
+            issuer = _text(data["issuer"], "provision.issuer")
+            if not _dns_name(issuer) or issuer != issuer.lower():
+                raise ValueError("provision.issuer must be a ClusterIssuer name")
+            names = _strings(data["dnsNames"], "provision.dnsNames")
+            if any(len(n) > 253 or not _dns_name(n.removeprefix("*.")) for n in names):
+                raise ValueError("provision.dnsNames must contain DNS names")
+            if len({n.lower() for n in names}) != len(names):
+                raise ValueError("provision.dnsNames contains duplicate DNS names")
+            return Certificate(issuer, names)
+        case {"method": "transit"} if mount == "transit":
+            data = _fields(value, "provision", "method", "type")
+            if data["type"] != "aes256-gcm96":
+                raise ValueError("provision.type must be aes256-gcm96 for Talos KMS")
+            return Transit("aes256-gcm96")
+        case _:
+            raise ValueError(f"provision.method is missing or unsupported for {mount}")
+
+
+def _declaration(root: Path, path: Path, logical: str) -> Declaration:
+    mount, _, key = logical.partition("/")
+    if mount == "workload-kv":
+        _kv_path(key, "filename")
+    elif mount != "transit" or not PATH_PART.fullmatch(key):
+        raise ValueError(
+            "expected workload-kv/<cluster>/<path>.yaml or transit/<name>.yaml"
+        )
+    data = _fields(
+        yaml.load(path.read_text(), Loader=_Loader),
+        "declaration",
+        "description",
+        "provision",
+        "recovery",
+        "usedBy",
+    )
+    description = _text(data["description"], "description")
+    provision = _provision(data["provision"], mount)
+    recovery = _fields(data["recovery"], "recovery", "method")
+    expected = {
+        "generate": "snapshot",
+        "derive": "rederive",
+        "certificate": "reissue",
+        "transit": "snapshot",
+    }[provision.method]
+    if recovery["method"] != expected:
+        raise ValueError(f"recovery.method must be {expected} for {provision.method}")
+    used_by = _strings(data["usedBy"], "usedBy")
+    for file in used_by:
+        if (
+            not file.isprintable()
+            or "\\" in file
+            or any(part in {"", ".", "..", ".git"} for part in file.split("/"))
+        ):
+            raise ValueError("usedBy must contain repository-relative file paths")
+        consumer = root / file
+        if (
+            consumer.is_relative_to(root / "secrets/wrapped")
+            or consumer.resolve() != consumer
+            or not consumer.is_file()
+        ):
+            raise ValueError(f"usedBy must name a public repository file: {file}")
+    return Declaration(description, provision, expected, used_by)
+
+
+def _files(directory: Path) -> Iterator[Path]:
+    for path in sorted(directory.iterdir()):
+        if path.is_symlink():
+            raise ValueError(f"{path}: symlinks are not allowed")
+        if path.is_dir():
+            yield from _files(path)
+        elif path.suffix == ".yaml" and path.is_file():
+            yield path
+        else:
+            raise ValueError(f"{path}: expected a YAML declaration ending in .yaml")
+
+
+def _ordered(entries: dict[str, Declaration]) -> dict[str, Declaration]:
+    sources = {
+        key: f"workload-kv/{entry.provision.source}"
+        for key, entry in entries.items()
+        if isinstance(entry.provision, Derive)
+    }
+    graph = TopologicalSorter[str]()
+    for key in entries:
+        graph.add(key)
+    for key, source in sources.items():
+        if source not in entries:
+            raise ValueError(
+                f"secrets/openbao/{key}.yaml: provision.source needs secrets/openbao/{source}.yaml"
+            )
+        graph.add(key, source)
+    try:
+        ordered = {name: entries[name] for name in graph.static_order()}
+    except CycleError as exc:
+        raise ValueError("provision.source cycle: " + " -> ".join(exc.args[1])) from exc
+    for key, source in sources.items():
+        field = f"secrets/openbao/{key}.yaml: provision.source"
+        password = entries[source].provision
+        if not isinstance(password, Generate):
+            raise ValueError(f"{field} must be a generated password")
+        # bcrypt uses at most 72 bytes of the encoded password.
+        if password.bytes > (36 if password.format == "hex" else 54):
+            raise ValueError(f"{field} exceeds bcrypt's 72-byte limit")
+    return ordered
+
+
+def load_inventory(root: Path = ROOT) -> Inventory:
+    root = root.resolve()
+    public = root / "secrets"
+    manifest = public / "manifest.json"
+    declarations = public / "openbao"
+    if public.is_symlink() or manifest.is_symlink() or declarations.is_symlink():
+        raise ValueError(
+            "secrets: expected public files and directories without symlinks"
+        )
+    try:
+        wrapped = _manifest(manifest)
+    except ValueError as exc:
+        raise ValueError(f"secrets/manifest.json: {exc}") from exc
+    entries: dict[str, Declaration] = {}
+    for path in _files(declarations):
+        logical = path.relative_to(declarations).with_suffix("").as_posix()
+        try:
+            entries[logical] = _declaration(root, path, logical)
+        except (yaml.YAMLError, RecursionError) as exc:
+            message = f"{path.relative_to(root)}: invalid YAML"
+            if isinstance(exc, MarkedYAMLError) and exc.problem_mark:
+                message += f" near line {exc.problem_mark.line + 1}"
+            raise ValueError(message) from None
+        except ValueError as exc:
+            raise ValueError(f"{path.relative_to(root)}: {exc}") from exc
+    if not entries:
+        raise ValueError("secrets/openbao: no declarations found")
+    return Inventory(wrapped, _ordered(entries))
+
+
+def main(root: Path = ROOT) -> int:
+    try:
+        inventory = load_inventory(root)
+    except (ValueError, OSError) as exc:
+        print(f"FAIL  {exc}", file=sys.stderr)
+        return 1
+    print(
+        f"PASS  {len(inventory.wrapped)} wrapped records, {len(inventory.openbao)} OpenBao declarations"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

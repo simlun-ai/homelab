@@ -28,7 +28,8 @@ COPY --link support/hsm/kms_tls_rehearsal.py support/hsm/kms_tls_listener_rehear
 COPY --link scripts/ ./scripts/
 COPY --link tests/ ./tests/
 COPY --link clusters/ ./clusters/
-COPY --link secrets/manifest.json ./secrets/manifest.json
+COPY --link secrets/manifest.json secrets/Makefile ./secrets/
+COPY --link secrets/openbao/ ./secrets/openbao/
 COPY --link tools/homelab-hsm/homelab_secrets/scripts/ ./tools/homelab-hsm/homelab_secrets/scripts/
 COPY --link tools/homelab-hsm/homelab_secrets/tests/ ./tools/homelab-hsm/homelab_secrets/tests/
 ARG CI_MOCK_SWAP=0

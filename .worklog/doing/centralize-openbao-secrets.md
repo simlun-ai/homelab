@@ -19,9 +19,10 @@ The public inventory now covers 21 wrapped records and four OpenBao
 declarations. Existing workflows still provision the secrets. Garage
 deployment is paused. No live OpenBao changes have been made.
 
-Next, implement the strict offline loader and `make -C secrets validate`.
-Consumer references back to the declarations and the dedicated Bake
-target are still pending.
+The [offline validator](../../docs/layout.md#public-secret-inventory) checks
+the public manifest and YAML declarations, including the existence of
+`usedBy` files. Next, add the references back to the declarations and
+validate them in both directions. The dedicated Bake target is still pending.
 
 ## Plan
 
@@ -40,11 +41,12 @@ target are still pending.
 
 - [x] Add both missing Talos bootstrap references to the public wrapped manifest and test agreement with the existing helpers.
 - [x] Add one YAML declaration for each of the four existing OpenBao entries. Preserve the current writers during the comparison.
-- [ ] Implement a shared strict loader and `make -C secrets validate`. Check paths, fields, method parameters, recovery combinations, derivation dependencies and cycles.
+- [x] Implement a shared strict loader and `make -C secrets validate`. Check paths, fields, method parameters, recovery combinations, derivation dependencies and cycles.
 - [ ] Add declaration references at existing uses of all four secrets. Update the strict JSON consumer loader and its tests while preserving the effective read grants.
 - [ ] Validate both directions of `usedBy` and check cluster read grants against the declared paths. Reject duplicate identities and conflicting declarations across the two stores.
 - [ ] Implement `make -C secrets list` for both stores, including provisioning and recovery. Add `VERBOSE=1` for descriptions and consumer files.
-- [ ] Test malformed inputs, both list views, missing files, broken links in either direction and mismatched grants. Check that errors identify the affected files.
+- [x] Test malformed declarations, duplicate fields, missing consumer files and invalid dependencies. Check that diagnostics identify the affected files without dumping values.
+- [ ] Test both list views, broken links in either direction and mismatched grants.
 - [ ] Add the `secrets-validate` Bake target to `ci` and `default`, its offline stage in `ci/Dockerfile` and the public inputs in `.dockerignore`. Document it in `ci/README.md`.
 - [ ] Verify the direct command, isolated Bake target and full `make ci` run. Prove the filtered build detects a consumer omitted from `usedBy` and excludes `secrets/wrapped/`.
 
@@ -110,15 +112,16 @@ For each live inventory command, use the existing Trust authorization flow.
 
 ## Operator experience
 
-These are proposed commands and illustrative outputs for the operator
-workstation, run from the repository root. Show paths, actions and next
-steps without printing secret values, hashes or tokens.
+Run the commands from the repository root on the operator workstation.
+`validate` is available for the checks described above. The other commands
+and their outputs are proposed. Show paths, actions and next steps without
+printing secret values, hashes or tokens.
 
 | Command | What the operator learns or changes | YubiKey |
 | --- | --- | --- |
 | `make -C secrets list` | Browse wrapped records and OpenBao declarations side by side | No |
 | `make -C secrets list VERBOSE=1` | See descriptions and the repository files in `usedBy` where declared | No |
-| `make -C secrets validate` | Find invalid declarations, conflicting ownership and broken references offline | No |
+| `make -C secrets validate` | Check schemas, dependencies and consumer file paths offline. Ownership and reverse links are planned. | No |
 | `make -C secrets check` | Compare declared OpenBao entries with live metadata, read-only | Yes |
 | `make -C secrets seed` | Create reviewed, missing generated or derived KV entries | Yes |
 
@@ -247,6 +250,12 @@ Garage matched the issuer, DNS names, publisher path, grant and delivery
 template. The Backup KMS registration, simulated Transit bootstrap and
 restore checks agreed on the key name and type.
 
+Both GitHub Actions runs for `90389ad` passed. At the validator checkpoint,
+`make -C secrets validate` passed for 21 wrapped records and four OpenBao
+declarations. Local `CI_MOCK_SWAP=1 make ci` passed, including 12 inventory
+tests. The network-disabled `helpers` stage ran the Make target with only
+the allowlisted inputs and confirmed that `secrets/wrapped/` was absent.
+
 ### Existing provisioning and recovery
 
 | Logical OpenBao path | Current producer | Consumer and recovery |
@@ -308,9 +317,15 @@ detect two different names holding identical secret bytes.
 | Provision method | Inputs | Recovery method |
 | --- | --- | --- |
 | `generate` | `format` (`base64url` or `hex`), `bytes` | `snapshot` |
-| `derive` | `algorithm` (`htpasswd-bcrypt`), mount-relative `source`, `username`, `cost` | `rederive` |
+| `derive` | `algorithm` (`htpasswd-bcrypt`), mount-relative `source` naming a generated password, `username`, `cost` | `rederive` |
 | `certificate` | `issuer`, `dnsNames` | `reissue` |
-| `transit` | `type` | `snapshot` |
+| `transit` | `type` (`aes256-gcm96` for the current Talos KMS adapter) | `snapshot` |
+
+Use plain YAML without explicit tags or duplicate keys. The loader
+accepts [htpasswd costs from 4 to 17](https://httpd.apache.org/docs/2.4/programs/htpasswd.html)
+and preserves Zot's cost of 12. Generated passwords used for derivation
+must fit [bcrypt's 72-byte input limit](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#bcrypt)
+after encoding.
 
 The [Garage TLS declaration](../../secrets/openbao/workload-kv/backup/garage/tls.yaml)
 describes the existing certificate publisher and points to the Backup
