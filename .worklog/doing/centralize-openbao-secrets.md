@@ -13,16 +13,16 @@ and RPC secrets, S3 credentials and Garage deployment belong to the
 
 ## Status and next step
 
-Phase 2 is underway on [draft PR #97](https://github.com/simlun-ai/homelab/pull/97),
+The offline inventory is implemented on [draft PR #97](https://github.com/simlun-ai/homelab/pull/97),
 stacked on [Backup PR #95](https://github.com/simlun-ai/homelab/pull/95).
 The public inventory now covers 21 wrapped records and four OpenBao
 declarations. Existing workflows still provision the secrets. Garage
 deployment is paused. No live OpenBao changes have been made.
 
-The [offline validator](../../docs/layout.md#public-secret-inventory) checks
-both directions of the declaration links, secret ownership and cluster
-read grants. Bake runs it as `secrets-validate`. Next, implement and test
-`make -C secrets list` and its verbose view.
+Both [inventory views](../../docs/layout.md#public-secret-inventory) run
+the same offline checks as the `secrets-validate` Bake target. Next,
+extract the shared OpenBao HTTPS client and test it with mocked responses
+before migrating the generated and derived secrets in Phase 3.
 
 ## Plan
 
@@ -44,10 +44,10 @@ read grants. Bake runs it as `secrets-validate`. Next, implement and test
 - [x] Implement a shared strict loader and `make -C secrets validate`. Check paths, fields, method parameters, recovery combinations, derivation dependencies and cycles.
 - [x] Add declaration references at existing uses of all four secrets. Update the strict JSON consumer loader and its tests while preserving the effective read grants.
 - [x] Validate both directions of `usedBy` and check cluster read grants against the declared paths. Reject duplicate identities and conflicting declarations across the two stores.
-- [ ] Implement `make -C secrets list` for both stores, including provisioning and recovery. Add `VERBOSE=1` for descriptions and consumer files.
+- [x] Implement `make -C secrets list` for both stores, including provisioning and recovery. Add `VERBOSE=1` for descriptions and consumer files.
 - [x] Test malformed declarations, duplicate fields, missing consumer files and invalid dependencies. Check that diagnostics identify the affected files without dumping values.
 - [x] Test broken links in either direction, conflicting ownership and mismatched grants.
-- [ ] Test both list views.
+- [x] Test both list views.
 - [x] Add the `secrets-validate` Bake target to `ci` and `default`, its offline stage in `ci/Dockerfile` and the public inputs in `.dockerignore`. Document it in `ci/README.md`.
 - [x] Verify the direct command, isolated Bake target and full `make ci` run. Prove the filtered build detects a consumer omitted from `usedBy` and excludes `secrets/wrapped/`.
 
@@ -114,9 +114,9 @@ For each live inventory command, use the existing Trust authorization flow.
 ## Operator experience
 
 Run the commands from the repository root on the operator workstation.
-`validate` is available for the checks described above. The other commands
-and their outputs are proposed. Show paths, actions and next steps without
-printing secret values, hashes or tokens.
+`list` and `validate` are available offline. The live `check` and `seed`
+commands and their outputs are proposed. Show paths, actions and next
+steps without printing secret values, hashes or tokens.
 
 | Command | What the operator learns or changes | YubiKey |
 | --- | --- | --- |
@@ -130,19 +130,21 @@ printing secret values, hashes or tokens.
 
 Start with `list` to find the authoritative store and recovery method.
 Use `VERBOSE=1` to trace a consumer before editing its declaration.
-Both views use public repository files. These examples show excerpts.
+Wrapped records appear in manifest order. OpenBao entries follow in
+dependency order. Only OpenBao declarations have descriptions and
+`usedBy` lists. These examples show excerpts.
 
 ```text
 $ make -C secrets list
-STORE     ID OR PATH                                PROVISION    RECOVERY
-wrapped   homelab/v1/trust/kms/trust-cp1/r1         wrap         unwrap (golden-1)
-openbao   workload-kv/trust/zot/publisher-password  generate     snapshot
-openbao   workload-kv/trust/zot/publisher-verifier  derive       rederive
-openbao   workload-kv/backup/garage/tls             certificate  reissue
-openbao   transit/talos-backup                      transit      snapshot
+STORE    ID OR PATH                                                    PROVISION    RECOVERY
+wrapped  homelab/v1/trust/kms/trust-cp1/r1                             wrap         unwrap (golden-1)
+openbao  transit/talos-backup                                          transit      snapshot
+openbao  workload-kv/backup/garage/tls                                 certificate  reissue
+openbao  workload-kv/trust/zot/publisher-password                      generate     snapshot
+openbao  workload-kv/trust/zot/publisher-verifier                      derive       rederive
 
 $ make -C secrets list VERBOSE=1
-openbao   workload-kv/backup/garage/tls             certificate  reissue
+openbao  workload-kv/backup/garage/tls                                 certificate  reissue
   Garage S3 endpoint TLS certificate
   usedBy
     clusters/backup/openbao/consumers.json
@@ -153,8 +155,8 @@ $ make -C secrets validate
 PASS  21 wrapped records, 4 OpenBao declarations
 ```
 
-On failure, `validate` identifies the file, offending field and suggested
-correction, then exits nonzero. Fix the declaration before proceeding.
+Both `list` and `validate` report validation errors and exit nonzero.
+`list` checks the whole inventory before printing any rows.
 
 ### Check, review, seed and verify
 
@@ -274,6 +276,12 @@ An offline comparison with `760c36b` found byte-for-byte identical
 OpenTofu workload inputs for Trust (40 files) and Backup (13 files).
 The Trust bootstrap script sent to the pod and the generated Backup
 reader policy were also identical. No live credentials were used.
+
+Both GitHub Actions runs for `22e282f` passed. The compact and verbose
+lists showed all 21 wrapped records and four OpenBao declarations offline.
+With a broken reference in a disposable checkout, both views failed before
+printing any rows. All 23 inventory tests passed. Local
+`CI_MOCK_SWAP=1 make ci` passed all eleven targets, including 301 parent tests.
 
 ### Existing provisioning and recovery
 

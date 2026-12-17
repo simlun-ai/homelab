@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -86,14 +87,14 @@ class SecretInventoryTests(unittest.TestCase):
         verifier.write_text(marker(PASSWORD) + verifier.read_text())
         self.consumer.write_text(marker(PASSWORD) + marker(VERIFIER))
 
-    def test_validate_repository(self) -> None:
+    def make(self, *args: str) -> str:
         result = subprocess.run(
             [
                 "make",
                 "--no-print-directory",
                 "-C",
                 "secrets",
-                "validate",
+                *args,
                 f"HSM_VENV={sys.prefix}",
             ],
             cwd=inventory.ROOT,
@@ -101,9 +102,58 @@ class SecretInventoryTests(unittest.TestCase):
             text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_validate_repository(self) -> None:
         self.assertRegex(
-            result.stdout, r"^PASS  \d+ wrapped records, \d+ OpenBao declarations\n$"
+            self.make("validate"),
+            r"^PASS  \d+ wrapped records, \d+ OpenBao declarations\n$",
         )
+
+    def test_list_both_stores_from_the_repository(self) -> None:
+        public = inventory.load_inventory()
+        compact = self.make("list").splitlines()
+        rows = [re.split(r"  +", line) for line in compact]
+        self.assertEqual(rows[0], ["STORE", "ID OR PATH", "PROVISION", "RECOVERY"])
+        self.assertEqual(
+            rows[1:],
+            [
+                ["wrapped", record.key_id, "wrap", f"unwrap ({record.root_key})"]
+                for record in public.wrapped
+            ]
+            + [
+                ["openbao", path, entry.provision.method, entry.recovery]
+                for path, entry in public.openbao.items()
+            ],
+        )
+        start = 1 + len(public.wrapped)
+        expected = compact[:start]
+        for row, entry in zip(compact[start:], public.openbao.values(), strict=True):
+            expected.extend((row, f"  {entry.description}", "  usedBy"))
+            expected.extend(f"    {file}" for file in entry.used_by)
+        self.assertEqual(self.make("list", "VERBOSE=1").splitlines(), expected)
+
+    def test_list_validates_before_printing_any_rows(self) -> None:
+        self.consumer.write_text("")
+        for args in (["list"], ["list", "--verbose"]):
+            output, errors = io.StringIO(), io.StringIO()
+            with (
+                self.subTest(args=args),
+                redirect_stdout(output),
+                redirect_stderr(errors),
+            ):
+                self.assertEqual(inventory.main(self.root, args), 1)
+                self.assertEqual(output.getvalue(), "")
+                self.assertIn(CONSUMER, errors.getvalue())
+
+    def test_verbose_description_cannot_insert_rows_or_terminal_commands(self) -> None:
+        self.write(
+            PASSWORD, GENERATE, description="A description\nwrapped  fake\x1b[2J"
+        )
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(inventory.main(self.root, ["list", "--verbose"]), 0)
+        self.assertIn(r"A description\nwrapped  fake\x1b[2J", output.getvalue())
 
     def test_load_all_methods_and_sort_dependencies_before_consumers(self) -> None:
         self.add_verifier()

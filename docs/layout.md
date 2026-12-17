@@ -33,7 +33,7 @@ Keep details in their owning document and link from other documents. The recover
 | `/ci/`, `/docker-bake.hcl`, `/.github/workflows/ci.yml` | Container-based validation; [CI instructions](../ci/README.md). |
 | `/docs/` | Documents listed above. |
 | `/docs/installation/` | Installation plan and `NN-<headline>.md` runbooks; grow implementation as each step is tried. |
-| [`/secrets/Makefile`](../secrets/Makefile) | Offline validation of the [public secret inventory](#public-secret-inventory). |
+| [`/secrets/Makefile`](../secrets/Makefile) | Browse and validate the [public secret inventory](#public-secret-inventory) offline. |
 | `/secrets/manifest.json` | Public catalogue of directly wrapped records. Contains only key identifiers, wrapping root names and relative filenames. |
 | [`/secrets/openbao/`](../secrets/openbao/) | Public OpenBao declarations. Each `<mount>/<path>.yaml` describes provisioning, recovery and consumer files without storing secret values. |
 | `/tools/homelab-hsm/` | `homelab-hsm` code submodule: shared Python library/CLI, dependency pins, bundles, and tests. |
@@ -127,17 +127,27 @@ is selected by default.
 
 ### Public secret inventory
 
-Run `make -C secrets validate` from the repository root after changing
-the [wrapped manifest](../secrets/manifest.json) or an OpenBao declaration.
-For a new checkout, initialize the public code submodule and install the
-shared Python environment once.
+From the repository root, initialize the public code submodule and install
+the shared Python environment once per new checkout.
 
 ```sh
 git submodule update --init --recursive -- tools/homelab-hsm
 make -C secrets tools
+```
+
+Use `list` to see which store owns each entry and how to provision and
+recover it. Add `VERBOSE=1` to see each OpenBao description and the
+repository files listed in `usedBy`. The [wrapped manifest](../secrets/manifest.json)
+has no descriptions or consumer lists, so its rows stay compact.
+
+```sh
+make -C secrets list
+make -C secrets list VERBOSE=1
 make -C secrets validate
 ```
 
+Both views validate the whole inventory before printing any rows. Use
+`validate` after edits when you only need a pass count or a diagnostic.
 The [loader](../scripts/homelab/secret_inventory.py) checks wrapped record
 identifiers and filenames, declaration paths, provisioning and recovery
 methods, derivation dependencies, ownership, reader grants and both

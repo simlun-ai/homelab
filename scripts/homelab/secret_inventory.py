@@ -1,9 +1,10 @@
 """Load public secret metadata offline. Never open the wrapped records."""
 
+import argparse
 import json
 import re
 import sys
-from collections.abc import Hashable, Iterator
+from collections.abc import Hashable, Iterator, Sequence
 from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
@@ -394,17 +395,50 @@ def load_inventory(root: Path = ROOT) -> Inventory:
     return Inventory(wrapped, ordered)
 
 
-def main(root: Path = ROOT) -> int:
+def print_inventory(inventory: Inventory, *, verbose: bool) -> None:
+    identifiers = [record.key_id for record in inventory.wrapped]
+    width = max(map(len, ["ID OR PATH", *identifiers, *inventory.openbao]))
+
+    def row(store: str, key: str, provision: str, recovery: str) -> None:
+        print(f"{store:<7}  {key:<{width}}  {provision:<11}  {recovery}")
+
+    row("STORE", "ID OR PATH", "PROVISION", "RECOVERY")
+    for record in inventory.wrapped:
+        row("wrapped", record.key_id, "wrap", f"unwrap ({record.root_key})")
+    for path, entry in inventory.openbao.items():
+        row("openbao", path, entry.provision.method, entry.recovery)
+        if verbose:
+            description = entry.description
+            print(
+                "  " + (description if description.isprintable() else repr(description))
+            )
+            print("  usedBy")
+            for consumer in entry.used_by:
+                print(f"    {consumer}")
+
+
+def main(root: Path = ROOT, argv: Sequence[str] = ()) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "action", choices=("validate", "list"), nargs="?", default="validate"
+    )
+    parser.add_argument(
+        "--verbose", action="store_true", help="include descriptions and consumer files"
+    )
+    args = parser.parse_args(argv)
     try:
         inventory = load_inventory(root)
     except (ValueError, OSError) as exc:
         print(f"FAIL  {exc}", file=sys.stderr)
         return 1
-    print(
-        f"PASS  {len(inventory.wrapped)} wrapped records, {len(inventory.openbao)} OpenBao declarations"
-    )
+    if args.action == "list":
+        print_inventory(inventory, verbose=args.verbose)
+    else:
+        print(
+            f"PASS  {len(inventory.wrapped)} wrapped records, {len(inventory.openbao)} OpenBao declarations"
+        )
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(argv=sys.argv[1:]))
