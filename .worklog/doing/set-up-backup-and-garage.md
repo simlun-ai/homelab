@@ -5,13 +5,11 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Review the Backup infrastructure plan for one in-place change enabling
-volume expansion on `backup-zfs-retain`. Stop on replacement or unrelated
-changes. After apply, run the Backup smoke suite and publish the encrypted
-infrastructure state. No pool or claim resize is planned for this step.
-
-Then check pool headroom and plan how the single-node Garage deployment
-will consume its synced credentials and verify persistence before exposing S3.
+Plan the single-node Garage server in Backup's workload root. Review the
+two retained claims (`64Gi` metadata and `5Ti` object data), how the pod
+will consume the synced RPC secret and administration token, and how to
+verify persistence across pod replacement. Keep Ingress and external S3
+access for the following checkpoint.
 
 ## Plan
 
@@ -108,8 +106,9 @@ Update this checklist as results and operator decisions change the work.
 
 - [x] Verify DNS and TCP connectivity to the shared Traefik listener from the operator workstation for initial testing.
 - [x] Configure Backup's retained StorageClass for expansion and test the smoke check with the flag enabled, disabled and absent.
-- [ ] Review and apply the infrastructure change, verify the live StorageClass and publish encrypted state.
-- [ ] Check pool headroom and define [two standalone retained claims](../../docs/installation/03-backup.md#garage-storage-design) in the workload root so metadata and object storage can grow independently.
+- [x] Confirm the infrastructure plan is empty and verify the live StorageClass allows expansion.
+- [x] Check available space on `backup-data` and size the initial requests to leave at least 20% headroom.
+- [ ] Define [two standalone retained claims](../../docs/installation/03-backup.md#garage-storage-design) in the workload root so metadata and object storage can grow independently.
 - [ ] Deploy Garage through Backup's OpenTofu workload root. Verify its mounts, encryption inheritance, service readiness, and persistence of metadata and objects.
 - [ ] Reference the local TLS Secret from Garage's Ingress using the shared Traefik class.
 - [ ] Verify the hostname, chain and served certificate at `s3.k8s-aux.simlun.se` from an authorized client.
@@ -433,13 +432,21 @@ and published encrypted `backup-workload.tfstate` serial 1 to
 `homelab-opentofu-state`. The private repository's `main` branch matched
 commit `c28ef5f28165f1830938d1398f8c405ac74f8b51` after publication.
 
-### Backup volume expansion
+### Backup volume expansion and Garage capacity
 
-The Backup infrastructure root now enables expansion on `backup-zfs-retain`.
+Commit `532d66d` made volume expansion explicit on `backup-zfs-retain`.
 OpenTofu formatting and offline validation with the locked providers passed,
-as did all 13 Backup smoke-suite tests and local CI. The live plan and
-apply are pending. The smoke check verifies the StorageClass setting only.
-Garage has no claims yet.
+as did all 13 Backup smoke-suite tests, local CI and both GitHub Actions runs.
+On 2026-12-18 the live infrastructure plan showed no changes because the
+[provider already defaults to expansion](../../docs/installation/03-backup.md#install-and-verify-backup-zfs-localpv).
+No apply or state publication was needed. All 18 Backup smoke checks passed,
+including the live expansion setting. A PVC resize remains untested.
+
+`make -C clusters/backup zfs-status` reported a healthy, unlocked mirror
+with no snapshots and 7,851,199,344,640 bytes available on `backup-data`.
+Budgeting `5Ti` for objects and `64Gi` for metadata leaves 2.08 TiB (29.1%)
+of that space. Keep at least 20% headroom when sizing future increases.
+Neither claim has been provisioned.
 
 ## Sources
 
