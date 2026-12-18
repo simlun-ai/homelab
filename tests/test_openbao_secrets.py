@@ -1,6 +1,7 @@
 """Rehearse the operator commands against disposable OpenBao entries."""
 
 import io
+import json
 import shutil
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -325,3 +326,85 @@ class OpenBaoSecretTests(unittest.TestCase):
         )
         self.assertEqual(command.call_args.kwargs["input"], VALUE.encode() + b"\n")
         self.assertTrue(command.call_args.kwargs["capture_output"])
+
+
+class OpenBaoInventoryHTTPTests(unittest.TestCase):
+    def setUp(self) -> None:
+        entry = Declaration(
+            "Example", Generate("base64url", 32), "snapshot", ("consumer",)
+        )
+        self.inventory = Inventory((), {"workload-kv/trust/demo": entry})
+
+    def test_malformed_version_cannot_authorize_creation(self) -> None:
+        client = Mock(spec=openbao.Client)
+        for version in (False, True, 0.0, "0"):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                client.request.return_value = {"data": {"current_version": version}}
+                kv.state(client, "other/service/key")
+
+    def test_seed_only_accepts_a_conflict_if_metadata_confirms_creation(self) -> None:
+        present = Mock(status=200)
+        present.read.return_value = (
+            b'{"data":{"current_version":1,"versions":'
+            b'{"1":{"destroyed":false,"deletion_time":""}}}}'
+        )
+        for status, reread, exit_code in (
+            (400, present, 0),
+            (403, present, 0),
+            (400, Mock(status=404), 1),
+            (403, Mock(status=404), 1),
+        ):
+            output, errors = io.StringIO(), io.StringIO()
+            with (
+                self.subTest(status=status, reread=reread.status),
+                patch.object(
+                    kv.secrets,
+                    "token_urlsafe",
+                    return_value="fixture-value",
+                ),
+                patch.object(openbao, "HTTPSConnection") as connect,
+                redirect_stdout(output),
+                redirect_stderr(errors),
+            ):
+                connection = connect.return_value
+                connection.getresponse.side_effect = [
+                    Mock(status=404),
+                    Mock(status=status),
+                    reread,
+                ]
+                client = openbao.Client("fixture-token")
+                self.assertEqual(cli.run(client, self.inventory, seed=True), exit_code)
+                get, post, recheck = connection.request.call_args_list
+                self.assertEqual(
+                    get.args[:3], ("GET", "/v1/workload-kv/metadata/trust/demo", None)
+                )
+                self.assertEqual(recheck, get)
+                self.assertEqual(
+                    post.args[:2], ("POST", "/v1/workload-kv/data/trust/demo")
+                )
+                self.assertEqual(
+                    json.loads(post.args[2]),
+                    {"options": {"cas": 0}, "data": {"value": "fixture-value"}},
+                )
+                self.assertEqual(post.args[3]["X-Vault-Token"], "fixture-token")
+                self.assertNotIn("fixture-value", output.getvalue() + errors.getvalue())
+                if exit_code:
+                    self.assertIn(f"HTTP {status}", errors.getvalue())
+                    self.assertEqual(output.getvalue(), "")
+                else:
+                    self.assertIn(
+                        "UNCHANGED  workload-kv/trust/demo", output.getvalue()
+                    )
+                    self.assertEqual(errors.getvalue(), "")
+
+    @patch("homelab.openbao.HTTPSConnection")
+    def test_denied_metadata_read_never_triggers_a_write(self, connect: Mock) -> None:
+        connection = connect.return_value
+        connection.getresponse.return_value.status = 403
+        with redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(
+                cli.run(openbao.Client("fixture-token"), self.inventory, seed=True), 1
+            )
+        self.assertIn("HTTP 403", errors.getvalue())
+        connection.request.assert_called_once()
+        self.assertEqual(connection.request.call_args.args[0], "GET")

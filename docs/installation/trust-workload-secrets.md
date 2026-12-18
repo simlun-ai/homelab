@@ -88,11 +88,11 @@ Verify login and effective permissions separately when Backup ESO is deployed.
 
 ## Check and seed
 
-The [central commands](../../scripts/openbao_secrets.py) use the public YAML
-inventory across clusters. They have been tested on disposable OpenBao.
+The [central commands](../../scripts/openbao_secrets.py) use the
+[public YAML inventory](../../secrets/openbao/) across clusters.
 Review and apply the [inventory policies](#inventory-policies) on Trust
-before the first live check. An HTTP 403 can mean the existing policies
-still cover only Trust.
+before the first live check and after changing the grants. For HTTP 403,
+compare the live policies with the generated grants.
 
 Start from the repository root on the operator workstation with the
 [public code submodule](../layout.md#public-secret-inventory) and private
@@ -115,9 +115,11 @@ if any entry needs attention. Review each reported path before proceeding.
 | `RECOVER` | Stop and investigate. A deleted or destroyed version, a surviving verifier without its password or a mismatched Transit key needs recovery review. |
 | `ERROR` | Check connectivity, permissions and the reported entry. Repeat the check. |
 
-**After data loss, restore OpenBao before seeding.** Removing all KV
-metadata makes a previously used path look new. If any missing password
-or verifier may have existed, establish its history first.
+**After a rebuild or data loss, [restore OpenBao](../../runbooks/trust-openbao-restore.md)
+from its Raft backup before checking or seeding.** Removing all KV metadata
+makes a previously used path look new. If any missing password or verifier
+may have existed, establish its history first. Retain all Transit key
+versions needed to unlock existing Talos disks.
 
 Once every missing generated or derived entry is approved for creation,
 run the following commands. The first command acts on all eligible paths.
@@ -134,33 +136,15 @@ and `cas=0`. After an interruption or a concurrent creation, it derives
 a missing verifier from the password stored in OpenBao. If a command fails,
 run `check` to see which entries were created before retrying.
 
-A repeat run leaves existing values and versions unchanged. For the
-current inventory expect `0 created, 2 unchanged, 2 externally managed`.
-`EXTERNAL` means seed skipped the certificate and Transit key. Only
-`check` inspects those entries. Expect four `PRESENT` results.
+A repeat run leaves existing values and versions unchanged. `EXTERNAL`
+means seed skipped the certificate and Transit key. Only `check` inspects
+those entries. On a new installation they may remain `MISSING` until
+their dedicated workflows run.
 
-### Existing Trust commands
-
-```sh
-make -C clusters/trust openbao-secrets-check
-make -C clusters/trust openbao-secrets-seed
-make -C clusters/trust openbao-secrets-check
-```
-
-These Trust commands still process only the entries in
-[`clusters/trust/openbao/inventory.json`](../../clusters/trust/openbao/inventory.json)
-during migration. Each command uses a YubiKey touch to mint its scoped token
-without the default policy. The first check reports missing entries on a
-fresh mount. Seed uses [KV v2 check-and-set](https://openbao.org/docs/api/secret/kv/kv-v2/#createupdate-secret)
-with `cas=0` to create missing entries. Reruns keep existing entries.
-`operator-input` and `restore` entries report required
-action when missing. Deleted or destroyed KV versions report `recover`.
-The commands report statuses and exit nonzero when any entry needs action.
-
-After a rebuild, restore OpenBao from its Raft backup before running the
-check. Use the recovery instructions for missing entries. Transit keys
-are outside this KV inventory and must retain the key versions used by
-existing Talos disks.
+On 2026-12-18 both production operator policies matched the generated
+grants. All four entries reported `PRESENT`. A repeat seed reported
+`0 created, 2 unchanged, 2 externally managed`. Both Zot entries remained
+at version 1 with unchanged creation times.
 
 ## Verify secret delivery
 

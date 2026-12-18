@@ -135,7 +135,6 @@ COPY --link scripts/homelab/trust_kms/registration.py ./scripts/homelab/trust_km
 COPY --link clusters/ ./clusters/
 COPY --from=trust-tools /project/clusters/trust/bin/ ./clusters/trust/bin/
 COPY --link tests/trust_talos_native.py ./tests/
-RUN python3 -I -B clusters/trust/tooling.py install --tool htpasswd
 ARG CI_MOCK_SWAP=0
 RUN --mount=type=tmpfs,target=/run/trust-native,size=16777216 \
     --network=none sh -ec 'make -C clusters/trust check-tools check-rendered; \

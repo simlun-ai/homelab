@@ -15,15 +15,14 @@ and RPC secrets, S3 credentials and Garage deployment belong to the
 
 The central inventory is implemented on [draft PR #97](https://github.com/simlun-ai/homelab/pull/97),
 stacked on [Backup PR #95](https://github.com/simlun-ai/homelab/pull/95).
-The public inventory now covers 21 wrapped records and four OpenBao
-declarations. Existing workflows still provision the secrets. Garage
-deployment is paused. No live OpenBao changes have been made.
+The inventory covers 21 wrapped records and four OpenBao declarations.
+Trust now runs the [generated operator policies](../../docs/installation/trust-workload-secrets.md#inventory-policies).
+The central commands passed [production verification](#production-verification)
+before removal of the Trust JSON inventory and its check and seed commands.
 
-Trust's bootstrap generates [exact operator policies](../../docs/installation/trust-workload-secrets.md#inventory-policies)
-from the public declarations. The central `check` and `seed` commands have
-passed disposable OpenBao tests. Next, review the policy changes before
-applying them on Trust. Verify live metadata and a repeat seed with
-unchanged versions before retiring Trust's JSON inventory and commands.
+Next, review how to generate the certificate factory inputs, publisher
+policies and smoke expectations from the certificate declarations. Keep
+Garage deployment paused while the migration continues.
 
 ## Plan
 
@@ -54,12 +53,12 @@ unchanged versions before retiring Trust's JSON inventory and commands.
 
 ### 3. Migrate generated and derived secrets
 
-- [x] Extract the HTTPS request code from `scripts/trust_openbao_inventory.py` into `scripts/homelab/openbao.py`. Test JSON responses, timeouts, permission failures and concurrent creation with mocked HTTP responses.
+- [x] Extract the Trust inventory's HTTPS request code into `scripts/homelab/openbao.py`. Test JSON responses, timeouts, permission failures and concurrent creation with mocked HTTP responses.
 - [x] Share inventory logic across clusters and retain Trust's short-lived operator authorization. Scope the check and seed policies to the paths and operations each command needs.
 - [x] Implement `make -C secrets check` for live metadata and `make -C secrets seed` for eligible missing entries. Preserve Zot field names, password format, bcrypt settings and recovery safeguards.
 - [x] Automate the [idempotency checks](#idempotency-guarantees) with disposable inputs. Assert zero generation, hashing and secret writes on a second seed. Compare stored values and version numbers across runs.
 - [x] Test interrupted and concurrent seeds, partial loss, deleted or destroyed versions, missing metadata and failed reads. Check exit codes, suggested actions and that output never includes test secrets or tokens.
-- [ ] Migrate callers and runbooks, then remove the superseded Trust inventory and old check and seed entry points. Keep the scoped Zot publisher workflow.
+- [x] Migrate callers and runbooks, then remove the superseded Trust inventory and old check and seed entry points. Keep the scoped Zot publisher and UI token workflows.
 
 ### 4. Migrate certificate publication
 
@@ -73,8 +72,9 @@ unchanged versions before retiring Trust's JSON inventory and commands.
 
 ### 6. Verify the migration
 
-- [ ] Compare live metadata, role grants and policies with the reviewed inventory. Review any policy changes separately before applying.
-- [ ] Compare live versions before and after seeding the populated inventory. Expect zero creations and unchanged versions. Inspect both workload plans for unintended changes.
+- [x] Review the operator policy changes, apply them on Trust and compare both live policies and all four metadata checks with the inventory. Verify the Backup ESO reader configuration.
+- [x] Compare live Zot versions before and after seeding the populated inventory. Expect zero creations and unchanged versions.
+- [ ] Compare certificate publisher and Transit role grants after their migrations. Inspect both workload plans for unintended changes.
 - [ ] Verify Zot publisher authentication, Garage certificate delivery, Backup KMS health and snapshot coverage for required Transit versions.
 - [ ] Run Trust and Backup smoke tests. Record results and any checks still outstanding.
 
@@ -97,7 +97,7 @@ responses to 64 KiB. It preserves HTTP error codes without reading error
 bodies or retrying requests. The [shared inventory helper](../../scripts/homelab/openbao_inventory.py)
 handles KV and Transit metadata, password generation, verifier derivation
 and create-only writes. The [central commands](../../scripts/openbao_secrets.py)
-and [existing Trust commands](../../scripts/trust_openbao_inventory.py) share
+and [Trust credential commands](../../scripts/trust_openbao_credentials.py) share
 [Trust's YubiKey authorization](../../scripts/trust_openbao.py).
 
 For each live inventory command, use the existing Trust authorization flow.
@@ -329,24 +329,52 @@ Zot writes, seed reused the stored password and created only the verifier.
 `htpasswd` verified the pair. Both central and Trust seed reruns preserved
 the values and version 1. Two simultaneous creation attempts on a separate
 test path produced one version. A soft-deleted password blocked seeding.
-Live policy rollout, hardware authorization and production checks remain
-unverified.
+
+### Production verification
+
+Both GitHub Actions runs for `098b81a` passed. On 2026-12-18 the operator
+validated the public inventory and compared the two production ACLs with
+the previous bootstrap at `73292c2`. Both matched. The Backup ESO preview
+reported zero operations. The Trust workload bootstrap applied the new
+policies and confirmed the Backup issuer, roles and policies.
+
+A one-off read of the two ACLs confirmed that `trust-workload-check` and
+`trust-workload-seed` matched the generated policies. With YubiKey
+authorization, `make -C secrets check` reported all four entries as
+`PRESENT`. The first seed and a repeat both reported
+`0 created, 2 unchanged, 2 externally managed`. A separate scoped metadata
+read before and after the repeat confirmed version 1 and identical
+creation times for both Zot entries. The comparison read no secret values.
+
+### Trust inventory cleanup
+
+The central YAML declarations now supply both seed inputs and the Zot
+publisher password format. The existing Trust Make targets still stream
+the publisher password and UI token to a pipe. Only `make -C secrets tools`
+installs `htpasswd`. The bootstrap policy and publisher arguments matched
+`098b81a` byte for byte after the cleanup.
+
+All 92 focused tests passed. Local `CI_MOCK_SWAP=1 make ci` passed all
+eleven targets, including 330 parent tests and 91 component tests.
+With disposable OpenBao 2.7.3 and simulated YubiKey recovery, both
+credential commands rejected non-pipe output before authorization. The
+scoped publisher retrieved the seeded password. The UI token had only
+the root policy and a non-renewable one-hour lifetime. The cleanup
+made no production changes. Live Zot authentication remains to be verified.
 
 ### Existing provisioning and recovery
 
 | Logical OpenBao path | Current producer | Consumer and recovery |
 | --- | --- | --- |
-| `workload-kv/trust/zot/publisher-password` | Trust inventory seed generates 32 random bytes as unpadded base64url in `value` | Operator publishing to Zot and verifier derivation. Restore from a snapshot. |
+| `workload-kv/trust/zot/publisher-password` | `make -C secrets seed` generates 32 random bytes as unpadded base64url in `value` | Operator publishing to Zot and verifier derivation. Restore from a snapshot. |
 | `workload-kv/trust/zot/publisher-verifier` | The same seed derives `htpasswd` for user `publisher` with bcrypt cost 12 | Trust ESO supplies Zot. Rederive from the original password when recovery permits. |
 | `workload-kv/backup/garage/tls` | Trust cert-manager and ESO PushSecret publish `tls.crt` and `tls.key` from `cert-backup-garage/endpoint-tls` | Backup ESO syncs `garage/garage-tls`. Republish or reissue. Garage Ingress is pending. |
 | `transit/talos-backup` | Trust KMS bootstrap creates an `aes256-gcm96` key | The Trust-hosted Talos KMS adapter uses Transit for Backup. Restore all required key versions from a Raft snapshot. |
 
-The Trust seed still reads `clusters/trust/openbao/inventory.json` through
-`scripts/trust_openbao_inventory.py`. The bootstrap replaces the former
-`trust/*` grants under the existing `trust-workload-check` and
-`trust-workload-seed` policy names. The separate Zot publisher and ESO
-permissions are unchanged. The Backup ESO preview does not show changes
-to the operator policies.
+Trust's bootstrap replaced the former `trust/*` grants with exact paths
+under the existing operator policy names. The separate Zot publisher
+and ESO permissions are unchanged. The Backup ESO preview covers only
+Backup reader access.
 
 `scripts/trust_certificates.py` reads `certificate-publishers.json` for
 both Trust bootstrap and OpenTofu. Keep the `cert-backup-garage` resource

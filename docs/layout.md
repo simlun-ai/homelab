@@ -33,7 +33,7 @@ Keep details in their owning document and link from other documents. The recover
 | `/ci/`, `/docker-bake.hcl`, `/.github/workflows/ci.yml` | Container-based validation; [CI instructions](../ci/README.md). |
 | `/docs/` | Documents listed above. |
 | `/docs/installation/` | Installation plan and `NN-<headline>.md` runbooks; grow implementation as each step is tried. |
-| [`/secrets/Makefile`](../secrets/Makefile) | Browse and validate the [public secret inventory](#public-secret-inventory) offline. |
+| [`/secrets/Makefile`](../secrets/Makefile) | Browse and validate the [public secret inventory](#public-secret-inventory) offline, check live OpenBao metadata and seed missing entries. |
 | `/secrets/manifest.json` | Public catalogue of directly wrapped records. Contains only key identifiers, wrapping root names and relative filenames. |
 | [`/secrets/openbao/`](../secrets/openbao/) | Public OpenBao declarations. Each `<mount>/<path>.yaml` describes provisioning, recovery and consumer files without storing secret values. |
 | `/tools/homelab-hsm/` | `homelab-hsm` code submodule: shared Python library/CLI, dependency pins, bundles, and tests. |
@@ -166,8 +166,12 @@ to [check live metadata and seed missing entries](installation/trust-workload-se
 The [shared inventory helper](../scripts/homelab/openbao_inventory.py)
 renders policies, checks KV and Transit metadata and creates generated
 and derived KV entries through the [HTTPS client](../scripts/homelab/openbao.py).
-The [Trust commands](../scripts/trust_openbao_inventory.py) still use Trust's
-JSON inventory during migration. Both workflows share [YubiKey authorization](../scripts/trust_openbao.py).
+The [Trust credential commands](../scripts/trust_openbao_credentials.py)
+stream the [Zot publisher password](installation/trust-zot.md#publish-the-first-image)
+or an [OpenBao UI token](installation/trust-openbao-network.md#sign-in-to-the-web-ui)
+to a pipe. They share [YubiKey authorization](../scripts/trust_openbao.py)
+with the central commands. The publisher uses the password declaration
+to validate the value. UI access remains independent of the inventory.
 
 Give each secret one owner. For a [wrapped identifier](security/yubikey.md#identifier-and-challenge-format),
 the validator checks for a verbatim match in KV, then removes
