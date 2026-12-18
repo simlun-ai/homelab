@@ -6,14 +6,12 @@ Make the repository answer four questions for every managed OpenBao secret.
 Where does it live, how is it provisioned, how is it recovered and which
 files use it? Drive provisioning from those same declarations.
 
-Keep all existing paths, values, Transit key versions and workload identities
-intact. The migration should leave workloads running. Garage administration
-and RPC secrets, S3 credentials and Garage deployment belong to the
-[Backup and Garage task](set-up-backup-and-garage.md).
+Preserve existing paths, values, Transit key versions and workload identities
+while workloads continue running.
 
-## Status and next step
+## Outcome and handoff
 
-The central inventory is implemented on [draft PR #97](https://github.com/simlun-ai/homelab/pull/97),
+The central inventory was implemented in [PR #97](https://github.com/simlun-ai/homelab/pull/97),
 stacked on [Backup PR #95](https://github.com/simlun-ai/homelab/pull/95).
 The inventory covers 22 wrapped record reservations and four OpenBao
 declarations. The private records pin includes Backup's v1 Transit test ciphertext.
@@ -30,10 +28,12 @@ passed, including [Backup Transit v1 recovery](#isolated-restore-of-the-producti
 from a production R2 snapshot. The isolated instance is sealed again and
 its daily restore schedule is enabled.
 
-The [documentation review](#documentation-review) is complete. Next,
-finalize the handoff to the Backup and Garage task and archive this log
-in the last commit before merging PR #97. Garage deployment stays paused
-on PR #95.
+The [documentation review](#documentation-review) is complete. The Backup
+and Garage worklog on [PR #95](https://github.com/simlun-ai/homelab/pull/95)
+tracks client connectivity, separate RPC and administration secrets,
+Garage deployment and scoped S3 access. At handoff, certificate delivery
+was verified through Backup's TLS Secret. The Ingress, signed S3 requests
+and certificate renewal through Traefik still await verification.
 
 ## Plan
 
@@ -100,8 +100,8 @@ on PR #95.
 
 - [x] Review the active architecture, security and recovery guides, inventory authoring instructions and operator workflows against the plan.
 - [x] Clarify rehearsal cleanup and recovery dependencies, declaration authoring and explicit rotation responsibilities in the active guides.
-- [ ] Finalize the handoff and move this log to `.worklog/done/` in the final commit before merge.
-- [ ] Hand off separate RPC and administration declarations and client checks to the [Backup and Garage task](set-up-backup-and-garage.md#deploy-garage-and-verify-the-endpoint).
+- [x] Hand off separate RPC and administration declarations and client checks to the Backup and Garage task on [PR #95](https://github.com/simlun-ai/homelab/pull/95).
+- [x] Finalize the handoff and move this log to `.worklog/done/` in the final commit before merge.
 
 ## Shared OpenBao HTTP client
 
@@ -537,7 +537,7 @@ had also shown no changes at `29c340d`.
   health, certificate publication, Zot verifier sync, TLS with HTTP/2 on
   the Backup KMS listener and both scheduled Jobs.
 - **Backup passed 16/16 smoke checks.** ESO, reader token grants, SecretStores
-  and Garage TLS sync passed. The [earlier fingerprint comparison](set-up-backup-and-garage.md#backup-workload-root)
+  and Garage TLS sync passed. The [earlier fingerprint comparison](https://github.com/simlun-ai/homelab/blob/27401a04e68defdc337336580ad28225b8e8fa9c/.worklog/doing/set-up-backup-and-garage.md#backup-workload-root)
   matched Trust's leaf certificate to Backup's `garage/garage-tls` Secret.
   Serving and renewing the certificate through Traefik await the Garage Ingress.
 - **Zot accepted the existing publisher credential.** The operator sent
@@ -610,7 +610,7 @@ or unsuspended schedule, rejected token or missing seal confirmation
 prevented the patch. No additional live operations were performed.
 All four provisioning and recovery pairs matched the public declarations.
 Local `CI_MOCK_SWAP=1 make ci` passed all eleven targets with 359 parent
-tests and 91 component tests.
+tests and 91 component tests. Both GitHub Actions runs for `27401a0` passed.
 
 ### Existing provisioning and recovery
 

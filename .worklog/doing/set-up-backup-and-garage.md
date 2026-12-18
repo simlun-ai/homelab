@@ -5,9 +5,10 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Verify DNS resolution and TCP connectivity to `s3.k8s-aux.simlun.se:443`
-from the intended backup clients. The Garage Ingress and S3 API checks
-follow deployment.
+From each intended backup client, verify that `s3.k8s-aux.simlun.se`
+resolves to `10.10.0.210` and accepts TCP connections on port 443.
+Then [provision Garage's server secrets](#garage-server-secrets).
+The Garage Ingress and S3 API checks follow deployment.
 
 ## Plan
 
@@ -94,12 +95,13 @@ Update this checklist as results and operator decisions change the work.
 
 ### Deploy Garage and verify the endpoint
 
-- [ ] Verify endpoint access from the intended backup clients.
-- [ ] Provision separate Garage administration and RPC secrets and scoped S3 credentials.
+- [ ] Verify DNS and TCP connectivity to the shared Traefik listener from the intended backup clients.
+- [ ] Declare and seed separate Garage RPC and administration secrets in OpenBao.
+- [ ] Verify scoped reader grants and ESO delivery of both secrets to Backup.
 - [ ] Deploy Garage through Backup's OpenTofu workload root. Verify its mounts, encryption inheritance, service readiness, and persistence of metadata and objects.
 - [ ] Reference the local TLS Secret from Garage's Ingress using the shared Traefik class.
 - [ ] Verify the hostname, chain and served certificate at `s3.k8s-aux.simlun.se` from an authorized client.
-- [ ] Use a disposable bucket and scoped S3 credentials to upload and read back test data over HTTPS before using Garage for persistent Pi workloads.
+- [ ] Issue scoped S3 credentials for a disposable bucket and use them to upload and read back test data over HTTPS before using Garage for persistent Pi workloads.
 - [ ] At the first renewal, verify the replacement reaches OpenBao, Backup's TLS Secret and the live Traefik endpoint.
 
 ### Operations and handoff
@@ -192,6 +194,33 @@ checks the path against the link to the
 [Garage certificate declaration](../../secrets/openbao/workload-kv/backup/garage/tls.yaml).
 The reader grant determines access independently of the publisher.
 Trust has applied the reader configuration. Backup's service account, RBAC, SecretStore and ExternalSecret are deployed.
+
+### Garage server secrets
+
+[PR #97](https://github.com/simlun-ai/homelab/pull/97) centralized the
+OpenBao inventory and [verified TLS delivery to Backup](../done/0004-centralize-openbao-secrets.md#live-workload-verification).
+Keep the existing `garage-tls` reader scoped to the certificate.
+The server and Ingress are still pending.
+
+1. Confirm Garage's required formats. Add a separate [declaration](../../docs/layout.md#write-an-openbao-declaration)
+   for each generated RPC and administration secret under
+   `secrets/openbao/workload-kv/backup/garage/`. Use snapshot recovery
+   and link each `usedBy` file back to its declaration. Keep secret values
+   out of Git and OpenTofu.
+2. Add scoped grants to the [consumer inventory](../../clusters/backup/openbao/consumers.json)
+   and ExternalSecrets to the Garage chart. Run `make -C secrets validate`
+   and review `make -C secrets list VERBOSE=1`.
+3. Preview Backup reader changes with `make -C clusters/trust openbao-eso-preview`.
+   Review the generated operator policies separately before running
+   `make -C clusters/trust openbao-secrets-bootstrap`, which also updates Trust access.
+4. Run `make -C secrets check` and review every missing entry. Recover any
+   unexpectedly missing existing secrets first. Once only the intended new
+   entries are missing, run [`make -C secrets seed`](../../docs/installation/trust-workload-secrets.md#check-and-seed).
+   Seeding covers the whole inventory. Rerun the check and verify a repeat
+   seed creates nothing.
+5. Apply the reviewed Backup workload plan. Verify reader token grants,
+   SecretStore readiness and ExternalSecret sync without printing values.
+   Keep S3 client credentials separate from these internal server secrets.
 
 ## Status
 
