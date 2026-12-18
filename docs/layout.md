@@ -165,6 +165,15 @@ the loader derives the publisher name and KV key from the path. The OpenTofu
 runner stages `certificate-publishers.generated.json` in the temporary Trust
 workload directory with just the DNS names and mount-relative keys.
 
+Each cluster in [Trust's Talos KMS registry](../clusters/trust/tofu-workload/talos-kms.json)
+must set `declaredIn` to `secrets/openbao/transit/talos-<cluster>.yaml`.
+Each such declaration must list the registry in `usedBy`. The registry
+keeps deployment details such as the adapter image, hostname and nodes.
+The [Backup key declaration](../secrets/openbao/transit/talos-backup.yaml)
+records the key type and the versions needed to unlock existing disks.
+For Transit, `recovery.requiredVersions` must be a nonempty list of
+distinct positive integers.
+
 Trust's workload bootstrap uses the same inventory to build publisher
 grants and the [check and seed policies](installation/trust-workload-secrets.md#inventory-policies).
 The [central commands](../scripts/openbao_secrets.py) use those declarations

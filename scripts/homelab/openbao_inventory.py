@@ -1,4 +1,4 @@
-"""OpenBao inventory permissions and KV v2 operations shared by all clusters."""
+"""OpenBao inventory permissions, Transit checks and KV v2 operations."""
 
 import json
 import re
@@ -93,16 +93,30 @@ def transit_state(client: openbao.Client, name: str, expected: Transit) -> str:
         return "missing"
     latest = info.get("latest_version")
     versions = info.get("keys")
-    if type(latest) is not int or not isinstance(versions, dict):
+    available = info.get("min_available_version")
+    decryptable = info.get("min_decryption_version")
+    if (
+        type(latest) is not int
+        or not isinstance(versions, dict)
+        or type(available) is not int
+        or available < 0
+        or type(decryptable) is not int
+        or decryptable < 0
+    ):
         raise ValueError("Invalid OpenBao Transit key information")
     if (
         info.get("name") != name
         or info.get("type") != expected.type
         or latest < 1
         or str(latest) not in versions
-        or info.get("soft_deleted", False) is not False
+        or info.get("soft_deleted") is not False
     ):
         return "recover"
+    # Rotation may raise the encryption minimum without blocking old ciphertext.
+    minimum = max(available, decryptable)
+    for version in expected.required_versions:
+        if not minimum <= version <= latest or str(version) not in versions:
+            return "recover"
     return "present"
 
 

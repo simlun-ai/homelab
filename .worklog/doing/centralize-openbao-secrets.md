@@ -21,9 +21,10 @@ The central commands passed [production verification](#production-verification)
 before removal of the Trust JSON inventory and its check and seed commands.
 
 The [certificate publisher migration](#certificate-publisher-migration)
-passed offline comparisons. Next, check the Trust workload plan, live
-publisher role and policy, and Trust smoke tests. Expect no changes.
-Keep Garage deployment paused while the migration continues.
+passed live verification. The [Transit inventory](#transit-inventory) now
+checks each KMS registration and the versions needed for recovery. Next,
+run the updated read-only `make -C secrets check` against Trust. Expect all
+four entries to be present. Keep Garage deployment paused during migration.
 
 ## Plan
 
@@ -65,12 +66,15 @@ Keep Garage deployment paused while the migration continues.
 
 - [x] Generate the existing certificate factory inputs, publisher policies and smoke expectations from certificate declarations. Preserve the issuer, DNS names, release and namespace, Secret names and KV path.
 - [x] Compare rendered resources and bootstrap output. Remove the superseded publisher JSON and update references.
-- [ ] Check the Trust workload plan, publisher grants and smoke tests. Investigate any proposed change before applying.
+- [x] Check the Trust workload plan, publisher grants and smoke tests. Investigate any proposed change before applying.
 
 ### 5. Migrate Transit provisioning
 
-- [ ] Use the Transit declaration for the key name and type. Validate the association with the registered KMS cluster and retain deployment settings in Trust.
-- [ ] Keep provisioning explicit. Use the shared HTTP client to inspect Transit key metadata and verify the required versions without recreating, replacing or rotating the key. Cover missing and mismatched keys with disposable tests.
+- [x] Inspect live Backup Transit metadata with the scoped check token.
+- [x] Declare required versions, validate each KMS registration and check version availability through the shared HTTP client. Compare workload inputs and operator policies.
+- [ ] Confirm the updated inventory check against live OpenBao with the scoped check token.
+- [ ] Separate explicit first enrollment from authentication setup. Resolve the name and type from the registered declaration. Never recreate, replace or rotate a key during reconciliation.
+- [ ] Verify recovery against known test ciphertext for the required versions. Preserve in-pod verification while the production Services are held.
 
 ### 6. Verify the migration
 
@@ -383,10 +387,41 @@ role commands matched byte for byte. The chart digest was unchanged.
 Local `CI_MOCK_SWAP=1 make ci` passed all eleven targets, including 335
 parent tests and 91 component tests. No production changes were made.
 
-For live verification, expect an empty Trust workload plan. Compare
-`trust-eso-cert-backup-garage` and the `auth/trust-eso/role/cert-backup-garage`
-binding with the generated grants and run the Trust smoke suite. The
-Backup ESO preview covers the reader only.
+Both GitHub Actions runs for `29c340d` passed. The operator's Trust
+workload plan showed no changes. The live `trust-eso-cert-backup-garage`
+policy and `auth/trust-eso/role/cert-backup-garage` binding matched the
+generated grants. All 25 Trust smoke checks passed, including publication.
+
+### Transit inventory
+
+On 2026-12-18 the operator used a five-minute `trust-workload-check` token
+to read `transit/keys/talos-backup`. The name and `aes256-gcm96` type
+matched. OpenBao reported only version 1, latest version 1 and minimum
+decryption version 1. Minimum available version, minimum encryption
+version and automatic rotation period were all zero. The key was not
+soft-deleted. This was a metadata check. Recovery still needs evidence
+that a restored key decrypts ciphertext from the original key.
+
+The [Backup declaration](../../secrets/openbao/transit/talos-backup.yaml)
+requires version 1. Each registration in [Trust's registry](../../clusters/trust/tofu-workload/talos-kms.json)
+must point to `secrets/openbao/transit/talos-<cluster>.yaml`, including
+clusters with no nodes yet. Offline tests cover swapped links between
+clusters, missing registrations and invalid version lists.
+
+The read-only inventory check reports `RECOVER` if a required version is
+absent, newer than the reported latest version, trimmed or below the
+minimum decryption version. A higher minimum encryption version alone
+does not block recovery. Malformed version limits give `ERROR`. Seeding
+still skips Transit. The staged Trust and Backup workload input digests
+and generated operator policies matched the pre-change baseline.
+Provisioning, restore procedures and production state are unchanged.
+
+An ad hoc check with a disposable client accepted the operator's reported
+version set and limits. It also checked 18,000 combinations of required
+and listed versions, latest version and availability and decryption
+limits using versions 1 through 4. Every request was a simulated metadata
+GET. Local `CI_MOCK_SWAP=1 make ci` passed all eleven targets, including
+342 parent tests and 91 component tests.
 
 ### Existing provisioning and recovery
 
@@ -449,7 +484,7 @@ detect two different names holding identical secret bytes.
 | `generate` | `format` (`base64url` or `hex`), `bytes` | `snapshot` |
 | `derive` | `algorithm` (`htpasswd-bcrypt`), mount-relative `source` naming a generated password, `username`, `cost` | `rederive` |
 | `certificate` | `issuer` (`letsencrypt-production`), `dnsNames` | `reissue` |
-| `transit` | `type` (`aes256-gcm96` for the current Talos KMS adapter) | `snapshot` |
+| `transit` | `type` (`aes256-gcm96` for the current Talos KMS adapter) | `snapshot` with `recovery.requiredVersions`, a nonempty list of distinct positive integers |
 
 Use plain YAML without explicit tags or duplicate keys. The loader
 accepts [htpasswd costs from 4 to 17](https://httpd.apache.org/docs/2.4/programs/htpasswd.html)

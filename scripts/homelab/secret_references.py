@@ -4,8 +4,11 @@ import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
 
 from homelab.openbao_consumers import kv_declaration, load_consumers
+
+KMS_REGISTRY = "clusters/trust/tofu-workload/talos-kms.json"
 
 # These are reserved, standalone lines in source files, including Helm YAML.
 DECLARATION_PATH = r"secrets/openbao/[a-zA-Z0-9_./-]+\.yaml"
@@ -46,22 +49,48 @@ def _sources(root: Path) -> Iterator[Path]:
                 yield path
 
 
-def _json_links(text: str) -> set[str]:
-    links: set[str] = set()
+def _json_field(value: object, field: str) -> object:
+    if not isinstance(value, dict):
+        return None
+    return cast(dict[str, object], value).get(field)
 
-    def collect(pairs: list[tuple[str, object]]) -> None:
+
+def _validate_kms_links(document: object, link_count: int) -> None:
+    # The adapter uses talos-<cluster> for both its auth role and Transit key.
+    clusters = _json_field(document, "clusters")
+    if not isinstance(clusters, dict):
+        raise ValueError("expected a clusters mapping")
+    registrations = cast(dict[str, object], clusters)
+    for cluster, registration in registrations.items():
+        if not re.fullmatch(r"[a-z][a-z0-9-]{0,30}", cluster):
+            raise ValueError("invalid KMS cluster name")
+        target = f"secrets/openbao/transit/talos-{cluster}.yaml"
+        if _json_field(registration, "declaredIn") != target:
+            raise ValueError(f"clusters.{cluster} requires declaredIn {target}")
+    if link_count != len(registrations):
+        raise ValueError("unexpected declaredIn outside a KMS registration")
+
+
+def _json_links(path: Path) -> set[str]:
+    links: list[str] = []
+
+    def collect(pairs: list[tuple[str, object]]) -> dict[str, object]:
         fields = dict(pairs)
         if len(fields) != len(pairs):
             raise ValueError("duplicate JSON field")
-        if "declaredIn" not in fields:
-            return
-        target = fields["declaredIn"]
-        if not isinstance(target, str) or not re.fullmatch(DECLARATION_PATH, target):
-            raise ValueError("expected a declaredIn path under secrets/openbao/")
-        links.add(target)
+        if "declaredIn" in fields:
+            target = fields["declaredIn"]
+            if not isinstance(target, str) or not re.fullmatch(
+                DECLARATION_PATH, target
+            ):
+                raise ValueError("expected a declaredIn path under secrets/openbao/")
+            links.append(target)
+        return fields
 
-    json.loads(text, object_pairs_hook=collect)
-    return links
+    document = json.loads(path.read_text(), object_pairs_hook=collect)
+    if path.match(KMS_REGISTRY):
+        _validate_kms_links(document, len(links))
+    return set(links)
 
 
 def _links(path: Path) -> set[str]:
@@ -71,11 +100,10 @@ def _links(path: Path) -> set[str]:
         return {
             kv_declaration(key) for reader in readers.values() for key in reader.read
         }
-    text = path.read_text()
     if path.suffix == ".json":
-        return _json_links(text)
+        return _json_links(path)
     links: set[str] = set()
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(path.read_text().splitlines(), 1):
         if line.lstrip().startswith("# OpenBao declaration:"):
             match = DECLARATION_COMMENT.fullmatch(line)
             if not match:

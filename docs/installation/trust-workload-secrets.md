@@ -112,8 +112,16 @@ if any entry needs attention. Review each reported path before proceeding.
 | --- | --- |
 | `PRESENT` | Leave the entry in place. Check delivery and authentication separately. |
 | `MISSING` | Confirm a first creation. For certificates, inspect the Trust publisher. For Transit, investigate recovery before using the key. |
-| `RECOVER` | Stop and investigate. A deleted or destroyed version, a surviving verifier without its password or a mismatched Transit key needs recovery review. |
+| `RECOVER` | Stop and investigate. Review deleted or destroyed entries, a surviving verifier without its password, a mismatched Transit key or an unavailable decryption version. |
 | `ERROR` | Check connectivity, permissions and the reported entry. Repeat the check. |
+
+For Transit, `check` verifies the key name, type, deletion status and
+latest version. Each version listed in `recovery.requiredVersions` must
+appear in the key metadata and meet both `min_available_version` and
+`min_decryption_version`. For example, [Backup](../../secrets/openbao/transit/talos-backup.yaml)
+still requires version 1 even if OpenBao reports version 2 as the latest.
+The check never decrypts data, so a `PRESENT` result cannot prove that
+a restored key will unlock an existing disk.
 
 **After a rebuild or data loss, [restore OpenBao](../../runbooks/trust-openbao-restore.md)
 from its Raft backup before checking or seeding.** Removing all KV metadata

@@ -70,7 +70,12 @@ Coordinate [Trust installation](installation/02-trust.md), the planned
 [production OpenBao restore runbook](../runbooks/trust-openbao-restore.md),
 and the [Emergency Recovery Guide's restore outline](emergency-recovery-guide.md#restore-trust-and-openbao).
 
-After restoring OpenBao, verify transit key versions and KMS adapter readiness before starting dependent nodes. Verify snapshot coverage after transit key creation/rotation; an older snapshot may lack keys required by newer disks. The [startup dependency](security/security.md#talos-kms-adapter) must not depend on an encrypted Backup, Pi, or Metal node.
+After restoring OpenBao, verify Transit key versions and KMS adapter
+readiness before starting dependent nodes. Check snapshot coverage after
+key creation or rotation against `recovery.requiredVersions` in each
+[Transit declaration](../secrets/openbao/transit/). An older snapshot may
+lack keys required by newer disks. The [startup dependency](security/security.md#talos-kms-adapter)
+must not depend on an encrypted Backup, Pi, or Metal node.
 
 ## Wrapped-record backups
 

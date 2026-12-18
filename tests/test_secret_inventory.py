@@ -33,6 +33,7 @@ PASSWORD = "workload-kv/pi/zot/password"
 VERIFIER = "workload-kv/pi/zot/htpasswd"  # sorts before password
 CONSUMER = "scripts/consumer.py"
 PUBLISHER = "scripts/trust_certificates.py"
+KMS_REGISTRY = "clusters/trust/tofu-workload/talos-kms.json"
 
 
 def marker(key: str) -> str:
@@ -93,6 +94,25 @@ class SecretInventoryTests(unittest.TestCase):
         self.write(key, CERTIFICATE, "reissue", usedBy=[PUBLISHER])
         with (self.root / PUBLISHER).open("a") as out:
             out.write(marker(key))
+
+    def add_kms(self, *clusters: str) -> Path:
+        path = self.root / KMS_REGISTRY
+        path.parent.mkdir(parents=True, exist_ok=True)
+        registrations: dict[str, object] = {}
+        for cluster in clusters:
+            key = f"transit/talos-{cluster}"
+            self.write(
+                key,
+                TRANSIT,
+                recovery={"method": "snapshot", "requiredVersions": [1, 3]},
+                usedBy=[KMS_REGISTRY],
+            )
+            registrations[cluster] = {
+                "declaredIn": f"secrets/openbao/{key}.yaml",
+                "nodes": {},
+            }
+        path.write_text(json.dumps({"clusters": registrations}))
+        return path
 
     def make(self, *args: str) -> str:
         result = subprocess.run(
@@ -165,9 +185,7 @@ class SecretInventoryTests(unittest.TestCase):
     def test_load_all_methods_and_sort_dependencies_before_consumers(self) -> None:
         self.add_verifier()
         self.add_certificate("workload-kv/pi/web/tls")
-        self.write("transit/talos-pi", TRANSIT)
-        with self.consumer.open("a") as out:
-            out.write(marker("transit/talos-pi"))
+        self.add_kms("pi")
         self.assertFalse((self.public / "wrapped").exists())
         loaded = inventory.load_inventory(self.root)
         self.assertEqual(loaded.wrapped[0].file, self.record["file"])
@@ -182,15 +200,18 @@ class SecretInventoryTests(unittest.TestCase):
         )
         self.assertEqual(entries["workload-kv/pi/web/tls"].used_by, (PUBLISHER,))
         self.assertEqual(entries["transit/talos-pi"].recovery, "snapshot")
+        self.assertEqual(
+            entries["transit/talos-pi"].provision,
+            inventory.Transit("aes256-gcm96", (1, 3)),
+        )
 
     def test_check_and_seed_policies_follow_declarations_across_clusters(self) -> None:
         self.add_verifier()
         self.write("workload-kv/metal/service/token", GENERATE)
         self.add_certificate("workload-kv/backup/web/tls")
-        self.write("transit/talos-pi", TRANSIT)
+        self.add_kms("pi")
         with self.consumer.open("a") as out:
             out.write(marker("workload-kv/metal/service/token"))
-            out.write(marker("transit/talos-pi"))
         check, seed = openbao_inventory.policies(inventory.load_inventory(self.root))
         self.assertEqual(
             check.splitlines(),
@@ -216,8 +237,8 @@ class SecretInventoryTests(unittest.TestCase):
 
     def test_removing_last_seedable_entry_renders_a_policy_without_grants(self) -> None:
         self.password.unlink()
-        self.write("transit/talos-pi", TRANSIT)
-        self.consumer.write_text(marker("transit/talos-pi"))
+        self.consumer.unlink()
+        self.add_kms("pi")
         _, seed = openbao_inventory.policies(inventory.load_inventory(self.root))
         self.assertEqual(seed, "# No generated or derived entries\n")
 
@@ -301,6 +322,7 @@ class SecretInventoryTests(unittest.TestCase):
             {"value": "sensitive-fixture"},
             {"recovery": {"method": "snapshot", "extra": True}},
             {"recovery": "snapshot"},
+            {"recovery": {"method": "snapshot", "requiredVersions": [1]}},
             {"usedBy": list[str]()},
             {"usedBy": CONSUMER},
             {"usedBy": [False]},
@@ -394,8 +416,9 @@ class SecretInventoryTests(unittest.TestCase):
             inventory.load_inventory(self.root)
 
     def test_invalid_transit_declarations(self) -> None:
+        self.add_kms("pi")
         for provision, recovery in (
-            (GENERATE, "snapshot"),
+            (TRANSIT | {"method": "generate"}, "snapshot"),
             (TRANSIT, "reissue"),
             (TRANSIT | {"type": "rsa"}, "snapshot"),
         ):
@@ -403,8 +426,69 @@ class SecretInventoryTests(unittest.TestCase):
                 self.subTest(provision=provision),
                 self.assertRaisesRegex(ValueError, "talos-pi.yaml"),
             ):
-                self.write("transit/talos-pi", provision, recovery)
+                self.write(
+                    "transit/talos-pi",
+                    provision,
+                    recovery={"method": recovery, "requiredVersions": [1]},
+                    usedBy=[KMS_REGISTRY],
+                )
                 inventory.load_inventory(self.root)
+
+    def test_transit_requires_a_nonempty_list_of_unique_positive_versions(self) -> None:
+        self.add_kms("pi")
+        self.write("transit/talos-pi", TRANSIT, usedBy=[KMS_REGISTRY])
+        with self.assertRaisesRegex(ValueError, "recovery.*requiredVersions"):
+            inventory.load_inventory(self.root)
+        for versions in (1, [], [True], [1.0], ["1"], [0], [-1], [1, 2, 1]):
+            with self.subTest(versions=versions):
+                self.write(
+                    "transit/talos-pi",
+                    TRANSIT,
+                    recovery={"method": "snapshot", "requiredVersions": versions},
+                    usedBy=[KMS_REGISTRY],
+                )
+                with self.assertRaisesRegex(ValueError, "recovery.requiredVersions"):
+                    inventory.load_inventory(self.root)
+
+    def test_kms_registration_links_cannot_be_swapped_between_clusters(self) -> None:
+        path = self.add_kms("pi", "metal")
+        inventory.load_inventory(self.root)
+        document = json.loads(path.read_text())
+        clusters = document["clusters"]
+        clusters["pi"], clusters["metal"] = clusters["metal"], clusters["pi"]
+        path.write_text(json.dumps(document))
+        with self.assertRaisesRegex(ValueError, "clusters.pi.*talos-pi.yaml"):
+            inventory.load_inventory(self.root)
+
+    def test_every_kms_registration_needs_its_own_declaration(self) -> None:
+        path = self.add_kms("pi")
+        target = "secrets/openbao/transit/talos-pi.yaml"
+        documents: list[dict[str, object]] = [
+            {"clusters": []},
+            {"clusters": {"pi": None}},
+            {"clusters": {"pi": {"nodes": {"declaredIn": target}}}},
+            {"clusters": {"pi": {"declaredIn": target}, "metal": {}}},
+            {"clusters": {"Pi": {"declaredIn": target}}},
+            {"clusters": {}, "declaredIn": target},
+        ]
+        for document in documents:
+            with self.subTest(document=document):
+                path.write_text(json.dumps(document))
+                with self.assertRaisesRegex(ValueError, "talos-kms.json"):
+                    inventory.load_inventory(self.root)
+
+    def test_talos_key_requires_a_registration_even_if_both_links_are_absent(
+        self,
+    ) -> None:
+        self.write(
+            "transit/talos-pi",
+            TRANSIT,
+            recovery={"method": "snapshot", "requiredVersions": [1]},
+        )
+        with self.consumer.open("a") as out:
+            out.write(marker("transit/talos-pi"))
+        with self.assertRaisesRegex(ValueError, "talos-kms.json.*usedBy"):
+            inventory.load_inventory(self.root)
 
     def test_noncanonical_declaration_paths(self) -> None:
         for key in (
@@ -450,9 +534,7 @@ class SecretInventoryTests(unittest.TestCase):
                 inventory.load_inventory(self.root)
 
     def test_reject_conflicting_wrapped_ownership_across_generations(self) -> None:
-        transit = "transit/talos-pi"
-        self.write(transit, TRANSIT)
-        self.consumer.write_text(marker(PASSWORD) + marker(transit))
+        self.add_kms("pi")
         for identity in ("pi/zot/password", PASSWORD, "pi/transit/talos-pi"):
             self.records(self.record | {"key_id": f"homelab/v1/{identity}/r2"})
             with (

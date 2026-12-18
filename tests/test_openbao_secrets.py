@@ -12,7 +12,13 @@ import openbao_secrets as cli
 import trust_openbao
 from homelab import openbao
 from homelab import openbao_inventory as kv
-from homelab.secret_inventory import Declaration, Generate, Inventory, load_inventory
+from homelab.secret_inventory import (
+    Declaration,
+    Generate,
+    Inventory,
+    Transit,
+    load_inventory,
+)
 
 PASSWORD = "trust/zot/publisher-password"
 VERIFIER = "trust/zot/publisher-verifier"
@@ -34,6 +40,8 @@ class DisposableBao(openbao.Client):
             "name": "talos-backup",
             "type": "aes256-gcm96",
             "latest_version": 1,
+            "min_available_version": 0,
+            "min_decryption_version": 1,
             "keys": {"1": 123},
             "soft_deleted": False,
         }
@@ -185,6 +193,40 @@ class OpenBaoSecretTests(unittest.TestCase):
                     "RECOVER    transit/talos-backup",
                     self.action("check", success=False),
                 )
+
+    def test_check_requires_historical_versions_even_after_rotation(self) -> None:
+        for key in (PASSWORD, VERIFIER, TLS):
+            self.bao.put(key, value="sensitive-fixture")
+        self.bao.transit.update(
+            latest_version=2, keys={"1": 123, "2": 456}, min_encryption_version=2
+        )
+        self.assertIn("PRESENT    transit/talos-backup", self.action("check"))
+        for field, value in (
+            ("keys", {"2": 456}),
+            ("min_available_version", 2),
+            ("min_decryption_version", 2),
+        ):
+            with (
+                self.subTest(field=field),
+                patch.dict(self.bao.transit, {field: value}),
+            ):
+                self.assertIn(
+                    "RECOVER    transit/talos-backup",
+                    self.action("check", success=False),
+                )
+        self.assertTrue(all(method == "GET" for method, _ in self.bao.calls))
+
+    def test_check_rejects_malformed_transit_version_limits(self) -> None:
+        for field in ("min_available_version", "min_decryption_version"):
+            for value in (None, False, -1, "1", 1.0):
+                with (
+                    self.subTest(field=field, value=value),
+                    patch.dict(self.bao.transit, {field: value}),
+                ):
+                    self.assertIn(
+                        "ERROR      transit/talos-backup",
+                        self.action("check", success=False),
+                    )
 
     @unittest.skipUnless(
         shutil.which("htpasswd"), "Install htpasswd with make -C secrets tools"
@@ -341,6 +383,21 @@ class OpenBaoInventoryHTTPTests(unittest.TestCase):
             with self.subTest(version=version), self.assertRaises(ValueError):
                 client.request.return_value = {"data": {"current_version": version}}
                 kv.state(client, "other/service/key")
+
+    def test_check_uses_every_declared_transit_version(self) -> None:
+        client = DisposableBao()
+        client.transit["keys"] = {"1": 123, "3": 456, "4": 789}
+        for latest, required, expected in (
+            (4, (1, 3), "present"),
+            (4, (1, 2), "recover"),
+            (3, (1, 4), "recover"),
+        ):
+            with self.subTest(latest=latest, required=required):
+                client.transit["latest_version"] = latest
+                spec = Transit("aes256-gcm96", required)
+                self.assertEqual(
+                    kv.transit_state(client, "talos-backup", spec), expected
+                )
 
     def test_seed_only_accepts_a_conflict_if_metadata_confirms_creation(self) -> None:
         present = Mock(status=200)

@@ -18,7 +18,7 @@ from yaml.nodes import MappingNode, Node
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from homelab.secret_references import validate_links
+from homelab.secret_references import KMS_REGISTRY, validate_links
 
 ROOT = Path(__file__).resolve().parents[2]
 PATH_PART = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]*")
@@ -64,6 +64,7 @@ class Certificate:
 class Transit:
     method: ClassVar[str] = "transit"
     type: str
+    required_versions: tuple[int, ...]
 
 
 @dataclass(frozen=True)
@@ -200,11 +201,9 @@ def _dns_name(name: str) -> bool:
     )
 
 
-def _provision(
-    value: object, mount: str, key: str
-) -> Generate | Derive | Certificate | Transit:
+def _kv_provision(value: object, key: str) -> Generate | Derive | Certificate:
     match value:
-        case {"method": "generate"} if mount == "workload-kv":
+        case {"method": "generate"}:
             data = _fields(value, "provision", "method", "format", "bytes")
             encoding = data["format"]
             size = data["bytes"]
@@ -213,7 +212,7 @@ def _provision(
             if type(size) is not int or size < 1:
                 raise ValueError("provision.bytes must be a positive integer")
             return Generate(encoding, size)
-        case {"method": "derive"} if mount == "workload-kv":
+        case {"method": "derive"}:
             data = _fields(
                 value, "provision", "method", "algorithm", "source", "username", "cost"
             )
@@ -230,7 +229,7 @@ def _provision(
             if type(cost) is not int or not 4 <= cost <= 17:
                 raise ValueError("provision.cost must be an integer from 4 to 17")
             return Derive("htpasswd-bcrypt", source, username, cost)
-        case {"method": "certificate"} if mount == "workload-kv":
+        case {"method": "certificate"}:
             data = _fields(value, "provision", "method", "issuer", "dnsNames")
             issuer = _text(data["issuer"], "provision.issuer")
             # The Trust certificate factory uses this fixed ClusterIssuer.
@@ -242,13 +241,29 @@ def _provision(
             if len({n.lower() for n in names}) != len(names):
                 raise ValueError("provision.dnsNames contains duplicate DNS names")
             return Certificate(issuer, names, key)
-        case {"method": "transit"} if mount == "transit":
-            data = _fields(value, "provision", "method", "type")
-            if data["type"] != "aes256-gcm96":
-                raise ValueError("provision.type must be aes256-gcm96 for Talos KMS")
-            return Transit("aes256-gcm96")
         case _:
-            raise ValueError(f"provision.method is missing or unsupported for {mount}")
+            raise ValueError(
+                "provision.method is missing or unsupported for workload-kv"
+            )
+
+
+def _transit(value: object, versions: object) -> Transit:
+    data = _fields(value, "provision", "method", "type")
+    if data["method"] != "transit":
+        raise ValueError("provision.method must be transit")
+    key_type = _text(data["type"], "provision.type")
+    if key_type != "aes256-gcm96":
+        raise ValueError("provision.type must be aes256-gcm96 for Talos KMS")
+    if not isinstance(versions, list) or not versions:
+        raise ValueError("recovery.requiredVersions must be a nonempty list")
+    required: list[int] = []
+    for version in cast(list[object], versions):
+        if type(version) is not int or version < 1:
+            raise ValueError("recovery.requiredVersions must contain positive integers")
+        required.append(version)
+    if len(set(required)) != len(required):
+        raise ValueError("recovery.requiredVersions contains duplicates")
+    return Transit(key_type, tuple(required))
 
 
 def _declaration(root: Path, path: Path, logical: str) -> Declaration:
@@ -268,8 +283,12 @@ def _declaration(root: Path, path: Path, logical: str) -> Declaration:
         "usedBy",
     )
     description = _text(data["description"], "description")
-    provision = _provision(data["provision"], mount, key)
-    recovery = _fields(data["recovery"], "recovery", "method")
+    if mount == "transit":
+        recovery = _fields(data["recovery"], "recovery", "method", "requiredVersions")
+        provision = _transit(data["provision"], recovery["requiredVersions"])
+    else:
+        recovery = _fields(data["recovery"], "recovery", "method")
+        provision = _kv_provision(data["provision"], key)
     expected = {
         "generate": "snapshot",
         "derive": "rederive",
@@ -279,6 +298,8 @@ def _declaration(root: Path, path: Path, logical: str) -> Declaration:
     if recovery["method"] != expected:
         raise ValueError(f"recovery.method must be {expected} for {provision.method}")
     used_by = _strings(data["usedBy"], "usedBy")
+    if logical.startswith("transit/talos-") and KMS_REGISTRY not in used_by:
+        raise ValueError(f"add {KMS_REGISTRY} to usedBy for this Talos KMS key")
     for file in used_by:
         if (
             not file.isprintable()

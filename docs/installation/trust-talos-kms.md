@@ -19,6 +19,12 @@ and verify the links with `make -C secrets validate`. Commit those
 non-secret settings as part of the deployment. An empty node map leaves
 that cluster undeployed.
 
+The [registry validator](../layout.md#public-secret-inventory) checks the
+link for every cluster, including those with no nodes yet. For Backup,
+`recovery.requiredVersions: [1]` records the version needed by existing
+disks. After rotation, add any newly required version and retain every
+version that surviving disks still need.
+
 Create a UniFi internal DNS record for `kms-backup.k8s-aux.simlun.se`
 pointing to `10.10.0.202`. The chart requests that IP from Trust MetalLB
 and issues a public TLS certificate with the existing production
@@ -32,7 +38,10 @@ network.
 With Trust OpenBao unsealed, bootstrap the Backup Transit key and the
 Kubernetes auth role from the operator workstation. The helper prompts
 for the YubiKey and streams the existing wrapped root credential's
-plaintext through stdin. It keeps the existing key when rerun.
+plaintext through stdin. This command can create a missing key. If the
+cluster has already used a key, [check its metadata](trust-workload-secrets.md#check-and-seed)
+before rerunning bootstrap. Stop and investigate recovery if the key or a
+required version is missing.
 
 ```sh
 make -C clusters/trust openbao-kms-auth KMS_CLUSTER=backup
