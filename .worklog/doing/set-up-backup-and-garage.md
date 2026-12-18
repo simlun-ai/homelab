@@ -5,10 +5,10 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Review the [Garage server secret rollout](#garage-server-secrets) on Trust.
-Run `make -C clusters/trust openbao-eso-preview` and expect only the new
-server policy and JWT role. Review the operator policy changes separately
-before applying anything.
+Plan the single-node Garage deployment in Backup's workload root.
+Review the [storage design](../../docs/installation/03-backup.md#garage-storage-design)
+and pool headroom, how Garage will consume the synced RPC secret and
+administration token, and how to verify persistence before exposing S3.
 
 ## Plan
 
@@ -97,9 +97,9 @@ Update this checklist as results and operator decisions change the work.
 
 - [x] Declare the RPC secret and administration token, their server reader and two ExternalSecrets.
 - [x] Validate the inventory and test the policy changes, create-only seeding and Backup smoke checks offline.
-- [ ] Preview the two new reader grants, review the operator policies, bootstrap Trust and confirm an empty repeat preview.
-- [ ] Check the six entries, seed only the two new paths and verify repeat seeding changes nothing.
-- [ ] Review and apply the Backup workload plan, verify reader grants and ESO delivery, and publish encrypted workload state.
+- [x] Preview the two new reader grants, review the operator policies, bootstrap Trust and confirm an empty repeat preview.
+- [x] Check the six entries, seed only the two new paths and verify repeat seeding changes nothing.
+- [x] Review and apply the Backup workload plan, verify reader grants and ESO delivery, and publish encrypted workload state.
 
 ### Deploy Garage and verify the endpoint
 
@@ -127,7 +127,8 @@ should be able to use the same pattern with their own identities and permissions
 Trust issued the production certificate for `s3.k8s-aux.simlun.se` and
 published it to `workload-kv/backup/garage/tls`. All 24 Trust smoke checks
 passed. Backup's shared Traefik listener is reachable at `10.10.0.210:443`.
-ESO reported a successful sync on Backup. The Garage Ingress is still pending.
+ESO synced the certificate and [both server secrets](#garage-server-secrets)
+on Backup. The Garage server and Ingress are still pending.
 
 ```text
 Trust (verified)
@@ -177,7 +178,7 @@ Trust already uses this provider for publication. Backup only needs reads.
 
 ### Garage authorization
 
-| Setting | Proposed value |
+| Setting | TLS reader design |
 | --- | --- |
 | OpenBao endpoint | `https://bao.k8s-aux.simlun.se` |
 | JWT auth mount | `backup-eso` |
@@ -217,9 +218,26 @@ With a simulated TLS-only reader configuration, preview added just the
 server policy and role. A disposable seed created both entries once and
 preserved all values and versions on repeat.
 
-Follow the [rollout procedure](../../docs/installation/03-backup.md#provision-garage-server-secrets).
-Trust grants, seeding and Backup delivery for the two new entries await
-live verification. The server, Ingress and S3 clients are still pending.
+On 2026-12-18 the operator completed the [live rollout](../../docs/installation/03-backup.md#provision-garage-server-secrets)
+at `d9b1a0a`.
+
+- Trust previewed only the `backup-eso-garage-server` policy and
+  `garage-server` JWT role. A separate review confirmed that both operator
+  policies gained metadata reads and only the seed policy gained permission
+  to create the two entries. Bootstrap verified the Backup issuer, roles and
+  policies against the inventory. A repeat preview reported zero operations.
+- Only `admin-token` and `rpc-secret` were missing. The first seed created
+  both and left Zot unchanged. All six entries then reported `PRESENT`.
+  The repeat seed reported `0 created, 4 unchanged, 2 externally managed`.
+- OpenTofu updated the `openbao-readers` and `garage` Helm releases in
+  place with no additions or destroys. All 18 Backup smoke checks passed,
+  including token grants, both SecretStores and synchronization of
+  `garage-admin-token`, `garage-rpc-secret` and `garage-tls`.
+- The operator published encrypted `backup-workload.tfstate` serial 2
+  to `homelab-opentofu-state` on `main` at
+  `23746ba66462b2b4e1371d0b7a4897cf0a8b721f`.
+
+Garage has yet to use the credentials or serve requests through Traefik.
 Use the workstation for initial S3 tests. Check each future client's own
 network path before relying on it for backups.
 

@@ -29,9 +29,10 @@ See the [hardware inventory](../inventory.md#trust) and the
   successfully used Trust's KMS adapter. The
   [post-recovery KMS check](03-backup.md#verify-backup-kms-after-trust-recovery)
   verified unlock of both Backup system volumes on 2026-12-11.
-  [Garage certificate delivery to Backup](03-backup.md#prepare-garage-https)
-  passed. The [Garage server secrets](03-backup.md#provision-garage-server-secrets),
-  Ingress and Pi and Metal adapter rollouts are still pending.
+  Backup verified delivery of the [Garage certificate](03-backup.md#prepare-garage-https)
+  and [both server secrets](03-backup.md#provision-garage-server-secrets).
+  The Garage server and Ingress remain pending, as do the Pi and Metal
+  adapter rollouts.
 
 ## Open an admin shell
 

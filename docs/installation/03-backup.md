@@ -690,7 +690,7 @@ applied all four operations and verified the issuer, role and policy.
 A repeat preview reported zero operations.
 The subsequent [Garage TLS sync](#configure-the-garage-reader-identity)
 verified delivery through this reader. The [server reader](#provision-garage-server-secrets)
-has separate grants and still awaits rollout.
+now has separate grants for the RPC secret and administration token.
 
 ## Install and verify Backup ESO
 
@@ -732,7 +732,8 @@ make -C clusters/backup tofu-state-publish MESSAGE='Record Backup ESO infrastruc
 The operator installed ESO 2.11.0 and all 12 Backup smoke checks passed.
 The shared publisher verified the encrypted envelope and pushed infrastructure
 state serial 9 to the private state repository at `2d830fa`.
-The [Garage reader](#configure-the-garage-reader-identity) uses this controller for certificate synchronization.
+The [Garage readers](#configure-the-garage-reader-identity) use this controller
+to synchronize the certificate, RPC secret and administration token.
 
 ## Prepare the Backup workload root
 
@@ -772,7 +773,7 @@ separate, bucket-scoped S3 credentials when testing the deployed service.
 | [rpc-secret](../../secrets/openbao/workload-kv/backup/garage/rpc-secret.yaml) | 32 random bytes, hex | `garage-rpc-secret` | `rpcSecret` |
 | [admin-token](../../secrets/openbao/workload-kv/backup/garage/admin-token.yaml) | 32 random bytes, base64url | `garage-admin-token` | `adminToken` |
 
-Once seeded, both values live in OpenBao and use Raft snapshot recovery.
+Both values live in OpenBao and use Raft snapshot recovery.
 After data loss, [restore OpenBao](../../runbooks/trust-openbao-restore.md) before
 seeding. Never regenerate a missing credential that was already in use.
 
@@ -785,8 +786,9 @@ make -C secrets validate &&
   make -C clusters/trust openbao-eso-preview
 ```
 
-The preview covers only Backup reader changes. On the existing installation
-expect the [two server grants](trust-workload-secrets.md#backup-eso-reader-access).
+The preview covers only Backup reader changes. A TLS-only installation
+needs the [two server grants](trust-workload-secrets.md#backup-eso-reader-access).
+An up-to-date installation should report zero operations.
 After review, reconcile Trust and confirm that a second preview is empty.
 
 ```zsh
@@ -794,10 +796,11 @@ make -C clusters/trust openbao-secrets-bootstrap &&
   make -C clusters/trust openbao-eso-preview
 ```
 
-Run `make -C secrets check` separately. On the first server rollout expect
-it to exit nonzero with only the two new entries `MISSING` and four
-`PRESENT`. Review every missing path because [seeding](trust-workload-secrets.md#check-and-seed)
-covers the entire inventory. If both entries are already present, skip creation.
+Run `make -C secrets check` separately. If all six entries are `PRESENT`,
+skip seeding. Review every missing path because [seeding](trust-workload-secrets.md#check-and-seed)
+covers the entire inventory. On the first server rollout the check exited
+nonzero with only the two new entries `MISSING`. Run the following only
+after confirming first creation.
 
 ```zsh
 make -C secrets seed &&
@@ -805,9 +808,9 @@ make -C secrets seed &&
   make -C secrets seed
 ```
 
-Expect two creations, two unchanged Zot entries and two externally managed
-entries. Confirm six `PRESENT` results and a repeat seed with zero creations,
-four unchanged and two externally managed. Rotation is a separate operation.
+On 2026-12-18 the [first Garage seed](trust-workload-secrets.md#check-and-seed)
+created both server entries. The check confirmed all six entries were
+`PRESENT` and the repeat seed created nothing. Rotation is a separate operation.
 
 ### Configure the Garage reader identity
 
@@ -845,8 +848,8 @@ git -C ../homelab-opentofu-state pull --ff-only &&
   make -C clusters/backup tofu-workload-plan
 ```
 
-For the existing TLS deployment expect in-place changes to the
-`openbao-readers` and `garage` Helm releases with no additions or destroys.
+Upgrading a TLS-only deployment updates the `openbao-readers` and `garage`
+Helm releases in place. A matching deployment should show no changes.
 A fresh deployment creates both releases and the `garage` namespace.
 Check each reader's name, service account, mount and audience.
 No Garage server or Ingress is included yet.
@@ -869,8 +872,17 @@ permissions separately. After reviewing the encrypted state, publish it.
 make -C clusters/backup tofu-workload-state-publish MESSAGE='Record Garage server secret delivery on Backup'
 ```
 
-The original TLS apply created all three resources. All 15 Backup smoke checks
-passed. Inspect synchronization with the [shared kubectl target](../layout.md#tool-versions-and-command-scopes)
+The original TLS apply created all three resources. All 15 Backup smoke
+checks passed.
+
+**Result (2026-12-18)** OpenTofu updated both Helm releases in place with
+no additions or destroys. All 18 Backup smoke checks passed, including
+reader token grants, both SecretStores and all three ExternalSecrets.
+The operator published encrypted `backup-workload.tfstate` serial 2 at
+`23746ba` on the state repository's `main` branch. Garage server startup
+and S3 access remain unverified.
+
+Inspect synchronization with the [shared kubectl target](../layout.md#tool-versions-and-command-scopes)
 without reading the Secret contents.
 
 ```zsh

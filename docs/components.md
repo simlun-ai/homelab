@@ -24,7 +24,7 @@ Backup verified the extension in its [v1.14.8 boot](installation/03-backup.md#bo
 | [Zot](installation/trust-zot.md) | v2.1.23 | Verified (Helm chart 0.1.134) |  |  |  |
 | [Talos KMS adapter](security/security.md#talos-kms-adapter) (repository-owned Python service) | TBD | Planned deployments for Backup, Pi, and Metal |  |  |  |
 | OpenTofu | v1.13.9 | v1.13.9 (infrastructure and workload roots) | v1.13.9 (infrastructure and workload roots) |  |  |
-| External Secrets Operator | v2.11.0 | [v2.11.0, OpenBao sync verified](installation/trust-workload-secrets.md) | [v2.11.0, controllers verified](installation/03-backup.md#install-and-verify-backup-eso) | v2.11.0 | v2.11.0 |
+| External Secrets Operator | v2.11.0 | [v2.11.0, OpenBao sync verified](installation/trust-workload-secrets.md) | [v2.11.0, Garage secret sync verified](installation/03-backup.md#configure-the-garage-reader-identity) | v2.11.0 | v2.11.0 |
 | [cert-manager](installation/trust-cert-manager.md) | v1.21.2 | v1.21.2 |  |  |  |
 | Garage | v2.4.1 |  | v2.4.1 |  |  |
 | PostgreSQL | v18.6 |  |  |  |  |

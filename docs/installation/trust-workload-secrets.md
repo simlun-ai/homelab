@@ -44,8 +44,8 @@ policies retain their own grants. Changes to the generated policies take
 effect when bootstrap runs. Offline validation does not check live grants.
 
 For the [Garage server secrets](03-backup.md#provision-garage-server-secrets),
-both operator policies gain metadata reads for `backup/garage/rpc-secret`
-and `backup/garage/admin-token`. Only the seed policy gains `create` on
+both operator policies allow metadata reads for `backup/garage/rpc-secret`
+and `backup/garage/admin-token`. Only the seed policy grants `create` on
 their data paths. Neither operator policy can read the generated values.
 
 ## Backup ESO reader access
@@ -61,8 +61,8 @@ configuration. It makes no writes and covers only the Backup reader changes.
 
 On a new installation expect the dedicated `backup-eso` JWT mount,
 the Backup issuer and RS256 keys, and a policy and role for each reader.
-On the existing TLS installation expect only two additions, the
-`backup-eso-garage-server` policy and `garage-server` role. Verify the
+Upgrading a TLS-only installation adds the `backup-eso-garage-server`
+policy and the `garage-server` role. Verify the
 subject `system:serviceaccount:garage:garage-server-reader` and audience
 `backup-eso-garage-server`. The policy permits token self-lookup and
 reads of exactly the two Garage server data paths. The `garage-tls`
@@ -74,6 +74,11 @@ This recomputes the plan, runs the existing KV and Trust workload bootstrap,
 then applies the reader changes and compares the live settings with Git.
 A repeat preview should report zero changes. Readback verifies configuration.
 Verify login and effective permissions separately when Backup ESO is deployed.
+
+On 2026-12-18 Trust applied just those two Backup reader changes.
+The issuer, roles and policies matched the inventory on readback.
+The next preview reported zero operations. Backup later verified
+[delivery through both readers](03-backup.md#configure-the-garage-reader-identity).
 
 ### Rotation, recovery and removal
 
@@ -170,6 +175,11 @@ production operator policies matched the generated grants. All four
 entries reported `PRESENT`. A repeat seed reported
 `0 created, 2 unchanged, 2 externally managed`. Both Zot entries remained
 at version 1 with unchanged creation times.
+
+Later that day, only the new Garage RPC secret and administration token
+reported `MISSING`. Seeding created both, left both Zot entries unchanged
+and skipped Transit and Garage TLS. All six entries then reported `PRESENT`.
+A repeat seed reported `0 created, 4 unchanged, 2 externally managed`.
 
 ## Rotate workload credentials
 
