@@ -172,10 +172,13 @@ keeps deployment details such as the adapter image, hostname and nodes.
 The [Backup key declaration](../secrets/openbao/transit/talos-backup.yaml)
 records the key type and the versions needed to unlock existing disks.
 For Transit, `recovery.requiredVersions` must be a nonempty list of
-distinct positive integers.
+distinct positive integers. The loader requires a [manifest reservation](security/yubikey.md#transit-recovery-checks)
+for each registered key and required version. The [restore helper](../scripts/trust_openbao_restore.py)
+uses the saved test ciphertexts to verify the restored keys.
 The [Trust KMS helper](../scripts/trust_openbao_kms.py) uses the validated
-declaration for [first enrollment](installation/trust-talos-kms.md#first-enrollment-only)
-and [adapter access](installation/trust-talos-kms.md#configure-adapter-access).
+declaration for [first enrollment](installation/trust-talos-kms.md#first-enrollment-only),
+[adapter access](installation/trust-talos-kms.md#configure-adapter-access)
+and [recovery checks](installation/trust-talos-kms.md#preserve-transit-recovery-checks).
 Only `openbao-kms-create` can create the key. Neither `openbao-kms-auth`
 nor inventory seeding writes to Transit.
 

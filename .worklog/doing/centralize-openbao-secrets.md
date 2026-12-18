@@ -15,7 +15,8 @@ and RPC secrets, S3 credentials and Garage deployment belong to the
 
 The central inventory is implemented on [draft PR #97](https://github.com/simlun-ai/homelab/pull/97),
 stacked on [Backup PR #95](https://github.com/simlun-ai/homelab/pull/95).
-The inventory covers 21 wrapped records and four OpenBao declarations.
+The inventory covers 22 wrapped record reservations and four OpenBao
+declarations. The newest reservation is for a Transit test ciphertext.
 Trust now runs the [generated operator policies](../../docs/installation/trust-workload-secrets.md#inventory-policies).
 The central commands passed [production verification](#production-verification)
 before removal of the Trust JSON inventory and its check and seed commands.
@@ -23,8 +24,11 @@ before removal of the Trust JSON inventory and its check and seed commands.
 The [certificate publisher migration](#certificate-publisher-migration)
 and [Transit inventory](#transit-inventory) passed live verification.
 [Separate KMS enrollment and authentication](#transit-enrollment-and-adapter-access)
-passed disposable testing. Next, compare the live Backup adapter grants
-with the new helper using read-only requests. Backup already has a key.
+passed a read-only comparison with the live Backup adapter grants.
+[Transit recovery checks](#transit-recovery-checks) passed a disposable
+Raft restore. Next, review the implementation and separately approve
+enrollment of Backup's original v1 test ciphertext. Publish and pin
+the private record before relying on the updated restore workflow.
 Keep Garage deployment paused during migration.
 
 ## Plan
@@ -75,13 +79,15 @@ Keep Garage deployment paused during migration.
 - [x] Declare required versions, validate each KMS registration and check version availability through the shared HTTP client. Compare workload inputs and operator policies.
 - [x] Confirm the updated inventory check against live OpenBao with the scoped check token.
 - [x] Separate explicit first enrollment from authentication setup. Resolve the name and type from the registered declaration. Never recreate, replace or rotate a key during reconciliation.
-- [ ] Verify recovery against known test ciphertext for the required versions. Preserve in-pod verification while the production Services are held.
+- [x] Implement recovery checks against saved test ciphertext for the required versions. Exercise the in-pod command with disposable original, replacement and restored keys.
+- [ ] Enroll Backup's v1 test ciphertext on the original instance, verify repeat enrollment and commit the private record. Pin the private commit in the parent repository.
 
 ### 6. Verify the migration
 
 - [x] Review the operator policy changes, apply them on Trust and compare both live policies and all four metadata checks with the inventory. Verify the Backup ESO reader configuration.
 - [x] Compare live Zot versions before and after seeding the populated inventory. Expect zero creations and unchanged versions.
-- [ ] Compare certificate publisher and Transit role grants after their migrations. Inspect both workload plans for unintended changes.
+- [x] Compare certificate publisher and Transit role grants after their migrations.
+- [ ] Inspect both workload plans for unintended changes. Trust showed no changes. Backup remains to check.
 - [ ] Verify Zot publisher authentication, Garage certificate delivery, Backup KMS health and snapshot coverage for required Transit versions.
 - [ ] Run Trust and Backup smoke tests. Record results and any checks still outstanding.
 
@@ -119,7 +125,8 @@ For each live inventory command, use the existing Trust authorization flow.
 | `check` | Read KV metadata and [Transit key information](https://openbao.org/docs/api/secret/transit/#read-key) for declared paths. |
 | `seed` | Read KV metadata, read only the source values required for derivation and create missing entries with [KV v2 check-and-set](https://openbao.org/docs/api/secret/kv/kv-v2/) (`cas=0`). |
 | Certificate publication and workload delivery | Keep cert-manager and ESO responsible for reconciliation. |
-| KMS enrollment and adapter access | Use the shared HTTPS client with the wrapped bootstrap credential for these operator tasks. Only explicit first enrollment writes to Transit. |
+| KMS enrollment and adapter access | Use the shared HTTPS client with the wrapped bootstrap credential. Only confirmed first enrollment creates a key. |
+| KMS recovery checks | Enroll test ciphertexts with a five-minute token scoped to the adapter policy. During recovery decrypt them inside the OpenBao pod while Services are held. |
 | Other bootstrap and disaster recovery | Retain the dedicated workflows. Review existing CLI helpers individually as those workflows change. |
 
 ## Operator experience
@@ -457,8 +464,50 @@ without writes.
 
 Local `CI_MOCK_SWAP=1 make ci` passed all eleven targets, including 352
 parent tests and 91 component tests. Both workload input digests and
-the generated inventory policies were unchanged. The new helper has
-not run against production. The restore workflow is unchanged.
+the generated inventory policies were unchanged.
+
+Both GitHub Actions runs for `8736468` passed. On 2026-12-18 the operator
+ran the authentication helper with an ad hoc client restricted to six
+GETs. The Transit mount, key metadata and Kubernetes auth mount passed.
+The auth config, `talos-backup` ACL and role each reported `UNCHANGED`.
+This compared managed fields without writing or attempting a login.
+
+### Transit recovery checks
+
+The previous production check encrypted and decrypted a fresh message
+after restore. A replacement key could pass. The [enrollment target](../../docs/installation/trust-talos-kms.md#preserve-transit-recovery-checks)
+encrypts a fixed public message on the original instance for each
+registered key and required version. It verifies the adapter's update-only
+policy before minting the scoped token. New records need confirmation,
+exclusive wrapping and independent recovery. Existing records must decrypt
+before new versions can be enrolled. Missing files found in local private
+Git history require recovery.
+
+The public [manifest](../../secrets/manifest.json) reserves a separate
+wrapped test ciphertext for Backup v1. The key stays in OpenBao. The
+[production restore](../../runbooks/trust-openbao-restore.md#import-and-unseal)
+unwraps the records before initializing Raft. After unseal, verification
+checks the bootstrap token and Zot secret, then decrypts each saved
+ciphertext in the pod. No record can be generated during restore.
+
+On 2026-12-18, ad hoc tests used the pinned OpenBao 2.7.3 binary inside
+a network-isolated build with local TLS, tmpfs, simulated YubiKey
+responses and the shared wrapping implementation. The actual verification
+shell and CLI ran locally in place of Kubernetes exec.
+
+- A second key with the same name and version passed a fresh round trip
+  and failed the new check. Repeat enrollment rejected it.
+- The original v1 record remained unchanged and decryptable after rotation
+  and raising the encryption minimum to v2. Both versions verified together.
+- A fresh single-node Raft server failed the v1 check with its own key.
+  After importing the first server's snapshot and unsealing with the
+  original share, the bootstrap token, Zot and saved v1 checks passed.
+
+Local `CI_MOCK_SWAP=1 make ci` passed all eleven targets with 359 parent
+tests and 91 component tests. Trust and Backup workload input digests and
+the generated inventory policies were unchanged. Routine smoke tests
+stay read-only and need no additional wrapped credentials. Production
+enrollment and verification of a production snapshot remain outstanding.
 
 ### Existing provisioning and recovery
 

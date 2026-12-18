@@ -1,6 +1,7 @@
-"""Enroll a Talos Transit key or reconcile the adapter's OpenBao access."""
+"""Manage a Talos Transit key, adapter access and independent recovery checks."""
 
 import argparse
+import base64
 import os
 import subprocess
 import sys
@@ -12,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trust_openbao as trust
 from homelab import openbao
 from homelab.openbao_inventory import transit_path, transit_state
-from homelab.secret_inventory import Inventory, Transit, load_inventory
+from homelab.secret_inventory import Inventory, Transit, TransitCheck, load_inventory
 from homelab.secret_references import KMS_REGISTRY
 
 
@@ -42,21 +43,26 @@ def mounted(client: openbao.Client, path: str, name: str, engine: str) -> bool:
             raise trust.secrets.PreflightError(f"Expected {engine} at {path}/{name}.")
 
 
-def confirm_creation(name: str) -> None:
-    phrase = f"create transit/{name}"
+def confirm(phrase: str, warning: str) -> None:
     with (
         open("/dev/tty", "w", encoding="utf-8") as prompt,
         open("/dev/tty", encoding="utf-8") as terminal,
     ):
         print(
-            "First enrollment only. If this key ever existed, stop and restore OpenBao.\n"
-            f"Type '{phrase}' to create a new key: ",
+            f"{warning}\nType '{phrase}' to continue: ",
             file=prompt,
             end="",
             flush=True,
         )
         if terminal.readline().rstrip("\n") != phrase:
-            raise trust.secrets.PreflightError("Key creation cancelled.")
+            raise trust.secrets.PreflightError("Enrollment cancelled.")
+
+
+def confirm_creation(name: str) -> None:
+    confirm(
+        f"create transit/{name}",
+        "First enrollment only. If this key ever existed, stop and restore OpenBao.",
+    )
 
 
 def create(client: openbao.Client, name: str, spec: Transit) -> None:
@@ -108,13 +114,24 @@ def reconcile(client: openbao.Client, path: str, desired: dict[str, object]) -> 
     print(f"CONFIGURED {path}")
 
 
-def configure_auth(client: openbao.Client, name: str, spec: Transit) -> None:
+def require_key(client: openbao.Client, name: str, spec: Transit) -> None:
     if not mounted(client, "sys/mounts", "transit", "transit") or (
         transit_state(client, name, spec) != "present"
     ):
         raise trust.secrets.PreflightError(
             f"Cannot verify transit/{name} and its required versions. Investigate recovery."
         )
+
+
+def adapter_policy(name: str) -> str:
+    return (
+        f'path "transit/encrypt/{name}" {{ capabilities = ["update"] }}\n'
+        f'path "transit/decrypt/{name}" {{ capabilities = ["update"] }}\n'
+    )
+
+
+def configure_auth(client: openbao.Client, name: str, spec: Transit) -> None:
+    require_key(client, name, spec)
     if not mounted(client, "sys/auth", "talos-kms", "kubernetes"):
         client.request("POST", "sys/auth/talos-kms", {"type": "kubernetes"})
     reconcile(
@@ -127,12 +144,7 @@ def configure_auth(client: openbao.Client, name: str, spec: Transit) -> None:
     reconcile(
         client,
         f"sys/policies/acl/{name}",
-        {
-            "policy": (
-                f'path "transit/encrypt/{name}" {{ capabilities = ["update"] }}\n'
-                f'path "transit/decrypt/{name}" {{ capabilities = ["update"] }}\n'
-            ),
-        },
+        {"policy": adapter_policy(name)},
     )
     reconcile(
         client,
@@ -151,9 +163,145 @@ def configure_auth(client: openbao.Client, name: str, spec: Transit) -> None:
     )
 
 
+def check_message(check: TransitCheck) -> str:
+    message = f"homelab transit recovery check/{check.name}/v{check.version}"
+    return base64.b64encode(message.encode("ascii")).decode("ascii")
+
+
+def validate_ciphertext(check: TransitCheck, ciphertext: str) -> None:
+    prefix = f"vault:v{check.version}:"
+    if ciphertext.startswith(prefix):
+        try:
+            if base64.b64decode(ciphertext[len(prefix) :], validate=True):
+                return
+        except ValueError:
+            pass
+    raise trust.secrets.PreflightError(
+        f"Invalid test ciphertext for {check.name} v{check.version}."
+    )
+
+
+def check_path(check: TransitCheck) -> Path:
+    path = trust.RECORDS / Path(check.record.file).name
+    trust.secrets.require_private_repository(record=path)
+    return path
+
+
+def recover_check(check: TransitCheck, unwrap: str) -> str:
+    path = check_path(check)
+    if path.is_symlink() or not path.is_file():
+        raise trust.secrets.PreflightError(
+            f"Recover the original {path.name} from private records."
+        )
+    print(
+        f"Touch the YubiKey to recover the {check.name} v{check.version} test ciphertext.",
+        flush=True,
+    )
+    with trust.secrets.hsm_progress_terminal() as tty:
+        ciphertext = trust.secrets.recover_bundle(
+            unwrap, record=path, key_id=check.record.key_id, stderr=tty
+        ).decode("ascii")
+    validate_ciphertext(check, ciphertext)
+    return ciphertext
+
+
+def check_decryption(
+    client: openbao.Client, check: TransitCheck, ciphertext: str
+) -> None:
+    result = client.request(
+        "POST", f"transit/decrypt/{check.name}", {"ciphertext": ciphertext}
+    )
+    match result:
+        case {"data": {"plaintext": str() as value}} if value == check_message(check):
+            return
+        case _:
+            raise trust.secrets.PreflightError(
+                f"Decryption check failed for {check.name} v{check.version}."
+            )
+
+
+def missing_check(check: TransitCheck) -> bool:
+    path = check_path(check)
+    if os.path.lexists(path):
+        return False
+    history = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(path.parent),
+            "log",
+            "--all",
+            "-1",
+            "--format=%H",
+            "--",
+            path.name,
+        ],
+        capture_output=True,
+        check=True,
+        timeout=10,
+    )
+    if history.stdout:
+        raise trust.secrets.PreflightError(f"Recover {path.name} from private history.")
+    return True
+
+
+def enroll_checks(
+    client: openbao.Client, name: str, spec: Transit, unwrap: str
+) -> None:
+    require_key(client, name, spec)
+    # Transit can create missing keys on encrypt. Use only the adapter's update grants.
+    policy = openbao.read_data(client, f"sys/policies/acl/{name}")
+    if policy is None or policy.get("policy") != adapter_policy(name):
+        raise trust.secrets.PreflightError(f"Review the adapter policy for {name}.")
+    scoped = openbao.Client(trust.issue_batch_token(client, name))
+    missing: list[TransitCheck] = []
+    for version in spec.required_versions:
+        check = TransitCheck(name, version)
+        if missing_check(check):
+            missing.append(check)
+            continue
+        check_decryption(scoped, check, recover_check(check, unwrap))
+        print(f"UNCHANGED  {check.record.file}")
+
+    for check in missing:
+        path = check_path(check)
+        confirm(
+            f"enroll {name} v{check.version}",
+            f"Only on the original key. If {path.name} ever existed, recover it from private history.",
+        )
+        result = scoped.request(
+            "POST",
+            f"transit/encrypt/{name}",
+            {"plaintext": check_message(check), "key_version": check.version},
+        )
+        match result:
+            case {"data": {"ciphertext": str() as ciphertext}}:
+                validate_ciphertext(check, ciphertext)
+            case _:
+                raise trust.secrets.PreflightError("Missing Transit test ciphertext.")
+        check_decryption(scoped, check, ciphertext)
+        wrap = trust.secrets.executable(
+            Path(sys.executable).with_name("homelab-wrap"), "homelab-wrap"
+        )
+        print(f"Touch the YubiKey to wrap {path.name}.", flush=True)
+        with trust.secrets.hsm_progress_terminal() as tty:
+            trust.secrets.wrap_bundle(
+                ciphertext.encode("ascii"),
+                wrap,
+                record=path,
+                key_id=check.record.key_id,
+                stderr=tty,
+            )
+        if recover_check(check, unwrap) != ciphertext:
+            raise trust.secrets.PreflightError(
+                f"Independent recovery failed for {path.name}."
+            )
+        print(f"CREATED    {check.record.file}")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("create", "auth"))
+    parser.add_argument("action", choices=("create", "auth", "recovery-enroll"))
     args = parser.parse_args(argv)
     try:
         trust.secrets.harden()
@@ -171,6 +319,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             client = openbao.Client(trust.bootstrap_token(unwrap, tty).decode("ascii"))
         if args.action == "create":
             create(client, name, spec)
+        elif args.action == "recovery-enroll":
+            enroll_checks(client, name, spec, unwrap)
         else:
             configure_auth(client, name, spec)
         return 0

@@ -2,13 +2,16 @@
 
 import io
 import os
+import subprocess
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
-from unittest.mock import patch
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, call, patch
 
 import trust_openbao_kms as kms
 from homelab import openbao
-from homelab.secret_inventory import Declaration, Inventory, Transit
+from homelab.secret_inventory import Declaration, Inventory, Transit, TransitCheck
 from homelab.secret_references import KMS_REGISTRY
 
 KEY = "transit/keys/talos-backup"
@@ -161,6 +164,154 @@ class KMSBootstrapTests(unittest.TestCase):
         self.data["sys/mounts"].clear()
         self.run_action("auth", success=False)
         self.assertFalse(self.writes)
+
+    def recovery_client(self) -> Mock:
+        self.data[POLICY] = {"policy": kms.adapter_policy("talos-backup")}
+        self.records = Path(self.enterContext(TemporaryDirectory()))
+        subprocess.run(["git", "init", "-q", str(self.records)], check=True)
+        self.enterContext(patch.object(kms.trust, "RECORDS", self.records))
+        self.enterContext(patch.object(kms.trust.secrets, "require_private_repository"))
+        self.wrap = self.enterContext(patch.object(kms.trust.secrets, "wrap_bundle"))
+        self.unwrap = self.enterContext(
+            patch.object(kms.trust.secrets, "recover_bundle")
+        )
+        self.check = TransitCheck("talos-backup", 1)
+        self.path = self.records / Path(self.check.record.file).name
+        self.ciphertext = "vault:v1:Zml4dHVyZQ=="
+        self.unwrap.return_value = self.ciphertext.encode()
+
+        def create_record(*args: object, record: Path, **options: object) -> None:
+            record.touch(exist_ok=False)
+
+        self.wrap.side_effect = create_record
+        root = self.client.return_value
+        scoped = Mock()
+        self.enterContext(
+            patch.object(kms.trust, "issue_batch_token", return_value="batch")
+        )
+
+        def client(token: str) -> Mock:
+            return scoped if token == "batch" else root
+
+        self.client.side_effect = client
+        return scoped.request
+
+    def test_confirm_initial_check_then_reuse_the_saved_ciphertext(self) -> None:
+        request = self.recovery_client()
+        self.run_action(
+            "recovery-enroll", success=False, answer="enroll talos-backup v2\n"
+        )
+        request.assert_not_called()
+        message = kms.check_message(self.check)
+        request.side_effect = [
+            {"data": {"ciphertext": self.ciphertext}},
+            {"data": {"plaintext": message}},
+            {"data": {"plaintext": message}},
+        ]
+        result = self.run_action("recovery-enroll", answer="enroll talos-backup v1\n")
+        self.assertIn("CREATED", result)
+        self.assertNotIn(self.ciphertext, result)
+        self.assertEqual(self.wrap.call_args.args[0], self.ciphertext.encode())
+        self.assertEqual(self.wrap.call_args.kwargs["key_id"], self.check.record.key_id)
+        self.assertEqual(
+            self.unwrap.call_args.kwargs["key_id"], self.check.record.key_id
+        )
+        self.assertEqual(self.unwrap.call_args.kwargs["record"], self.path)
+        self.data[KEY].update(
+            keys={"1": 123, "2": 456}, latest_version=2, min_encryption_version=2
+        )
+        self.assertIn("UNCHANGED", self.run_action("recovery-enroll"))
+        self.assertEqual(self.wrap.call_count, 1)
+        decrypt = call(
+            "POST", "transit/decrypt/talos-backup", {"ciphertext": self.ciphertext}
+        )
+        self.assertEqual(
+            request.call_args_list,
+            [
+                call(
+                    "POST",
+                    "transit/encrypt/talos-backup",
+                    {"plaintext": message, "key_version": 1},
+                ),
+                decrypt,
+                decrypt,
+            ],
+        )
+        self.assertFalse(self.writes)
+
+    def test_existing_bad_record_stops_before_enrolling_any_missing_version(
+        self,
+    ) -> None:
+        request = self.recovery_client()
+        self.path.touch()
+        self.data[KEY].update(keys={"1": 123, "2": 456}, latest_version=2)
+        with patch.object(
+            kms,
+            "registered_key",
+            return_value=("talos-backup", Transit("aes256-gcm96", (2, 1))),
+        ):
+            self.unwrap.return_value = b"vault:v2:Zml4dHVyZQ=="
+            self.assertIn(
+                "Invalid test ciphertext",
+                self.run_action("recovery-enroll", success=False),
+            )
+            request.assert_not_called()
+            self.unwrap.return_value = self.ciphertext.encode()
+            request.return_value = {"data": {"plaintext": "wrong"}}
+            self.assertIn(
+                "Decryption check failed",
+                self.run_action("recovery-enroll", success=False),
+            )
+        request.assert_called_once()
+        self.wrap.assert_not_called()
+
+    def test_refuse_to_replace_a_missing_record_from_private_history(self) -> None:
+        request = self.recovery_client()
+        self.path.touch()
+        git = [
+            "git",
+            "-C",
+            str(self.records),
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.org",
+        ]
+        subprocess.run([*git, "add", self.path.name], check=True)
+        subprocess.run([*git, "commit", "--no-gpg-sign", "-qm", "test"], check=True)
+        self.path.unlink()
+        self.assertIn(
+            "private history", self.run_action("recovery-enroll", success=False)
+        )
+        request.assert_not_called()
+        self.wrap.assert_not_called()
+
+    def test_refuse_broader_grants_missing_key_and_invalid_enrollment_results(
+        self,
+    ) -> None:
+        request = self.recovery_client()
+        with patch.dict(self.data[POLICY], policy="broader"):
+            self.run_action("recovery-enroll", success=False)
+        with patch.dict(self.data[KEY], soft_deleted=True):
+            self.run_action("recovery-enroll", success=False)
+        request.assert_not_called()
+        for value in ("vault:v2:Zml4dHVyZQ==", "vault:v1:bad\n", "vault:v1:", "bad"):
+            request.return_value = {"data": {"ciphertext": value}}
+            self.run_action(
+                "recovery-enroll", success=False, answer="enroll talos-backup v1\n"
+            )
+        self.wrap.assert_not_called()
+        request.side_effect = [
+            {"data": {"ciphertext": self.ciphertext}},
+            {"data": {"plaintext": kms.check_message(self.check)}},
+        ]
+        self.unwrap.return_value = b"vault:v1:b3RoZXI="
+        self.assertIn(
+            "Independent recovery failed",
+            self.run_action(
+                "recovery-enroll", success=False, answer="enroll talos-backup v1\n"
+            ),
+        )
 
     def test_both_operations_reject_an_unusable_key_or_wrong_mount(self) -> None:
         for action in ("auth", "create"):

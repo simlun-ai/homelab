@@ -24,6 +24,7 @@ All entries must be non-secret.
 | Auxiliary network and static hosts | `k8s-aux` (VLAN 10), `10.10.0.0/24`, gateway `10.10.0.1`. `ups-aux` is `10.10.0.5`, the Trust Talos node is `10.10.0.10`, and the Backup Talos node is `10.10.0.15`. |
 | Trust coordinator KMS endpoint, public TLS/DNS-01, preboot DNS/NTP, session controls | TBD; include service acquisition, independent wrapped-payload references, and coordinator rebuild instructions. |
 | KMS adapter endpoint, TLS trust, early-boot networking, transit key mapping/versions | TBD. Include the Trust workload image and chart references and each deployment's Trust service account and OpenBao role. |
+| Transit verification records | For every `recovery.requiredVersions` entry in `secrets/openbao/transit/talos-*.yaml`, retain `secrets/wrapped/trust-openbao-transit-check-<name>-v<version>-r1.json` independently. Backup needs `talos-backup` v1. Never create these records during recovery. |
 | Per-device power-return limitations and manual startup procedure | TBD. |
 
 ## Required access and operating rules
@@ -107,7 +108,7 @@ OpenBao backups are online Raft snapshots backed up with restic by a job inside 
 2. Select a snapshot and validate its recorded identity/integrity; do not stage it on workstation disk.
 3. For the rehearsal, start a single-replica OpenBao instance in a dedicated Trust namespace with separate disposable Raft storage and a loopback-only API. Keep production OpenBao on its existing claim. Use authenticated Kubernetes exec and keep the rehearsal isolated from production integrations. Exact launch commands and resource sizing remain TBD.
 4. For production recovery, use a fresh Raft claim and hold traffic and jobs. The restore helper initializes the claim with temporary credentials in memory, force-imports the verified snapshot and checks that OpenBao is sealed. For either restore, use the matching protected unseal material. In production, recover and submit the original share in memory with the workstation helper and a touched YubiKey.
-5. Verify recovery administration and read the known fixture from the restored instance. When transit is in use, verify decryption of previously sealed test material. Check production OpenBao health and remove the rehearsal resources and disposable storage.
+5. Verify recovery administration and read the known fixture from the restored instance. For production, run `make -C clusters/trust openbao-restore-verify` to check the original token, Zot secret and decryption of every saved Transit test ciphertext. Keep Services and jobs on hold if any check fails. For a rehearsal, check production OpenBao health and remove the rehearsal resources and disposable storage.
 6. For full recovery, restore and unseal OpenBao in Trust and verify the required Transit key versions. An older OpenBao snapshot may lack keys required by newer disks. Restore the KMS adapter deployments in Trust Kubernetes and verify each deployment's OpenBao login, endpoint, early-boot network access, and TLS trust before starting dependent nodes. Trust unlocks using its independent coordinator KMS.
 7. After foundation services are restored and verified, start dependent clusters manually, one machine at a time, checking KMS unlock, dependencies, and storage.
 

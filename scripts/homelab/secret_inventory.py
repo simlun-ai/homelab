@@ -68,6 +68,22 @@ class Transit:
 
 
 @dataclass(frozen=True)
+class TransitCheck:
+    """An independently retained test ciphertext, never the Transit key."""
+
+    name: str
+    version: int
+
+    @property
+    def record(self) -> WrappedRecord:
+        return WrappedRecord(
+            f"homelab/v1/trust/openbao-transit-check/{self.name}/v{self.version}/r1",
+            "golden-1",
+            f"wrapped/trust-openbao-transit-check-{self.name}-v{self.version}-r1.json",
+        )
+
+
+@dataclass(frozen=True)
 class Declaration:
     description: str
     provision: Generate | Derive | Certificate | Transit
@@ -79,6 +95,12 @@ class Declaration:
 class Inventory:
     wrapped: tuple[WrappedRecord, ...]
     openbao: dict[str, Declaration]  # Logical paths, in dependency order.
+
+    def kms_checks(self) -> Iterator[TransitCheck]:
+        for path, entry in self.openbao.items():
+            if isinstance(entry.provision, Transit) and KMS_REGISTRY in entry.used_by:
+                for version in entry.provision.required_versions:
+                    yield TransitCheck(path.removeprefix("transit/"), version)
 
 
 class _Loader(yaml.SafeLoader):
@@ -451,7 +473,14 @@ def load_inventory(root: Path = ROOT) -> Inventory:
             for key, entry in ordered.items()
         },
     )
-    return Inventory(wrapped, ordered)
+    inventory = Inventory(wrapped, ordered)
+    for check in inventory.kms_checks():
+        if check.record not in wrapped:
+            raise ValueError(
+                f"secrets/openbao/transit/{check.name}.yaml: reserve {check.record.file} "
+                f"as {check.record.key_id} ({check.record.root_key}) in secrets/manifest.json"
+            )
+    return inventory
 
 
 def print_inventory(inventory: Inventory, *, verbose: bool) -> None:

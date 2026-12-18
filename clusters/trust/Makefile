@@ -46,6 +46,7 @@ help:
 	  'openbao-restore-plan / openbao-restore-production / openbao-restore-verify: recover production OpenBao' \
 	  'openbao-kms-create KMS_CLUSTER=<cluster>: enroll a new Transit key with confirmation' \
 	  'openbao-kms-auth KMS_CLUSTER=<cluster>: verify the Transit key and configure adapter access' \
+	  'openbao-kms-recovery-enroll KMS_CLUSTER=<cluster>: preserve or verify Transit test ciphertexts' \
 	  'openbao-eso-preview: preview Backup JWT reader access without changing OpenBao' \
 	  'openbao-secrets-bootstrap: configure workload KV and ESO access' \
 	  'From the repository root, use make -C secrets check or make -C secrets seed for the OpenBao inventory' \
@@ -150,8 +151,8 @@ headlamp-login-token:
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_headlamp.py" --ram-root "$(RAM_ROOT)"
 
 export R2_REPOSITORY KMS_CLUSTER OPENBAO_RESTORE_SNAPSHOT
-.PHONY: openbao-kms-create openbao-kms-auth
-openbao-kms-create openbao-kms-auth:
+.PHONY: openbao-kms-create openbao-kms-auth openbao-kms-recovery-enroll
+openbao-kms-create openbao-kms-auth openbao-kms-recovery-enroll:
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao_kms.py" \
 	  $(patsubst openbao-kms-%,%,$@)
 

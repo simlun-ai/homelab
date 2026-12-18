@@ -172,6 +172,17 @@ reader records under `homelab/v1/trust/openbao-backup/`, wrapped with
 submodule. Recovery can obtain the locator, restic password, and read-only
 R2 credential independently of OpenBao.
 
+## Transit recovery checks
+
+For each required Talos Transit version, reserve
+`homelab/v1/trust/openbao-transit-check/<name>/v<version>/r1` under
+`golden-1` in the [manifest](../../secrets/manifest.json). The path is
+`wrapped/trust-openbao-transit-check-<name>-v<version>-r1.json` relative to
+`secrets/`. Backup's first reservation uses `talos-backup` and version `1`.
+[Enrollment](../installation/trust-talos-kms.md#preserve-transit-recovery-checks)
+wraps only the test ciphertext. The original key is recoverable through
+OpenBao's Raft backups.
+
 ## Secrets protected through OpenBao
 
 These inherit YubiKey protection through wrapped OpenBao unseal material. Their normal retrieval uses OpenBao.

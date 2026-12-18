@@ -437,7 +437,11 @@ def operator_token(policy: str, **options: object) -> str:
         root = secrets.recover_bundle(
             unwrap, record=record, key_id=key_id, stderr=terminal
         )
-    result = openbao.Client(root.decode("ascii")).request(
+    return issue_batch_token(openbao.Client(root.decode("ascii")), policy, **options)
+
+
+def issue_batch_token(client: openbao.Client, policy: str, **options: object) -> str:
+    result = client.request(
         "POST",
         "auth/token/create",
         {

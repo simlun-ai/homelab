@@ -40,6 +40,7 @@ Use the [YubiKey or offline golden-key path](security/security.md#core-secret-fo
 | Restic repository password | Recover independently before opening an R2 or offline repository copy. |
 | Disk-unlock material | Access surviving or replacement storage without relying on that storage already being unlocked. |
 | OpenBao transit key versions and Talos sealed payloads | Restore KMS unlock for Backup, Pi, and Metal; retain every key version needed by surviving disks. |
+| [Wrapped Transit test ciphertexts](security/yubikey.md#transit-recovery-checks) | Keep one per required Talos key version in the private records repository, independent of the snapshot being checked. |
 | Trust-hosted KMS adapter deployment configuration | Re-establish each endpoint, TLS, and authorization through its Trust service account before dependent nodes unlock. |
 | Trust coordinator KMS configuration, wrapped credentials, and sealed disk payloads | Rebuild Trust's independent unlock service without its original coordinator or OpenBao; exact recovery copies/locations and procedure TBD. |
 | Talos bootstrap/administration material | Rebuild Trust before its control plane or OpenBao is usable. |
@@ -73,7 +74,10 @@ and the [Emergency Recovery Guide's restore outline](emergency-recovery-guide.md
 After restoring OpenBao, verify Transit key versions and KMS adapter
 readiness before starting dependent nodes. Check snapshot coverage after
 key creation or rotation against `recovery.requiredVersions` in each
-[Transit declaration](../secrets/openbao/transit/). An older snapshot may
+[Transit declaration](../secrets/openbao/transit/). [Enroll test ciphertexts](installation/trust-talos-kms.md#preserve-transit-recovery-checks)
+on the original instance. During a production restore, decrypt those
+records before releasing the Services. The backup receipt alone cannot
+establish that the original keys survived. An older snapshot may
 lack keys required by newer disks. The [startup dependency](security/security.md#talos-kms-adapter)
 must not depend on an encrypted Backup, Pi, or Metal node.
 

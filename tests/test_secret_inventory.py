@@ -99,8 +99,18 @@ class SecretInventoryTests(unittest.TestCase):
         path = self.root / KMS_REGISTRY
         path.parent.mkdir(parents=True, exist_ok=True)
         registrations: dict[str, object] = {}
+        records = [self.record]
         for cluster in clusters:
             key = f"transit/talos-{cluster}"
+            for version in (1, 3):
+                record = inventory.TransitCheck(f"talos-{cluster}", version).record
+                records.append(
+                    {
+                        "key_id": record.key_id,
+                        "root_key": record.root_key,
+                        "file": record.file,
+                    }
+                )
             self.write(
                 key,
                 TRANSIT,
@@ -111,8 +121,22 @@ class SecretInventoryTests(unittest.TestCase):
                 "declaredIn": f"secrets/openbao/{key}.yaml",
                 "nodes": {},
             }
+        self.records(*records)
         path.write_text(json.dumps({"clusters": registrations}))
         return path
+
+    def test_require_one_independent_check_record_per_registered_version(self) -> None:
+        self.add_kms("pi", "metal")
+        loaded = inventory.load_inventory(self.root)
+        self.assertEqual(
+            {(c.name, c.version) for c in loaded.kms_checks()},
+            {("talos-pi", 1), ("talos-pi", 3), ("talos-metal", 1), ("talos-metal", 3)},
+        )
+        self.records(self.record)
+        with self.assertRaisesRegex(
+            ValueError, "transit-check-.*-v1-r1.json.*manifest.json"
+        ):
+            inventory.load_inventory(self.root)
 
     def make(self, *args: str) -> str:
         result = subprocess.run(

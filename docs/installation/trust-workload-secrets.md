@@ -123,8 +123,9 @@ still requires version 1 even if OpenBao reports version 2 as the latest.
 The check never decrypts data, so a `PRESENT` result cannot prove that
 a restored key will unlock an existing disk.
 Use the [dedicated KMS targets](trust-talos-kms.md#configure-openbao-and-deploy)
-for first enrollment and adapter access. After registering another
-cluster, apply the updated [inventory policies](#inventory-policies) so
+for first enrollment, adapter access and [independent recovery checks](trust-talos-kms.md#preserve-transit-recovery-checks).
+After registering another cluster, apply the updated
+[inventory policies](#inventory-policies) so
 the check token can inspect its key.
 
 **After a rebuild or data loss, [restore OpenBao](../../runbooks/trust-openbao-restore.md)

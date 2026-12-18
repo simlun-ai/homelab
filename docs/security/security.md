@@ -362,6 +362,12 @@ For Backup, the `talos-backup` service account in `talos-kms` requests
 audience `talos-backup`. Its role issues five-minute batch tokens with
 only the matching encrypt and decrypt policy.
 
+[Recovery check enrollment](../installation/trust-talos-kms.md#preserve-transit-recovery-checks)
+uses a separate five-minute batch token with that same policy. Retain
+test ciphertexts as [independent wrapped records](yubikey.md#transit-recovery-checks).
+During recovery the operator supplies them and the bootstrap token through
+standard input to the OpenBao pod while its Services are held.
+
 Trust's independent [bootstrap KMS](#trust-bootstrap-kms) runs on `ups-aux`
 and starts before Trust Kubernetes.
 
