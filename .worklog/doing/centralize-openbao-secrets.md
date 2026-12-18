@@ -25,11 +25,13 @@ The [certificate publisher migration](#certificate-publisher-migration)
 and [Transit inventory](#transit-inventory) passed live verification.
 [Separate KMS enrollment and authentication](#transit-enrollment-and-adapter-access)
 passed a read-only comparison with the live Backup adapter grants.
-[Transit recovery checks](#transit-recovery-checks) passed a disposable
-Raft restore. Production enrollment and repeat verification passed on the
-original Backup key. Verification against a production snapshot remains open.
-Next, review the Backup workload plan for unintended changes.
-Keep Garage deployment paused during migration.
+Both workload plans showed no changes. The [live checks](#live-workload-verification)
+passed, including [Backup Transit v1 recovery](#isolated-restore-of-the-production-snapshot)
+from a production R2 snapshot. The isolated instance is sealed again and
+its daily restore schedule is enabled.
+
+Next, address the [documentation review](#documentation-review) before
+closing this task. Garage deployment stays paused on PR #95.
 
 ## Plan
 
@@ -87,15 +89,17 @@ Keep Garage deployment paused during migration.
 - [x] Review the operator policy changes, apply them on Trust and compare both live policies and all four metadata checks with the inventory. Verify the Backup ESO reader configuration.
 - [x] Compare live Zot versions before and after seeding the populated inventory. Expect zero creations and unchanged versions.
 - [x] Compare certificate publisher and Transit role grants after their migrations.
-- [ ] Inspect both workload plans for unintended changes. Trust showed no changes. Backup remains to check.
-- [ ] Verify Zot publisher authentication, Garage certificate delivery, Backup KMS health and snapshot coverage for required Transit versions.
-- [ ] Run Trust and Backup smoke tests. Record results and any checks still outstanding.
+- [x] Inspect both workload plans for unintended changes.
+- [x] Verify Zot publisher authentication, Garage certificate delivery, Backup KMS listener health and snapshot coverage for required Transit versions.
+- [x] Reseal the isolated instance and confirm its restore schedule is enabled.
+- [x] Run Trust and Backup smoke tests. Record results and the limits of each check.
 
 ### 7. Document and hand off
 
-- [ ] Update the active architecture, security and recovery guides, inventory authoring instructions and operator workflows. Leave historical records intact.
-- [ ] Record recovery and explicit rotation responsibilities, outstanding limitations and verification results. Move this log to `.worklog/done/` in the final commit before merge.
-- [ ] Resume Garage with separate RPC and administration declarations. Check client connectivity as clients become available.
+- [x] Review the active architecture, security and recovery guides, inventory authoring instructions and operator workflows against the plan.
+- [ ] Clarify rehearsal cleanup and recovery dependencies, declaration authoring and explicit rotation responsibilities in the active guides.
+- [ ] Finalize the handoff and move this log to `.worklog/done/` in the final commit before merge.
+- [ ] Hand off separate RPC and administration declarations and client checks to the [Backup and Garage task](set-up-backup-and-garage.md#deploy-garage-and-verify-the-endpoint).
 
 ## Shared OpenBao HTTP client
 
@@ -172,7 +176,7 @@ openbao  workload-kv/backup/garage/tls                                 certifica
     scripts/trust_certificates.py
 
 $ make -C secrets validate
-PASS  21 wrapped records, 4 OpenBao declarations
+PASS  22 wrapped records, 4 OpenBao declarations
 ```
 
 Both `list` and `validate` report validation errors and exit nonzero.
@@ -375,7 +379,8 @@ With disposable OpenBao 2.7.3 and simulated YubiKey recovery, both
 credential commands rejected non-pipe output before authorization. The
 scoped publisher retrieved the seeded password. The UI token had only
 the root policy and a non-renewable one-hour lifetime. The cleanup
-made no production changes. Live Zot authentication remains to be verified.
+made no production changes. The [live publisher check](#live-workload-verification)
+followed the migration.
 
 ### Certificate publisher migration
 
@@ -408,8 +413,8 @@ to read `transit/keys/talos-backup`. The name and `aes256-gcm96` type
 matched. OpenBao reported only version 1, latest version 1 and minimum
 decryption version 1. Minimum available version, minimum encryption
 version and automatic rotation period were all zero. The key was not
-soft-deleted. This was a metadata check. Recovery still needs evidence
-that a restored key decrypts ciphertext from the original key.
+soft-deleted. The later [isolated restore](#isolated-restore-of-the-production-snapshot)
+tested decryption with the restored key.
 
 The [Backup declaration](../../secrets/openbao/transit/talos-backup.yaml)
 requires version 1. Each registration in [Trust's registry](../../clusters/trust/tofu-workload/talos-kms.json)
@@ -517,8 +522,90 @@ reported `UNCHANGED`.
 
 The `secrets/wrapped` pin advances from `27077dc` to `a4c4de7` on private
 `main`. Its only change adds `trust-openbao-transit-check-talos-backup-v1-r1.json`.
-The original key remains in OpenBao. The saved ciphertext still needs to
-be checked against an isolated restore of a production snapshot.
+The original key remains in OpenBao.
+
+### Live workload verification
+
+On 2026-12-18 at `6264665`, the operator ran the Backup workload plan.
+OpenTofu refreshed the Garage namespace, OpenBao readers and Garage
+release and proposed no changes. The [Trust plan](#certificate-publisher-migration)
+had also shown no changes at `29c340d`.
+
+- **Trust passed 25/25 smoke checks.** These included production OpenBao
+  health, certificate publication, Zot verifier sync, TLS with HTTP/2 on
+  the Backup KMS listener and both scheduled Jobs.
+- **Backup passed 16/16 smoke checks.** ESO, reader token grants, SecretStores
+  and Garage TLS sync passed. The [earlier fingerprint comparison](set-up-backup-and-garage.md#backup-workload-root)
+  matched Trust's leaf certificate to Backup's `garage/garage-tls` Secret.
+  Serving and renewing the certificate through Traefik await the Garage Ingress.
+- **Zot accepted the existing publisher credential.** The operator sent
+  an empty upload request with `digest=invalid` under `homelab/zot-verification`.
+  Anonymous access returned HTTP 401. With the password retrieved through
+  the scoped OpenBao helper, Zot reached digest validation and returned
+  HTTP 400. This checked authorization without publishing an image.
+
+### Isolated restore of the production snapshot
+
+The December 17 scheduled restore Job had succeeded, but its pod was gone
+and its logs were unavailable. On 2026-12-18 the operator ran
+`make -C clusters/trust openbao-restore-plan` to verify the latest
+completed R2 backup independently. The manual restore matched that receipt.
+
+| Evidence | Value |
+| --- | --- |
+| Restic snapshot ID | `29363a0193bbc56b4dd29d3d0b0df0bc4d81e539d5c0256311c461e14e5eb276` |
+| Raft SHA-256 | `5def335f9c57ab26c84972e8e6e706ee7e09d254e9367192a6097d2620994694` |
+| Snapshot creation | 2026-12-18 02:00:08 UTC (`1797559208`) |
+| OpenBao, restic and kubectl versions | `2.7.3`, `0.18.1` and `v1.37.1` |
+| Restore Job | `openbao-restore-transit-check-20261218` |
+| Snapshot age at import verification | 1,564 seconds |
+
+1. The operator suspended only the `openbao-restore` CronJob and confirmed
+   both schedules were idle. Production backups stayed enabled.
+2. A one-off Job from that CronJob replaced the disposable rehearsal claim.
+   The operator captured `RESTORE PASSED` immediately after completion.
+   The ID, digest and creation time matched. The import reported `sealed=true`.
+3. `make -C clusters/trust openbao-restore-unseal` unsealed
+   `openbao-restore/openbao-restore-0` with the original wrapped share.
+4. An ad hoc check recovered the independently wrapped v1 test ciphertext
+   and bootstrap token with the YubiKey. Inside the isolated pod, the CLI
+   used loopback TLS and the rehearsal CA. Decryption at
+   `transit/decrypt/talos-backup` returned the expected fixed message.
+   The [production verification target](../../runbooks/trust-openbao-restore.md#import-and-unseal)
+   addresses `openbao/openbao-0` and was excluded from this rehearsal.
+5. The operator sealed the isolated instance, confirmed it was initialized
+   and sealed, then resumed the restore CronJob and verified it was enabled.
+
+This snapshot recovered the original `talos-backup` v1 key required by
+the [declaration](../../secrets/openbao/transit/talos-backup.yaml). The
+rehearsal ran on an existing Trust cluster. It did not rebuild production,
+boot Backup against the isolated instance or test future key versions.
+The receipt reports snapshot age. Total recovery time was not recorded.
+
+### Documentation review
+
+The [inventory guide](../../docs/layout.md#public-secret-inventory) covers
+ownership and consumer links. The [operator guide](../../docs/installation/trust-workload-secrets.md#check-and-seed)
+covers scoped access, create-only seeding and recovery after data loss.
+The [KMS guide](../../docs/installation/trust-talos-kms.md#preserve-transit-recovery-checks)
+requires retaining versions needed by surviving disks and enrolling
+independent test records after rotation. Three follow-ups remain.
+
+- Align the [emergency guide](../../docs/emergency-recovery-guide.md#restore-trust-and-openbao)
+  with [scheduled rehearsal operations](../../docs/installation/trust-openbao-backup-operations.md#inspect-a-restored-instance-or-test-an-upgrade).
+  The former calls for removing rehearsal resources. Keep the scheduled
+  release, verify resealing before resuming the schedule and let the next
+  Job replace the disposable claim. Document how to retain the receipt
+  before the Job pod disappears.
+- Review the [security guide's coordinator recovery discussion](../../docs/security/security.md#trust-bootstrap-kms).
+  Its reference to a temporary OpenBao container points to a missing
+  `#required-recovery-targets` heading. The [current rehearsal](../../docs/backup-and-restore.md#openbao-disaster-recovery-rehearsal)
+  depends on a working Trust cluster. It provides no evidence for a
+  coordinator bypass.
+- Bring the [declaration contract](#declaration-contract) for generated
+  and derived entries into the active inventory guide. Explain how the
+  operator coordinates password and verifier rotation with consumer
+  rollout. Editing YAML or rerunning `seed` preserves existing values.
 
 ### Existing provisioning and recovery
 
