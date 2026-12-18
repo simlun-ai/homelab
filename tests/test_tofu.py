@@ -146,7 +146,11 @@ class TofuTests(unittest.TestCase):
                 (work / "certificate-publishers.generated.json").read_text()
             )
             self.assertEqual(
-                set(publisher["cert-backup-garage"]), {"remoteKey", "dnsNames"}
+                publisher["cert-backup-garage"],
+                {
+                    "remoteKey": "backup/garage/tls",
+                    "dnsNames": ["s3.k8s-aux.simlun.se"],
+                },
             )
 
     def test_readers_group_by_namespace_across_clusters(self) -> None:

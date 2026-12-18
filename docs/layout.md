@@ -159,8 +159,14 @@ It cannot establish whether a secret exists in either store.
 The [OpenBao declarations](../secrets/openbao/) mirror the `workload-kv`
 and `transit` mounts. For example, [Garage TLS](../secrets/openbao/workload-kv/backup/garage/tls.yaml)
 describes `workload-kv/backup/garage/tls`. Its `usedBy` list points to
-the publisher, reader grant and delivery template. Trust's workload bootstrap
-uses the declarations to build the [check and seed policies](installation/trust-workload-secrets.md#inventory-policies).
+the [publisher helper](../scripts/trust_certificates.py), reader grant and
+delivery template. For each [certificate declaration](installation/trust-cert-manager.md#publish-the-garage-certificate),
+the loader derives the publisher name and KV key from the path. The OpenTofu
+runner stages `certificate-publishers.generated.json` in the temporary Trust
+workload directory with just the DNS names and mount-relative keys.
+
+Trust's workload bootstrap uses the same inventory to build publisher
+grants and the [check and seed policies](installation/trust-workload-secrets.md#inventory-policies).
 The [central commands](../scripts/openbao_secrets.py) use those declarations
 to [check live metadata and seed missing entries](installation/trust-workload-secrets.md#check-and-seed).
 The [shared inventory helper](../scripts/homelab/openbao_inventory.py)

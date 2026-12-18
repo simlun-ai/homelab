@@ -3,6 +3,7 @@
 from smoke_support import CLUSTER_NODE, TrustCase, condition, mapping, objects
 
 import trust_certificates
+from homelab.secret_inventory import Certificate, load_inventory
 
 
 class ClusterServices(TrustCase):
@@ -78,12 +79,12 @@ class ClusterServices(TrustCase):
             )
 
     def test_certificates_published(self) -> None:
-        for namespace, publisher in trust_certificates.publishers().items():
-            self.check_publication(namespace, publisher)
+        for cert in trust_certificates.publishers(load_inventory()):
+            self.check_publication(cert)
 
-    def check_publication(
-        self, namespace: str, publisher: trust_certificates.Publisher
-    ) -> None:
+    def check_publication(self, cert: Certificate) -> None:
+        namespace = cert.publisher
+
         def ready(resource: str) -> dict[str, object]:
             result = self.session.get("-n", namespace, resource)
             self.assertTrue(
@@ -92,15 +93,13 @@ class ClusterServices(TrustCase):
             return result
 
         spec = mapping(ready("certificate.cert-manager.io/endpoint").get("spec"))
-        self.assertEqual(spec.get("dnsNames"), publisher["dnsNames"])
-        self.assertEqual(
-            mapping(spec.get("issuerRef")).get("name"), "letsencrypt-production"
-        )
+        self.assertEqual(spec.get("dnsNames"), list(cert.dns_names))
+        self.assertEqual(mapping(spec.get("issuerRef")).get("name"), cert.issuer)
         ready("secretstore.external-secrets.io/openbao")
         push = ready("pushsecret.external-secrets.io/endpoint")
         synced = mapping(mapping(push.get("status")).get("syncedPushSecrets"))
         self.assertTrue(
-            publisher["remoteKey"] in mapping(synced.get("SecretStore/openbao")),
+            cert.remote_key in mapping(synced.get("SecretStore/openbao")),
             f"ESO has not reported publication for {namespace}",
         )
 

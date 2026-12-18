@@ -4,7 +4,8 @@ Trust's infrastructure OpenTofu root installs cert-manager and owns the
 shared `letsencrypt-staging` and `letsencrypt-production` ClusterIssuers.
 Each issuer has its own ACME account Secret. The Cloudflare solver handles
 names in the public `simlun.se` zone. The operator verified deployment and
-staging issuance. The first production certificate is planned for OpenBao.
+staging issuance. Trust also issued production certificates for
+[OpenBao](trust-openbao.md) and [Garage](#first-production-publication).
 
 The [chart pin](../../clusters/trust/tofu/cert-manager.json) records the
 upstream cert-manager version and its OCI manifest digest at
@@ -148,8 +149,8 @@ A Ready ClusterIssuer confirms ACME account registration. The Ready staging
 Certificate confirms the DNS-01 workflow. The operator observed both issuers
 ready, a successful staging issuance, and deletion of the test namespace.
 A fresh OpenTofu plan reported no changes, and the updated encrypted state
-was pushed. Production issuance is first tested when the OpenBao workload
-requests its real certificate.
+was pushed. The [OpenBao installation](trust-openbao.md) verified
+production issuance.
 
 ## Cross-cluster certificate delivery
 
@@ -175,12 +176,25 @@ once the Garage Ingress is deployed.
 
 ## Publish the Garage certificate
 
-Register each service in the [publisher inventory](../../clusters/trust/tofu-workload/certificate-publishers.json)
-with a cluster, service, list of DNS names and a [`declaredIn` link](../layout.md#link-consumers-to-declarations)
-to the certificate declaration. All names in an entry share a
-certificate. The same inventory drives OpenTofu, OpenBao bootstrap and the
-Trust smoke checks. Each entry gets its own namespace and role named
-`cert-<cluster>-<service>` and writes only to `workload-kv/<cluster>/<service>/tls`.
+Use the [Garage declaration](../../secrets/openbao/workload-kv/backup/garage/tls.yaml)
+as a template for each cross-cluster certificate. Place the file at
+`secrets/openbao/workload-kv/<cluster>/<service>/tls.yaml`. Set
+`provision.method` to `certificate`, `provision.issuer` to `letsencrypt-production`
+and `recovery.method` to `reissue`. All names in `provision.dnsNames`
+share one certificate.
+
+List [`scripts/trust_certificates.py`](../../scripts/trust_certificates.py)
+in `usedBy` and add a [declaration comment](../layout.md#link-consumers-to-declarations)
+above its publisher loop. The helper supplies the Helm values, OpenBao
+bootstrap arguments and Trust smoke checks. Configure the consuming
+cluster's [reader grant](../layout.md#openbao-consumer-inventory) separately.
+
+Run `make -C secrets validate` from the repository root. The factory uses
+the production ClusterIssuer. Validation rejects other issuers, invalid
+paths and duplicate or overlong publisher names. Use lowercase letters,
+digits and single hyphens between words for both path segments. Each
+namespace, release and role is named `cert-<cluster>-<service>` (at most
+53 characters). Each publisher writes only to `workload-kv/<cluster>/<service>/tls`.
 Renaming or removing an entry requires explicit cleanup of the previous role,
 policy and retained KV entry.
 
@@ -189,6 +203,14 @@ creates a namespace and a local Helm release for each publisher. For Garage,
 both are named `cert-backup-garage`. The production issuer requests
 `s3.k8s-aux.simlun.se`. Only cert-manager and ESO handle the TLS contents
 during publication. OpenTofu manages the resource definitions.
+
+For the inventory migration on an existing installation, run
+`make -C clusters/trust tofu-workload-plan` with the state checkout current.
+Expect no changes. Investigate any difference before proceeding. Check the
+existing publisher with `make -C clusters/trust smoke-test`. The migration
+requires no bootstrap, apply or certificate reissue.
+
+For a new publisher, follow the original Garage rollout procedure.
 
 1. With the single-writer state checkout current, run
    `make -C clusters/trust tofu-workload-plan`. For the first Garage rollout,

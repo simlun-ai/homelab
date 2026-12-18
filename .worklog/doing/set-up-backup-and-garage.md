@@ -188,8 +188,9 @@ Trust already uses this provider for publication. Backup only needs reads.
 Use namespaced RBAC so ESO can request a token for the designated reader.
 The [consumer inventory](../../clusters/backup/openbao/consumers.json)
 defines only the Garage TLS reader. The [shared loader](../../scripts/homelab/openbao_consumers.py)
-validates its paths and derives the identities above independently of the
-[publisher inventory](../../clusters/trust/tofu-workload/certificate-publishers.json).
+checks the path against the link to the
+[Garage certificate declaration](../../secrets/openbao/workload-kv/backup/garage/tls.yaml).
+The reader grant determines access independently of the publisher.
 Trust has applied the reader configuration. Backup's service account, RBAC, SecretStore and ExternalSecret are deployed.
 
 ## Status

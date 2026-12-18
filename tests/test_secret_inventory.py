@@ -25,13 +25,14 @@ DERIVE = {
 }
 CERTIFICATE = {
     "method": "certificate",
-    "issuer": "production",
+    "issuer": "letsencrypt-production",
     "dnsNames": ["example.org", "*.example.org"],
 }
 TRANSIT = {"method": "transit", "type": "aes256-gcm96"}
 PASSWORD = "workload-kv/pi/zot/password"
 VERIFIER = "workload-kv/pi/zot/htpasswd"  # sorts before password
 CONSUMER = "scripts/consumer.py"
+PUBLISHER = "scripts/trust_certificates.py"
 
 
 def marker(key: str) -> str:
@@ -87,6 +88,11 @@ class SecretInventoryTests(unittest.TestCase):
         verifier = self.write(VERIFIER, DERIVE, "rederive")
         verifier.write_text(marker(PASSWORD) + verifier.read_text())
         self.consumer.write_text(marker(PASSWORD) + marker(VERIFIER))
+
+    def add_certificate(self, key: str) -> None:
+        self.write(key, CERTIFICATE, "reissue", usedBy=[PUBLISHER])
+        with (self.root / PUBLISHER).open("a") as out:
+            out.write(marker(key))
 
     def make(self, *args: str) -> str:
         result = subprocess.run(
@@ -158,10 +164,10 @@ class SecretInventoryTests(unittest.TestCase):
 
     def test_load_all_methods_and_sort_dependencies_before_consumers(self) -> None:
         self.add_verifier()
-        self.write("workload-kv/pi/web/tls", CERTIFICATE, "reissue")
+        self.add_certificate("workload-kv/pi/web/tls")
         self.write("transit/talos-pi", TRANSIT)
         with self.consumer.open("a") as out:
-            out.write(marker("workload-kv/pi/web/tls") + marker("transit/talos-pi"))
+            out.write(marker("transit/talos-pi"))
         self.assertFalse((self.public / "wrapped").exists())
         loaded = inventory.load_inventory(self.root)
         self.assertEqual(loaded.wrapped[0].file, self.record["file"])
@@ -174,17 +180,16 @@ class SecretInventoryTests(unittest.TestCase):
             entries[VERIFIER].provision,
             inventory.Derive("htpasswd-bcrypt", "pi/zot/password", "publisher", 12),
         )
-        self.assertEqual(entries["workload-kv/pi/web/tls"].used_by, (CONSUMER,))
+        self.assertEqual(entries["workload-kv/pi/web/tls"].used_by, (PUBLISHER,))
         self.assertEqual(entries["transit/talos-pi"].recovery, "snapshot")
 
     def test_check_and_seed_policies_follow_declarations_across_clusters(self) -> None:
         self.add_verifier()
         self.write("workload-kv/metal/service/token", GENERATE)
-        self.write("workload-kv/backup/web/tls", CERTIFICATE, "reissue")
+        self.add_certificate("workload-kv/backup/web/tls")
         self.write("transit/talos-pi", TRANSIT)
         with self.consumer.open("a") as out:
             out.write(marker("workload-kv/metal/service/token"))
-            out.write(marker("workload-kv/backup/web/tls"))
             out.write(marker("transit/talos-pi"))
         check, seed = openbao_inventory.policies(inventory.load_inventory(self.root))
         self.assertEqual(
@@ -329,6 +334,7 @@ class SecretInventoryTests(unittest.TestCase):
             (DERIVE | {"algorithm": "other"}, "rederive", "algorithm"),
             (DERIVE, "snapshot", "recovery.method"),
             (CERTIFICATE | {"issuer": ""}, "reissue", "issuer"),
+            (CERTIFICATE | {"issuer": "letsencrypt-staging"}, "reissue", "issuer"),
             (CERTIFICATE | {"dnsNames": []}, "reissue", "dnsNames"),
             (CERTIFICATE | {"dnsNames": ["bad..host"]}, "reissue", "dnsNames"),
             (CERTIFICATE | {"dnsNames": ["foo.*.org"]}, "reissue", "dnsNames"),
@@ -346,6 +352,46 @@ class SecretInventoryTests(unittest.TestCase):
             ):
                 self.write("workload-kv/pi/example/entry", provision, recovery)
                 inventory.load_inventory(self.root)
+
+    def test_certificate_requires_a_safe_service_and_tls_path(self) -> None:
+        for path in ("web", "web/key", "web/extra/tls", "UPPER/tls", "a_b/tls"):
+            key = f"workload-kv/pi/{path}"
+            file = self.write(key, CERTIFICATE, "reissue")
+            with (
+                self.subTest(path=path),
+                self.assertRaisesRegex(ValueError, "<cluster>/<service>/tls"),
+            ):
+                inventory.load_inventory(self.root)
+            file.unlink()
+
+    def test_certificate_publisher_name_must_fit_the_helm_limit(self) -> None:
+        self.add_certificate(f"workload-kv/pi/{'a' * 45}/tls")
+        inventory.load_inventory(self.root)
+        self.add_certificate(f"workload-kv/pi/{'a' * 46}/tls")
+        with self.assertRaisesRegex(ValueError, "exceeds 53"):
+            inventory.load_inventory(self.root)
+
+    def test_certificate_publisher_collision_across_clusters(self) -> None:
+        self.add_certificate("workload-kv/lab-east/web/tls")
+        self.add_certificate("workload-kv/lab/east-web/tls")
+        with self.assertRaisesRegex(ValueError, "cert-lab-east-web"):
+            inventory.load_inventory(self.root)
+
+    def test_certificate_requires_publisher_link_even_with_other_consumers(
+        self,
+    ) -> None:
+        key = "workload-kv/pi/web/tls"
+        self.write(key, CERTIFICATE, "reissue")
+        self.consumer.write_text(marker(PASSWORD) + marker(key))
+        with self.assertRaisesRegex(ValueError, "trust_certificates.py to usedBy"):
+            inventory.load_inventory(self.root)
+
+    def test_publisher_link_cannot_point_to_a_generated_secret(self) -> None:
+        key = "workload-kv/pi/web/tls"
+        self.add_certificate(key)
+        self.write(key, GENERATE, usedBy=[PUBLISHER])
+        with self.assertRaisesRegex(ValueError, "only certificates"):
+            inventory.load_inventory(self.root)
 
     def test_invalid_transit_declarations(self) -> None:
         for provision, recovery in (

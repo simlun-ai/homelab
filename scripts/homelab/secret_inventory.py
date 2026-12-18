@@ -52,6 +52,12 @@ class Certificate:
     method: ClassVar[str] = "certificate"
     issuer: str
     dns_names: tuple[str, ...]
+    remote_key: str
+
+    @property
+    def publisher(self) -> str:
+        cluster, service, _ = self.remote_key.split("/")
+        return f"cert-{cluster}-{service}"
 
 
 @dataclass(frozen=True)
@@ -194,7 +200,9 @@ def _dns_name(name: str) -> bool:
     )
 
 
-def _provision(value: object, mount: str) -> Generate | Derive | Certificate | Transit:
+def _provision(
+    value: object, mount: str, key: str
+) -> Generate | Derive | Certificate | Transit:
     match value:
         case {"method": "generate"} if mount == "workload-kv":
             data = _fields(value, "provision", "method", "format", "bytes")
@@ -225,14 +233,15 @@ def _provision(value: object, mount: str) -> Generate | Derive | Certificate | T
         case {"method": "certificate"} if mount == "workload-kv":
             data = _fields(value, "provision", "method", "issuer", "dnsNames")
             issuer = _text(data["issuer"], "provision.issuer")
-            if not _dns_name(issuer) or issuer != issuer.lower():
-                raise ValueError("provision.issuer must be a ClusterIssuer name")
+            # The Trust certificate factory uses this fixed ClusterIssuer.
+            if issuer != "letsencrypt-production":
+                raise ValueError("provision.issuer must be letsencrypt-production")
             names = _strings(data["dnsNames"], "provision.dnsNames")
             if any(len(n) > 253 or not _dns_name(n.removeprefix("*.")) for n in names):
                 raise ValueError("provision.dnsNames must contain DNS names")
             if len({n.lower() for n in names}) != len(names):
                 raise ValueError("provision.dnsNames contains duplicate DNS names")
-            return Certificate(issuer, names)
+            return Certificate(issuer, names, key)
         case {"method": "transit"} if mount == "transit":
             data = _fields(value, "provision", "method", "type")
             if data["type"] != "aes256-gcm96":
@@ -259,7 +268,7 @@ def _declaration(root: Path, path: Path, logical: str) -> Declaration:
         "usedBy",
     )
     description = _text(data["description"], "description")
-    provision = _provision(data["provision"], mount)
+    provision = _provision(data["provision"], mount, key)
     recovery = _fields(data["recovery"], "recovery", "method")
     expected = {
         "generate": "snapshot",
@@ -356,6 +365,34 @@ def _check_ownership(
                 )
 
 
+def _check_publishers(entries: dict[str, Declaration]) -> None:
+    source = "scripts/trust_certificates.py"
+    publishers: dict[str, str] = {}
+    for logical, entry in entries.items():
+        path = f"secrets/openbao/{logical}.yaml"
+        cert = entry.provision
+        if not isinstance(cert, Certificate):
+            if source in entry.used_by:
+                raise ValueError(
+                    f"{path}: only certificates can list {source} in usedBy"
+                )
+            continue
+        # _kv_path already checked the cluster. The service also becomes part
+        # of a Helm release name and a literal OpenBao policy path.
+        if not re.fullmatch(r"[^/]+/[a-z0-9]+(?:-[a-z0-9]+)*/tls", cert.remote_key):
+            raise ValueError(
+                f"{path}: expected workload-kv/<cluster>/<service>/tls.yaml"
+            )
+        name = cert.publisher
+        if len(name) > 53:
+            raise ValueError(f"{path}: publisher {name} exceeds 53 characters")
+        if name in publishers:
+            raise ValueError(f"{path} and {publishers[name]} both use publisher {name}")
+        publishers[name] = path
+        if source not in entry.used_by:
+            raise ValueError(f"{path}: add {source} to usedBy")
+
+
 def load_inventory(root: Path = ROOT) -> Inventory:
     root = root.resolve()
     public = root / "secrets"
@@ -385,6 +422,7 @@ def load_inventory(root: Path = ROOT) -> Inventory:
         raise ValueError("secrets/openbao: no declarations found")
     _check_ownership(wrapped, entries)
     ordered = _ordered(entries)
+    _check_publishers(ordered)
     validate_links(
         root,
         {

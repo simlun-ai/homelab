@@ -457,8 +457,9 @@ def operator_token(policy: str, **options: object) -> str:
 
 def workload_policy_args() -> list[str]:
     """Public check and seed policies followed by the certificate publishers."""
-    check, seed = openbao_inventory.policies(load_inventory())
-    return [check, seed, *trust_certificates.policy_args()]
+    inventory = load_inventory()
+    check, seed = openbao_inventory.policies(inventory)
+    return [check, seed, *trust_certificates.policy_args(inventory)]
 
 
 def configure_auth(

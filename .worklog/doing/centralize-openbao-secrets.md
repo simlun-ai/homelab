@@ -20,9 +20,10 @@ Trust now runs the [generated operator policies](../../docs/installation/trust-w
 The central commands passed [production verification](#production-verification)
 before removal of the Trust JSON inventory and its check and seed commands.
 
-Next, review how to generate the certificate factory inputs, publisher
-policies and smoke expectations from the certificate declarations. Keep
-Garage deployment paused while the migration continues.
+The [certificate publisher migration](#certificate-publisher-migration)
+passed offline comparisons. Next, check the Trust workload plan, live
+publisher role and policy, and Trust smoke tests. Expect no changes.
+Keep Garage deployment paused while the migration continues.
 
 ## Plan
 
@@ -62,8 +63,9 @@ Garage deployment paused while the migration continues.
 
 ### 4. Migrate certificate publication
 
-- [ ] Generate the existing certificate factory inputs, publisher policies and smoke expectations from certificate declarations. Preserve the issuer, DNS names, release and namespace, Secret names and KV path.
-- [ ] Compare rendered resources and the Trust workload plan. Investigate any proposed change before applying. Remove the superseded publisher JSON and update references.
+- [x] Generate the existing certificate factory inputs, publisher policies and smoke expectations from certificate declarations. Preserve the issuer, DNS names, release and namespace, Secret names and KV path.
+- [x] Compare rendered resources and bootstrap output. Remove the superseded publisher JSON and update references.
+- [ ] Check the Trust workload plan, publisher grants and smoke tests. Investigate any proposed change before applying.
 
 ### 5. Migrate Transit provisioning
 
@@ -154,7 +156,7 @@ openbao  workload-kv/backup/garage/tls                                 certifica
   usedBy
     clusters/backup/openbao/consumers.json
     clusters/backup/helm/charts/garage/templates/tls.yaml
-    clusters/trust/tofu-workload/certificate-publishers.json
+    scripts/trust_certificates.py
 
 $ make -C secrets validate
 PASS  21 wrapped records, 4 OpenBao declarations
@@ -362,6 +364,30 @@ scoped publisher retrieved the seeded password. The UI token had only
 the root policy and a non-renewable one-hour lifetime. The cleanup
 made no production changes. Live Zot authentication remains to be verified.
 
+### Certificate publisher migration
+
+Both GitHub Actions runs for the Trust inventory cleanup at `05b5d74`
+passed. The [Trust publisher helper](../../scripts/trust_certificates.py)
+now selects all `certificate` entries from the validated inventory.
+The path determines the release, namespace, role and mount-relative key.
+Trust bootstrap uses one inventory read for the operator policies and
+publisher grants. The chart still uses `letsencrypt-production`.
+Validation rejects other issuers, invalid paths, conflicting or overlong
+release names and missing publisher links.
+
+On 2026-12-18, an offline comparison against `05b5d74` staged both workload
+roots, rendered the Garage certificate factory with Helm 4.3.3 and ran
+the bootstrap script with a stand-in for `bao`. Both roots' public inputs,
+all six rendered resources, the bootstrap arguments and the policy and
+role commands matched byte for byte. The chart digest was unchanged.
+Local `CI_MOCK_SWAP=1 make ci` passed all eleven targets, including 335
+parent tests and 91 component tests. No production changes were made.
+
+For live verification, expect an empty Trust workload plan. Compare
+`trust-eso-cert-backup-garage` and the `auth/trust-eso/role/cert-backup-garage`
+binding with the generated grants and run the Trust smoke suite. The
+Backup ESO preview covers the reader only.
+
 ### Existing provisioning and recovery
 
 | Logical OpenBao path | Current producer | Consumer and recovery |
@@ -376,11 +402,10 @@ under the existing operator policy names. The separate Zot publisher
 and ESO permissions are unchanged. The Backup ESO preview covers only
 Backup reader access.
 
-`scripts/trust_certificates.py` reads `certificate-publishers.json` for
-both Trust bootstrap and OpenTofu. Keep the `cert-backup-garage` resource
-identity. The chart currently fixes the issuer to `letsencrypt-production`.
-Backup's `clusters/backup/openbao/consumers.json` grants access to the
-mount-relative `backup/garage/tls` path.
+The [Garage declaration](../../secrets/openbao/workload-kv/backup/garage/tls.yaml)
+supplies `cert-backup-garage` to Trust bootstrap, OpenTofu and smoke
+checks. Backup's [reader inventory](../../clusters/backup/openbao/consumers.json)
+separately grants access to the mount-relative `backup/garage/tls` path.
 
 `clusters/trust/openbao-kms-bootstrap.sh` builds the key name from the
 cluster. Keep adapter image, hostname, service address and nodes in
@@ -423,7 +448,7 @@ detect two different names holding identical secret bytes.
 | --- | --- | --- |
 | `generate` | `format` (`base64url` or `hex`), `bytes` | `snapshot` |
 | `derive` | `algorithm` (`htpasswd-bcrypt`), mount-relative `source` naming a generated password, `username`, `cost` | `rederive` |
-| `certificate` | `issuer`, `dnsNames` | `reissue` |
+| `certificate` | `issuer` (`letsencrypt-production`), `dnsNames` | `reissue` |
 | `transit` | `type` (`aes256-gcm96` for the current Talos KMS adapter) | `snapshot` |
 
 Use plain YAML without explicit tags or duplicate keys. The loader
@@ -448,7 +473,7 @@ recovery:
 usedBy:
   - clusters/backup/openbao/consumers.json
   - clusters/backup/helm/charts/garage/templates/tls.yaml
-  - clusters/trust/tofu-workload/certificate-publishers.json
+  - scripts/trust_certificates.py
 ```
 
 Defer `operator-input` until a consumer needs it. Reject undeclared fields

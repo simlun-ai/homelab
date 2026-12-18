@@ -12,6 +12,7 @@ import yaml
 import trust_certificates
 import trust_clients
 from homelab.openbao_consumers import load_consumers
+from homelab.secret_inventory import load_inventory
 from homelab.secret_references import DECLARATION_COMMENT
 from homelab.talos import bootstrap
 from tofu_key import ROOT, StateScope
@@ -44,7 +45,7 @@ class RootProfile:
 
 def stage_trust_workload(cluster: Path, config: Path, work: Path) -> None:
     (work / "certificate-publishers.generated.json").write_text(
-        json.dumps(trust_certificates.publishers())
+        json.dumps(trust_certificates.helm_values(load_inventory()))
     )
     with (cluster / "toolchain.toml").open("rb") as source:
         pin = tomllib.load(source)["kubectl"]

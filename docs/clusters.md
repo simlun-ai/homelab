@@ -34,8 +34,10 @@ OpenBao storage, backups, and recovery are specified in [backup-and-restore.md](
 
 Trust is the central DNS-01 certificate issuer for the homelab. Trust
 [verified production publication](installation/trust-cert-manager.md#first-production-publication)
-for `s3.k8s-aux.simlun.se` on 2026-12-13.
-For each certificate needed in another cluster:
+for `s3.k8s-aux.simlun.se` on 2026-12-13. Each cross-cluster certificate
+has one [OpenBao declaration](installation/trust-cert-manager.md#publish-the-garage-certificate)
+that supplies the publisher configuration, scoped write policy and
+Trust smoke checks. Delivery works in three steps.
 
 1. A cert-manager `Certificate` in Trust requests issuance through the shared
    Let's Encrypt issuer. cert-manager maintains the certificate chain and
@@ -55,12 +57,12 @@ The Garage publisher has its own role scoped to `workload-kv/backup/garage/tls`.
 Trust verified the [Backup reader role](installation/trust-workload-secrets.md#backup-eso-reader-access)
 and its read-only policy for this entry. [ESO is ready on Backup](installation/03-backup.md#install-and-verify-backup-eso).
 Backup's [reader and TLS sync](installation/03-backup.md#configure-the-garage-reader-identity)
-passed the initial smoke checks. Compare the public leaf certificate on
-both clusters and verify renewal once Traefik serves the Garage endpoint.
+passed the initial smoke checks. Both clusters reported the same public
+leaf certificate fingerprint. Verify renewal once Traefik serves the Garage endpoint.
 
 ## Backup
 
-Single-node cluster on the [Lenovo ThinkCentre M93p Tiny](inventory.md#backup). Its installed RAID1 OS mirror passed the [encrypted boot check after Trust recovery](installation/03-backup.md#verify-backup-kms-after-trust-recovery). [Kubernetes bootstrap and readiness](installation/03-backup.md#bootstrap-kubernetes) passed on 2026-12-11. The [encrypted `backup-data` ZFS mirror](installation/03-backup.md#verify-the-backup-data-mirror-after-reboot) imported and unlocked automatically after reboot on 2026-12-13. [ZFS LocalPV](installation/03-backup.md#install-and-verify-backup-zfs-localpv) is ready with a retained StorageClass backed by `backup-data`. Garage is planned to use separate filesystems for metadata and objects through that class. The shared [Traefik ingress](installation/03-backup.md#install-and-verify-backup-traefik) is reachable from the operator workstation on TCP port 443 at `10.10.0.210`. Garage will be the first consumer at `s3.k8s-aux.simlun.se`. Trust's [certificate factory](#certificate-factory) has published its HTTPS certificate. Delivery to Backup is pending. Backup clients and backup-data retention schedules remain TBD. [Garage storage design](installation/03-backup.md#garage-storage-design) · [Backup coverage](backup-and-restore.md#other-backup-coverage)
+Single-node cluster on the [Lenovo ThinkCentre M93p Tiny](inventory.md#backup). Its installed RAID1 OS mirror passed the [encrypted boot check after Trust recovery](installation/03-backup.md#verify-backup-kms-after-trust-recovery). [Kubernetes bootstrap and readiness](installation/03-backup.md#bootstrap-kubernetes) passed on 2026-12-11. The [encrypted `backup-data` ZFS mirror](installation/03-backup.md#verify-the-backup-data-mirror-after-reboot) imported and unlocked automatically after reboot on 2026-12-13. [ZFS LocalPV](installation/03-backup.md#install-and-verify-backup-zfs-localpv) is ready with a retained StorageClass backed by `backup-data`. Garage is planned to use separate filesystems for metadata and objects through that class. The shared [Traefik ingress](installation/03-backup.md#install-and-verify-backup-traefik) is reachable from the operator workstation on TCP port 443 at `10.10.0.210`. Garage will be the first consumer at `s3.k8s-aux.simlun.se`. Trust's [certificate factory](#certificate-factory) has published its HTTPS certificate. Backup's Garage TLS Secret matches Trust's certificate. Verification through Traefik awaits the Garage Ingress. Backup clients and backup-data retention schedules remain TBD. [Garage storage design](installation/03-backup.md#garage-storage-design) · [Backup coverage](backup-and-restore.md#other-backup-coverage)
 
 ## Shared infrastructure
 
