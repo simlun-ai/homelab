@@ -21,4 +21,5 @@ spec:
   # Read both halves of a renewal from the same KV revision.
   dataFrom:
     - extract:
+        # OpenBao declaration: secrets/openbao/workload-kv/backup/garage/tls.yaml
         key: backup/garage/tls

@@ -15,7 +15,7 @@ All entries must be non-secret.
 | Effective challenge bytes, encoding, purpose identifiers, length/padding | V1 construction below; all four devices verified; exact production recovery identifiers TBD. |
 | Derivation/wrapping algorithms, output encoding, public parameters | HKDF-SHA-256 + AES-256-GCM; JSON/JCS and padded Base64 as specified below. |
 | Snapshot OpenBao version, ARM64 Pi and workstation recovery images/tools; independent acquisition locations | TBD. |
-| OpenBao rehearsal namespace, storage and memory limits, and tested restore procedure | TBD. |
+| OpenBao rehearsal on a working Trust cluster | `openbao-restore/openbao-restore-0`, 10 GiB `trust-zfs-rehearsal` claim, loopback TLS. The restore Job has a 512 MiB main container limit and 256 MiB memory-backed workspace. The server has a 256 MiB memory-backed `/tmp`. |
 | Tool and backup integrity/checksum verification | TBD. |
 | R2 locator and snapshot selection | Recover `secrets/wrapped/trust-openbao-r2-repository-r1.json` from the pinned private submodule or its offline copy. It contains the complete restic locator. The restore helper selects the latest completed Trust snapshot by default and verifies its receipt and digest. |
 | Additional backup-encryption details | TBD. |
@@ -24,6 +24,7 @@ All entries must be non-secret.
 | Auxiliary network and static hosts | `k8s-aux` (VLAN 10), `10.10.0.0/24`, gateway `10.10.0.1`. `ups-aux` is `10.10.0.5`, the Trust Talos node is `10.10.0.10`, and the Backup Talos node is `10.10.0.15`. |
 | Trust coordinator KMS endpoint, public TLS/DNS-01, preboot DNS/NTP, session controls | TBD; include service acquisition, independent wrapped-payload references, and coordinator rebuild instructions. |
 | KMS adapter endpoint, TLS trust, early-boot networking, transit key mapping/versions | TBD. Include the Trust workload image and chart references and each deployment's Trust service account and OpenBao role. |
+| Transit verification records | For every `recovery.requiredVersions` entry in `secrets/openbao/transit/talos-*.yaml`, retain `secrets/wrapped/trust-openbao-transit-check-<name>-v<version>-r1.json` independently. Backup needs `talos-backup` v1. Never create these records during recovery. |
 | Per-device power-return limitations and manual startup procedure | TBD. |
 
 ## Required access and operating rules
@@ -101,15 +102,51 @@ before applying. For the OpenBao workload root, restore
 `make -C clusters/trust tofu-workload-plan` on the designated workstation.
 Preserve the existing `trust-data` pool and its separate wrapped key.
 
-OpenBao backups are online Raft snapshots backed up with restic by a job inside Trust directly to Cloudflare R2. The [scheduled rehearsal](installation/trust-openbao-backup-operations.md) restores into a disposable instance on a functioning Trust cluster. For a rebuilt Trust cluster, follow the [production restore runbook](../runbooks/trust-openbao-restore.md). Start with the OpenBao version recorded for the snapshot and independently obtainable tools.
+Trust takes online Raft snapshots and sends them to Cloudflare R2 using
+restic. Keep the wrapped R2 locator, reader credential and restic password
+available independently. On the workstation, run
+`make -C clusters/trust openbao-restore-plan` to verify a completed
+snapshot in memory, even with Trust offline. Record the ID, SHA-256,
+creation time and OpenBao version. Choose a snapshot that covers all
+required Transit keys and versions.
 
-1. Make the pinned wrapped R2 locator, reader credential, and restic password available on the workstation. The production restore helper unwraps them to retrieve the snapshot.
-2. Select a snapshot and validate its recorded identity/integrity; do not stage it on workstation disk.
-3. For the rehearsal, start a single-replica OpenBao instance in a dedicated Trust namespace with separate disposable Raft storage and a loopback-only API. Keep production OpenBao on its existing claim. Use authenticated Kubernetes exec and keep the rehearsal isolated from production integrations. Exact launch commands and resource sizing remain TBD.
-4. For production recovery, use a fresh Raft claim and hold traffic and jobs. The restore helper initializes the claim with temporary credentials in memory, force-imports the verified snapshot and checks that OpenBao is sealed. For either restore, use the matching protected unseal material. In production, recover and submit the original share in memory with the workstation helper and a touched YubiKey.
-5. Verify recovery administration and read the known fixture from the restored instance. When transit is in use, verify decryption of previously sealed test material. Check production OpenBao health and remove the rehearsal resources and disposable storage.
-6. For full recovery, restore and unseal OpenBao in Trust and verify the required Transit key versions. An older OpenBao snapshot may lack keys required by newer disks. Restore the KMS adapter deployments in Trust Kubernetes and verify each deployment's OpenBao login, endpoint, early-boot network access, and TLS trust before starting dependent nodes. Trust unlocks using its independent coordinator KMS.
-7. After foundation services are restored and verified, start dependent clusters manually, one machine at a time, checking KMS unlock, dependencies, and storage.
+### Inspect the scheduled rehearsal
+
+This path needs a running Trust cluster. Production stays online. The
+[scheduled Job](installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
+imports into the isolated release and leaves it sealed.
+
+1. Capture the `RESTORE PASSED` line before the Job pod disappears. Match
+   the ID, digest and creation time with the source receipt.
+2. Before inspection, pause only the `openbao-restore` CronJob and wait for
+   active restores to finish. Use `make -C clusters/trust openbao-restore-unseal`
+   with the original wrapped share. Verify administrative access and
+   fixture readback through Kubernetes exec and the isolated pod's
+   loopback TLS listener. Keep credentials and returned values in memory.
+3. [Reseal the rehearsal instance](installation/trust-openbao-backup-operations.md#reseal-and-resume-the-restore-schedule)
+   and verify it is initialized and sealed before resuming the schedule.
+   Confirm production is healthy. Keep the release and its claim in place.
+   The next restore replaces the claim.
+
+### Restore production after a Trust rebuild
+
+Follow the [production restore runbook](../runbooks/trust-openbao-restore.md)
+using the OpenBao version recorded for the snapshot.
+
+1. Hold traffic and jobs. The restore helper initializes a fresh Raft claim
+   with temporary credentials in memory, force-imports the verified snapshot
+   and checks that OpenBao is sealed.
+2. Run `make -C clusters/trust openbao-unseal` with the original wrapped
+   share and a YubiKey. Run `make -C clusters/trust openbao-restore-verify`
+   against the **production** pod to check the original token, Zot secret
+   and decryption of every saved Transit test ciphertext. Keep Services
+   and jobs on hold if any check fails.
+3. After successful verification, restore Services and jobs. Restore the KMS
+   adapters in Trust and verify each deployment's OpenBao login, endpoint,
+   early-boot network access and TLS trust before starting dependent nodes.
+   Trust unlocks through its independent coordinator KMS.
+4. Start dependent clusters manually, one machine at a time, checking KMS
+   unlock, dependencies and storage.
 
 ## Complete before relying on this guide
 

@@ -3,11 +3,11 @@ variable "CI_MOCK_SWAP" {
 }
 
 group "default" {
-  targets = ["lint", "typecheck", "ansible-lint", "helpers", "ups", "syntax", "trust-render", "backup-render", "trust-validate", "trust-native"]
+  targets = ["lint", "typecheck", "ansible-lint", "helpers", "secrets-validate", "ups", "syntax", "trust-render", "backup-render", "trust-validate", "trust-native"]
 }
 
 group "ci" {
-  targets = ["lint", "typecheck", "ansible-lint", "helpers", "ups", "syntax", "trust-render", "backup-render", "trust-validate", "trust-native"]
+  targets = ["lint", "typecheck", "ansible-lint", "helpers", "secrets-validate", "ups", "syntax", "trust-render", "backup-render", "trust-validate", "trust-native"]
 }
 
 target "_common" {
@@ -22,6 +22,12 @@ target "helpers" {
   target = "helpers"
   args = { CI_MOCK_SWAP = CI_MOCK_SWAP }
   no-cache-filter = ["helpers"]
+}
+
+target "secrets-validate" {
+  inherits = ["_common"]
+  target = "secrets-validate"
+  no-cache-filter = ["secrets-validate"]
 }
 
 target "ups" {

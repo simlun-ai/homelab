@@ -7,8 +7,8 @@ HSM_VENV ?= $(HOME)/.local/share/homelab/venvs/hsm
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
 	@printf '%s\n' \
-	  'tools: install pinned talosctl and kubectl plus the distro htpasswd utility' \
-	  'check-tools: verify pinned binaries and htpasswd offline' \
+	  'tools: install pinned talosctl and kubectl' \
+	  'check-tools: verify pinned binaries offline' \
 	  'schematic-id SCHEMATIC=path.yaml: write the Image Factory ID to a sibling .id file' \
 	  'installer-image SCHEMATIC=path.yaml: resolve and verify the pinned ARM64 installer' \
 	  'iso: download or verify the pinned arm64 Factory ISO in boot/' \
@@ -44,10 +44,12 @@ help:
 	  'openbao-jobs-credentials / openbao-backup-auth / openbao-backup-init-repo: set up scheduled backups' \
 	  'openbao-jobs-repository-capture / openbao-jobs-repository-enroll: wrap the R2 locator' \
 	  'openbao-restore-plan / openbao-restore-production / openbao-restore-verify: recover production OpenBao' \
-	  'openbao-kms-auth KMS_CLUSTER=backup: configure Transit and Kubernetes login' \
+	  'openbao-kms-create KMS_CLUSTER=<cluster>: enroll a new Transit key with confirmation' \
+	  'openbao-kms-auth KMS_CLUSTER=<cluster>: verify the Transit key and configure adapter access' \
+	  'openbao-kms-recovery-enroll KMS_CLUSTER=<cluster>: preserve or verify Transit test ciphertexts' \
 	  'openbao-eso-preview: preview Backup JWT reader access without changing OpenBao' \
 	  'openbao-secrets-bootstrap: configure workload KV and ESO access' \
-	  'openbao-secrets-check / openbao-secrets-seed: audit or populate OpenBao workload inventory' \
+	  'From the repository root, use make -C secrets check or make -C secrets seed for the OpenBao inventory' \
 	  'headlamp-login-token: stream a one-hour Headlamp viewer token to a pipe' \
 	  'openbao-ui-token: stream a one-hour OpenBao root token to a pipe' \
 	  'openbao-secrets-zot-publisher: stream the Zot publisher password to a pipe' \
@@ -149,13 +151,18 @@ headlamp-login-token:
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_headlamp.py" --ram-root "$(RAM_ROOT)"
 
 export R2_REPOSITORY KMS_CLUSTER OPENBAO_RESTORE_SNAPSHOT
-.PHONY: openbao-restore-unseal openbao-restore-shell
-.PHONY: openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-kms-auth
+.PHONY: openbao-kms-create openbao-kms-auth openbao-kms-recovery-enroll
+openbao-kms-create openbao-kms-auth openbao-kms-recovery-enroll:
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao_kms.py" \
+	  $(patsubst openbao-kms-%,%,$@)
 
-.PHONY: openbao-eso-preview openbao-secrets-bootstrap openbao-secrets-check openbao-secrets-seed
+.PHONY: openbao-restore-unseal openbao-restore-shell
+.PHONY: openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo
+
+.PHONY: openbao-eso-preview openbao-secrets-bootstrap
 .PHONY: openbao-jobs-repository-enroll openbao-jobs-repository-capture
-openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-kms-auth openbao-eso-preview openbao-secrets-bootstrap openbao-jobs-repository-capture: check-tools
-openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-kms-auth openbao-eso-preview openbao-secrets-bootstrap openbao-jobs-repository-capture openbao-jobs-repository-enroll:
+openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-eso-preview openbao-secrets-bootstrap openbao-jobs-repository-capture: check-tools
+openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-eso-preview openbao-secrets-bootstrap openbao-jobs-repository-capture openbao-jobs-repository-enroll:
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao.py" \
 	  $(patsubst openbao-%,%,$@) --ram-root "$(RAM_ROOT)"
 
@@ -165,16 +172,11 @@ openbao-restore-plan openbao-restore-production openbao-restore-verify:
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao_restore.py" \
 	  $(patsubst openbao-restore-%,%,$@) --ram-root "$(RAM_ROOT)"
 
-.PHONY: openbao-ui-token openbao-secrets-zot-publisher check-htpasswd
+.PHONY: openbao-ui-token openbao-secrets-zot-publisher
 openbao-ui-token:
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao_inventory.py" ui-token
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao_credentials.py" ui-token
 
-
-check-htpasswd:
-	@$(PYTHON) -I -B "$(SCOPE)/tooling.py" check --tool htpasswd
-
-openbao-secrets-seed: check-htpasswd
-openbao-secrets-check openbao-secrets-seed openbao-secrets-zot-publisher:
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao_inventory.py" $(patsubst openbao-secrets-%,%,$@)
+openbao-secrets-zot-publisher:
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao_credentials.py" zot-publisher
 
 include $(SCOPE)/../common/upgrade.mk

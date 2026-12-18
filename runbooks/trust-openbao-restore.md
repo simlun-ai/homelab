@@ -24,7 +24,12 @@ git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
 ```
 
 Ensure the wrapped Talos, coordinator KMS, ZFS, OpenBao and R2 records are
-available independently of the running cluster.
+available independently of the running cluster. Include the original
+[wrapped Transit test ciphertexts](../docs/security/yubikey.md#transit-recovery-checks)
+for every registered key and required version. Backup requires
+`trust-openbao-transit-check-talos-backup-v1-r1.json`. If a record is
+missing, recover it from the private repository or an independent backup.
+**Never generate a replacement during recovery.**
 
 Verify the latest completed backup using the wrapped locator, reader and
 restic password. This command works with Trust offline and prints the full
@@ -34,8 +39,10 @@ snapshot ID, Raft digest, source timestamp and OpenBao version.
 make -C clusters/trust openbao-restore-plan
 ```
 
-Record the receipt and verify it covers the Transit key versions required by
-the existing disks. The production restore selects the latest completed backup
+Record the receipt. Select a snapshot taken after the last required key
+creation or rotation. The receipt confirms snapshot integrity. Only the
+later decryption checks verify the original key material.
+The production restore selects the latest completed backup
 again and presents the exact ID before initialization. To restore an earlier
 backup, enter its full ID at a local prompt:
 
@@ -186,7 +193,9 @@ make -C clusters/trust kubectl KUBECTL_ARGS='get pvc,cronjobs -A'
 This selects the latest completed snapshot and reads the Raft PV from the live
 claim. Confirm the snapshot and fresh PV printed at the prompt. The helper
 checks the snapshot receipt, digest, OpenBao version, uninitialized claim and
-pod tmpfs. It suspends jobs and holds the Services before initialization.
+pod tmpfs. It also unwraps the saved Transit test records and checks their
+version prefixes before contacting Kubernetes. It suspends jobs and holds
+the Services before initialization.
 
 ```sh
 make -C clusters/trust openbao-restore-production
@@ -205,13 +214,21 @@ the same full ID:
 ```
 
 After the helper reports `sealed=true`, unseal with the original wrapped share.
-Verify the bootstrap token, Zot publisher secret and Backup Transit v1 from
-inside the pod while the Services are held.
+Verify the bootstrap token, Zot publisher secret and every required Transit
+version from inside the pod while the Services are held. Touch the YubiKey
+again for each saved test record and the bootstrap token.
 
 ```sh
 make -C clusters/trust openbao-unseal &&
   make -C clusters/trust openbao-restore-verify
 ```
+
+Expect a pass for the token and Zot, then a pass for each version in
+`recovery.requiredVersions`, including `transit/talos-backup v1`. The
+helper only asks Transit to decrypt the original test ciphertexts. A
+new key with the same name and version cannot pass. On failure keep the
+Services and jobs on hold and check the private record pin and snapshot
+selection before proceeding.
 
 ## Restore service and scheduled jobs
 

@@ -15,6 +15,13 @@ COPY --link support/hsm/wheels/ ./support/hsm/wheels/
 COPY --link tools/homelab-hsm/homelab_secrets/ ./tools/homelab-hsm/homelab_secrets/
 RUN --network=none make -C support/hsm tools
 
+FROM helper-tools AS secrets-validate
+COPY --link scripts/ ./scripts/
+COPY --link clusters/ ./clusters/
+COPY --link support/ ./support/
+COPY --link secrets/ ./secrets/
+RUN --network=none test ! -e secrets/wrapped && make -C secrets validate
+
 FROM helper-tools AS kms-rehearsal-tools
 COPY --link support/hsm/kms-rehearsal-requirements.txt ./support/hsm/
 RUN --mount=type=cache,id=homelab-ci-kms-rehearsal-pip,target=/root/.cache/pip,sharing=locked \
@@ -23,17 +30,18 @@ RUN --mount=type=cache,id=homelab-ci-kms-rehearsal-pip,target=/root/.cache/pip,s
 FROM kms-rehearsal-tools AS helpers
 RUN --mount=type=cache,id=homelab-ci-apt-packages,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,id=homelab-ci-apt-lists,target=/var/lib/apt/lists,sharing=locked \
-    apt-get update && apt-get install -y --no-install-recommends zsh
-COPY --link support/hsm/kms_tls_rehearsal.py support/hsm/kms_tls_listener_rehearsal.py ./support/hsm/
+    apt-get update && apt-get install -y --no-install-recommends apache2-utils zsh
+COPY --link support/ ./support/
 COPY --link scripts/ ./scripts/
 COPY --link tests/ ./tests/
 COPY --link clusters/ ./clusters/
-COPY --link secrets/manifest.json ./secrets/manifest.json
+COPY --link secrets/ ./secrets/
 COPY --link tools/homelab-hsm/homelab_secrets/scripts/ ./tools/homelab-hsm/homelab_secrets/scripts/
 COPY --link tools/homelab-hsm/homelab_secrets/tests/ ./tools/homelab-hsm/homelab_secrets/tests/
 ARG CI_MOCK_SWAP=0
 RUN --network=none test ! -e secrets/wrapped && \
     /opt/homelab-hsm/bin/python -m pip check && \
+    make -C secrets check-seed-tools && \
     make -C support/hsm test && \
     make -C support/hsm kms-tls-rehearse
 
@@ -127,7 +135,6 @@ COPY --link scripts/homelab/trust_kms/registration.py ./scripts/homelab/trust_km
 COPY --link clusters/ ./clusters/
 COPY --from=trust-tools /project/clusters/trust/bin/ ./clusters/trust/bin/
 COPY --link tests/trust_talos_native.py ./tests/
-RUN python3 -I -B clusters/trust/tooling.py install --tool htpasswd
 ARG CI_MOCK_SWAP=0
 RUN --mount=type=tmpfs,target=/run/trust-native,size=16777216 \
     --network=none sh -ec 'make -C clusters/trust check-tools check-rendered; \

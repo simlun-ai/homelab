@@ -20,6 +20,9 @@ import tofu_key  # noqa: E402
 import trust_certificates  # noqa: E402
 import trust_clients  # noqa: E402
 import trust_eso  # noqa: E402
+from homelab import openbao, openbao_inventory
+from homelab.secret_inventory import load_inventory
+from homelab.secret_references import DECLARATION_COMMENT
 from homelab.talos import config
 
 secrets = trust_clients.secrets
@@ -421,6 +424,48 @@ def bootstrap_token(unwrap: str, tty: int) -> bytes:
     return secrets.recover_bundle(unwrap, record=path, key_id=key_id, stderr=tty)
 
 
+def operator_token(policy: str, **options: object) -> str:
+    record, key_id = ROOT_TOKEN
+    secrets.require_private_repository(record=record)
+    unwrap = secrets.executable(
+        Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
+    )
+    print(
+        "Touch the YubiKey to authorize a short-lived OpenBao token.", file=sys.stderr
+    )
+    with secrets.hsm_progress_terminal() as terminal:
+        root = secrets.recover_bundle(
+            unwrap, record=record, key_id=key_id, stderr=terminal
+        )
+    return issue_batch_token(openbao.Client(root.decode("ascii")), policy, **options)
+
+
+def issue_batch_token(client: openbao.Client, policy: str, **options: object) -> str:
+    result = client.request(
+        "POST",
+        "auth/token/create",
+        {
+            "ttl": "5m",
+            "type": "batch",
+            "no_default_policy": True,
+            **options,
+            "policies": [policy],
+        },
+    )
+    match result:
+        case {"auth": {"client_token": str() as token}} if token:
+            return token
+        case _:
+            raise ValueError("OpenBao did not return a token")
+
+
+def workload_policy_args() -> list[str]:
+    """Public check and seed policies followed by the certificate publishers."""
+    inventory = load_inventory()
+    check, seed = openbao_inventory.policies(inventory)
+    return [check, seed, *trust_certificates.policy_args(inventory)]
+
+
 def configure_auth(
     command: list[str],
     fd: int,
@@ -428,8 +473,10 @@ def configure_auth(
     script: Path,
     *args: str,
 ) -> None:
+    # Keep repository links out of the policy documents in shell heredocs.
+    bootstrap = DECLARATION_COMMENT.sub("", script.read_text())
     subprocess.run(
-        [*command, "-i", "--", "sh", "-ec", script.read_text(), "bootstrap", *args],
+        [*command, "-i", "--", "sh", "-ec", bootstrap, "bootstrap", *args],
         input=token + b"\n",
         pass_fds=(fd,),
         check=True,
@@ -491,7 +538,6 @@ def main() -> int:
             "jobs-repository-capture",
             "backup-init-repo",
             "backup-auth",
-            "kms-auth",
             "secrets-bootstrap",
             "eso-preview",
         ),
@@ -501,6 +547,9 @@ def main() -> int:
     try:
         secrets.harden()
         os.umask(0o077)
+        policy_args = (
+            workload_policy_args() if args.action == "secrets-bootstrap" else []
+        )
         if args.action == "jobs-repository-enroll":
             with open("/dev/tty", "w", encoding="utf-8") as tty:
                 value = getpass.getpass("Private R2 bucket or restic URL: ", stream=tty)
@@ -582,23 +631,6 @@ def main() -> int:
                         "Configured the production snapshot policy and Kubernetes login.",
                         flush=True,
                     )
-                elif args.action == "kms-auth":
-                    cluster = os.environ.get("KMS_CLUSTER", "")
-                    if not re.fullmatch(r"[a-z][a-z0-9-]{0,30}", cluster):
-                        raise ValueError(
-                            "Set KMS_CLUSTER to the registered cluster name"
-                        )
-                    configure_auth(
-                        command,
-                        fd,
-                        bootstrap_token(unwrap, tty.fileno()),
-                        trust_clients.SCOPE / "openbao-kms-bootstrap.sh",
-                        cluster,
-                    )
-                    print(
-                        f"Configured OpenBao Transit and Kubernetes login for {cluster}.",
-                        flush=True,
-                    )
                 elif args.action in ("eso-preview", "secrets-bootstrap"):
                     token = bootstrap_token(unwrap, tty.fileno())
                     reader = trust_eso.Bao(command, fd, token)
@@ -611,7 +643,7 @@ def main() -> int:
                         fd,
                         token,
                         trust_clients.SCOPE / "openbao/bootstrap.sh",
-                        *trust_certificates.policy_args(),
+                        *policy_args,
                     )
                     trust_eso.reconcile(reader, bootstrap=bootstrap)
                     print(

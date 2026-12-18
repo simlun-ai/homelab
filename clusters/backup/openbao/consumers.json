@@ -4,7 +4,10 @@
       "namespace": "garage",
       "name": "garage-tls",
       "read": [
-        "backup/garage/tls"
+        {
+          "path": "backup/garage/tls",
+          "declaredIn": "secrets/openbao/workload-kv/backup/garage/tls.yaml"
+        }
       ]
     }
   ]

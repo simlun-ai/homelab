@@ -630,9 +630,11 @@ The gateway resolver and workstation returned that address, and TCP 443
 connected by hostname from the workstation.
 
 Trust [published the production certificate](trust-cert-manager.md#first-production-publication)
-to `workload-kv/backup/garage/tls` on 2026-12-13. Backup has ESO installed.
-The Garage reader reported a successful sync into a local TLS Secret. Once the Garage
-Ingress references it, verify the chain and hostname served by Traefik.
+to [`workload-kv/backup/garage/tls`](../../secrets/openbao/workload-kv/backup/garage/tls.yaml)
+on 2026-12-13. Backup's Garage reader synced it into a local TLS Secret.
+On 2026-12-16 the public leaf certificate fingerprints matched on Trust
+and Backup. Once the Garage Ingress references the Secret, verify the
+chain and hostname served by Traefik.
 
 ### Check ESO prerequisites
 
@@ -685,7 +687,8 @@ Editing the inventory alone does not grant or revoke access. Follow the
 [Trust reader preview and bootstrap procedure](trust-workload-secrets.md#backup-eso-reader-access)
 before deploying ESO on Backup. Trust applied all four operations and
 verified the issuer, role and policy. A repeat preview reported zero
-operations. Reader login and certificate delivery remain unverified.
+operations. The subsequent [Garage TLS sync](#configure-the-garage-reader-identity)
+verified delivery through this reader.
 
 ## Install and verify Backup ESO
 

@@ -12,6 +12,8 @@ import yaml
 import trust_certificates
 import trust_clients
 from homelab.openbao_consumers import load_consumers
+from homelab.secret_inventory import load_inventory
+from homelab.secret_references import DECLARATION_COMMENT
 from homelab.talos import bootstrap
 from tofu_key import ROOT, StateScope
 
@@ -43,7 +45,7 @@ class RootProfile:
 
 def stage_trust_workload(cluster: Path, config: Path, work: Path) -> None:
     (work / "certificate-publishers.generated.json").write_text(
-        json.dumps(trust_certificates.publishers())
+        json.dumps(trust_certificates.helm_values(load_inventory()))
     )
     with (cluster / "toolchain.toml").open("rb") as source:
         pin = tomllib.load(source)["kubectl"]
@@ -57,7 +59,22 @@ def stage_trust_workload(cluster: Path, config: Path, work: Path) -> None:
     shutil.copyfile(
         config / "openbao-jobs-tools.json", work / "openbao-jobs-tools.json"
     )
-    shutil.copyfile(config / "talos-kms.json", work / "talos-kms.json")
+    # OpenTofu passes the cluster objects straight through to Helm.
+    kms = json.loads((config / "talos-kms.json").read_text())
+    for registration in kms["clusters"].values():
+        registration.pop("declaredIn", None)
+    (work / "talos-kms.json").write_text(json.dumps(kms, indent=2) + "\n")
+
+
+def _copy_helm_input(source: str | Path, destination: str | Path) -> None:
+    # Repository links must not change Helm values or local chart digests.
+    path = Path(source)
+    if path.suffix in {".yaml", ".yml", ".tpl"}:
+        content, count = DECLARATION_COMMENT.subn("", path.read_bytes().decode())
+        if count:
+            Path(destination).write_bytes(content.encode())
+            return
+    shutil.copy2(source, destination)
 
 
 def stage_openbao_readers(cluster: Path, _config: Path, work: Path) -> None:
@@ -70,7 +87,9 @@ def stage_openbao_readers(cluster: Path, _config: Path, work: Path) -> None:
         }
     (work / "openbao-readers.generated.json").write_text(json.dumps(readers))
     shutil.copytree(
-        ROOT / "clusters/common/helm/charts/openbao-readers", work / "openbao-readers"
+        ROOT / "clusters/common/helm/charts/openbao-readers",
+        work / "openbao-readers",
+        copy_function=_copy_helm_input,
     )
 
 
@@ -119,8 +138,12 @@ def stage_inputs(scope: StateScope, work: Path) -> None:
     for chart in profile.charts:
         pins = SHARED_PINS if chart in SHARED_CHARTS else config
         shutil.copyfile(pins / f"{chart}.json", work / f"{chart}.json")
-        shutil.copyfile(values / f"{chart}.yaml", work / f"{chart}-values.yaml")
+        _copy_helm_input(values / f"{chart}.yaml", work / f"{chart}-values.yaml")
     for chart in profile.local_charts:
-        shutil.copytree(cluster / "helm/charts" / chart, work / chart)
+        shutil.copytree(
+            cluster / "helm/charts" / chart,
+            work / chart,
+            copy_function=_copy_helm_input,
+        )
     if profile.stage_extra:
         profile.stage_extra(cluster, config, work)

@@ -19,6 +19,7 @@ from run_smoke_tests import run_checks  # noqa: E402
 from smoke_support import TrustSession  # noqa: E402
 
 import cluster_clients  # noqa: E402
+from homelab.secret_inventory import Inventory, load_inventory  # noqa: E402
 from homelab.talos import bootstrap  # noqa: E402
 
 NOW = datetime(2026, 12, 12, 10, tzinfo=UTC)
@@ -106,20 +107,21 @@ class RuntimeSmokeTests(unittest.TestCase):
 
     def test_certificate_requires_confirmed_publication_to_garage(self) -> None:
         ready = {"conditions": [{"type": "Ready", "status": "True"}]}
-        cert = {
-            "spec": {
-                "dnsNames": ["s3.k8s-aux.simlun.se"],
-                "issuerRef": {"name": "letsencrypt-production"},
-            },
-            "status": ready,
+        spec: dict[str, object] = {
+            "dnsNames": ["s3.k8s-aux.simlun.se"],
+            "issuerRef": {"name": "letsencrypt-production"},
         }
         check = cluster_services.ClusterServices(
             "test_certificates_published", TrustSession()
         )
-        publisher = cluster_services.trust_certificates.publishers()[
-            "cert-backup-garage"
-        ]
-        for path in ("backup/garage/tls", "other/tls"):
+        key = "workload-kv/backup/garage/tls"
+        inventory = Inventory((), {key: load_inventory().openbao[key]})
+        self.enterContext(
+            patch.object(cluster_services, "load_inventory", return_value=inventory)
+        )
+
+        def verify(live_spec: dict[str, object], path: str) -> None:
+            cert = {"spec": live_spec, "status": ready}
             push: dict[str, object] = {
                 "status": {
                     **ready,
@@ -128,12 +130,21 @@ class RuntimeSmokeTests(unittest.TestCase):
             }
             with patch.object(
                 TrustSession, "get", side_effect=[cert, {"status": ready}, push]
-            ):
-                if path == "backup/garage/tls":
-                    check.check_publication("cert-backup-garage", publisher)
-                else:
-                    with self.assertRaisesRegex(AssertionError, "publication"):
-                        check.check_publication("cert-backup-garage", publisher)
+            ) as get:
+                check.test_certificates_published()
+                get.assert_any_call(
+                    "-n", "cert-backup-garage", "certificate.cert-manager.io/endpoint"
+                )
+
+        verify(spec, "backup/garage/tls")
+        with self.assertRaisesRegex(AssertionError, "publication"):
+            verify(spec, "other/tls")
+        for change in (
+            {"issuerRef": {"name": "letsencrypt-staging"}},
+            {"dnsNames": ["other.test"]},
+        ):
+            with self.subTest(change=change), self.assertRaises(AssertionError):
+                verify(spec | change, "backup/garage/tls")
 
     def test_degraded_raid_fails(self) -> None:
         mdstat = b"md127 : active raid1 sda[0]\n  100 blocks [2/1] [U_]\n"

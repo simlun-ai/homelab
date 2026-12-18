@@ -1,7 +1,0 @@
-[
-  {
-    "cluster": "backup",
-    "service": "garage",
-    "dnsNames": ["s3.k8s-aux.simlun.se"]
-  }
-]
