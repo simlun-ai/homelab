@@ -11,7 +11,8 @@ Prerequisites: GNU Make and Docker with Buildx/BuildKit. Checks run in Ubuntu
 26.04 `linux/amd64` containers with its default Python; ARM hosts need amd64
 emulation configured in the builder. No host Python environment is required.
 Docker needs network access for base images, the Dockerfile frontend, OS packages,
-Python dependencies, and pinned Trust CLI downloads during preparation.
+Python dependencies, the checksum-pinned Helm archive and pinned Trust CLI
+downloads during preparation.
 
 `docker-bake.hcl` runs eleven targets in parallel:
 
@@ -40,6 +41,9 @@ wheelhouses except the pinned HSM bundles and parent YAML wheel.
 Both `helpers` and `secrets-validate` assert that `secrets/wrapped` is absent.
 The `helpers` stage installs `apache2-utils` and checks for `htpasswd` so
 the offline OpenBao seed tests exercise bcrypt with disposable passwords.
+It also passes Helm to the [Garage chart tests](../tests/test_garage_chart.py)
+through `TEST_HELM`. They render the staged Backup chart offline and check
+the server configuration, claim mounts, secret references and Services.
 For an isolated inventory check run `docker buildx bake secrets-validate`.
 The [source scan](../scripts/homelab/secret_references.py) and the Docker
 allowlist include consumer files independently of `usedBy` so CI can catch

@@ -452,7 +452,8 @@ with its key available automatically.
 
 ## Garage storage design
 
-Garage storage is planned. Backup uses the same OpenEBS ZFS LocalPV release
+Garage storage is configured in the repository and awaits deployment.
+Backup uses the same OpenEBS ZFS LocalPV release
 and Talos integration as Trust, scoped to `backup-cp1`. The non-default
 [`backup-zfs-retain` StorageClass](../../clusters/backup/tofu/zfs-localpv.tf)
 uses `poolname=backup-data`, `fstype=zfs`, `compression=lz4`,
@@ -461,15 +462,16 @@ provision a child ZFS filesystem per claim, each inheriting encryption
 from `backup-data`. Pool creation and repair remain manual.
 [OpenEBS StorageClass parameters](https://openebs.io/docs/user-guides/local-storage-user-guide/local-pv-zfs/configuration/zfs-storageclass-parameters)
 
-Run one Garage StatefulSet replica. Define two standalone `ReadWriteOnce`
-claims in the Backup workload root and reference them by name from the pod.
-This lets each claim grow independently without changing the StatefulSet's
-immutable `volumeClaimTemplates`. Keep the [Garage v2.4.1 mount paths](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/script/helm/garage/templates/workload.yaml).
+The [Backup workload root](../../clusters/backup/tofu-workload/garage.tf)
+owns two standalone `ReadWriteOnce` claims and passes their names to Helm.
+Each can grow independently. OpenTofu sets `wait_until_bound = false` on
+both claims so Helm can create the pod that triggers [volume binding](https://kubernetes.io/docs/concepts/storage/storage-classes/#volume-binding-mode).
+Both claims can be Pending until Kubernetes schedules that pod.
 
 | Claim | Mount in Garage | Initial request | Contents |
 | --- | --- | ---: | --- |
-| `meta` | `/mnt/meta` | `64Gi` | Node identity, bucket and key metadata, and the object index |
-| `data` | `/mnt/data` | `5Ti` | Object blocks |
+| `garage-meta` | `/mnt/meta` | `64Gi` | Node identity, bucket and key metadata, and the object index |
+| `garage-data` | `/mnt/data` | `5Ti` | Object blocks |
 
 Keep at least 20% headroom on `backup-data` when sizing Garage. On 2026-12-18
 the [ZFS report](#inspect-zfs-storage) showed 7.14 TiB available on the
@@ -483,19 +485,20 @@ datasets on the assigned HDD mirror, so check metadata performance during
 the first S3 test. Both claims depend on the same node and mirror.
 [Garage v2.4.1 storage settings](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/doc/book/reference-manual/configuration.md#metadata_dir-metadata_dir)
 
-Keep both claims when scaling down or removing the StatefulSet or uninstalling
-the Garage release. If a PVC is deleted, the StorageClass reclaim policy
+Scaling down or uninstalling the Garage release leaves both claims in place.
+OpenTofu's `prevent_destroy` guards each PVC while its resource block remains
+in the configuration. Preserve those blocks and the namespace. If a PVC
+is deleted, the StorageClass reclaim policy
 retains the PV and its dataset for manual recovery. Record
 the claim, PV, CSI volume handle, and backing dataset for each mount. Use
 those records to recover and bind the original datasets before starting a
-replacement Garage instance.
+replacement Garage instance. Stop if a previously used claim is missing
+or points at a fresh dataset. Starting with empty metadata can initialize
+a different Garage node.
 [PersistentVolume reclaim policy](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#retain)
 
-During Garage deployment, verify that its two claims bind, both mounts
-are writable as UID and GID `1000`, and their backing datasets inherit
-encryption from `backup-data`. Confirm that Garage can read the disposable
-S3 test object after replacing its pod.
-[Garage v2.4.1 chart values](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/script/helm/garage/values.yaml)
+Follow the [server checks](#verify-the-garage-server) before relying on
+the storage.
 
 ### Growing Garage storage
 
@@ -511,7 +514,11 @@ does not allocate space or resize any claim.
    workload plan for an in-place increase. Stop if it would replace a claim.
 3. After applying, verify the PVC capacity and available space at the
    corresponding mount. Confirm the original PV and dataset are still in use.
-   Review Garage's layout capacity before relying on additional object space.
+4. Check `/garage layout show` inside the pod. Expanding a PVC does not
+   update the initial Garage layout. Before applying a new layout version,
+   remove `--single-node` from the StatefulSet command and roll out that
+   change with the existing metadata. [Garage v2.4.1 refuses to start in
+   single-node mode after layout version 1](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/src/garage/server.rs#L184-L221).
 
 ## Install and verify Backup ZFS LocalPV
 
@@ -870,19 +877,44 @@ use the `garage-server` SecretStore and JWT role with service account
 entry into a separate Secret every five minutes. OpenTofu and Helm receive
 only the public references.
 
-After provisioning the server secrets, review the combined workload plan
-from the homelab root.
+### Deploy the Garage server
+
+The [Garage chart](../../clusters/backup/helm/charts/garage/) now includes
+one StatefulSet replica running the digest-pinned v2.4.1 image as UID and
+GID `1000`. The [public configuration](../../clusters/backup/helm/charts/garage/templates/config.yaml)
+uses LMDB, enables data and metadata fsync, and sets replication to one.
+The [StatefulSet](../../clusters/backup/helm/charts/garage/templates/statefulset.yaml)
+starts `/garage server --single-node`. On an empty installation Garage
+initializes layout version 1 from the data filesystem. It creates no
+default S3 key or bucket. Keep the replica count at one.
+
+The pod reads `GARAGE_RPC_SECRET` and `GARAGE_ADMIN_TOKEN` from the
+[server Secrets](#provision-garage-server-secrets). ConfigMap changes roll
+the pod via a checksum. After rotating a server credential, confirm ESO
+has synced the new value and restart the pod to reload its environment.
+The pod has no mounted Kubernetes API token.
+
+Use path-style S3 requests in region `garage`. The ClusterIP Service
+`garage` and the StatefulSet's headless Service `garage-headless` expose
+only S3 on TCP 3900. RPC and administration listen on loopback at ports
+3901 and 3903. The native readiness probe runs `/garage health --quiet`.
+Ingress and TLS termination come later.
+
+After [provisioning the server secrets](#provision-garage-server-secrets),
+review the [storage design](#garage-storage-design) and run the combined
+workload plan from the homelab root.
 
 ```zsh
 git -C ../homelab-opentofu-state pull --ff-only &&
   make -C clusters/backup tofu-workload-plan
 ```
 
-Upgrading a TLS-only deployment updates the `openbao-readers` and `garage`
-Helm releases in place. A matching deployment should show no changes.
-A fresh deployment creates both releases and the `garage` namespace.
-Check each reader's name, service account, mount and audience.
-No Garage server or Ingress is included yet.
+On the existing Backup installation with all three Secrets synced, expect
+two new PVCs and one in-place upgrade of `helm_release.garage` to chart
+`0.3.0`. The reader release and namespace should be unchanged. Stop on
+replacement, deletion or unexpected changes. A fresh installation also
+creates the namespace and both Helm releases. Verify each reader's name,
+service account, mount and audience. A repeat plan should be empty.
 
 After reviewing the plan, run the following from the homelab root.
 
@@ -895,15 +927,52 @@ Allow ESO time to reconcile. Rerun the smoke test if sync is still pending.
 The checks inspect both accounts and their RBAC, require both SecretStores
 and all three ExternalSecrets to report Ready and verify the source and
 target mappings and refresh timestamps. They never fetch the Secrets.
-Compare the public certificate fingerprint with Trust and check reader
-permissions separately. After reviewing the encrypted state, publish it.
+They also check the Garage rollout, both bound claims against their
+requested capacities, and the internal S3 Service. Compare the public
+certificate fingerprint with Trust and check reader permissions separately.
+If Helm rolls back, inspect the pod events and claims before retrying.
+The claims can already contain data.
+
+### Verify the Garage server
+
+In a [Backup admin shell](#open-an-admin-shell), inspect the live node,
+the layout and the two bindings. Record the node ID, PV names, CSI volume
+handles and matching datasets for recovery.
 
 ```zsh
-make -C clusters/backup tofu-workload-state-publish MESSAGE='Record Garage server secret delivery on Backup'
+kubectl -n garage get statefulset,pod,service,pvc &&
+  kubectl -n garage exec garage-0 -- /garage status &&
+  kubectl -n garage exec garage-0 -- /garage layout show &&
+  kubectl get pv -o custom-columns='CLAIM:.spec.claimRef.name,PV:.metadata.name,DRIVER:.spec.csi.driver,HANDLE:.spec.csi.volumeHandle,RECLAIM:.spec.persistentVolumeReclaimPolicy' &&
+  make -C clusters/backup zfs-status
 ```
 
-The original TLS apply created all three resources. All 15 Backup smoke
-checks passed.
+Expect one healthy node, layout version 1 on first install, and capacity
+consistent with the `5Ti` data mount. Stop if Garage reports a fallback
+capacity or the whole mirror. Check for two retained LocalPV volumes.
+The ZFS report shows key availability. Separately verify that both child
+datasets report `encryptionroot=backup-data`, `encryption=aes-256-gcm`
+and `keystatus=available` using the Talos maintenance container.
+
+For initial acceptance, port-forward the S3 Service to workstation
+loopback. Use a disposable bucket and a short-lived key with read and
+write access only to that bucket. Keep credentials in memory and out of
+terminal output, history and files. Upload a random 1 MiB object and
+record its SHA-256. Replace only the pod, wait for readiness and reconnect
+the port-forward. Verify the same node ID, both original PVs and an
+identical download checksum. This exercises writes to both mounts.
+Remove the object, key and bucket and close the port-forward.
+
+Review the encrypted workload state and publish it from the repository root.
+
+```zsh
+make -C clusters/backup tofu-workload-state-publish MESSAGE='Record Garage server and retained volumes on Backup'
+```
+
+### Garage reader rollout history
+
+The original TLS apply created the namespace and two Helm releases.
+All 15 Backup smoke checks passed.
 
 **Result (2026-12-18)** OpenTofu updated both Helm releases in place with
 no additions or destroys. All 18 Backup smoke checks passed, including

@@ -109,6 +109,10 @@ def run_with(
     refresh_time: str = "2026-12-15T00:00:00Z",
     token_target: str = "garage-tls-reader",
     token_requester: str = "external-secrets",
+    garage_ready: int = 1,
+    garage_phase: str = "Bound",
+    data_capacity: str = "5Ti",
+    service_ports: tuple[str, ...] = ("s3",),
 ) -> tuple[smoke.SmokeResult, str]:
     output = StringIO()
 
@@ -193,6 +197,38 @@ def run_with(
     }
 
     garage = ("-n", "garage")
+    kube_responses[*garage, "statefulset/garage"] = {
+        "spec": {"replicas": 1},
+        "status": {
+            "readyReplicas": garage_ready,
+            "currentRevision": "garage-1",
+            "updateRevision": "garage-1",
+        },
+    }
+    for name, size in (("garage-meta", "64Gi"), ("garage-data", "5Ti")):
+        kube_responses[*garage, f"pvc/{name}"] = {
+            "spec": {
+                "accessModes": ["ReadWriteOnce"],
+                "storageClassName": "backup-zfs-retain",
+                "resources": {"requests": {"storage": size}},
+            },
+            "status": {
+                "phase": garage_phase,
+                "capacity": {
+                    "storage": data_capacity if name == "garage-data" else size
+                },
+            },
+        }
+    kube_responses[*garage, "service/garage"] = {
+        "spec": {
+            "type": "ClusterIP",
+            "selector": {"app.kubernetes.io/name": "garage"},
+            "ports": [
+                {"port": 3900, "targetPort": target, "protocol": "TCP"}
+                for target in service_ports
+            ],
+        }
+    }
     for store in ("garage-tls", "garage-server"):
         account = f"{store}-reader"
         kube_responses[*garage, f"secretstore.external-secrets.io/{store}"] = {
@@ -288,8 +324,24 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 18)
-        self.assertEqual(output.count("PASS"), 18)
+        self.assertEqual(result.testsRun, 21)
+        self.assertEqual(output.count("PASS"), 21)
+
+    def test_garage_requires_ready_server_and_bound_storage(self) -> None:
+        for (result, output), message in (
+            (run_with(responses(), garage_ready=0), "one ready replica"),
+            (run_with(responses(), garage_phase="Pending"), "garage-meta"),
+            (run_with(responses(), data_capacity="4Ti"), "garage-data capacity"),
+        ):
+            self.assertEqual(len(result.failures), 1)
+            self.assertIn(message, output)
+
+    def test_garage_service_must_only_route_s3(self) -> None:
+        for ports in (("s3", "admin"), ("rpc",)):
+            with self.subTest(ports=ports):
+                result, output = run_with(responses(), service_ports=ports)
+                self.assertEqual(len(result.failures), 1)
+                self.assertIn("FAIL  BackupKubernetes / garage service", output)
 
     def test_garage_requires_ready_store_and_successful_refresh(self) -> None:
         for (result, output), message in (

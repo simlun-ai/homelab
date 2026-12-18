@@ -27,10 +27,16 @@ COPY --link support/hsm/kms-rehearsal-requirements.txt ./support/hsm/
 RUN --mount=type=cache,id=homelab-ci-kms-rehearsal-pip,target=/root/.cache/pip,sharing=locked \
     make -C support/hsm kms-rehearsal-tools
 
+FROM base AS chart-tools
+ADD --checksum=sha256:6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656 \
+    https://get.helm.sh/helm-v4.3.3-linux-amd64.tar.gz /tmp/helm.tar.gz
+RUN --network=none tar -xzf /tmp/helm.tar.gz -C /opt --strip-components=1 linux-amd64/helm
+
 FROM kms-rehearsal-tools AS helpers
 RUN --mount=type=cache,id=homelab-ci-apt-packages,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,id=homelab-ci-apt-lists,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends apache2-utils zsh
+COPY --from=chart-tools /opt/helm /opt/helm
 COPY --link support/ ./support/
 COPY --link scripts/ ./scripts/
 COPY --link tests/ ./tests/
@@ -42,7 +48,7 @@ ARG CI_MOCK_SWAP=0
 RUN --network=none test ! -e secrets/wrapped && \
     /opt/homelab-hsm/bin/python -m pip check && \
     make -C secrets check-seed-tools && \
-    make -C support/hsm test && \
+    TEST_HELM=/opt/helm make -C support/hsm test && \
     make -C support/hsm kms-tls-rehearse
 
 FROM base AS ups-tools

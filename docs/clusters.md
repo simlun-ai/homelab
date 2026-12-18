@@ -66,8 +66,10 @@ Single-node cluster on the [Lenovo ThinkCentre M93p Tiny](inventory.md#backup). 
 
 Backup's [Garage server reader](installation/03-backup.md#provision-garage-server-secrets)
 synced the RPC secret and administration token into separate Kubernetes
-Secrets. The TLS reader keeps its certificate-only grant. Garage server
-deployment is still pending.
+Secrets. The TLS reader keeps its certificate-only grant. The
+[Garage server](installation/03-backup.md#deploy-the-garage-server) is
+configured for one replica with internal S3 on port 3900. RPC and
+administration use pod loopback. Deployment and Ingress remain pending.
 
 ## Shared infrastructure
 

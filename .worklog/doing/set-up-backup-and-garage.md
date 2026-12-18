@@ -5,11 +5,11 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Plan the single-node Garage server in Backup's workload root. Review the
-two retained claims (`64Gi` metadata and `5Ti` object data), how the pod
-will consume the synced RPC secret and administration token, and how to
-verify persistence across pod replacement. Keep Ingress and external S3
-access for the following checkpoint.
+Review the [Backup workload plan](../../docs/installation/03-backup.md#deploy-the-garage-server).
+Expect two new claims (`garage-meta` and `garage-data`) and an in-place
+update of `helm_release.garage`. Stop on replacement, deletion or changes
+to the namespace or reader release. After approval, apply and verify the
+internal service and persistence before adding Ingress.
 
 ## Plan
 
@@ -108,8 +108,10 @@ Update this checklist as results and operator decisions change the work.
 - [x] Configure Backup's retained StorageClass for expansion and test the smoke check with the flag enabled, disabled and absent.
 - [x] Confirm the infrastructure plan is empty and verify the live StorageClass allows expansion.
 - [x] Check available space on `backup-data` and size the initial requests to leave at least 20% headroom.
-- [ ] Define [two standalone retained claims](../../docs/installation/03-backup.md#garage-storage-design) in the workload root so metadata and object storage can grow independently.
-- [ ] Deploy Garage through Backup's OpenTofu workload root. Verify its mounts, encryption inheritance, service readiness, and persistence of metadata and objects.
+- [x] Define [two standalone retained claims](../../docs/installation/03-backup.md#garage-storage-design) in the workload root so metadata and object storage can grow independently.
+- [x] Extend the existing Garage chart with a single-node server, secret references and internal S3. Test the rendered chart, smoke suite and server offline.
+- [ ] Review and apply the workload plan. Check all 21 Backup smoke tests, layout capacity, mount permissions and encryption inheritance. Record the node ID, PV names, CSI handles and datasets.
+- [ ] Use a disposable bucket and scoped key to verify node identity and object persistence across pod replacement. Clean up the test and publish encrypted workload state.
 - [ ] Reference the local TLS Secret from Garage's Ingress using the shared Traefik class.
 - [ ] Verify the hostname, chain and served certificate at `s3.k8s-aux.simlun.se` from an authorized client.
 - [ ] Issue scoped S3 credentials for a disposable bucket and use them to upload and read back test data over HTTPS before using Garage for persistent Pi workloads.
@@ -447,6 +449,35 @@ with no snapshots and 7,851,199,344,640 bytes available on `backup-data`.
 Budgeting `5Ti` for objects and `64Gi` for metadata leaves 2.08 TiB (29.1%)
 of that space. Keep at least 20% headroom when sizing future increases.
 Neither claim has been provisioned.
+
+### Garage server configuration and offline verification
+
+The [workload root](../../clusters/backup/tofu-workload/garage.tf) passes
+the two PVC names to chart `0.3.0`. Both claims have `prevent_destroy` and
+defer binding until the pod is scheduled. Garage v2.4.1 runs as UID/GID
+1000 with a read-only root filesystem. It takes both server credentials
+from ESO-managed Secrets. The two Services expose S3 only. RPC and the
+administration API bind to loopback. Before a manual layout upgrade,
+[remove the single-node flag](../../docs/installation/03-backup.md#growing-garage-storage).
+
+Offline checks on 2026-12-18 passed.
+
+- Verified the image index and Linux AMD64 manifest. Helm lint and
+  OpenTofu formatting and validation passed. A disposable plan using
+  mocked providers checked claim sizes, class, access mode, deferred
+  binding and the two names passed to Helm.
+- In an isolated BuildKit step with networking disabled, ran the pinned
+  Garage binary as UID/GID 1000 with the rendered configuration, temporary
+  credentials and tmpfs storage. The readiness command passed. A signed
+  upload and download succeeded with a bucket-scoped key. After a server
+  restart the node ID and object bytes matched. Removed the test object,
+  key and bucket.
+- Local `CI_MOCK_SWAP=1 make ci` passed 368 parent and 91 component tests,
+  including the staged Helm render and Backup smoke fixtures.
+
+The [live verification](../../docs/installation/03-backup.md#verify-the-garage-server)
+is pending. The local restart used a process on tmpfs. Kubernetes scheduling,
+ZFS permissions, encryption and pod replacement still need operator checks.
 
 ## Sources
 

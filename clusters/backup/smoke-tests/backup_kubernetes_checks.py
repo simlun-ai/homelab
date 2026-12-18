@@ -133,6 +133,55 @@ class BackupKubernetes(SmokeCase[BackupSession]):
     def test_garage_admin_token_synced(self) -> None:
         self.check_garage_server_secret("admin-token", "adminToken")
 
+    def test_garage_server_ready(self) -> None:
+        server = self.read("-n", "garage", "statefulset/garage")
+        spec = authority.field(server, "spec")
+        status = authority.field(server, "status")
+        self.assertEqual(authority.field(spec, "replicas"), 1)
+        self.assertIsInstance(status, dict)
+        self.assertEqual(
+            cast(dict[str, object], status).get("readyReplicas", 0),
+            1,
+            "Garage must have one ready replica",
+        )
+        self.assertEqual(
+            authority.field(status, "currentRevision"),
+            authority.field(status, "updateRevision"),
+            "Garage rollout is incomplete",
+        )
+
+    def test_garage_storage_bound(self) -> None:
+        for name in ("garage-meta", "garage-data"):
+            claim = self.read("-n", "garage", f"pvc/{name}")
+            spec = authority.field(claim, "spec")
+            status = authority.field(claim, "status")
+            self.assertEqual(authority.field(status, "phase"), "Bound", name)
+            self.assertEqual(
+                authority.field(spec, "storageClassName"), "backup-zfs-retain", name
+            )
+            self.assertEqual(
+                authority.field(spec, "accessModes"), ["ReadWriteOnce"], name
+            )
+            requests = authority.field(authority.field(spec, "resources"), "requests")
+            self.assertEqual(
+                authority.field(authority.field(status, "capacity"), "storage"),
+                authority.field(requests, "storage"),
+                f"{name} capacity differs from its request",
+            )
+
+    def test_garage_service_internal_s3_only(self) -> None:
+        service = self.read("-n", "garage", "service/garage")
+        spec = authority.field(service, "spec")
+        self.assertEqual(authority.field(spec, "type"), "ClusterIP")
+        self.assertFalse(cast(dict[str, object], spec).get("externalIPs"))
+        self.assertEqual(
+            authority.field(spec, "selector"), {"app.kubernetes.io/name": "garage"}
+        )
+        port = self.single_entry(spec, "ports")
+        self.assertEqual(authority.field(port, "port"), 3900)
+        self.assertEqual(authority.field(port, "targetPort"), "s3")
+        self.assertEqual(authority.field(port, "protocol"), "TCP")
+
     def test_openbao_reader_token_grants(self) -> None:
         for reader in load_consumers(install.SCOPE).values():
             name = reader.service_account
