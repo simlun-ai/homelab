@@ -87,9 +87,10 @@ On an already configured Backup installation, expect `UNCHANGED` for
 ### Preserve Transit recovery checks
 
 Run this step on the healthy original instance after adapter access is
-configured. Backup's v1 test record is reserved in the manifest.
-Production enrollment is pending. **Never enroll during recovery.** If
-a previously enrolled record is missing, recover it from the private repository.
+configured. Backup's v1 test ciphertext is enrolled and pinned in
+`secrets/wrapped`. For Backup v1, expect `UNCHANGED` without a creation
+prompt. **Never enroll during recovery.** If a previously enrolled record
+is missing, recover it from the private repository.
 
 Update the [private checkout](../security/encrypted-record-storage.md#checkout-and-updates)
 to its current `main` first. Review any local changes before continuing.

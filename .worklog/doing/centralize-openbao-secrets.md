@@ -16,7 +16,7 @@ and RPC secrets, S3 credentials and Garage deployment belong to the
 The central inventory is implemented on [draft PR #97](https://github.com/simlun-ai/homelab/pull/97),
 stacked on [Backup PR #95](https://github.com/simlun-ai/homelab/pull/95).
 The inventory covers 22 wrapped record reservations and four OpenBao
-declarations. The newest reservation is for a Transit test ciphertext.
+declarations. The private records pin includes Backup's v1 Transit test ciphertext.
 Trust now runs the [generated operator policies](../../docs/installation/trust-workload-secrets.md#inventory-policies).
 The central commands passed [production verification](#production-verification)
 before removal of the Trust JSON inventory and its check and seed commands.
@@ -26,9 +26,9 @@ and [Transit inventory](#transit-inventory) passed live verification.
 [Separate KMS enrollment and authentication](#transit-enrollment-and-adapter-access)
 passed a read-only comparison with the live Backup adapter grants.
 [Transit recovery checks](#transit-recovery-checks) passed a disposable
-Raft restore. Next, review the implementation and separately approve
-enrollment of Backup's original v1 test ciphertext. Publish and pin
-the private record before relying on the updated restore workflow.
+Raft restore. Production enrollment and repeat verification passed on the
+original Backup key. Verification against a production snapshot remains open.
+Next, review the Backup workload plan for unintended changes.
 Keep Garage deployment paused during migration.
 
 ## Plan
@@ -80,7 +80,7 @@ Keep Garage deployment paused during migration.
 - [x] Confirm the updated inventory check against live OpenBao with the scoped check token.
 - [x] Separate explicit first enrollment from authentication setup. Resolve the name and type from the registered declaration. Never recreate, replace or rotate a key during reconciliation.
 - [x] Implement recovery checks against saved test ciphertext for the required versions. Exercise the in-pod command with disposable original, replacement and restored keys.
-- [ ] Enroll Backup's v1 test ciphertext on the original instance, verify repeat enrollment and commit the private record. Pin the private commit in the parent repository.
+- [x] Enroll Backup's v1 test ciphertext on the original instance, verify repeat enrollment and commit the private record. Pin the private commit in the parent repository.
 
 ### 6. Verify the migration
 
@@ -506,8 +506,19 @@ shell and CLI ran locally in place of Kubernetes exec.
 Local `CI_MOCK_SWAP=1 make ci` passed all eleven targets with 359 parent
 tests and 91 component tests. Trust and Backup workload input digests and
 the generated inventory policies were unchanged. Routine smoke tests
-stay read-only and need no additional wrapped credentials. Production
-enrollment and verification of a production snapshot remain outstanding.
+stay read-only and need no additional wrapped credentials.
+
+Both GitHub Actions runs for `74cccf3` passed. On 2026-12-18 the operator
+validated 22 wrapped record reservations and four OpenBao declarations.
+On the original production instance, `openbao-kms-recovery-enroll` for
+Backup reported `CREATED` after wrapping and independently recovering the
+v1 test ciphertext. A second run decrypted the saved ciphertext and
+reported `UNCHANGED`.
+
+The `secrets/wrapped` pin advances from `27077dc` to `a4c4de7` on private
+`main`. Its only change adds `trust-openbao-transit-check-talos-backup-v1-r1.json`.
+The original key remains in OpenBao. The saved ciphertext still needs to
+be checked against an isolated restore of a production snapshot.
 
 ### Existing provisioning and recovery
 
