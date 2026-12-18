@@ -4,6 +4,7 @@ import json
 import ssl
 from contextlib import closing
 from http.client import HTTPSConnection
+from typing import cast
 
 _HOST = "bao.k8s-aux.simlun.se"
 _TIMEOUT_SECONDS = 10
@@ -47,3 +48,18 @@ class Client:
             return json.loads(raw) if raw else None
         except (ValueError, RecursionError):
             raise ValueError("Invalid OpenBao JSON response") from None
+
+
+def read_data(client: Client, path: str) -> dict[str, object] | None:
+    """Return a JSON data object. Only an HTTP 404 means absence."""
+    try:
+        result = client.request("GET", path)
+    except APIError as error:
+        if error.status == 404:
+            return None
+        raise
+    if isinstance(result, dict):
+        data = cast(dict[str, object], result).get("data")
+        if isinstance(data, dict):
+            return cast(dict[str, object], data)
+    raise ValueError("Invalid OpenBao data response")

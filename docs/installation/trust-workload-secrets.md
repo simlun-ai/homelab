@@ -122,6 +122,10 @@ appear in the key metadata and meet both `min_available_version` and
 still requires version 1 even if OpenBao reports version 2 as the latest.
 The check never decrypts data, so a `PRESENT` result cannot prove that
 a restored key will unlock an existing disk.
+Use the [dedicated KMS targets](trust-talos-kms.md#configure-openbao-and-deploy)
+for first enrollment and adapter access. After registering another
+cluster, apply the updated [inventory policies](#inventory-policies) so
+the check token can inspect its key.
 
 **After a rebuild or data loss, [restore OpenBao](../../runbooks/trust-openbao-restore.md)
 from its Raft backup before checking or seeding.** Removing all KV metadata

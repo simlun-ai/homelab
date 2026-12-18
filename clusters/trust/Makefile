@@ -44,7 +44,8 @@ help:
 	  'openbao-jobs-credentials / openbao-backup-auth / openbao-backup-init-repo: set up scheduled backups' \
 	  'openbao-jobs-repository-capture / openbao-jobs-repository-enroll: wrap the R2 locator' \
 	  'openbao-restore-plan / openbao-restore-production / openbao-restore-verify: recover production OpenBao' \
-	  'openbao-kms-auth KMS_CLUSTER=backup: configure Transit and Kubernetes login' \
+	  'openbao-kms-create KMS_CLUSTER=<cluster>: enroll a new Transit key with confirmation' \
+	  'openbao-kms-auth KMS_CLUSTER=<cluster>: verify the Transit key and configure adapter access' \
 	  'openbao-eso-preview: preview Backup JWT reader access without changing OpenBao' \
 	  'openbao-secrets-bootstrap: configure workload KV and ESO access' \
 	  'From the repository root, use make -C secrets check or make -C secrets seed for the OpenBao inventory' \
@@ -149,13 +150,18 @@ headlamp-login-token:
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_headlamp.py" --ram-root "$(RAM_ROOT)"
 
 export R2_REPOSITORY KMS_CLUSTER OPENBAO_RESTORE_SNAPSHOT
+.PHONY: openbao-kms-create openbao-kms-auth
+openbao-kms-create openbao-kms-auth:
+	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao_kms.py" \
+	  $(patsubst openbao-kms-%,%,$@)
+
 .PHONY: openbao-restore-unseal openbao-restore-shell
-.PHONY: openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-kms-auth
+.PHONY: openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo
 
 .PHONY: openbao-eso-preview openbao-secrets-bootstrap
 .PHONY: openbao-jobs-repository-enroll openbao-jobs-repository-capture
-openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-kms-auth openbao-eso-preview openbao-secrets-bootstrap openbao-jobs-repository-capture: check-tools
-openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-kms-auth openbao-eso-preview openbao-secrets-bootstrap openbao-jobs-repository-capture openbao-jobs-repository-enroll:
+openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-eso-preview openbao-secrets-bootstrap openbao-jobs-repository-capture: check-tools
+openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-eso-preview openbao-secrets-bootstrap openbao-jobs-repository-capture openbao-jobs-repository-enroll:
 	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao.py" \
 	  $(patsubst openbao-%,%,$@) --ram-root "$(RAM_ROOT)"
 

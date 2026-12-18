@@ -173,6 +173,11 @@ The [Backup key declaration](../secrets/openbao/transit/talos-backup.yaml)
 records the key type and the versions needed to unlock existing disks.
 For Transit, `recovery.requiredVersions` must be a nonempty list of
 distinct positive integers.
+The [Trust KMS helper](../scripts/trust_openbao_kms.py) uses the validated
+declaration for [first enrollment](installation/trust-talos-kms.md#first-enrollment-only)
+and [adapter access](installation/trust-talos-kms.md#configure-adapter-access).
+Only `openbao-kms-create` can create the key. Neither `openbao-kms-auth`
+nor inventory seeding writes to Transit.
 
 Trust's workload bootstrap uses the same inventory to build publisher
 grants and the [check and seed policies](installation/trust-workload-secrets.md#inventory-policies).

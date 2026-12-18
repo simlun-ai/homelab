@@ -354,6 +354,14 @@ and Helm chart with a separate deployment for each cluster. Give each
 deployment its own HTTPS endpoint, Trust Kubernetes service account, and
 OpenBao Kubernetes auth role scoped to Transit operations on its cluster's
 keys. Keep OpenBao tokens in memory and Transit key material in OpenBao.
+The [KMS bootstrap helper](../installation/trust-talos-kms.md#configure-openbao-and-deploy)
+uses the wrapped OpenBao bootstrap credential over verified HTTPS. First
+enrollment requires explicit confirmation. Routine access setup checks
+the key and all required versions before changing the adapter's grants.
+For Backup, the `talos-backup` service account in `talos-kms` requests
+audience `talos-backup`. Its role issues five-minute batch tokens with
+only the matching encrypt and decrypt policy.
+
 Trust's independent [bootstrap KMS](#trust-bootstrap-kms) runs on `ups-aux`
 and starts before Trust Kubernetes.
 

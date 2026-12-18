@@ -534,7 +534,6 @@ def main() -> int:
             "jobs-repository-capture",
             "backup-init-repo",
             "backup-auth",
-            "kms-auth",
             "secrets-bootstrap",
             "eso-preview",
         ),
@@ -626,23 +625,6 @@ def main() -> int:
                     )
                     print(
                         "Configured the production snapshot policy and Kubernetes login.",
-                        flush=True,
-                    )
-                elif args.action == "kms-auth":
-                    cluster = os.environ.get("KMS_CLUSTER", "")
-                    if not re.fullmatch(r"[a-z][a-z0-9-]{0,30}", cluster):
-                        raise ValueError(
-                            "Set KMS_CLUSTER to the registered cluster name"
-                        )
-                    configure_auth(
-                        command,
-                        fd,
-                        bootstrap_token(unwrap, tty.fileno()),
-                        trust_clients.SCOPE / "openbao-kms-bootstrap.sh",
-                        cluster,
-                    )
-                    print(
-                        f"Configured OpenBao Transit and Kubernetes login for {cluster}.",
                         flush=True,
                     )
                 elif args.action in ("eso-preview", "secrets-bootstrap"):

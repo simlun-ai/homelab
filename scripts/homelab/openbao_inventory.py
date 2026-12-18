@@ -49,23 +49,9 @@ def policies(inventory: Inventory) -> tuple[str, str]:
     return "".join(check), "".join(seed) or "# No generated or derived entries\n"
 
 
-def _metadata(client: openbao.Client, path: str) -> dict[str, object] | None:
-    try:
-        result = client.request("GET", path)
-    except openbao.APIError as error:
-        if error.status == 404:
-            return None
-        raise
-    if isinstance(result, dict):
-        data = cast(dict[str, object], result).get("data")
-        if isinstance(data, dict):
-            return cast(dict[str, object], data)
-    raise ValueError("Invalid OpenBao metadata")
-
-
 def state(client: openbao.Client, key: str) -> str:
     """Inspect a mount-relative KV path without reading its value."""
-    metadata = _metadata(client, metadata_path(key))
+    metadata = openbao.read_data(client, metadata_path(key))
     if metadata is None:
         return "missing"
     version = metadata.get("current_version")
@@ -88,7 +74,7 @@ def state(client: openbao.Client, key: str) -> str:
 
 def transit_state(client: openbao.Client, name: str, expected: Transit) -> str:
     """Inspect an existing Transit key without using or provisioning it."""
-    info = _metadata(client, transit_path(name))
+    info = openbao.read_data(client, transit_path(name))
     if info is None:
         return "missing"
     latest = info.get("latest_version")

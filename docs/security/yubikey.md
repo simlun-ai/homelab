@@ -183,7 +183,13 @@ These inherit YubiKey protection through wrapped OpenBao unseal material. Their 
 | Application/service credentials | OpenBao reads, including External Secrets Operator integration. |
 | Published certificates and private keys | Trust cert-manager issues them. External Secrets Operator publishes selected TLS Secrets to OpenBao via `PushSecret`; each dependent cluster pulls its own via `ExternalSecret`. See the [certificate factory](../clusters.md#certificate-factory). |
 
-OpenBao mount names, secret paths, transit-key names, and authentication mappings are not yet defined. Add their exact references here when established.
+The [central declarations](../../secrets/openbao/) mirror the `workload-kv`
+and `transit` mounts. Backup's [Transit key](../../secrets/openbao/transit/talos-backup.yaml)
+is `transit/talos-backup`. The [KMS setup](../installation/trust-talos-kms.md#configure-adapter-access)
+binds its adapter to `auth/talos-kms/role/talos-backup`. YubiKey access
+authorizes manual bootstrap. The running adapter uses its projected
+service account identity. See [workload access](../installation/trust-workload-secrets.md)
+for the separate operator and ESO policies.
 
 Trust cert-manager ACME account keys and issued certificates live in
 Kubernetes Secrets. The independent

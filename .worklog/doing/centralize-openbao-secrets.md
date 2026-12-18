@@ -21,10 +21,11 @@ The central commands passed [production verification](#production-verification)
 before removal of the Trust JSON inventory and its check and seed commands.
 
 The [certificate publisher migration](#certificate-publisher-migration)
-passed live verification. The [Transit inventory](#transit-inventory) now
-checks each KMS registration and the versions needed for recovery. Next,
-run the updated read-only `make -C secrets check` against Trust. Expect all
-four entries to be present. Keep Garage deployment paused during migration.
+and [Transit inventory](#transit-inventory) passed live verification.
+[Separate KMS enrollment and authentication](#transit-enrollment-and-adapter-access)
+passed disposable testing. Next, compare the live Backup adapter grants
+with the new helper using read-only requests. Backup already has a key.
+Keep Garage deployment paused during migration.
 
 ## Plan
 
@@ -72,8 +73,8 @@ four entries to be present. Keep Garage deployment paused during migration.
 
 - [x] Inspect live Backup Transit metadata with the scoped check token.
 - [x] Declare required versions, validate each KMS registration and check version availability through the shared HTTP client. Compare workload inputs and operator policies.
-- [ ] Confirm the updated inventory check against live OpenBao with the scoped check token.
-- [ ] Separate explicit first enrollment from authentication setup. Resolve the name and type from the registered declaration. Never recreate, replace or rotate a key during reconciliation.
+- [x] Confirm the updated inventory check against live OpenBao with the scoped check token.
+- [x] Separate explicit first enrollment from authentication setup. Resolve the name and type from the registered declaration. Never recreate, replace or rotate a key during reconciliation.
 - [ ] Verify recovery against known test ciphertext for the required versions. Preserve in-pod verification while the production Services are held.
 
 ### 6. Verify the migration
@@ -118,7 +119,8 @@ For each live inventory command, use the existing Trust authorization flow.
 | `check` | Read KV metadata and [Transit key information](https://openbao.org/docs/api/secret/transit/#read-key) for declared paths. |
 | `seed` | Read KV metadata, read only the source values required for derivation and create missing entries with [KV v2 check-and-set](https://openbao.org/docs/api/secret/kv/kv-v2/) (`cas=0`). |
 | Certificate publication and workload delivery | Keep cert-manager and ESO responsible for reconciliation. |
-| Bootstrap, Transit provisioning and disaster recovery | Retain the dedicated workflows. Review existing CLI helpers individually as those workflows change. |
+| KMS enrollment and adapter access | Use the shared HTTPS client with the wrapped bootstrap credential for these operator tasks. Only explicit first enrollment writes to Transit. |
+| Other bootstrap and disaster recovery | Retain the dedicated workflows. Review existing CLI helpers individually as those workflows change. |
 
 ## Operator experience
 
@@ -423,6 +425,41 @@ limits using versions 1 through 4. Every request was a simulated metadata
 GET. Local `CI_MOCK_SWAP=1 make ci` passed all eleven targets, including
 342 parent tests and 91 component tests.
 
+Both GitHub Actions runs for `c9e8acd` passed. On 2026-12-18 the operator
+validated all 21 wrapped records and four OpenBao declarations. The live
+check reported all four entries as `PRESENT`, including Backup's required
+Transit version 1. This verified metadata only.
+
+### Transit enrollment and adapter access
+
+The [Trust helper](../../scripts/trust_openbao_kms.py) replaces the combined
+shell bootstrap. Both targets use the validated registry and declaration
+before recovering the existing bootstrap credential. They contact OpenBao
+over HTTPS without a Kubernetes admin session.
+
+- `openbao-kms-create` requires a confirmed first enrollment for a missing
+  key. It enables the mount if needed, rechecks absence and verifies the
+  result. A healthy existing key is left alone. A missing key with
+  historical version requirements needs recovery.
+- `openbao-kms-auth` checks the Transit mount, key and required versions
+  before any writes. It reconciles the Kubernetes auth method, policy and
+  role. It skips matching settings and reads back changes.
+
+On 2026-12-18, a network-isolated rehearsal used the pinned OpenBao
+2.7.3 binary, two disposable in-memory servers with local TLS and a test
+service account CA. Against the previous bootstrap at `c9e8acd`, both
+new operations issued only GETs. Fresh enrollment with simulated
+confirmation and access setup on the second server produced the same
+Kubernetes host, policy text and complete role. Repeating both operations
+issued only GETs. After rotation, access setup accepted a retained version
+1. Raising the minimum decryption version to 2 blocked both operations
+without writes.
+
+Local `CI_MOCK_SWAP=1 make ci` passed all eleven targets, including 352
+parent tests and 91 component tests. Both workload input digests and
+the generated inventory policies were unchanged. The new helper has
+not run against production. The restore workflow is unchanged.
+
 ### Existing provisioning and recovery
 
 | Logical OpenBao path | Current producer | Consumer and recovery |
@@ -430,7 +467,7 @@ GET. Local `CI_MOCK_SWAP=1 make ci` passed all eleven targets, including
 | `workload-kv/trust/zot/publisher-password` | `make -C secrets seed` generates 32 random bytes as unpadded base64url in `value` | Operator publishing to Zot and verifier derivation. Restore from a snapshot. |
 | `workload-kv/trust/zot/publisher-verifier` | The same seed derives `htpasswd` for user `publisher` with bcrypt cost 12 | Trust ESO supplies Zot. Rederive from the original password when recovery permits. |
 | `workload-kv/backup/garage/tls` | Trust cert-manager and ESO PushSecret publish `tls.crt` and `tls.key` from `cert-backup-garage/endpoint-tls` | Backup ESO syncs `garage/garage-tls`. Republish or reissue. Garage Ingress is pending. |
-| `transit/talos-backup` | Trust KMS bootstrap creates an `aes256-gcm96` key | The Trust-hosted Talos KMS adapter uses Transit for Backup. Restore all required key versions from a Raft snapshot. |
+| `transit/talos-backup` | [Explicit first enrollment](../../docs/installation/trust-talos-kms.md#first-enrollment-only) creates an `aes256-gcm96` key | The Trust-hosted Talos KMS adapter uses Transit for Backup. Restore all required key versions from a Raft snapshot. |
 
 Trust's bootstrap replaced the former `trust/*` grants with exact paths
 under the existing operator policy names. The separate Zot publisher
@@ -442,10 +479,10 @@ supplies `cert-backup-garage` to Trust bootstrap, OpenTofu and smoke
 checks. Backup's [reader inventory](../../clusters/backup/openbao/consumers.json)
 separately grants access to the mount-relative `backup/garage/tls` path.
 
-`clusters/trust/openbao-kms-bootstrap.sh` builds the key name from the
-cluster. Keep adapter image, hostname, service address and nodes in
-`clusters/trust/tofu-workload/talos-kms.json`. The Transit key, adapter
-and restore checks must continue to agree on `talos-backup`.
+Keep the adapter image, hostname, service address and nodes in
+`clusters/trust/tofu-workload/talos-kms.json`. The registry points to
+the key declaration. The adapter and restore checks must continue to
+agree on `talos-backup`.
 
 ## Declaration contract
 
