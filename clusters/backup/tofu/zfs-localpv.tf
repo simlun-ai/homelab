@@ -26,9 +26,10 @@ resource "kubernetes_storage_class_v1" "zfs_retain" {
     name = "backup-zfs-retain"
   }
 
-  storage_provisioner = "zfs.csi.openebs.io"
-  volume_binding_mode = "WaitForFirstConsumer"
-  reclaim_policy      = "Retain"
+  storage_provisioner    = "zfs.csi.openebs.io"
+  volume_binding_mode    = "WaitForFirstConsumer"
+  reclaim_policy         = "Retain"
+  allow_volume_expansion = true
 
   parameters = {
     fstype      = "zfs"

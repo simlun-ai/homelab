@@ -452,19 +452,21 @@ with its key available automatically.
 
 ## Garage storage design
 
-Garage storage is planned. Use the same OpenEBS ZFS LocalPV release and
-Talos integration as Trust, scoped to `backup-cp1`. Define a non-default
-`backup-zfs-retain` StorageClass with `poolname=backup-data`, `fstype=zfs`,
-`compression=lz4`, `WaitForFirstConsumer`, and `Retain`. LocalPV will
+Garage storage is planned. Backup uses the same OpenEBS ZFS LocalPV release
+and Talos integration as Trust, scoped to `backup-cp1`. The non-default
+[`backup-zfs-retain` StorageClass](../../clusters/backup/tofu/zfs-localpv.tf)
+uses `poolname=backup-data`, `fstype=zfs`, `compression=lz4`,
+`WaitForFirstConsumer`, and `Retain`. LocalPV will
 provision a child ZFS filesystem per claim, each inheriting encryption
 from `backup-data`. Pool creation and repair remain manual.
-[Trust storage configuration](../../clusters/trust/tofu/zfs-localpv.tf)
 [OpenEBS StorageClass parameters](https://openebs.io/docs/user-guides/local-storage-user-guide/local-pv-zfs/configuration/zfs-storageclass-parameters)
 
-Run one Garage StatefulSet replica with separate `ReadWriteOnce` claims.
-Use the chart's claim templates and mount paths. [Garage v2.4.1 workload template](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/script/helm/garage/templates/workload.yaml)
+Run one Garage StatefulSet replica. Define two standalone `ReadWriteOnce`
+claims in the Backup workload root and reference them by name from the pod.
+This lets each claim grow independently without changing the StatefulSet's
+immutable `volumeClaimTemplates`. Keep the [Garage v2.4.1 mount paths](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/script/helm/garage/templates/workload.yaml).
 
-| Claim template | Mount in Garage | Initial request | Contents |
+| Claim | Mount in Garage | Initial request | Contents |
 | --- | --- | ---: | --- |
 | `meta` | `/mnt/meta` | `64Gi` | Node identity, bucket and key metadata, and the object index |
 | `data` | `/mnt/data` | `6Ti` | Object blocks |
@@ -477,11 +479,12 @@ datasets on the assigned HDD mirror, so check metadata performance during
 the first S3 test. Both claims depend on the same node and mirror.
 [Garage v2.4.1 storage settings](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/doc/book/reference-manual/configuration.md#metadata_dir-metadata_dir)
 
-Retain the claims when the StatefulSet is removed or scaled down. If a PVC
-is deleted, the PV and its dataset are retained for manual recovery. Record
+Keep both claims when scaling down or removing the StatefulSet or uninstalling
+the Garage release. If a PVC is deleted, the StorageClass reclaim policy
+retains the PV and its dataset for manual recovery. Record
 the claim, PV, CSI volume handle, and backing dataset for each mount. Use
 those records to recover and bind the original datasets before starting a
-replacement Garage instance. [StatefulSet claim retention](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#persistentvolumeclaim-retention)
+replacement Garage instance.
 [PersistentVolume reclaim policy](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#retain)
 
 During Garage deployment, verify that its two claims bind, both mounts
@@ -489,6 +492,20 @@ are writable as UID and GID `1000`, and their backing datasets inherit
 encryption from `backup-data`. Confirm that Garage can read the disposable
 S3 test object after replacing its pod.
 [Garage v2.4.1 chart values](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/script/helm/garage/values.yaml)
+
+### Growing Garage storage
+
+The infrastructure root sets `allow_volume_expansion = true` on
+`backup-zfs-retain`. Enabling [OpenEBS volume expansion](https://openebs.io/docs/main/user-guides/local-storage-user-guide/local-pv-zfs/advanced-operations/zfs-resize)
+does not allocate space or resize any claim.
+
+1. Check free space and headroom on `backup-data`. Expand the pool manually
+   first if needed and verify the mirror is healthy.
+2. Increase only the affected PVC request in the workload root. Review the
+   workload plan for an in-place increase. Stop if it would replace a claim.
+3. After applying, verify the PVC capacity and available space at the
+   corresponding mount. Confirm the original PV and dataset are still in use.
+   Review Garage's layout capacity before relying on additional object space.
 
 ## Install and verify Backup ZFS LocalPV
 
@@ -521,10 +538,17 @@ before applying. The scheduling change removes the
 
 With `backup-data` online and unlocked, run `make -C clusters/backup tofu-plan`.
 Review the full root before applying. A fresh install includes the three
-LocalPV resources plus MetalLB, Traefik and ESO. The incremental counts
-below describe the original rollout. Run `make -C clusters/backup tofu-apply` and review its
-confirmation prompt. Each operation recovers the OpenTofu state key and
-the Backup Talos identity. After review, publish the encrypted
+LocalPV resources plus MetalLB, Traefik and ESO. For the volume expansion
+update on the existing installation, expect one in-place change to
+`backup-zfs-retain`. Stop if the plan includes a replacement or unrelated changes.
+
+Run `make -C clusters/backup tofu-apply` and review its confirmation prompt.
+Each operation recovers the OpenTofu state key and the Backup Talos identity.
+Run `make -C clusters/backup smoke-test` after apply to verify driver
+registration, readiness, `Retain` and `allowVolumeExpansion: true`. This checks
+the class settings. A live resize remains untested.
+
+After review, publish the encrypted
 `backup-infrastructure.tfstate` using the [shared publisher](../../runbooks/trust-opentofu-bootstrap.md#3-validate-plan-and-install).
 
 ```zsh
@@ -533,13 +557,9 @@ make -C clusters/backup tofu-state-publish
 
 The default commit message is `Update Backup infrastructure state`.
 
-Run `make -C clusters/backup smoke-test` after apply to verify registration,
-readiness, and the retained StorageClass. Verify PVC behavior with Garage's
-actual claims during its deployment.
-
-OpenTofu created the three planned resources, and all nine Backup smoke
-checks passed. The driver is ready on `backup-cp1`, and
-`backup-zfs-retain` targets the encrypted `backup-data` pool.
+During the original installation, OpenTofu created the three planned
+resources, and all nine Backup smoke checks passed. The driver is ready on
+`backup-cp1`, and `backup-zfs-retain` targets the encrypted `backup-data` pool.
 The operator verified the encrypted infrastructure state envelope and
 published the state to the private repository.
 

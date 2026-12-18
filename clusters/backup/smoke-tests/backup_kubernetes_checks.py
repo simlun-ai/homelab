@@ -227,6 +227,12 @@ class BackupKubernetes(SmokeCase[BackupSession]):
 
     def test_zfs_localpv_ready_with_retained_storage(self) -> None:
         storage = self.read("storageclass", "backup-zfs-retain")
+        self.assertIsInstance(storage, dict)
+        self.assertIs(
+            cast(dict[str, object], storage).get("allowVolumeExpansion"),
+            True,
+            "backup-zfs-retain must allow volume expansion",
+        )
         expected: dict[str, object] = {
             "provisioner": DRIVER,
             "reclaimPolicy": "Retain",

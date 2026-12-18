@@ -94,6 +94,7 @@ def run_with(
     replies: dict[tuple[str, ...], bytes],
     key: str = "available",
     reclaim: str = "Retain",
+    expansion: bool | None = True,
     auto_assign: bool = False,
     traefik_ip: str = "10.10.0.210",
     default_class: str = "false",
@@ -176,6 +177,7 @@ def run_with(
         ("storageclass", "backup-zfs-retain"): {
             "provisioner": "zfs.csi.openebs.io",
             "reclaimPolicy": reclaim,
+            **({"allowVolumeExpansion": expansion} if expansion is not None else {}),
             "volumeBindingMode": "WaitForFirstConsumer",
             "parameters": {
                 "fstype": "zfs",
@@ -360,6 +362,13 @@ class BackupSmokeTests(unittest.TestCase):
         self.assertFalse(result.wasSuccessful())
         self.assertEqual(len(result.failures), 1)
         self.assertIn("Unexpected reclaimPolicy on backup-zfs-retain", output)
+
+    def test_running_localpv_class_must_allow_expansion(self) -> None:
+        for expansion in (False, None):
+            with self.subTest(expansion=expansion):
+                result, output = run_with(responses(), expansion=expansion)
+                self.assertEqual(len(result.failures), 1)
+                self.assertIn("backup-zfs-retain must allow volume expansion", output)
 
     def test_degraded_mirror_and_unencrypted_volume_report_separate_failures(
         self,
