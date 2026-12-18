@@ -90,6 +90,8 @@ Verify login and effective permissions separately when Backup ESO is deployed.
 
 The [central commands](../../scripts/openbao_secrets.py) use the
 [public YAML inventory](../../secrets/openbao/) across clusters.
+Follow the [declaration guide](../layout.md#write-an-openbao-declaration)
+to add an entry and link its consumers.
 Review and apply the [inventory policies](#inventory-policies) on Trust
 before the first live check and after changing the grants. For HTTP 403,
 compare the live policies with the generated grants.
@@ -158,6 +160,37 @@ On 2026-12-18 both production operator policies matched the generated
 grants. All four entries reported `PRESENT`. A repeat seed reported
 `0 created, 2 unchanged, 2 externally managed`. Both Zot entries remained
 at version 1 with unchanged creation times.
+
+## Rotate workload credentials
+
+The operator plans and authorizes rotation separately from seeding.
+Changing the declared size, format or bcrypt cost leaves existing KV
+versions intact. A format change can cause the publisher helper to reject
+the stored password even while `check` reports `PRESENT`. Never delete KV
+metadata to force regeneration.
+
+For [Zot's password and verifier](trust-zot.md#enroll-the-publisher),
+coordinate both KV paths and their consumers. These are planning steps.
+Live rotation remains untested.
+
+1. Use `make -C secrets list VERBOSE=1` to identify password users,
+   derived verifiers and delivery configuration. Plan how to recover
+   the matching pair if rollout fails.
+2. Arrange an authorized update of both entries. Derive the new verifier
+   from the exact replacement password. The seed policy cannot update
+   either entry. Allow for a period when the two writes and ESO delivery
+   are out of sync.
+3. Check that ESO delivered the verifier and Zot accepts the new
+   credential. Verify the old credential no longer works and anonymous
+   publishing remains denied. Confirm a subsequent Raft backup covers
+   the new pair. After restoring an older snapshot, review any credentials
+   it may have reactivated before restoring client access.
+
+Trust cert-manager handles renewal and ESO handles [publication](trust-cert-manager.md#publish-the-garage-certificate).
+Verify the renewed certificate at the consuming endpoint. For a planned
+Transit rotation, follow the [KMS recovery requirements](trust-talos-kms.md#preserve-transit-recovery-checks)
+for every version needed by surviving disks. Wrapped records follow the
+separate [rotation and rollback policy](../security/rotation-and-rollback.md).
 
 ## Verify secret delivery
 

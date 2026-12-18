@@ -26,7 +26,7 @@ relevant paging layer; unreadable or incomplete evidence fails closed. Core dump
 logging and explicit-file restrictions remain in force. Coordinator hosts retain
 their stricter [RAM-only policy](coordinator-hardening.md).
 
-[Step 00](../installation/00-yubikey-setup.md) runs inside the offline level1vault live OS. Its environment policy belongs to level1vault; helpers disable core dumps and keep decrypted keys in memory/streams. Other recovery environments, including the temporary OpenBao container, still require their documented memory-storage checks.
+[Step 00](../installation/00-yubikey-setup.md) runs inside the offline level1vault live OS. Its environment policy belongs to level1vault. Helpers disable core dumps and keep decrypted keys in memory or streams. Apply the memory and paging checks above to the workstation and its containers during OpenBao recovery.
 
 Authenticated `homelab-wrap-v1` credential records may be committed and persisted on workstation disk, and consuming hosts under the [encrypted-record storage policy](encrypted-record-storage.md). Decryption remains memory-only.
 
@@ -339,7 +339,13 @@ and expiry does not guarantee that established connections close.
 
 Startup is **coordinator/time readiness → YubiKey-authorized KMS session → Trust system-volume unlock → ZFS unlock from the protected local key file → workstation/YubiKey OpenBao unseal → transit/KMS readiness → dependent clusters**. Starting hosts remains operator-controlled.
 
-The [draft contract](trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate) defines a proposed rebuild path and its verification gate. Independent coordinator-loss recovery remains TBD in [backup-and-restore.md](../backup-and-restore.md#independent-recovery-material). The [temporary OpenBao container recovery path](../backup-and-restore.md#required-recovery-targets) bypasses the coordinator to recover OpenBao access; it does not by itself restore Trust's Talos unlock service.
+The [draft contract](trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate)
+describes how to rebuild and test the coordinator using [independent recovery material](../backup-and-restore.md#independent-recovery-material).
+Recovery after coordinator loss still needs verification. The operator
+can verify an R2 snapshot while Trust is offline. The [isolated OpenBao
+rehearsal](../backup-and-restore.md#openbao-disaster-recovery-rehearsal)
+runs on an already unlocked Trust cluster. A cold start still requires
+the coordinator's KMS before Trust can run OpenBao.
 
 ## Talos KMS adapter
 
@@ -375,7 +381,9 @@ Dependent-node unlock requires the Trust-hosted adapter and an available,
 unsealed OpenBao. Startup follows **Trust → OpenBao unseal → adapter
 readiness → dependent nodes**. The [deployment runbook](../installation/trust-talos-kms.md)
 covers Backup's endpoint, TLS issuance, node admission, and Transit setup.
-Key rotation and recovery procedures still need live verification.
+The [isolated restore](../backup-and-restore.md#openbao-disaster-recovery-rehearsal)
+verified Backup Transit v1 decryption. Live key rotation and recovery
+across multiple versions remain untested.
 
 Networking, DNS, time, and TLS trust must work before encrypted `STATE`
 loads. A custom CA stored in `STATE` is unavailable at that point. Verify

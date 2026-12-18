@@ -50,17 +50,18 @@ Wrapped credential records live in the private `homelab-secrets` submodule; coor
 
 ## OpenBao disaster recovery rehearsal
 
-The recurring OpenBao restore test uses a second Helm release with disposable
-Raft storage on the existing Trust Pi Kubernetes cluster. Restore a snapshot retrieved from R2
-using the matching YubiKey-wrapped unseal material. The rehearsal verifies
-OpenBao recovery from backup on a functioning cluster. It depends on Trust
-Kubernetes being available.
+The [daily rehearsal](installation/trust-openbao-backups.md#disaster-recovery-rehearsal-on-trust)
+requires a running Trust cluster. It imports a completed R2 snapshot less
+than 24 hours old into a second OpenBao release and leaves it sealed.
+Keep the release installed. Each restore replaces its disposable Raft
+claim. Production has a separate claim and remains online.
 
-The [operator runbook](installation/trust-openbao-backup-operations.md)
-covers the daily download and import, which must use a snapshot less than
-24 hours old and leave the target sealed. Occasional YubiKey unseal and
-CLI inspection verify restored contents separately.
-See the [Trust restore plan](installation/trust-openbao-backups.md#disaster-recovery-rehearsal-on-trust).
+On 2026-12-18 the operator matched a fresh rehearsal import to an
+independently verified production snapshot. After unsealing with the
+original share, the restored `talos-backup` v1 key decrypted the saved
+test ciphertext. The operator [resealed the instance and resumed the schedule](installation/trust-openbao-backup-operations.md#reseal-and-resume-the-restore-schedule).
+This tested key recovery separately from the daily import and from
+[booting Backup through its KMS adapter](installation/03-backup.md#verify-backup-kms-after-trust-recovery).
 
 ## Trust restore outline
 
@@ -93,7 +94,9 @@ Garage is planned on the Backup cluster for periodic backups. Its HTTPS endpoint
 
 Required drill scenarios and completion evidence belong in [recovery procedures](security/recovery-procedures.md). Recovery is verified only after successful testing on the required target.
 
-Implement and test the snapshot/upload job, settle the open decisions above, write the restore runbooks, and complete/distribute the tested recovery guide. YubiKey setup is tracked in [security.md](security/security.md#yubikey-configuration-runbook); the runbook index is in [layout.md](layout.md#central-runbooks).
+Settle the open decisions above and test independent coordinator recovery.
+Complete, test and distribute the recovery guide. See [YubiKey setup](security/security.md#yubikey-configuration-runbook)
+and the [runbook index](layout.md#central-runbooks).
 
 ## Upstream references
 

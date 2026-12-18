@@ -204,6 +204,39 @@ A wrapped `<scope>/transit/<key>` also conflicts with the
 mount-wide `transit/<key>`. This compares names only. It cannot detect
 identical values stored under unrelated names.
 
+#### Write an OpenBao declaration
+
+Put one public YAML file under `secrets/openbao/` per logical secret.
+Removing that prefix and the `.yaml` suffix gives the OpenBao path.
+For KV, use `workload-kv/<cluster>/<path>.yaml`. The client adds the
+KV v2 API segments `data` and `metadata`. Keep values, verifiers and
+tokens out of these files.
+
+Use exactly four top-level fields. Give the entry a nonempty `description`,
+choose the matching `provision` and `recovery` mappings below and [link
+its consumers](#link-consumers-to-declarations) in a nonempty `usedBy`
+list. The loader rejects duplicate keys, explicit YAML tags and extra fields.
+
+| `provision.method` | Other fields in `provision` | `recovery.method` | Example |
+| --- | --- | --- | --- |
+| `generate` | `bytes` (positive count of random bytes) and `format` (unpadded `base64url` or lowercase `hex`) | `snapshot` | [Zot password](../secrets/openbao/workload-kv/trust/zot/publisher-password.yaml) |
+| `derive` | `algorithm: htpasswd-bcrypt`, `source`, `username` and integer `cost` from 4 to 17 | `rederive` | [Zot verifier](../secrets/openbao/workload-kv/trust/zot/publisher-verifier.yaml) |
+| `certificate` | `issuer: letsencrypt-production` and a list of distinct `dnsNames` | `reissue` | [Garage TLS](../secrets/openbao/workload-kv/backup/garage/tls.yaml) |
+| `transit` | `type: aes256-gcm96` | `snapshot` with `recovery.requiredVersions` | [Backup KMS](../secrets/openbao/transit/talos-backup.yaml) |
+
+For a derived verifier, set `source` to the generated password's path
+relative to the mount, for example `trust/zot/publisher-password`.
+The source declaration must list the verifier file in `usedBy`. Put
+the reverse comment immediately above `source`. The encoded password
+must fit bcrypt's 72-byte limit, so use at most 54 random bytes for
+`base64url` or 36 for `hex`. Consumers select the KV property `value`
+for a generated password and `htpasswd` for the verifier.
+
+Run `make -C secrets validate` and `make -C secrets list VERBOSE=1`.
+Review the [inventory policies](installation/trust-workload-secrets.md#inventory-policies)
+and the workload's reader grants before provisioning. Changing a
+declaration alone cannot [rotate an existing password](installation/trust-workload-secrets.md#rotate-workload-credentials).
+
 #### Link consumers to declarations
 
 List each file that uses the secret once in `usedBy`, relative to the

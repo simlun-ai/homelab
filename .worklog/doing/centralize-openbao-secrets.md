@@ -30,8 +30,10 @@ passed, including [Backup Transit v1 recovery](#isolated-restore-of-the-producti
 from a production R2 snapshot. The isolated instance is sealed again and
 its daily restore schedule is enabled.
 
-Next, address the [documentation review](#documentation-review) before
-closing this task. Garage deployment stays paused on PR #95.
+The [documentation review](#documentation-review) is complete. Next,
+finalize the handoff to the Backup and Garage task and archive this log
+in the last commit before merging PR #97. Garage deployment stays paused
+on PR #95.
 
 ## Plan
 
@@ -97,7 +99,7 @@ closing this task. Garage deployment stays paused on PR #95.
 ### 7. Document and hand off
 
 - [x] Review the active architecture, security and recovery guides, inventory authoring instructions and operator workflows against the plan.
-- [ ] Clarify rehearsal cleanup and recovery dependencies, declaration authoring and explicit rotation responsibilities in the active guides.
+- [x] Clarify rehearsal cleanup and recovery dependencies, declaration authoring and explicit rotation responsibilities in the active guides.
 - [ ] Finalize the handoff and move this log to `.worklog/done/` in the final commit before merge.
 - [ ] Hand off separate RPC and administration declarations and client checks to the [Backup and Garage task](set-up-backup-and-garage.md#deploy-garage-and-verify-the-endpoint).
 
@@ -584,28 +586,31 @@ The receipt reports snapshot age. Total recovery time was not recorded.
 
 ### Documentation review
 
-The [inventory guide](../../docs/layout.md#public-secret-inventory) covers
-ownership and consumer links. The [operator guide](../../docs/installation/trust-workload-secrets.md#check-and-seed)
-covers scoped access, create-only seeding and recovery after data loss.
-The [KMS guide](../../docs/installation/trust-talos-kms.md#preserve-transit-recovery-checks)
-requires retaining versions needed by surviving disks and enrolling
-independent test records after rotation. Three follow-ups remain.
+Both GitHub Actions runs for `71335d0` passed. The review resolved three
+gaps in the active guides.
 
-- Align the [emergency guide](../../docs/emergency-recovery-guide.md#restore-trust-and-openbao)
-  with [scheduled rehearsal operations](../../docs/installation/trust-openbao-backup-operations.md#inspect-a-restored-instance-or-test-an-upgrade).
-  The former calls for removing rehearsal resources. Keep the scheduled
-  release, verify resealing before resuming the schedule and let the next
-  Job replace the disposable claim. Document how to retain the receipt
-  before the Job pod disappears.
-- Review the [security guide's coordinator recovery discussion](../../docs/security/security.md#trust-bootstrap-kms).
-  Its reference to a temporary OpenBao container points to a missing
-  `#required-recovery-targets` heading. The [current rehearsal](../../docs/backup-and-restore.md#openbao-disaster-recovery-rehearsal)
-  depends on a working Trust cluster. It provides no evidence for a
-  coordinator bypass.
-- Bring the [declaration contract](#declaration-contract) for generated
-  and derived entries into the active inventory guide. Explain how the
-  operator coordinates password and verifier rotation with consumer
-  rollout. Editing YAML or rerunning `seed` preserves existing values.
+- The [emergency guide](../../docs/emergency-recovery-guide.md#inspect-the-scheduled-rehearsal)
+  and [operator runbook](../../docs/installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
+  now distinguish the recurring rehearsal from a production rebuild.
+  Capture receipts while the pods exist, reseal before resuming the
+  schedule and keep the release for the next import.
+- The [security guide](../../docs/security/security.md#trust-bootstrap-kms)
+  now separates offline R2 verification from the [isolated restore](../../docs/backup-and-restore.md#openbao-disaster-recovery-rehearsal)
+  on running Trust. Recovery after coordinator loss remains unverified.
+- The [authoring guide](../../docs/layout.md#write-an-openbao-declaration)
+  links each method to a real declaration. The [rotation guidance](../../docs/installation/trust-workload-secrets.md#rotate-workload-credentials)
+  explains why changing YAML or repeating `seed` preserves existing values.
+  Coordinated Zot password and verifier rotation remains untested.
+
+The receipt filters passed with simulated Job logs. The documented
+reseal command ran against a disposable OpenBao 2.7.3 server over TLS
+with Kubernetes and token recovery simulated. It resumed the simulated
+schedule after a verified seal, including when already sealed. An active
+or unsuspended schedule, rejected token or missing seal confirmation
+prevented the patch. No additional live operations were performed.
+All four provisioning and recovery pairs matched the public declarations.
+Local `CI_MOCK_SWAP=1 make ci` passed all eleven targets with 359 parent
+tests and 91 component tests.
 
 ### Existing provisioning and recovery
 
