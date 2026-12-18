@@ -90,30 +90,48 @@ class BackupKubernetes(SmokeCase[BackupSession]):
                 reader.namespace, f"secretstore.external-secrets.io/{reader.name}"
             )
 
-    def test_garage_tls_synced(self) -> None:
+    def garage_external_secret(self, name: str, store: str) -> object:
         item = self.ready_resource(
-            "garage", "externalsecret.external-secrets.io/garage-tls"
+            "garage", f"externalsecret.external-secrets.io/{name}"
         )
         spec = authority.field(item, "spec")
         self.assertEqual(
             authority.field(spec, "secretStoreRef"),
-            {"kind": "SecretStore", "name": "garage-tls"},
+            {"kind": "SecretStore", "name": store},
         )
+        self.assertEqual(authority.field(authority.field(spec, "target"), "name"), name)
+        self.assertTrue(
+            authority.field(authority.field(item, "status"), "refreshTime"),
+            f"{name} has never refreshed",
+        )
+        return spec
+
+    def test_garage_tls_synced(self) -> None:
+        spec = self.garage_external_secret("garage-tls", "garage-tls")
         extract = authority.field(self.single_entry(spec, "dataFrom"), "extract")
         self.assertIn(
             authority.field(extract, "key"),
             load_consumers(install.SCOPE)["garage-tls"].read,
         )
         target = authority.field(spec, "target")
-        self.assertEqual(authority.field(target, "name"), "garage-tls")
         self.assertEqual(
             authority.field(authority.field(target, "template"), "type"),
             "kubernetes.io/tls",
         )
-        self.assertTrue(
-            authority.field(authority.field(item, "status"), "refreshTime"),
-            "Garage TLS has never refreshed",
-        )
+
+    def check_garage_server_secret(self, entry: str, key: str) -> None:
+        spec = self.garage_external_secret(f"garage-{entry}", "garage-server")
+        mapping = self.single_entry(spec, "data")
+        self.assertEqual(authority.field(mapping, "secretKey"), key)
+        remote = authority.field(mapping, "remoteRef")
+        self.assertEqual(authority.field(remote, "key"), f"backup/garage/{entry}")
+        self.assertEqual(authority.field(remote, "property"), "value")
+
+    def test_garage_rpc_secret_synced(self) -> None:
+        self.check_garage_server_secret("rpc-secret", "rpcSecret")
+
+    def test_garage_admin_token_synced(self) -> None:
+        self.check_garage_server_secret("admin-token", "adminToken")
 
     def test_openbao_reader_token_grants(self) -> None:
         for reader in load_consumers(install.SCOPE).values():

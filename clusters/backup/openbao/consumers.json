@@ -9,6 +9,20 @@
           "declaredIn": "secrets/openbao/workload-kv/backup/garage/tls.yaml"
         }
       ]
+    },
+    {
+      "namespace": "garage",
+      "name": "garage-server",
+      "read": [
+        {
+          "path": "backup/garage/rpc-secret",
+          "declaredIn": "secrets/openbao/workload-kv/backup/garage/rpc-secret.yaml"
+        },
+        {
+          "path": "backup/garage/admin-token",
+          "declaredIn": "secrets/openbao/workload-kv/backup/garage/admin-token.yaml"
+        }
+      ]
     }
   ]
 }

@@ -43,6 +43,11 @@ or Transit. The separate Zot publisher, ESO reader and certificate publisher
 policies retain their own grants. Changes to the generated policies take
 effect when bootstrap runs. Offline validation does not check live grants.
 
+For the [Garage server secrets](03-backup.md#provision-garage-server-secrets),
+both operator policies gain metadata reads for `backup/garage/rpc-secret`
+and `backup/garage/admin-token`. Only the seed policy gains `create` on
+their data paths. Neither operator policy can read the generated values.
+
 ## Backup ESO reader access
 
 Use the reviewed [public issuer record](../../clusters/backup/openbao/jwt-issuer.json)
@@ -54,11 +59,15 @@ From the operator workstation at the repository root, run
 and the OpenBao bootstrap credential. Preview reads the live auth and ACL
 configuration. It makes no writes and covers only the Backup reader changes.
 
-The first rollout should enable the dedicated `backup-eso` JWT mount,
-configure the Backup issuer and RS256 keys, write the
-`backup-eso-garage-tls` policy and bind the `garage-tls` role. Review the
-subject, audience and exact data path. Investigate unexpected changes or
-deletions before continuing.
+On a new installation expect the dedicated `backup-eso` JWT mount,
+the Backup issuer and RS256 keys, and a policy and role for each reader.
+On the existing TLS installation expect only two additions, the
+`backup-eso-garage-server` policy and `garage-server` role. Verify the
+subject `system:serviceaccount:garage:garage-server-reader` and audience
+`backup-eso-garage-server`. The policy permits token self-lookup and
+reads of exactly the two Garage server data paths. The `garage-tls`
+role and policy should stay unchanged. Investigate unexpected changes
+or deletions before continuing.
 
 After review, run `make -C clusters/trust openbao-secrets-bootstrap`.
 This recomputes the plan, runs the existing KV and Trust workload bootstrap,
@@ -132,8 +141,8 @@ the check token can inspect its key.
 
 **After a rebuild or data loss, [restore OpenBao](../../runbooks/trust-openbao-restore.md)
 from its Raft backup before checking or seeding.** Removing all KV metadata
-makes a previously used path look new. If any missing password or verifier
-may have existed, establish its history first. Retain all Transit key
+makes a previously used path look new. If any missing entry may have
+existed, establish its history first. Retain all Transit key
 versions needed to unlock existing Talos disks.
 
 Once every missing generated or derived entry is approved for creation,
@@ -156,8 +165,9 @@ means seed skipped the certificate and Transit key. Only `check` inspects
 those entries. On a new installation they may remain `MISSING` until
 their dedicated workflows run.
 
-On 2026-12-18 both production operator policies matched the generated
-grants. All four entries reported `PRESENT`. A repeat seed reported
+On 2026-12-18, before adding the Garage server declarations, both
+production operator policies matched the generated grants. All four
+entries reported `PRESENT`. A repeat seed reported
 `0 created, 2 unchanged, 2 externally managed`. Both Zot entries remained
 at version 1 with unchanged creation times.
 

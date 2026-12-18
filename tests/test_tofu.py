@@ -114,6 +114,36 @@ class TofuTests(unittest.TestCase):
             self.assertNotIn("OpenBao declaration:", tls)
             self.assertIn("key: backup/garage/tls", tls)
             self.assertIn("# Read both halves", tls)
+            server = (work / "garage/templates/server-secrets.yaml").read_text()
+            self.assertNotIn("OpenBao declaration:", server)
+            resources = list(yaml.safe_load_all(server))
+            self.assertEqual(len(resources), 2)
+            for entry, key in (
+                ("rpc-secret", "rpcSecret"),
+                ("admin-token", "adminToken"),
+            ):
+                name = f"garage-{entry}"
+                (resource,) = [r for r in resources if r["metadata"]["name"] == name]
+                self.assertEqual(resource["kind"], "ExternalSecret")
+                spec = resource["spec"]
+                self.assertEqual(
+                    spec["secretStoreRef"],
+                    {"name": "garage-server", "kind": "SecretStore"},
+                )
+                self.assertEqual(spec["target"]["name"], name)
+                self.assertEqual(
+                    spec["data"],
+                    [
+                        {
+                            "secretKey": key,
+                            "remoteRef": {
+                                "key": f"backup/garage/{entry}",
+                                "property": "value",
+                            },
+                        }
+                    ],
+                )
+                self.assertNotIn("dataFrom", spec)
             self.assertTrue((work / "openbao-readers/Chart.yaml").is_file())
             self.assertTrue((work / "openbao-readers/templates/readers.yaml").is_file())
             self.assertEqual(
@@ -124,7 +154,12 @@ class TofuTests(unittest.TestCase):
                             "serviceAccount": "garage-tls-reader",
                             "mount": "backup-eso",
                             "audience": "backup-eso-garage-tls",
-                        }
+                        },
+                        "garage-server": {
+                            "serviceAccount": "garage-server-reader",
+                            "mount": "backup-eso",
+                            "audience": "backup-eso-garage-server",
+                        },
                     }
                 },
             )

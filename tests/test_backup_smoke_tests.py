@@ -102,6 +102,9 @@ def run_with(
     store_ready: str = "True",
     tls_source: str = "backup/garage/tls",
     tls_ready: str = "True",
+    rpc_source: str = "backup/garage/rpc-secret",
+    admin_ready: str = "True",
+    server_store: str = "garage-server",
     refresh_time: str = "2026-12-15T00:00:00Z",
     token_target: str = "garage-tls-reader",
     token_requester: str = "external-secrets",
@@ -121,9 +124,6 @@ def run_with(
     metallb = ("-n", "metallb-system")
     zfs = ("-n", "openebs-zfs")
     kube_responses: dict[tuple[str, ...], object] = {
-        ("-n", "garage", "secretstore.external-secrets.io/garage-tls"): {
-            "status": {"conditions": [{"type": "Ready", "status": store_ready}]}
-        },
         ("-n", "garage", "externalsecret.external-secrets.io/garage-tls"): {
             "spec": {
                 "dataFrom": [{"extract": {"key": tls_source}}],
@@ -137,33 +137,6 @@ def run_with(
                 "conditions": [{"type": "Ready", "status": tls_ready}],
                 "refreshTime": refresh_time,
             },
-        },
-        ("-n", "garage", "serviceaccount/garage-tls-reader"): {
-            "automountServiceAccountToken": False
-        },
-        ("-n", "garage", "role/garage-tls-reader"): {
-            "rules": [
-                {
-                    "apiGroups": [""],
-                    "resources": ["serviceaccounts/token"],
-                    "resourceNames": [token_target],
-                    "verbs": ["create"],
-                }
-            ]
-        },
-        ("-n", "garage", "rolebinding/garage-tls-reader"): {
-            "roleRef": {
-                "apiGroup": "rbac.authorization.k8s.io",
-                "kind": "Role",
-                "name": "garage-tls-reader",
-            },
-            "subjects": [
-                {
-                    "kind": "ServiceAccount",
-                    "namespace": "external-secrets",
-                    "name": token_requester,
-                }
-            ],
         },
         (*eso, "deployment/external-secrets"): available,
         (*eso, "deployment/external-secrets-cert-controller"): available,
@@ -217,6 +190,62 @@ def run_with(
         (*zfs, "deployment/zfs-localpv-controller"): available,
     }
 
+    garage = ("-n", "garage")
+    for store in ("garage-tls", "garage-server"):
+        account = f"{store}-reader"
+        kube_responses[*garage, f"secretstore.external-secrets.io/{store}"] = {
+            "status": {"conditions": [{"type": "Ready", "status": store_ready}]}
+        }
+        kube_responses[*garage, f"serviceaccount/{account}"] = {
+            "automountServiceAccountToken": False
+        }
+        kube_responses[*garage, f"role/{account}"] = {
+            "rules": [
+                {
+                    "apiGroups": [""],
+                    "resources": ["serviceaccounts/token"],
+                    "resourceNames": [
+                        token_target if store == "garage-tls" else account
+                    ],
+                    "verbs": ["create"],
+                }
+            ]
+        }
+        kube_responses[*garage, f"rolebinding/{account}"] = {
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": account,
+            },
+            "subjects": [
+                {
+                    "kind": "ServiceAccount",
+                    "namespace": "external-secrets",
+                    "name": token_requester,
+                }
+            ],
+        }
+    for name, field, path, synced in (
+        ("garage-rpc-secret", "rpcSecret", rpc_source, "True"),
+        ("garage-admin-token", "adminToken", "backup/garage/admin-token", admin_ready),
+    ):
+        kube_responses[*garage, f"externalsecret.external-secrets.io/{name}"] = {
+            "spec": {
+                "secretStoreRef": {"kind": "SecretStore", "name": server_store},
+                "target": {"name": name},
+                "data": [
+                    {
+                        "secretKey": field,
+                        "remoteRef": {"key": path, "property": "value"},
+                    }
+                ],
+            },
+            "status": {
+                "conditions": [{"type": "Ready", "status": synced}],
+                "refreshTime": refresh_time,
+            },
+        }
+
     def kubectl(command: list[str], **_kwargs: object) -> bytes:
         args = tuple(command[command.index("get") + 1 : -2])
         return json.dumps(kube_responses[args]).encode()
@@ -257,8 +286,8 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 16)
-        self.assertEqual(output.count("PASS"), 16)
+        self.assertEqual(result.testsRun, 18)
+        self.assertEqual(output.count("PASS"), 18)
 
     def test_garage_requires_ready_store_and_successful_refresh(self) -> None:
         for (result, output), message in (
@@ -271,7 +300,16 @@ class BackupSmokeTests(unittest.TestCase):
                 run_with(responses(), tls_ready="False"),
                 "garage/externalsecret.external-secrets.io/garage-tls is not Ready",
             ),
-            (run_with(responses(), refresh_time=""), "Garage TLS has never refreshed"),
+            (run_with(responses(), refresh_time=""), "garage-tls has never refreshed"),
+            (
+                run_with(responses(), rpc_source="backup/garage/admin-token"),
+                "backup/garage/rpc-secret",
+            ),
+            (run_with(responses(), server_store="garage-tls"), "garage-server"),
+            (
+                run_with(responses(), admin_ready="False"),
+                "garage-admin-token is not Ready",
+            ),
         ):
             self.assertFalse(result.wasSuccessful())
             self.assertIn(message, output)

@@ -678,17 +678,19 @@ investigate unexpected changes before updating Trust.
 ### Review the Garage TLS reader
 
 The [consumer inventory](../../clusters/backup/openbao/consumers.json)
-declares one reader in the `garage` namespace. Its service account is
+declares two readers in the `garage` namespace. The TLS service account is
 `garage-tls-reader`, and its only KV grant is read access to
 `backup/garage/tls` on `workload-kv`. The [inventory conventions](../layout.md#openbao-consumer-inventory)
 keep this grant independent of Trust's certificate publisher.
 
 Editing the inventory alone does not grant or revoke access. Follow the
 [Trust reader preview and bootstrap procedure](trust-workload-secrets.md#backup-eso-reader-access)
-before deploying ESO on Backup. Trust applied all four operations and
-verified the issuer, role and policy. A repeat preview reported zero
-operations. The subsequent [Garage TLS sync](#configure-the-garage-reader-identity)
-verified delivery through this reader.
+before deploying ESO on Backup. During the original TLS rollout, Trust
+applied all four operations and verified the issuer, role and policy.
+A repeat preview reported zero operations.
+The subsequent [Garage TLS sync](#configure-the-garage-reader-identity)
+verified delivery through this reader. The [server reader](#provision-garage-server-secrets)
+has separate grants and still awaits rollout.
 
 ## Install and verify Backup ESO
 
@@ -758,14 +760,63 @@ The operator validated the root on the workstation, enrolled the workload
 key and verified independent YubiKey recovery. The wrapped record is
 included in the private submodule pin at `27077dc`.
 
+### Provision Garage server secrets
+
+The [Garage v2.4.1 configuration](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/doc/book/reference-manual/configuration.md#rpc_secret)
+requires a 32-byte RPC key encoded as hex. The [static administration token](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/doc/book/reference-manual/configuration.md#admin_token)
+has full administrative scope and no expiry. Keep both internal. Issue
+separate, bucket-scoped S3 credentials when testing the deployed service.
+
+| OpenBao declaration under `workload-kv/backup/garage/` | Generator | Backup Secret | Key |
+| --- | --- | --- | --- |
+| [rpc-secret](../../secrets/openbao/workload-kv/backup/garage/rpc-secret.yaml) | 32 random bytes, hex | `garage-rpc-secret` | `rpcSecret` |
+| [admin-token](../../secrets/openbao/workload-kv/backup/garage/admin-token.yaml) | 32 random bytes, base64url | `garage-admin-token` | `adminToken` |
+
+Once seeded, both values live in OpenBao and use Raft snapshot recovery.
+After data loss, [restore OpenBao](../../runbooks/trust-openbao-restore.md) before
+seeding. Never regenerate a missing credential that was already in use.
+
+From the workstation at the repository root, review the declarations
+and [Trust operator policies](trust-workload-secrets.md#inventory-policies).
+
+```zsh
+make -C secrets validate &&
+  make -C secrets list VERBOSE=1 &&
+  make -C clusters/trust openbao-eso-preview
+```
+
+The preview covers only Backup reader changes. On the existing installation
+expect the [two server grants](trust-workload-secrets.md#backup-eso-reader-access).
+After review, reconcile Trust and confirm that a second preview is empty.
+
+```zsh
+make -C clusters/trust openbao-secrets-bootstrap &&
+  make -C clusters/trust openbao-eso-preview
+```
+
+Run `make -C secrets check` separately. On the first server rollout expect
+it to exit nonzero with only the two new entries `MISSING` and four
+`PRESENT`. Review every missing path because [seeding](trust-workload-secrets.md#check-and-seed)
+covers the entire inventory. If both entries are already present, skip creation.
+
+```zsh
+make -C secrets seed &&
+  make -C secrets check &&
+  make -C secrets seed
+```
+
+Expect two creations, two unchanged Zot entries and two externally managed
+entries. Confirm six `PRESENT` results and a repeat seed with zero creations,
+four unchanged and two externally managed. Rotation is a separate operation.
+
 ### Configure the Garage reader identity
 
 The workload root declares the `garage` namespace and an
 [OpenBao reader release](../../clusters/backup/tofu-workload/openbao-readers.tf).
 The [consumer inventory](../../clusters/backup/openbao/consumers.json)
-supplies the reader identity. The chart disables automatic token mounting
-on `garage-tls-reader`. Its namespaced Role grants `create` on
-`serviceaccounts/token` for that account alone. The RoleBinding names
+supplies both reader identities. The chart disables automatic token mounting
+on `garage-tls-reader` and `garage-server-reader`. Each namespaced Role grants
+`create` on `serviceaccounts/token` for its account alone. Each RoleBinding names
 only the `external-secrets` controller account in `external-secrets`.
 See [Kubernetes RBAC for subresources](https://kubernetes.io/docs/reference/access-authn-authz/rbac/#referring-to-resources).
 
@@ -773,24 +824,32 @@ The shared chart creates a namespaced `garage-tls` SecretStore. ESO requests
 a token for `garage-tls-reader` with audience `backup-eso-garage-tls` and
 logs in to Trust's `backup-eso` JWT mount with role `garage-tls`.
 
-The [Garage chart](../../clusters/backup/helm/charts/garage/templates/tls.yaml)
-currently defines only an ExternalSecret. Every five minutes ESO reads
+The [TLS ExternalSecret](../../clusters/backup/helm/charts/garage/templates/tls.yaml)
+uses this store. Every five minutes ESO reads
 `backup/garage/tls` from `workload-kv` in one request so both fields come
 from the same revision. It copies only `tls.crt` and `tls.key` into the
 `garage-tls` Secret of type `kubernetes.io/tls`. ESO owns this Secret.
 Deleting the ExternalSecret also removes the local Secret.
 
-Review the combined workload plan from the homelab root.
+The [server ExternalSecrets](../../clusters/backup/helm/charts/garage/templates/server-secrets.yaml)
+use the `garage-server` SecretStore and JWT role with service account
+`garage-server-reader`. Each maps only the `value` property of its own KV
+entry into a separate Secret every five minutes. OpenTofu and Helm receive
+only the public references.
+
+After provisioning the server secrets, review the combined workload plan
+from the homelab root.
 
 ```zsh
 git -C ../homelab-opentofu-state pull --ff-only &&
   make -C clusters/backup tofu-workload-plan
 ```
 
-For the first deployment expect three additions, the `garage` namespace
-and the `openbao-readers` and `garage` Helm releases. Check the reader
-name, service account, mount and audience. No Garage server or Ingress
-is included yet.
+For the existing TLS deployment expect in-place changes to the
+`openbao-readers` and `garage` Helm releases with no additions or destroys.
+A fresh deployment creates both releases and the `garage` namespace.
+Check each reader's name, service account, mount and audience.
+No Garage server or Ingress is included yet.
 
 After reviewing the plan, run the following from the homelab root.
 
@@ -799,14 +858,18 @@ make -C clusters/backup tofu-workload-apply &&
   make -C clusters/backup smoke-test
 ```
 
-Allow ESO time to reconcile. The checks inspect the account and RBAC,
-require both the SecretStore and ExternalSecret to report Ready and
-check the target name, type and refresh timestamp. They never fetch
-the TLS Secret. Compare the public certificate fingerprint with Trust
-and check reader permissions separately. Publish verified state with
-`make -C clusters/backup tofu-workload-state-publish`.
+Allow ESO time to reconcile. Rerun the smoke test if sync is still pending.
+The checks inspect both accounts and their RBAC, require both SecretStores
+and all three ExternalSecrets to report Ready and verify the source and
+target mappings and refresh timestamps. They never fetch the Secrets.
+Compare the public certificate fingerprint with Trust and check reader
+permissions separately. After reviewing the encrypted state, publish it.
 
-The initial apply created all three resources. All 15 Backup smoke checks
+```zsh
+make -C clusters/backup tofu-workload-state-publish MESSAGE='Record Garage server secret delivery on Backup'
+```
+
+The original TLS apply created all three resources. All 15 Backup smoke checks
 passed. Inspect synchronization with the [shared kubectl target](../layout.md#tool-versions-and-command-scopes)
 without reading the Secret contents.
 

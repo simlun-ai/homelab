@@ -37,6 +37,14 @@ class TrustOpenBaoTests(unittest.TestCase):
             check,
         )
         self.assertNotIn("workload-kv/data/", check)
+        for entry in ("rpc-secret", "admin-token"):
+            metadata = f'path "workload-kv/metadata/backup/garage/{entry}" {{ capabilities = ["read"] }}'
+            self.assertIn(metadata, check)
+            self.assertIn(metadata, seed)
+            self.assertIn(
+                f'path "workload-kv/data/backup/garage/{entry}" {{ capabilities = ["create"] }}',
+                seed,
+            )
         self.assertNotIn("backup/garage/tls", seed)
         self.assertNotIn("transit/", seed)
         self.assertIn(

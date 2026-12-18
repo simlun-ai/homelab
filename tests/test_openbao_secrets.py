@@ -269,6 +269,32 @@ class OpenBaoSecretTests(unittest.TestCase):
         self.assertNotIn(value, text)
         self.assertIn("1 unchanged", self.action("seed"))
 
+    def test_garage_rollout_seeds_only_the_two_new_entries_once(self) -> None:
+        declared = load_inventory().openbao
+        rpc, admin = "backup/garage/rpc-secret", "backup/garage/admin-token"
+        for key in (rpc, admin):
+            path = f"workload-kv/{key}"
+            self.inventory.openbao[path] = declared[path]
+        for key in (PASSWORD, VERIFIER, TLS):
+            self.bao.put(key, value="sensitive-fixture")
+        missing = self.action("check", success=False)
+        for key in (rpc, admin):
+            self.assertIn(f"MISSING    workload-kv/{key}", missing)
+        text = self.action("seed")
+        self.assertIn("2 created, 2 unchanged, 2 externally managed", text)
+        self.assertRegex(self.bao.values[rpc]["value"], r"^[0-9a-f]{64}$")
+        self.assertRegex(self.bao.values[admin]["value"], r"^[A-Za-z0-9_-]{43}$")
+        for key in (rpc, admin):
+            self.assertNotIn(self.bao.values[key]["value"], text)
+        self.assertEqual(self.action("check").count("PRESENT"), 6)
+        before = deepcopy((self.bao.values, self.bao.versions))
+        with patch.object(kv, "candidate") as generate:
+            self.assertIn(
+                "0 created, 4 unchanged, 2 externally managed", self.action("seed")
+            )
+        generate.assert_not_called()
+        self.assertEqual((self.bao.values, self.bao.versions), before)
+
     def test_interrupted_seed_resumes_from_stored_password(self) -> None:
         self.bao.errors[kv.data_path(VERIFIER)] = TimeoutError("sensitive-fixture")
         with patch.object(
