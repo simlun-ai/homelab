@@ -96,10 +96,18 @@ Plaintext secret-bearing kubeconfigs, talosconfigs, machine secrets, **complete 
 The shared [OpenTofu runner](../scripts/tofu.py) stages each
 [root's inputs](../scripts/tofu_roots.py) in memory and uses the
 [scoped key helper](../scripts/tofu_key.py) for state and plan encryption.
-Trust and Backup share [chart pins for LocalPV, MetalLB and External Secrets Operator](../clusters/common/helm/pins/).
+The [shared chart pins](../clusters/common/helm/pins/) cover LocalPV,
+MetalLB, External Secrets Operator and Headlamp.
 Trust manages ESO and its CRDs alongside OpenBao in its workload root.
 All other clusters use their infrastructure root for ESO and its CRDs.
 Each cluster owns its Helm values and local charts.
+
+For Headlamp, put `  - ${headlamp_viewer}` on its own line in the cluster's
+`extraManifests` list, as in [Trust's values](../clusters/trust/helm/values/workloads/headlamp.yaml).
+The OpenTofu runner inserts the [viewer account and permissions](../clusters/common/helm/values/headlamp-viewer.yaml)
+there and prefixes the RBAC resource names with the cluster name. This keeps
+the viewer and cluster-specific resources in one list. The chart receives
+the staged values file.
 
 Trust uses `clusters/trust/tofu/` for LocalPV, StorageClasses, cert-manager,
 the shared ACME issuers, MetalLB, and Metrics Server. Its encrypted state is held in the separate single-writer checkout `../homelab-opentofu-state`.
@@ -358,6 +366,13 @@ passes kubectl a sealed in-memory kubeconfig. It reuses the active session
 for the same cluster or recovers the identity with the YubiKey outside a session. Use `-s` for pipelines so Make omits its directory banners.
 Tool checks and credential prompts go to stderr. Quote arguments as for a
 shell command and keep secrets out of `KUBECTL_ARGS`.
+
+The [Headlamp login target](../clusters/common/headlamp.mk) uses the same
+client selection. It requests a one-hour token for `headlamp-viewer` in the
+`headlamp` namespace and streams it only to a pipe or socket. Follow the
+[Trust login procedure](installation/trust-headlamp.md#deploy-and-verify).
+Backup includes the target for its planned deployment. It needs the viewer
+account before it can issue a token.
 
 Make verifies pins, uses absolute executable paths, and prepends the scope's `bin/` to subprocess `PATH`. Missing/mismatched tools fail or trigger pinned installation; never fall back to global tools. Document/check bootstrap Make and helper-runtime prerequisites.
 

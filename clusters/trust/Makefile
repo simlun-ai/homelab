@@ -127,6 +127,7 @@ iso-write:
 	  --arch arm64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/trust-cp1-early-network.schematic.yaml"
 
 include $(SCOPE)/../common/kubectl.mk
+include $(SCOPE)/../common/headlamp.mk
 include $(SCOPE)/../common/admin-session.mk
 include $(SCOPE)/../common/zfs.mk
 
@@ -144,11 +145,6 @@ bootstrap reboot shutdown config-preview config-apply: check-rendered
 openbao-status openbao-initialize openbao-unseal openbao-restart: check-tools
 	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_openbao.py" \
 	  $(patsubst openbao-%,%,$@) --ram-root "$(RAM_ROOT)"
-
-.PHONY: headlamp-login-token
-headlamp-login-token:
-	@$(MAKE) --no-print-directory check-tools >&2
-	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_headlamp.py" --ram-root "$(RAM_ROOT)"
 
 export R2_REPOSITORY KMS_CLUSTER OPENBAO_RESTORE_SNAPSHOT
 .PHONY: openbao-kms-create openbao-kms-auth openbao-kms-recovery-enroll

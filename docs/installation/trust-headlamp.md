@@ -23,8 +23,12 @@ Headlamp sign-in form.
 make -s --no-print-directory -C clusters/trust headlamp-login-token | pbcopy
 ```
 
-Touch the YubiKey when prompted. The command requests a one-hour Kubernetes
-token for `headlamp-viewer`, which uses the built-in `view` role and has
+The [shared login helper](../../scripts/headlamp.py) reuses a Trust admin
+session or prompts for a YubiKey touch outside a session. Exit any other
+cluster's session first. Keep the token out of terminal output and logs.
+The command requests a one-hour Kubernetes token for
+[`headlamp-viewer`](../../clusters/common/helm/values/headlamp-viewer.yaml),
+which uses the built-in `view` role and has
 read-only access to node objects. Check that
 the UI can list nodes and workloads and that the viewer cannot read Secrets
 or change workloads. The Headlamp pod uses a separate service account.

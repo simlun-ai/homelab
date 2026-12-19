@@ -6,6 +6,7 @@ import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from textwrap import indent
 
 import yaml
 
@@ -17,8 +18,9 @@ from homelab.secret_references import DECLARATION_COMMENT
 from homelab.talos import bootstrap
 from tofu_key import ROOT, StateScope
 
-SHARED_PINS = ROOT / "clusters/common/helm/pins"
-SHARED_CHARTS = ("zfs-localpv", "metallb", "external-secrets")
+SHARED_HELM = ROOT / "clusters/common/helm"
+SHARED_PINS = SHARED_HELM / "pins"
+SHARED_CHARTS = ("zfs-localpv", "metallb", "external-secrets", "headlamp")
 
 
 def check_cert_manager_record() -> None:
@@ -75,6 +77,18 @@ def _copy_helm_input(source: str | Path, destination: str | Path) -> None:
             Path(destination).write_bytes(content.encode())
             return
     shutil.copy2(source, destination)
+
+
+def stage_headlamp_viewer(scope: StateScope, path: Path) -> None:
+    # Helm replaces lists across values files. Splice the viewer into the same
+    # extraManifests list, preserving the exact values text tracked by OpenTofu.
+    values = path.read_text()
+    marker = "  - ${headlamp_viewer}\n"
+    if values.count(marker) != 1:
+        raise ValueError(f"{scope}: expected one Headlamp viewer entry")
+    viewer = (SHARED_HELM / "values/headlamp-viewer.yaml").read_text()
+    manifests = indent(viewer.replace("${cluster}", scope.cluster), "  ")
+    path.write_text(values.replace(marker, manifests))
 
 
 def stage_openbao_readers(cluster: Path, _config: Path, work: Path) -> None:
@@ -138,7 +152,10 @@ def stage_inputs(scope: StateScope, work: Path) -> None:
     for chart in profile.charts:
         pins = SHARED_PINS if chart in SHARED_CHARTS else config
         shutil.copyfile(pins / f"{chart}.json", work / f"{chart}.json")
-        _copy_helm_input(values / f"{chart}.yaml", work / f"{chart}-values.yaml")
+        destination = work / f"{chart}-values.yaml"
+        _copy_helm_input(values / f"{chart}.yaml", destination)
+        if chart == "headlamp":
+            stage_headlamp_viewer(scope, destination)
     for chart in profile.local_charts:
         shutil.copytree(
             cluster / "helm/charts" / chart,

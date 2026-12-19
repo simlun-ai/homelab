@@ -1,30 +1,31 @@
-"""Issue a short-lived Headlamp viewer token using the Trust Talos identity."""
+"""Issue a short-lived Headlamp viewer token for the selected cluster."""
 
 import argparse
+import subprocess
 import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cluster_clients
-import trust_clients  # noqa: E402
-from homelab.talos import config
+from homelab.talos import bootstrap, config
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scope", required=True, choices=cluster_clients.PROFILES)
     parser.add_argument("--ram-root", type=Path, default=Path("/dev/shm"))
     args = parser.parse_args()
-    secrets = trust_clients.secrets
-
     try:
-        secrets.require_pipe()
-        secrets.harden()
-        kubectl = secrets.executable(trust_clients.SCOPE / "bin/kubectl", "kubectl")
+        bootstrap.require_pipe()
+        bootstrap.harden()
+        kubectl = bootstrap.executable(
+            cluster_clients.CLUSTERS / args.scope / "bin/kubectl", "kubectl"
+        )
         with redirect_stdout(sys.stderr):
-            kubeconfig = cluster_clients.get_kubeconfig("trust", args.ram_root)
+            kubeconfig = cluster_clients.get_kubeconfig(args.scope, args.ram_root)
         with config.memory_file(kubeconfig) as fd:
-            token = secrets.capture_bundle(
+            token = bootstrap.capture_bundle(
                 [
                     kubectl,
                     "--kubeconfig",
@@ -41,7 +42,13 @@ def main() -> int:
             )
         sys.stdout.buffer.write(token)
         sys.stdout.buffer.flush()
-    except (OSError, RuntimeError, ValueError, KeyboardInterrupt):
+    except (
+        OSError,
+        RuntimeError,
+        ValueError,
+        subprocess.SubprocessError,
+        KeyboardInterrupt,
+    ):
         print(
             "Headlamp login token issuance stopped. Use a pipe to your clipboard.",
             file=sys.stderr,

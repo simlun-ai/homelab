@@ -5,7 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Review Trust's Headlamp deployment and propose a plan for Backup.
+Verify that the shared Headlamp tooling leaves the Trust workload plan
+empty and that the one-hour viewer login still works on Trust. Backup has
+the login command but no Headlamp deployment yet.
 Keep the first Garage certificate renewal and verification from actual
 backup clients open.
 
@@ -116,9 +118,27 @@ Update this checklist as results and operator decisions change the work.
 - [x] Verify signed single-part and multipart transfers over HTTPS with a disposable bucket and scoped key. Check SHA-256, clean up and publish the encrypted workload state.
 - [ ] At the first renewal, verify the replacement reaches OpenBao, Backup's TLS Secret and the live Traefik endpoint.
 
+### Deploy Headlamp on Backup
+
+- [x] Share the chart and image pin, viewer permissions and pipe-only login command. Verify Trust's staged values and rendered resources offline.
+- [ ] Check the Trust workload plan for zero changes and sign in to [Trust Headlamp](../../docs/installation/trust-headlamp.md) with a fresh viewer token.
+- [ ] Point the local UniFi record for `headlamp-backup.k8s-aux.simlun.se` at the shared Traefik address `10.10.0.210` and verify DNS from the operator workstation.
+- [ ] Declare `workload-kv/backup/headlamp/tls` in the OpenBao inventory with the Trust certificate publisher and a dedicated Backup reader. Validate both directions of the consumer links.
+- [ ] Review the Trust workload plan and reader preview. Reconcile OpenBao access, deploy the publisher, check certificate publication and publish encrypted Trust workload state.
+- [ ] Configure the Backup workload root with the Headlamp namespace, reader and pinned upstream release. Sync the TLS Secret through ESO and terminate HTTPS at Traefik, forwarding HTTP to the internal ClusterIP Service.
+- [ ] Test the rendered resources and extend read-only smoke coverage for TLS delivery, routing, readiness, viewer permissions and the HTTPS page. Review the Backup plan before applying.
+- [ ] Verify the served certificate and browser login. Check that the viewer can list nodes and workloads and cannot read Secrets or modify workloads. Recheck Garage, confirm a clean workload plan and publish encrypted Backup workload state.
+- [ ] Document deployment, recovery and first renewal checks. Consider Metrics Server separately because Trust's configuration uses local cert-manager.
+
+On 2026-12-19, the shared v0.45.0 image index included both linux/arm64
+and linux/amd64. Compared with `5367a02`, the Trust chart pin and staged
+values were byte-identical. Helm v4.3.3 rendered the same ten resources
+from the checksum-verified chart with the Trust context and pinned image.
+The existing Trust HTTPS smoke check still covers the endpoint. Token
+issuance and interactive sign-in remain separate operator checks.
+
 ### Operations and handoff
 
-- [ ] Deploy Headlamp on Backup and verify access.
 - [ ] Extend Backup smoke tests for the services deployed during this task. Record the deployment, verification, and recovery steps in the runbook.
 - [ ] Verify DNS and TCP connectivity from each actual backup client as it comes online. Hand off client configuration, retention and restores with real workload data to the [backup coverage worklog](../todo/plan-other-backup-coverage.md).
 
