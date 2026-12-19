@@ -41,9 +41,10 @@ The real install config and physical disk/network checks are separate steps.
 
 Source fragments live in `talos/patches/`: cluster-wide documents, optional
 control-plane documents, and `nodes/trust-cp1/`. Each file owns **one distinct
-native Talos configuration document** (`apiVersion`, `kind`, optional `name`).
-We do not maintain a second node inventory schema or implement Talos patch
-merging ourselves.
+native Talos configuration document**. Most use `apiVersion`, `kind` and an
+optional `name`. The [admin kubeconfig patch](talos/patches/cluster/admin-kubeconfig.yaml)
+uses the single `version: v1alpha1` base document for cluster settings.
+Talos merges these documents during generation.
 
 ```sh
 make -C clusters/trust render
@@ -55,24 +56,24 @@ edits. CI byte-compares the regenerated output and rejects duplicate document
 identities and common secret-bearing fields. This is a defense-in-depth guard,
 not a substitute for reviewing content before committing it.
 
-The public render omits Talos-generated defaults, PKI, secrets,
-installation disks, early boot configuration and the private KMS key.
-`install-config-validate` combines the public patches with the OS mirror
-and the existing Trust identity in memory. Keep the resulting configuration
-off workstation disk.
+The public render includes the OS mirror and install disk selectors.
+Talos-generated defaults, PKI, secrets, early boot arguments and the private
+KMS key stay outside the bundle. `install-config-validate` combines the bundle
+with the pinned installer image and existing Trust identity in memory.
+Keep the resulting configuration off workstation disk.
 
 ## Talos bootstrap identity
 
 This repository already has a wrapped Trust identity. Recover it for
 ordinary installs, repairs and administration. If deliberately enrolling
-a new identity, install the scoped clients and the HSM environment, and
+a new identity, install the scoped clients and [workstation Python](../../README.md#workstation-python), then
 initialize the private wrapped-record submodule first. From the checkout
-root, with the HSM environment activated or `HSM_VENV` set, run:
+root, run the following command.
 
 ```sh
-hsm="${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}"
-"$hsm/bin/python" -I -B scripts/trust_talos_secrets.py init \
-  --talosctl "$PWD/clusters/trust/bin/talosctl" --wrap "$hsm/bin/homelab-wrap"
+venv="${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}"
+"$venv/bin/python" -I -B scripts/trust_talos_secrets.py init \
+  --talosctl "$PWD/clusters/trust/bin/talosctl" --wrap "$venv/bin/homelab-wrap"
 ```
 
 The helper creates `secrets/wrapped/trust-talos-bootstrap.json` exclusively.
@@ -88,12 +89,12 @@ make -C clusters/trust admin-inspect
 ```
 
 The helper recovers the existing Talos authority and locally inspects a
-fresh 24-hour client. The `trust` context uses the single IPv4 address in
+fresh eight-hour client. The `trust` context uses the single IPv4 address in
 the committed node LinkConfig as both endpoint and target node. Output
 contains only the context, endpoint, node, roles, and certificate dates.
-The signed client stays in protected memory. Use `trust-kubectl` for
-authenticated Kubernetes operations and `scheduling-preview` to inspect
-the Trust workload scheduling patch.
+The signed client stays in protected memory. Use `kubectl` for
+authenticated Kubernetes operations. Use `config-preview` and `config-apply`
+to [reconcile the running Talos configuration](../../docs/installation/02-trust.md#reconcile-the-running-talos-configuration).
 
 ## Install and recover Trust
 

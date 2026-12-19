@@ -32,6 +32,36 @@ git submodule update --init --recursive -- tools/homelab-hsm
 Installation and tests do not require the private records checkout. Operators initialize
 `secrets/wrapped` separately; see [checkout and record updates](docs/security/encrypted-record-storage.md#checkout-and-updates).
 
+## Workstation Python
+
+Use Python 3.13 or 3.14 on Linux. Run these commands from the repository root
+after initializing the public submodule. Installation requires network access.
+
+```sh
+make python-tools
+make python-check
+```
+
+Use `make python` for an interactive interpreter or a script on standard input.
+For example, check the installed SDK without contacting a service.
+
+```sh
+make python <<'PY'
+import boto3
+print(boto3.__version__)
+PY
+```
+
+Make selects the [shared environment](docs/layout.md#workstation-python)
+for administration, including inside cluster admin sessions. No shell
+activation is needed. Rerun `make python-tools` after changing the
+[requirements](requirements.txt) or the pinned HSM submodule. When upgrading,
+start a fresh admin session after setup. The old virtualenv is left untouched.
+
+The optional [Trust KMS probes and rehearsals](support/hsm/README.md#trust-kms-loopback-rehearsal)
+have a separate setup. Run `make -C support/hsm kms-rehearsal-tools` once
+before using them, even if the old environment included gRPC.
+
 ## Checks
 
 Run `make ci` with Docker Buildx/BuildKit to run Ruff, Pyright, ansible-lint, helper tests, Ansible validation,

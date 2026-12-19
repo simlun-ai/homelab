@@ -1,0 +1,30 @@
+global:
+  checkNewVersion: false
+
+api:
+  dashboard: false
+
+ingressClass:
+  enabled: true
+  name: traefik
+  isDefaultClass: false
+
+providers:
+  kubernetesCRD:
+    enabled: false
+  kubernetesIngress:
+    ingressClass: traefik
+    publishedService:
+      enabled: true
+
+ports:
+  web:
+    expose:
+      default: false
+
+service:
+  annotations:
+    metallb.io/loadBalancerIPs: "10.10.0.210"
+  spec:
+    type: LoadBalancer
+    allocateLoadBalancerNodePorts: false

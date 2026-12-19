@@ -6,9 +6,11 @@ import os
 import subprocess
 from collections.abc import Generator
 from contextlib import contextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
-from . import bootstrap
+from cryptography import x509
+
+from . import authority, bootstrap
 
 INSTALL_DISK = "/dev/REHEARSAL-DO-NOT-INSTALL"
 # Linux UAPI values; some Python builds omit the symbolic fcntl constants.
@@ -36,6 +38,14 @@ def memory_file(content: bytes) -> Generator[int]:
         yield fd
     finally:
         os.close(fd)
+
+
+def kubernetes_client(command: list[str], fd: int) -> bytes:
+    return bootstrap.capture_bundle(
+        [*command, "kubeconfig", "-", "--merge=false"],
+        timeout=30,
+        pass_fds=(fd,),
+    )
 
 
 def generate_machine_config(
@@ -118,6 +128,27 @@ def apply_install(talosctl: str, config: bytes, *, node: str) -> None:
         )
 
 
+def reconcile_machine(
+    command: list[str], fd: int, machine: bytes, *, preview: bool
+) -> None:
+    with memory_file(machine) as config_fd:
+        subprocess.run(
+            [
+                *command,
+                "apply-config",
+                "--mode=no-reboot",
+                "--file",
+                f"/proc/self/fd/{config_fd}",
+                *(["--dry-run"] if preview else []),
+            ],
+            pass_fds=(fd, config_fd),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=60,
+        )
+
+
 def validate_client(
     talosctl: str, config: bytes, expected_context: str
 ) -> dict[str, object]:
@@ -138,9 +169,12 @@ def validate_client(
     info: dict[str, object] = json.loads(result)
     if info.get("context") != expected_context or info.get("roles") != ["os:admin"]:
         raise ValueError("Unexpected generated client identity or roles")
-    expiry = info.get("certNotAfter")
-    if not isinstance(expiry, str):
-        raise ValueError("Missing client certificate expiry")
-    if date.fromisoformat(expiry) <= datetime.now(UTC).date():
-        raise ValueError("Generated client certificate is expired")
+    # talosctl reports only the date. An eight-hour client can expire today.
+    contexts = authority.field(authority.load(config), "contexts")
+    context = authority.field(contexts, expected_context)
+    pem = authority.decode(authority.field(context, "crt"))
+    certificate = x509.load_pem_x509_certificate(pem)
+    now = datetime.now(UTC)
+    if not certificate.not_valid_before_utc <= now < certificate.not_valid_after_utc:
+        raise ValueError("Generated client certificate is outside its validity period")
     return info

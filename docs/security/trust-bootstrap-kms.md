@@ -267,11 +267,11 @@ state machine. Existing homelab-hsm wrapping remains responsible for stored node
 keys; its library is exercised with a public fake responder in an integration
 test. No shared wrapping format or HSM submodule pin changes.
 
-Run the offline helper tests (including the KMS cases) after normal installation:
+Install the workstation packages online and run the helper tests offline.
 
 ```sh
-make -C support/hsm tools
-make -C support/hsm test
+make python-tools
+make python-test
 ```
 
 The existing `helpers` CI target discovers these tests automatically, alongside
@@ -280,7 +280,7 @@ independent payloads, explicit generation admission, atomic activation, lost
 acknowledgment/status lookup, expiry/lock/restart and late-result races use only
 public disposable keys and controlled clocks. There are no real-hour sleeps.
 
-The operator also verified `make -C support/hsm test` on `simlun-x1` on
+The operator also verified the previous helper test target on `simlun-x1` on
 2026-11-08; the complete target passed, including the final 74-test HSM suite.
 See the [workstation verification record](../experiments/trust/bootstrap-notes.md#kms-software-core).
 This is software-test evidence; the integration limits below still apply.

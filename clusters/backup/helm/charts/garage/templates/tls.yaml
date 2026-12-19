@@ -1,0 +1,25 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: garage-tls
+spec:
+  refreshInterval: 5m
+  secretStoreRef:
+    name: garage-tls
+    kind: SecretStore
+  target:
+    name: garage-tls
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      type: kubernetes.io/tls
+      engineVersion: v2
+      mergePolicy: Replace
+      data:
+        tls.crt: '{{ `{{ index . "tls.crt" }}` }}'
+        tls.key: '{{ `{{ index . "tls.key" }}` }}'
+  # Read both halves of a renewal from the same KV revision.
+  dataFrom:
+    - extract:
+        # OpenBao declaration: secrets/openbao/workload-kv/backup/garage/tls.yaml
+        key: backup/garage/tls

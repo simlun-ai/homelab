@@ -35,18 +35,19 @@ pool and Layer 2 advertisement. This uses the existing Trust admin flow.
 
 ```sh
 make -C clusters/trust check-tools &&
-  "${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B - <<'PYTHON'
+  make python <<'PYTHON'
 import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path("scripts").resolve()))
-import trust_tofu as trust
+import cluster_clients
+from homelab.talos import bootstrap, config
 
-trust.recovery.secrets.harden()
-kubeconfig = trust.get_kubeconfig(Path("/dev/shm"))
-kubectl = str(trust.SCOPE / "bin/kubectl")
-with trust.recovery.config.memory_file(kubeconfig) as fd:
+bootstrap.harden()
+kubeconfig = cluster_clients.get_kubeconfig("trust", Path("/dev/shm"))
+kubectl = str(cluster_clients.CLUSTERS / "trust/bin/kubectl")
+with config.memory_file(kubeconfig) as fd:
     base = [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}", "-n", "metallb-system"]
     for resource in ("deployment/metallb-controller", "daemonset/metallb-speaker"):
         subprocess.run(

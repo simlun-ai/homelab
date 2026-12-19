@@ -1,5 +1,6 @@
 """RAM workspace checks and certificate policy using public dummy fixtures."""
 
+import base64
 import os
 import resource
 import subprocess
@@ -19,12 +20,15 @@ from homelab.talos import credentials as module
 
 
 def fixtures(
-    hours: int = 24, role: str = "os:admin"
+    hours: int = 8,
+    role: str = "os:admin",
+    *,
+    now: datetime = datetime(2026, 11, 8, tzinfo=UTC),
+    backdate: timedelta = timedelta(),
 ) -> tuple[bytes, bytes, bytes, datetime]:
     # Fixed, PUBLIC seeds. These keys are not secret or valid cluster identities.
     ca_key = ed25519.Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
     key = ed25519.Ed25519PrivateKey.from_private_bytes(bytes(range(32, 64)))
-    now = datetime(2026, 11, 8, tzinfo=UTC)
     issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "PUBLIC fixture")])
     ca = (
         x509.CertificateBuilder()
@@ -43,7 +47,7 @@ def fixtures(
         .issuer_name(issuer)
         .public_key(key.public_key())
         .serial_number(2)
-        .not_valid_before(now)
+        .not_valid_before(now - backdate)
         .not_valid_after(now + timedelta(hours=hours))
         .add_extension(
             x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False
@@ -62,7 +66,21 @@ def fixtures(
     )
 
 
+def admin_kubeconfig(hours: int = 8) -> bytes:
+    _, crt, _, _ = fixtures(hours, "system:masters", now=datetime.now(UTC))
+    return b"users:\n- user:\n    client-certificate-data: " + base64.b64encode(crt)
+
+
 class CredentialTests(unittest.TestCase):
+    def test_kubernetes_admin_expiry(self) -> None:
+        with module.config.memory_file(admin_kubeconfig()) as fd:
+            module.check_admin_kubeconfig_expiry(fd)
+            self.assertEqual(os.lseek(fd, 0, os.SEEK_CUR), 0)
+        for hours in (0, 1, 7, 9, 24, 365 * 24):
+            with module.config.memory_file(admin_kubeconfig(hours)) as fd:
+                with self.assertRaisesRegex(AssertionError, "8 hours"):
+                    module.check_admin_kubeconfig_expiry(fd)
+
     def test_mount_identity_must_be_tmpfs(self) -> None:
         def contents(path: Path) -> str:
             if "fdinfo" in str(path):
@@ -167,10 +185,14 @@ class CredentialTests(unittest.TestCase):
         module.verify_client(ca, crt, key, now, now)
         native_key = key.replace(b"PRIVATE KEY", b"ED25519 PRIVATE KEY")
         module.verify_client(ca, crt, native_key, now, now)
-        for hours, role in ((25, "os:admin"), (24, "os:reader")):
-            ca, crt, key, now = fixtures(hours, role)
-            with self.assertRaises(ValueError):
-                module.verify_client(ca, crt, key, now, now)
+        for hours in (7, 9, 24):
+            with self.subTest(hours=hours):
+                ca, crt, key, now = fixtures(hours)
+                with self.assertRaisesRegex(ValueError, "certificate expiry"):
+                    module.verify_client(ca, crt, key, now, now)
+        ca, crt, key, now = fixtures(role="os:reader")
+        with self.assertRaisesRegex(ValueError, "client roles"):
+            module.verify_client(ca, crt, key, now, now)
         ca, crt, _, now = fixtures()
         other_key = ed25519.Ed25519PrivateKey.from_private_bytes(bytes([99]) * 32)
         encoded = other_key.private_bytes(

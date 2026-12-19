@@ -1,6 +1,6 @@
 # YubiKey Credential Catalogue
 
-**Initial setup/wrapping helpers implemented; all four tokens physically verified 2026-11-04.** Coordinator administrator password, shared SSH key and ACME lookups are implemented; actual records require authorized generation with a verified token. Other production lookups remain proposed.
+**Initial setup/wrapping helpers implemented; all four tokens physically verified 2026-11-04.** Coordinator administrator password, shared SSH key and ACME lookups are implemented; actual records require authorized generation with a verified token. The catalogue below records the implementation status of individual lookups.
 
 This document owns the lookup catalogue. Hardware inventory belongs in [inventory.md](../inventory.md#security-keys); golden-key custody, secret handling, and encryption policy belong in [security.md](security.md); recovery requirements belong in [backup-and-restore.md](../backup-and-restore.md).
 
@@ -84,13 +84,20 @@ These identifiers cover the credential roles documented here. Entries are propos
 | `support-aux/acme/production/r1` | Combined production Certbot account, TLS key/certificate and renewal state under `golden-1`. Coordinator-local `acme-production/ups-aux-acme-production.json`; local archives, no Git copy. Supersedes the proposed separate `support-trust-backup/tls-private-key/kms/r1` and `support-trust-backup/acme-account/kms/r1` lookups. | Production initialization and certificate-reuse recovery verified 2026-11-11. Actual renewal/expiry and listener integration unverified. |
 | `recovery/r2/openbao-restore/r1` | Independently recoverable R2 download credentials. | Snapshot restore helper. |
 | `recovery/backup-decryption/openbao/r1` | Additional snapshot-decryption material, **if additional encryption is selected**. | Snapshot restore helper. |
-| `trust/talos/bootstrap/r1` | Secret-bearing Talos bootstrap material; bundle boundaries TBD. | Trust bootstrap/rebuild helper. |
-| `trust/kubernetes/administration/r1` | Kubernetes administration credentials. | Operator tooling. |
+| `trust/talos/bootstrap/r1` | Trust Talos bootstrap bundle in `trust-talos-bootstrap.json`. | [Trust bootstrap and administration](../installation/02-trust.md#open-an-admin-shell), implemented and verified. |
+| `backup/talos/bootstrap/r1` | Backup Talos bootstrap bundle in `backup-talos-bootstrap.json`. | [Backup bootstrap and administration](../installation/03-backup.md#open-an-admin-shell), implemented and verified. |
 
-Talos administration credentials are reissued from the wrapped bootstrap bundle;
-the previously proposed `trust/talos/administration/r1` record is not used. See the
-[administration policy](security.md#trust-administration-credentials). Kubernetes
-administration remains proposed pending its separate recovery/lifetime decision.
+One touch recovers the selected cluster's bootstrap bundle for the
+[workstation issuer](security.md#talos-administration-credentials). It signs
+an eight-hour Talos client, which can fetch an eight-hour
+[Kubernetes admin certificate](security.md#kubernetes-admin-certificates).
+Neither client needs a separate wrapped record. The proposed
+`trust/talos/administration/r1` lookup is unused.
+
+An [interactive admin session](security.md#interactive-admin-sessions)
+reuses the client pair for one cluster. Standalone commands recover fresh
+credentials per invocation. OpenTofu state keys, ZFS keys and other
+wrapped secrets still require their own touches.
 
 KMS authority and coordinator credentials are supplied from the workstation over SSH under the [session policy](coordinator-sessions.md): KMS expires after one hour; DNS, TLS, and ACME plaintext lasts for the coordinator process lifetime.
 
@@ -109,7 +116,7 @@ homelab/v1/<scope>/zfs/<node-id>/<pool>/<root-id>/r1
 | Scope / node | Pool | Lookup suffix |
 | --- | --- | --- |
 | Trust / `trust-cp1` | Planned `trust-data` root dataset | `trust/zfs/trust-cp1/trust-data/root/r1` |
-| Backup / node ID TBD | Pool name TBD | `backup/zfs/<node-id>/<pool>/<root-id>/r1` |
+| Backup / `backup-cp1` | Planned `backup-data` root dataset | `backup/zfs/backup-cp1/backup-data/root/r1` |
 | Metal / worker1 | `immich` | `metal/zfs/worker1/immich/<root-id>/r1` |
 | Metal / worker1 | `photos` | `metal/zfs/worker1/photos/<root-id>/r1` |
 | Metal / worker1 | `media` | `metal/zfs/worker1/media/<root-id>/r1` |
@@ -123,7 +130,7 @@ These records wrap ZFS keys for the manual unlock helper. Pool preparation and r
 
 Pi and Metal `piraeus` storage also require encryption, but their key-delivery scheme is unresolved. Direct YubiKey identifiers must be added if that scheme requires them.
 
-## Trust OpenTofu state keys
+## OpenTofu state keys
 
 The Trust infrastructure pilot uses the directly wrapped 32-byte key
 `homelab/v1/trust/opentofu/state/infrastructure/r1` with `golden-1`.
@@ -135,6 +142,15 @@ The workload root uses the separately wrapped 32-byte key
 `homelab/v1/trust/opentofu/state/workload/r1` with `golden-1`. Its record
 is `secrets/wrapped/trust-opentofu-workload-state-r1.json`. See
 [workload key enrollment](../installation/trust-openbao.md#enroll-the-workload-state-key).
+
+The Backup infrastructure root uses the separately wrapped 32-byte key
+`homelab/v1/backup/opentofu/state/infrastructure/r1` with `golden-1`. Its
+record is `secrets/wrapped/backup-opentofu-state-r1.json`. [Backup infrastructure key enrollment](../installation/03-backup.md#install-and-verify-backup-zfs-localpv)
+
+Backup's workload root uses a separate 32-byte key under
+`homelab/v1/backup/opentofu/state/workload/r1` with `golden-1`. Its record
+is `secrets/wrapped/backup-opentofu-workload-state-r1.json`.
+[Backup workload key enrollment](../installation/03-backup.md#prepare-the-backup-workload-root) and independent YubiKey recovery passed.
 
 ## OpenBao bootstrap records
 
@@ -156,6 +172,17 @@ reader records under `homelab/v1/trust/openbao-backup/`, wrapped with
 submodule. Recovery can obtain the locator, restic password, and read-only
 R2 credential independently of OpenBao.
 
+## Transit recovery checks
+
+For each required Talos Transit version, reserve
+`homelab/v1/trust/openbao-transit-check/<name>/v<version>/r1` under
+`golden-1` in the [manifest](../../secrets/manifest.json). The path is
+`wrapped/trust-openbao-transit-check-<name>-v<version>-r1.json` relative to
+`secrets/`. Backup's first reservation uses `talos-backup` and version `1`.
+[Enrollment](../installation/trust-talos-kms.md#preserve-transit-recovery-checks)
+wraps only the test ciphertext. The original key is recoverable through
+OpenBao's Raft backups.
+
 ## Secrets protected through OpenBao
 
 These inherit YubiKey protection through wrapped OpenBao unseal material. Their normal retrieval uses OpenBao.
@@ -167,7 +194,13 @@ These inherit YubiKey protection through wrapped OpenBao unseal material. Their 
 | Application/service credentials | OpenBao reads, including External Secrets Operator integration. |
 | Published certificates and private keys | Trust cert-manager issues them. External Secrets Operator publishes selected TLS Secrets to OpenBao via `PushSecret`; each dependent cluster pulls its own via `ExternalSecret`. See the [certificate factory](../clusters.md#certificate-factory). |
 
-OpenBao mount names, secret paths, transit-key names, and authentication mappings are not yet defined. Add their exact references here when established.
+The [central declarations](../../secrets/openbao/) mirror the `workload-kv`
+and `transit` mounts. Backup's [Transit key](../../secrets/openbao/transit/talos-backup.yaml)
+is `transit/talos-backup`. The [KMS setup](../installation/trust-talos-kms.md#configure-adapter-access)
+binds its adapter to `auth/talos-kms/role/talos-backup`. YubiKey access
+authorizes manual bootstrap. The running adapter uses its projected
+service account identity. See [workload access](../installation/trust-workload-secrets.md)
+for the separate operator and ESO policies.
 
 Trust cert-manager ACME account keys and issued certificates live in
 Kubernetes Secrets. The independent

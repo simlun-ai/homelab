@@ -7,19 +7,26 @@ import hmac
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 import time
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import trust_tofu as tofu  # noqa: E402
-import trust_tofu_key as tofu_key  # noqa: E402
+import cluster_clients
+import tofu_key  # noqa: E402
+import trust_certificates  # noqa: E402
+import trust_clients  # noqa: E402
+import trust_eso  # noqa: E402
+from homelab import openbao, openbao_inventory
+from homelab.secret_inventory import load_inventory
+from homelab.secret_references import DECLARATION_COMMENT
+from homelab.talos import config
 
-secrets = tofu.recovery.secrets
-RECORDS = tofu.ROOT / "secrets/wrapped"
+secrets = trust_clients.secrets
+RECORDS = trust_clients.ROOT / "secrets/wrapped"
 UNSEAL = (
     RECORDS / "trust-openbao-unseal-share-1-r1.json",
     "homelab/v1/trust/openbao-unseal/share-1/r1",
@@ -292,7 +299,7 @@ def initialize(command: list[str], fd: int, wrap: str, unwrap: str, tty: int) ->
         "Touch the YubiKey to verify your wrapped workload state key before initialization.",
         flush=True,
     )
-    tofu_key.recover(unwrap, tofu_key.StateScope.WORKLOAD)
+    tofu_key.recover(unwrap, tofu_key.StateScope("trust", "workload"))
     args = [
         *command,
         "--",
@@ -410,15 +417,66 @@ def restore_credentials(kubectl: list[str], fd: int, unwrap: str, tty: int) -> N
         print(f"Configured {namespace}/{name}.", flush=True)
 
 
-def configure_auth(
-    command: list[str], fd: int, unwrap: str, tty: int, script: Path, *args: str
-) -> None:
+def bootstrap_token(unwrap: str, tty: int) -> bytes:
     path, key_id = ROOT_TOKEN
     secrets.require_private_repository(record=path)
     print("Touch the YubiKey for the production OpenBao bootstrap token.", flush=True)
-    token = secrets.recover_bundle(unwrap, record=path, key_id=key_id, stderr=tty)
+    return secrets.recover_bundle(unwrap, record=path, key_id=key_id, stderr=tty)
+
+
+def operator_token(policy: str, **options: object) -> str:
+    record, key_id = ROOT_TOKEN
+    secrets.require_private_repository(record=record)
+    unwrap = secrets.executable(
+        Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
+    )
+    print(
+        "Touch the YubiKey to authorize a short-lived OpenBao token.", file=sys.stderr
+    )
+    with secrets.hsm_progress_terminal() as terminal:
+        root = secrets.recover_bundle(
+            unwrap, record=record, key_id=key_id, stderr=terminal
+        )
+    return issue_batch_token(openbao.Client(root.decode("ascii")), policy, **options)
+
+
+def issue_batch_token(client: openbao.Client, policy: str, **options: object) -> str:
+    result = client.request(
+        "POST",
+        "auth/token/create",
+        {
+            "ttl": "5m",
+            "type": "batch",
+            "no_default_policy": True,
+            **options,
+            "policies": [policy],
+        },
+    )
+    match result:
+        case {"auth": {"client_token": str() as token}} if token:
+            return token
+        case _:
+            raise ValueError("OpenBao did not return a token")
+
+
+def workload_policy_args() -> list[str]:
+    """Public check and seed policies followed by the certificate publishers."""
+    inventory = load_inventory()
+    check, seed = openbao_inventory.policies(inventory)
+    return [check, seed, *trust_certificates.policy_args(inventory)]
+
+
+def configure_auth(
+    command: list[str],
+    fd: int,
+    token: bytes,
+    script: Path,
+    *args: str,
+) -> None:
+    # Keep repository links out of the policy documents in shell heredocs.
+    bootstrap = DECLARATION_COMMENT.sub("", script.read_text())
     subprocess.run(
-        [*command, "-i", "--", "sh", "-ec", script.read_text(), "bootstrap", *args],
+        [*command, "-i", "--", "sh", "-ec", bootstrap, "bootstrap", *args],
         input=token + b"\n",
         pass_fds=(fd,),
         check=True,
@@ -480,9 +538,8 @@ def main() -> int:
             "jobs-repository-capture",
             "backup-init-repo",
             "backup-auth",
-            "kms-auth",
             "secrets-bootstrap",
-            "kubectl",
+            "eso-preview",
         ),
     )
     parser.add_argument("--ram-root", type=Path, default=Path("/dev/shm"))
@@ -490,6 +547,9 @@ def main() -> int:
     try:
         secrets.harden()
         os.umask(0o077)
+        policy_args = (
+            workload_policy_args() if args.action == "secrets-bootstrap" else []
+        )
         if args.action == "jobs-repository-enroll":
             with open("/dev/tty", "w", encoding="utf-8") as tty:
                 value = getpass.getpass("Private R2 bucket or restic URL: ", stream=tty)
@@ -503,9 +563,9 @@ def main() -> int:
         if args.action in ("initialize", "unseal", "restore-unseal"):
             for record, _ in (UNSEAL, ROOT_TOKEN):
                 secrets.require_private_repository(record=record)
-        kubectl = secrets.executable(tofu.SCOPE / "bin/kubectl", "kubectl")
-        kubeconfig = tofu.get_kubeconfig(args.ram_root)
-        with tofu.recovery.config.memory_file(kubeconfig) as fd:
+        kubectl = secrets.executable(trust_clients.SCOPE / "bin/kubectl", "kubectl")
+        kubeconfig = cluster_clients.get_kubeconfig("trust", args.ram_root)
+        with config.memory_file(kubeconfig) as fd:
             kube = [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}"]
             if args.action == "jobs-repository-capture":
                 encoded = secrets.capture_bundle(
@@ -526,11 +586,6 @@ def main() -> int:
                 with open("/dev/tty", "w", encoding="utf-8") as tty:
                     enroll_repository(value, tty.fileno())
                 return 0
-            if args.action == "kubectl":
-                argv = shlex.split(os.environ.get("KUBECTL_ARGS", ""))
-                return subprocess.run(
-                    [*kube, *argv], pass_fds=(fd,), check=False
-                ).returncode
             if args.action == "restart":
                 restart(kube, fd)
                 return 0
@@ -568,41 +623,29 @@ def main() -> int:
                     configure_auth(
                         command,
                         fd,
-                        unwrap,
-                        tty.fileno(),
-                        tofu.SCOPE
+                        bootstrap_token(unwrap, tty.fileno()),
+                        trust_clients.SCOPE
                         / "helm/charts/openbao-jobs/scripts/bootstrap-auth.sh",
                     )
                     print(
                         "Configured the production snapshot policy and Kubernetes login.",
                         flush=True,
                     )
-                elif args.action == "kms-auth":
-                    cluster = os.environ.get("KMS_CLUSTER", "")
-                    if not re.fullmatch(r"[a-z][a-z0-9-]{0,30}", cluster):
-                        raise ValueError(
-                            "Set KMS_CLUSTER to the registered cluster name"
-                        )
-                    configure_auth(
+                elif args.action in ("eso-preview", "secrets-bootstrap"):
+                    token = bootstrap_token(unwrap, tty.fileno())
+                    reader = trust_eso.Bao(command, fd, token)
+                    if args.action == "eso-preview":
+                        trust_eso.reconcile(reader)
+                        return 0
+                    bootstrap = partial(
+                        configure_auth,
                         command,
                         fd,
-                        unwrap,
-                        tty.fileno(),
-                        tofu.SCOPE / "openbao-kms-bootstrap.sh",
-                        cluster,
+                        token,
+                        trust_clients.SCOPE / "openbao/bootstrap.sh",
+                        *policy_args,
                     )
-                    print(
-                        f"Configured OpenBao Transit and Kubernetes login for {cluster}.",
-                        flush=True,
-                    )
-                elif args.action == "secrets-bootstrap":
-                    configure_auth(
-                        command,
-                        fd,
-                        unwrap,
-                        tty.fileno(),
-                        tofu.SCOPE / "openbao/bootstrap.sh",
-                    )
+                    trust_eso.reconcile(reader, bootstrap=bootstrap)
                     print(
                         "Configured OpenBao workload KV and ESO access.",
                         flush=True,
@@ -619,6 +662,7 @@ def main() -> int:
         RuntimeError,
         ValueError,
         subprocess.SubprocessError,
+        KeyError,
         KeyboardInterrupt,
     ):
         print(

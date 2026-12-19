@@ -1,0 +1,314 @@
+"""Verify infrastructure and workloads running on Backup Kubernetes."""
+
+import json
+import subprocess
+from typing import cast
+
+from backup_session import BackupSession
+
+import backup_talos_install as install
+from homelab.openbao_consumers import load_consumers
+from homelab.smoke import SmokeCase
+from homelab.talos import authority, bootstrap, credentials
+
+DRIVER = "zfs.csi.openebs.io"
+
+
+class BackupKubernetes(SmokeCase[BackupSession]):
+    def setUp(self) -> None:
+        self.kubectl = bootstrap.executable(install.SCOPE / "bin/kubectl", "kubectl")
+        self.fd = self.session.kube_fd
+
+    def read(self, *args: str) -> object:
+        return json.loads(
+            subprocess.check_output(
+                [
+                    self.kubectl,
+                    "--kubeconfig",
+                    f"/proc/self/fd/{self.fd}",
+                    "get",
+                    *args,
+                    "-o",
+                    "json",
+                ],
+                pass_fds=(self.fd,),
+                timeout=15,
+            )
+        )
+
+    def check_ready(self, namespace: str, workload: str, field: str) -> None:
+        status = authority.field(self.read("-n", namespace, workload), "status")
+        self.assertEqual(
+            authority.field(status, field),
+            1,
+            f"{workload} must have one ready instance",
+        )
+
+    def test_kubernetes_admin_certificate_expires_in_eight_hours(self) -> None:
+        credentials.check_admin_kubeconfig_expiry(self.fd)
+
+    def test_external_secrets_ready(self) -> None:
+        for deployment in (
+            "external-secrets",
+            "external-secrets-cert-controller",
+            "external-secrets-webhook",
+        ):
+            self.check_ready(
+                "external-secrets", f"deployment/{deployment}", "availableReplicas"
+            )
+        for kind in ("externalsecrets", "secretstores"):
+            crd = f"crd/{kind}.external-secrets.io"
+            status = authority.field(self.read(crd), "status")
+            conditions = authority.field(status, "conditions")
+            self.assertTrue(
+                isinstance(conditions, list)
+                and any(
+                    authority.field(item, "type") == "Established"
+                    and authority.field(item, "status") == "True"
+                    for item in cast(list[object], conditions)
+                ),
+                f"{crd} is not established",
+            )
+
+    def ready_resource(self, namespace: str, resource: str) -> object:
+        item = self.read("-n", namespace, resource)
+        conditions = authority.field(authority.field(item, "status"), "conditions")
+        self.assertTrue(
+            isinstance(conditions, list)
+            and any(
+                authority.field(condition, "type") == "Ready"
+                and authority.field(condition, "status") == "True"
+                for condition in cast(list[object], conditions)
+            ),
+            f"{namespace}/{resource} is not Ready",
+        )
+        return item
+
+    def test_openbao_stores_ready(self) -> None:
+        for reader in load_consumers(install.SCOPE).values():
+            self.ready_resource(
+                reader.namespace, f"secretstore.external-secrets.io/{reader.name}"
+            )
+
+    def garage_external_secret(self, name: str, store: str) -> object:
+        item = self.ready_resource(
+            "garage", f"externalsecret.external-secrets.io/{name}"
+        )
+        spec = authority.field(item, "spec")
+        self.assertEqual(
+            authority.field(spec, "secretStoreRef"),
+            {"kind": "SecretStore", "name": store},
+        )
+        self.assertEqual(authority.field(authority.field(spec, "target"), "name"), name)
+        self.assertTrue(
+            authority.field(authority.field(item, "status"), "refreshTime"),
+            f"{name} has never refreshed",
+        )
+        return spec
+
+    def test_garage_tls_synced(self) -> None:
+        spec = self.garage_external_secret("garage-tls", "garage-tls")
+        extract = authority.field(self.single_entry(spec, "dataFrom"), "extract")
+        self.assertIn(
+            authority.field(extract, "key"),
+            load_consumers(install.SCOPE)["garage-tls"].read,
+        )
+        target = authority.field(spec, "target")
+        self.assertEqual(
+            authority.field(authority.field(target, "template"), "type"),
+            "kubernetes.io/tls",
+        )
+
+    def check_garage_server_secret(self, entry: str, key: str) -> None:
+        spec = self.garage_external_secret(f"garage-{entry}", "garage-server")
+        mapping = self.single_entry(spec, "data")
+        self.assertEqual(authority.field(mapping, "secretKey"), key)
+        remote = authority.field(mapping, "remoteRef")
+        self.assertEqual(authority.field(remote, "key"), f"backup/garage/{entry}")
+        self.assertEqual(authority.field(remote, "property"), "value")
+
+    def test_garage_rpc_secret_synced(self) -> None:
+        self.check_garage_server_secret("rpc-secret", "rpcSecret")
+
+    def test_garage_admin_token_synced(self) -> None:
+        self.check_garage_server_secret("admin-token", "adminToken")
+
+    def test_garage_server_ready(self) -> None:
+        server = self.read("-n", "garage", "statefulset/garage")
+        spec = authority.field(server, "spec")
+        status = authority.field(server, "status")
+        self.assertEqual(authority.field(spec, "replicas"), 1)
+        self.assertIsInstance(status, dict)
+        self.assertEqual(
+            cast(dict[str, object], status).get("readyReplicas", 0),
+            1,
+            "Garage must have one ready replica",
+        )
+        self.assertEqual(
+            authority.field(status, "currentRevision"),
+            authority.field(status, "updateRevision"),
+            "Garage rollout is incomplete",
+        )
+
+    def test_garage_storage_bound(self) -> None:
+        for name in ("garage-meta", "garage-data"):
+            claim = self.read("-n", "garage", f"pvc/{name}")
+            spec = authority.field(claim, "spec")
+            status = authority.field(claim, "status")
+            self.assertEqual(authority.field(status, "phase"), "Bound", name)
+            self.assertEqual(
+                authority.field(spec, "storageClassName"), "backup-zfs-retain", name
+            )
+            self.assertEqual(
+                authority.field(spec, "accessModes"), ["ReadWriteOnce"], name
+            )
+            requests = authority.field(authority.field(spec, "resources"), "requests")
+            self.assertEqual(
+                authority.field(authority.field(status, "capacity"), "storage"),
+                authority.field(requests, "storage"),
+                f"{name} capacity differs from its request",
+            )
+
+    def test_garage_service_internal_s3_only(self) -> None:
+        service = self.read("-n", "garage", "service/garage")
+        spec = authority.field(service, "spec")
+        self.assertEqual(authority.field(spec, "type"), "ClusterIP")
+        self.assertFalse(cast(dict[str, object], spec).get("externalIPs"))
+        self.assertEqual(
+            authority.field(spec, "selector"), {"app.kubernetes.io/name": "garage"}
+        )
+        port = self.single_entry(spec, "ports")
+        self.assertEqual(authority.field(port, "port"), 3900)
+        self.assertEqual(authority.field(port, "targetPort"), "s3")
+        self.assertEqual(authority.field(port, "protocol"), "TCP")
+
+    def test_openbao_reader_token_grants(self) -> None:
+        for reader in load_consumers(install.SCOPE).values():
+            name = reader.service_account
+            namespace = reader.namespace
+            account = self.read("-n", namespace, f"serviceaccount/{name}")
+            self.assertIs(
+                authority.field(account, "automountServiceAccountToken"), False
+            )
+            role = self.read("-n", namespace, f"role/{name}")
+            self.assertEqual(
+                self.single_entry(role, "rules"),
+                {
+                    "apiGroups": [""],
+                    "resources": ["serviceaccounts/token"],
+                    "resourceNames": [name],
+                    "verbs": ["create"],
+                },
+                f"Unexpected token grant for {namespace}/{name}",
+            )
+            binding = self.read("-n", namespace, f"rolebinding/{name}")
+            self.assertEqual(
+                authority.field(binding, "roleRef"),
+                {
+                    "apiGroup": "rbac.authorization.k8s.io",
+                    "kind": "Role",
+                    "name": name,
+                },
+            )
+            self.assertEqual(
+                self.single_entry(binding, "subjects"),
+                {
+                    "kind": "ServiceAccount",
+                    "namespace": "external-secrets",
+                    "name": "external-secrets",
+                },
+            )
+
+    def test_metallb_ready_with_reserved_pool(self) -> None:
+        namespace = "metallb-system"
+        self.check_ready(
+            namespace, "deployment/metallb-controller", "availableReplicas"
+        )
+        self.check_ready(namespace, "daemonset/metallb-speaker", "numberReady")
+        pool = self.read("-n", namespace, "ipaddresspool/backup-services")
+        spec = authority.field(pool, "spec")
+        self.assertEqual(
+            authority.field(spec, "addresses"), ["10.10.0.210-10.10.0.219"]
+        )
+        self.assertIs(
+            authority.field(spec, "autoAssign"),
+            False,
+            "Automatic allocation must be disabled",
+        )
+        advert = self.read("-n", namespace, "l2advertisement/backup-services")
+        self.assertEqual(
+            authority.field(authority.field(advert, "spec"), "ipAddressPools"),
+            ["backup-services"],
+        )
+
+    def test_traefik_ready_on_reserved_https_address(self) -> None:
+        self.check_ready("traefik", "deployment/traefik", "availableReplicas")
+        service = self.read("-n", "traefik", "service/traefik")
+        spec = authority.field(service, "spec")
+        self.assertEqual(authority.field(spec, "type"), "LoadBalancer")
+        self.assertIs(authority.field(spec, "allocateLoadBalancerNodePorts"), False)
+        port = self.single_entry(spec, "ports")
+        self.assertEqual(authority.field(port, "port"), 443)
+        self.assertEqual(authority.field(port, "protocol"), "TCP")
+        status = authority.field(service, "status")
+        ingress = self.single_entry(authority.field(status, "loadBalancer"), "ingress")
+        self.assertEqual(authority.field(ingress, "ip"), "10.10.0.210")
+
+        ingress_class = self.read("ingressclass/traefik")
+        self.assertEqual(
+            authority.field(authority.field(ingress_class, "spec"), "controller"),
+            "traefik.io/ingress-controller",
+        )
+        annotations = authority.field(
+            authority.field(ingress_class, "metadata"), "annotations"
+        )
+        self.assertEqual(
+            authority.field(annotations, "ingressclass.kubernetes.io/is-default-class"),
+            "false",
+        )
+
+    def single_entry(self, resource: object, field: str) -> object:
+        entries = authority.field(resource, field)
+        self.assertIsInstance(entries, list)
+        items = cast(list[object], entries)
+        self.assertEqual(len(items), 1, f"Expected one entry in {field}")
+        return items[0]
+
+    def test_zfs_localpv_ready_with_retained_storage(self) -> None:
+        storage = self.read("storageclass", "backup-zfs-retain")
+        self.assertIsInstance(storage, dict)
+        self.assertIs(
+            cast(dict[str, object], storage).get("allowVolumeExpansion"),
+            True,
+            "backup-zfs-retain must allow volume expansion",
+        )
+        expected: dict[str, object] = {
+            "provisioner": DRIVER,
+            "reclaimPolicy": "Retain",
+            "volumeBindingMode": "WaitForFirstConsumer",
+            "parameters": {
+                "fstype": "zfs",
+                "poolname": "backup-data",
+                "compression": "lz4",
+            },
+        }
+        for field, value in expected.items():
+            self.assertEqual(
+                authority.field(storage, field),
+                value,
+                f"Unexpected {field} on backup-zfs-retain",
+            )
+        node = self.read("csinode", "backup-cp1")
+        drivers = authority.field(authority.field(node, "spec"), "drivers")
+        self.assertTrue(
+            isinstance(drivers, list)
+            and any(
+                authority.field(driver, "name") == DRIVER
+                for driver in cast(list[object], drivers)
+            ),
+            f"{DRIVER} must be registered on backup-cp1",
+        )
+        self.check_ready("openebs-zfs", "daemonset/zfs-localpv-node", "numberReady")
+        self.check_ready(
+            "openebs-zfs", "deployment/zfs-localpv-controller", "availableReplicas"
+        )

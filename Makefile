@@ -1,13 +1,42 @@
 .DEFAULT_GOAL := help
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 
+include $(ROOT)/python.mk
+HSM_REPO ?= $(ROOT)/tools/homelab-hsm
+HSM_PROJECT := $(HSM_REPO)/homelab_secrets
+
 .PHONY: help yubikey-help ups-help ci lint format typecheck ansible-lint
 help:
-	@printf '%s\n' 'Available scopes: make yubikey-help; make ups-help' 'Checks: make ci; make lint; make format; make typecheck; make ansible-lint'
+	@printf '%s\n' 'Available scopes: make yubikey-help; make ups-help' \
+	  'python-tools  Install or update workstation Python dependencies' \
+	  'python-check  Verify the environment offline' \
+	  'python        Run a Python prompt or read a script from stdin' \
+	  'python-test   Run the shared helper and HSM tests' \
+	  'Checks: make ci; make lint; make format; make typecheck; make ansible-lint'
+
+.PHONY: python-tools python-check python python-test require-python
+python-tools: check-python-setup
+	@test -f "$(HSM_PROJECT)/pyproject.toml" || { echo 'Initialize tools/homelab-hsm or set HSM_REPO to a local checkout.' >&2; exit 2; }
+	@python3 -IB "$(HSM_PROJECT)/scripts/offline.py" install --venv "$(abspath $(HOMELAB_VENV))"
+	@PIP_CONFIG_FILE=/dev/null "$(HOMELAB_PYTHON)" $(PIP_INSTALL) -r "$(ROOT)/requirements.txt"
+	@$(MAKE) --no-print-directory python-check
+
+require-python:
+	@test -x "$(HOMELAB_PYTHON)" || { echo 'Run make python-tools first.' >&2; exit 2; }
+
+python-check: require-python
+	@"$(HOMELAB_PYTHON)" -IB "$(ROOT)/scripts/check_python.py" "$(HSM_PROJECT)"
+	@"$(HOMELAB_PYTHON)" -Im pip check
+
+python: require-python
+	@"$(HOMELAB_PYTHON)" -IB
+
+python-test: python-check
+	@"$(HOMELAB_PYTHON)" -IB "$(ROOT)/scripts/test_helpers.py"
+	@cd "$(HSM_PROJECT)" && "$(HOMELAB_PYTHON)" -IB -m unittest discover -s tests -v
 
 yubikey-help:
 	@$(MAKE) --no-print-directory -C "$(ROOT)/support/hsm" help
-
 
 ups-help:
 	@$(MAKE) --no-print-directory -C "$(ROOT)/support/ups" help

@@ -6,22 +6,24 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import trust_tofu as tofu  # noqa: E402
+import cluster_clients
+import trust_clients  # noqa: E402
+from homelab.talos import config
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ram-root", type=Path, default=Path("/dev/shm"))
     args = parser.parse_args()
-    secrets = tofu.recovery.secrets
+    secrets = trust_clients.secrets
 
     try:
         secrets.require_pipe()
         secrets.harden()
-        kubectl = secrets.executable(tofu.SCOPE / "bin/kubectl", "kubectl")
+        kubectl = secrets.executable(trust_clients.SCOPE / "bin/kubectl", "kubectl")
         with redirect_stdout(sys.stderr):
-            kubeconfig = tofu.get_kubeconfig(args.ram_root)
-        with tofu.recovery.config.memory_file(kubeconfig) as fd:
+            kubeconfig = cluster_clients.get_kubeconfig("trust", args.ram_root)
+        with config.memory_file(kubeconfig) as fd:
             token = secrets.capture_bundle(
                 [
                     kubectl,

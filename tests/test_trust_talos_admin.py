@@ -111,12 +111,21 @@ class AdminTests(unittest.TestCase):
                 module.recovery, "talos_ca", return_value=(b"PUBLIC CA", b"PUBLIC key")
             ),
             patch.object(module.credentials, "issue", return_value=b"PUBLIC client"),
+            patch.object(
+                module.cluster_clients,
+                "get_talos_client",
+                return_value=b"PUBLIC client",
+            ) as get_client,
             patch.object(module.config, "memory_file") as memory_file,
             patch.object(module.subprocess, "run") as run,
             redirect_stdout(io.StringIO()),
         ):
             memory_file.return_value.__enter__.return_value = 17
             self.assertEqual(module.main(), 0)
+        if action == "bootstrap":
+            get_client.assert_not_called()
+        else:
+            get_client.assert_called_once_with("trust", Path("/ram"))
         memory_file.assert_called_once_with(b"PUBLIC client")
         run.assert_called_once_with(
             [
@@ -134,6 +143,50 @@ class AdminTests(unittest.TestCase):
             check=True,
             timeout=60,
         )
+
+    def test_config_actions_use_the_enrolled_trust_node_and_full_config(self) -> None:
+        for action in ("config-preview", "config-apply"):
+            with (
+                self.subTest(action=action),
+                patch.object(module.secrets, "require_private_repository"),
+                patch.object(module.secrets, "hsm_progress_terminal"),
+                patch.object(
+                    module.secrets, "recover_bundle", return_value=b"identity"
+                ),
+                patch.object(module.recovery, "talos_ca", return_value=(b"CA", b"key")),
+                patch.object(module.credentials, "issue", return_value=b"client"),
+                patch.object(
+                    module.config, "generate", return_value=b"machine"
+                ) as generate,
+                patch.object(module.reconcile, "run") as reconcile,
+                redirect_stdout(io.StringIO()),
+            ):
+                module.run_on_node("/talosctl", "/unwrap", Path("/ram"), action)
+                generate.assert_called_once_with(
+                    "/talosctl", b"identity", "controlplane", install=True
+                )
+                command, fd, machine = reconcile.call_args.args
+                self.assertEqual(
+                    command,
+                    [
+                        "/talosctl",
+                        "--talosconfig",
+                        f"/proc/self/fd/{fd}",
+                        "--endpoints",
+                        "10.10.0.10",
+                        "--nodes",
+                        "10.10.0.10",
+                    ],
+                )
+                self.assertEqual(machine, b"machine")
+                self.assertEqual(
+                    reconcile.call_args.kwargs,
+                    {
+                        "cluster": "Trust",
+                        "uuid": module.config.registration.NODE,
+                        "preview": action == "config-preview",
+                    },
+                )
 
     def test_ambiguous_node_address_fails(self) -> None:
         with patch.object(module.yaml, "safe_load_all", return_value=[]):

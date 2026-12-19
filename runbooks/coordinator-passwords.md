@@ -9,7 +9,7 @@ SSH key generation and agent loading belong to that separate runbook.
 
 ## Prepare
 
-Initialize the [private secrets submodule](../docs/security/encrypted-record-storage.md#checkout-and-updates) before generating or recovering records. Rerun `make -C support/hsm tools` after code-submodule updates to install the matching library and dependencies from `tools/homelab-hsm`; record-only updates do not change the Python environment.
+Initialize the [private secrets submodule](../docs/security/encrypted-record-storage.md#checkout-and-updates) before generating or recovering records. Rerun `make python-tools` after code-submodule updates to install the matching library and dependencies from `tools/homelab-hsm`; record-only updates do not change the Python environment.
 
 Complete [YubiKey setup and verification](../docs/installation/00-yubikey-setup.md)
 first. Use a trusted Linux workstation, an unrecorded local terminal and one
@@ -17,7 +17,7 @@ verified token. Install the pinned token tooling:
 
 ```sh
 make -C support/hsm system-dependencies
-make -C support/hsm tools
+make python-tools
 ```
 
 Follow the [memory-only policy](../docs/security/security.md#secret-handling-boundary).

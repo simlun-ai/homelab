@@ -26,7 +26,7 @@ relevant paging layer; unreadable or incomplete evidence fails closed. Core dump
 logging and explicit-file restrictions remain in force. Coordinator hosts retain
 their stricter [RAM-only policy](coordinator-hardening.md).
 
-[Step 00](../installation/00-yubikey-setup.md) runs inside the offline level1vault live OS. Its environment policy belongs to level1vault; helpers disable core dumps and keep decrypted keys in memory/streams. Other recovery environments, including the temporary OpenBao container, still require their documented memory-storage checks.
+[Step 00](../installation/00-yubikey-setup.md) runs inside the offline level1vault live OS. Its environment policy belongs to level1vault. Helpers disable core dumps and keep decrypted keys in memory or streams. Apply the memory and paging checks above to the workstation and its containers during OpenBao recovery.
 
 Authenticated `homelab-wrap-v1` credential records may be committed and persisted on workstation disk, and consuming hosts under the [encrypted-record storage policy](encrypted-record-storage.md). Decryption remains memory-only.
 
@@ -127,25 +127,43 @@ credentials](../installation/trust-workload-secrets.md) from External
 Secrets Operator. Keep the bootstrap and recovery inputs for OpenBao and
 its supporting services independently available.
 
+Trust's [inventory policies](../installation/trust-workload-secrets.md#inventory-policies)
+use exact paths from the public declarations. Issue a five-minute batch
+token without the default policy for each check or seed. Keep checks
+read-only and limit seed value reads to declared derivation sources.
+
+The [Backup reader bootstrap](../installation/trust-workload-secrets.md#backup-eso-reader-access)
+uses a dedicated [JWT mount](https://openbao.org/docs/auth/jwt/) with reviewed
+public keys and issuer `https://10.10.0.15:6443`. Bind each role to the
+service account subject and its own audience. Grant token self-lookup and
+read access to the listed KV v2 data paths only. Issue five-minute batch
+tokens with the default policy disabled. Local JWT validation can accept
+previously issued tokens until expiry even after service account removal.
+Reconcile the role and policy when revoking access.
+
 Application/service secrets are fetched from OpenBao; dependent clusters use External Secrets Operator where applicable. A helper on the workstation queries a YubiKey with touch, derives the wrapping key, unwraps the required unseal material, and unseals OpenBao entirely in memory. This is operator-driven unseal, not native YubiKey auto-unseal. The wrapping format is defined above; see the active installation runbooks for application-specific integrations. Wrapped credential records are stored under the [encrypted-record storage policy](encrypted-record-storage.md).
 
 Touch is required when querying a token, not for each scheduled backup. Runtime credentials may be provisioned at setup and held securely server-side; backup-job authentication and lifecycle belong in [backup-and-restore.md](../backup-and-restore.md#openbao-online-backups).
 
-## Trust administration credentials
+## Talos administration credentials
 
 The wrapped Talos bootstrap bundle is the durable Talos recovery authority.
 Recover it with YubiKey authorization and issue fresh client credentials from
 the existing Talos CA; do not create a separately wrapped `talosconfig` record
-or implicitly replace the cluster identity. Routine Talos administration targets
-`os:admin` credentials valid for **24 hours**, held only for the operation in
-protected memory. Reissuance does not revoke previously issued credentials.
+or implicitly replace the cluster identity. The [shared issuer](../../scripts/homelab/talos/credentials.py)
+signs and verifies **eight-hour** `os:admin` clients locally for Trust and Backup.
+Standalone commands require YubiKey authorization each time and hold the
+client in protected memory only for the operation. Previously issued
+clients retain their original expiry. The verifier checks the exact UTC
+validity interval in the client certificate because `talosctl config info`
+reports only the expiry date.
 
 **Pinned-tool findings:** `talosctl gen config --with-secrets` supports offline
 administration credential recovery, but its generated client certificates use
 the native one-year default and offer no TTL flag. These are not the selected
-routine credential policy. The native `gen csr` / `gen crt --hours 24` path
+routine credential policy. The native `gen csr` / `gen crt --hours 8` path
 supports offline signing with the existing Talos CA. Conversely,
-`config new --crt-ttl 24h` calls a running node's API; it cannot provide
+`config new --crt-ttl 8h` calls a running node's API; it cannot provide
 independent offline recovery.
 
 The CSR/signing commands require named key/certificate paths and write named
@@ -156,7 +174,9 @@ per-file limit and a seven-file private regular-file allowlist checked after eac
 command. Approved OS paging, dump suppression and handled-failure cleanup
 remain required. SIGKILL/crashes can leave private RAM files; printed workspace
 paths support manual cleanup. Never substitute an ordinary temporary directory. The existing sealed-descriptor configuration rehearsal
-does not implement this named-file workflow or demonstrate 24-hour issuance.
+does not implement this named-file workflow or verify client expiry.
+
+### Trust administration credentials
 
 The native CSR/signing path was smoke-tested with fixed public dummy CA/client
 keys on 2026-11-08: issuer signature, client key match, `os:admin`, client-auth
@@ -166,8 +186,8 @@ Talos CA and included in offline tmpfs CI. The operator verified the disposable
 rehearsal on 2026-11-08; see the
 [verification record](../experiments/trust/bootstrap-notes.md#protected-24-hour-client-issuer).
 The [wrapped recovery rehearsal](../experiments/trust/talos-tooling.md#wrapped-recovery-rehearsal)
-now integrates disposable bundle recovery, native machine validation and fresh
-24-hour clients with authority continuity checks. CI uses real record cryptography
+checks disposable bundle recovery, native machine validation and reissuance
+of eight-hour clients from the same authority. CI uses real record cryptography
 and a public fake responder. The operator also verified the complete disposable
 flow with the physical YubiKey on 2026-11-08; see the
 [verification record](../experiments/trust/bootstrap-notes.md#wrapped-recovery-and-reissuance-rehearsal).
@@ -179,16 +199,131 @@ verified the disposable wrapper with the physical YubiKey on 2026-11-08; see the
 [verification record](../experiments/trust/bootstrap-notes.md#operating-entry-points-point-5).
 Production bundle recovery and live-node authentication were verified on Trust. See [native signing](https://github.com/siderolabs/talos/blob/v1.14.6/cmd/talosctl/cmd/mgmt/gen/crt.go)
 and [online client issuance](https://github.com/siderolabs/talos/blob/v1.14.6/cmd/talosctl/cmd/talos/config.go).
-Kubernetes administration credential retrieval/lifetimes remain a separate
-decision after bootstrap; the Talos policy does not set Kubernetes lifetimes.
+
+## Kubernetes admin certificates
+
+The [Trust](../../clusters/trust/talos/patches/cluster/admin-kubeconfig.yaml)
+and [Backup](../../clusters/backup/talos/patches/cluster/admin-kubeconfig.yaml)
+patches set `cluster.adminKubeconfig.certLifetime` to **eight hours**.
+On 2026-12-16 the [Trust](../installation/02-trust.md#reconcile-the-running-talos-configuration)
+and [Backup](../installation/03-backup.md#reconcile-the-running-talos-configuration)
+smoke suites verified the eight-hour lifetime on newly issued certificates.
+
+The setting applies to every new admin kubeconfig
+retrieved from Talos, including those used by kubectl and OpenTofu.
+The [Talos generator](https://github.com/siderolabs/talos/blob/v1.14.8/pkg/kubeconfig/generate.go#L76-L95)
+sets expiry from the time of issuance and backdates the start for clock
+skew. Each smoke suite checks that a freshly fetched certificate has
+eight hours remaining within one minute of tolerance.
+
+Existing [Kubernetes client certificates](https://kubernetes.io/docs/concepts/security/hardening-guide/authentication-mechanisms/#x509-client-certificates)
+remain valid until their original expiry. The cluster setting controls Kubernetes
+certificates independently of local Talos signing. Both checks use the same
+eight-hour policy. Single-command helpers release credentials after the
+operation and do not renew them during long-running commands.
+
+### Interactive admin sessions
+
+Run `make -C clusters/<cluster> admin-session` directly in a terminal.
+The [launcher](../../scripts/admin_session.py) selects Zsh when `$SHELL`
+names Zsh and Bash otherwise. To override it, pass `ADMIN_SHELL=bash` or
+`ADMIN_SHELL=zsh` to both `tools` and `admin-session`. The latter checks
+the shell and pinned clients before requesting a YubiKey touch.
+
+One touch issues an eight-hour Talos `os:admin` client and fetches an
+eight-hour Kubernetes admin certificate. The session adds a prefix such
+as `[backup,7h59m]` to your normal prompt and recalculates the time until
+the earlier expiry at each prompt. At `[backup,expired]`, type `exit` and
+start a fresh session. There is no renewal or idle timeout. Use separate
+terminals for concurrent sessions.
+
+The child shell starts at the repository root with your usual home,
+environment, startup files, aliases and history settings. Commands may
+persist in your usual history after logout. Keep secrets out of command
+lines. Shell startup files and plugins run with your account's access.
+
+The shell receives the selected client paths before startup and restores
+them after reading your configuration. It puts the cluster's `bin/` first
+on `PATH` and clears aliases and functions named
+`kubectl` or `talosctl` in the child so those names run the pinned clients.
+Shorthand aliases such as `k` remain available. Try `kubectl get nodes`,
+`talosctl version` or the matching cluster's `kubectl` Make target.
+
+The matching cluster's Make targets reuse the session for kubectl, Talos
+upgrades, reboot, ZFS status and OpenTofu provider access. Trust shutdown
+and Backup install status, health and storage inventory also reuse it.
+Each smoke suite uses the Talos client to fetch one disposable kubeconfig
+so it can check the current issuance policy. The session files and their
+expiry stay unchanged.
+
+Each session uses its own operator-owned `0700` directory on verified
+tmpfs. The launcher writes only the two client configurations and
+non-secret session metadata there, with file permissions `0600`.
+For Zsh the launcher copies its startup hooks to a separate private
+`homelab-zsh-*` directory on the same tmpfs. This keeps completion caches
+created during system startup out of the checkout. The hooks restore the
+operator's startup path for personal settings. The launcher removes the
+temporary hooks and any cache there on exit.
+
+Issuance finishes before shell startup. The shell receives paths through
+`TALOSCONFIG` and `KUBECONFIG`. It never receives the recovered bootstrap
+bundle, CA private key or YubiKey response.
+
+The [shared resolver](../../scripts/homelab/talos/session.py) uses
+`HOMELAB_ADMIN_SESSION` as the absolute path to a direct child of the
+configured RAM root. It opens `session.json`, `talosconfig` and `kubeconfig`
+relative to the verified directory descriptor. Each must be a private,
+operator-owned regular file on tmpfs with a single link. The metadata
+contains just the cluster name, for example `{"cluster":"backup"}`.
+
+Before returning either client, the resolver checks both contexts against
+the requested cluster, Talos node and Kubernetes API endpoint. It verifies
+the keys, roles, signatures against the embedded CAs and certificate times.
+The earlier expiry ends reuse of both clients. These checks assume the
+operator account is trusted. They cannot detect replacement of the entire
+workspace by another process running as the same user.
+
+The resolver rejects an empty or invalid marker, an expired session or
+a request for a different cluster.
+Only an absent marker selects ordinary YubiKey recovery, regardless of
+ambient `KUBECONFIG` or `TALOSCONFIG`. On 2026-12-16 the operator verified
+that the `kubectl` Make target rejected a mismatched session in both
+directions between Trust and Backup without prompting for a touch.
+
+Native `kubectl` and `talosctl` read their own client files directly.
+Each API server checks the client certificate presented on a new
+connection. The two client certificates can expire at slightly different
+times. The prompt shows the earlier expiry and leaves running commands alone.
+
+Full configuration generation, installation, bootstrap, recovery, Trust
+`admin-inspect` and Backup disk wipe and pool creation still require the
+wrapped identity. OpenTofu state keys, the Trust DNS token, OpenBao
+recovery material and KMS secrets each require independent authorization.
+ZFS key installation reuses the Kubernetes client and prompts separately
+for the enrolled ZFS key. On Backup it also rechecks the live hardware UUID.
+
+The session startup hook defines `exit` so typing it without arguments
+at the prompt reports success to Make even after a failed or interrupted
+command. Explicit exit codes and subshell exit statuses are preserved.
+The launcher removes the workspace on shell exit and handled failures.
+To identify a running shell's directory, use `printenv HOMELAB_ADMIN_SESSION`
+inside that shell. After a crash or forced termination, check the RAM
+workspace paths printed at startup. Confirm the affected session has
+stopped and remove only its leftover directory. Other terminals may still
+have active sessions. Avoid wildcard cleanup.
+
+Processes under the same account can read session files. Administrators
+can export credentials or issue new ones. Cleanup cannot revoke copies
+and expiry does not guarantee that established connections close.
 
 ## Disk encryption and OpenTofu
 
 - **All ZFS storage:** require encryption, including Piraeus backing storage and manual pools. Native ZFS encryption needs dataset/zvol coverage and inheritance checks; it does not encrypt all pool metadata. Layer and provisioning sequence are TBD.
 - **Trust ZFS key custody:** Normal boots will load the ZFS key from a local file on a persistent encrypted Talos system volume after OS unlock. Keep a YubiKey-wrapped copy of the same ZFS key in the private secrets repository, recoverable independently of Trust and OpenBao. A replacement Pi may use freshly installed OS disks and a new node KMS key; preserve and import the existing ZFS data disks using the original ZFS key. Verify recovery from the wrapped copy before relying on the local file. The encryption layout, key path, and boot integration will be decided during ZFS setup.
+- **Backup ZFS key custody:** The separately wrapped `backup-data` key is recoverable with the YubiKey. Deliver the node copy to a root-owned file on encrypted `EPHEMERAL` before commissioning the mirror. After an OS reinstall, restore the original key from the wrapped record before unlocking the pool. [Backup key delivery](../installation/03-backup.md#install-the-backup-zfs-key)
 - **OS disks:** All clusters target Talos KMS-backed LUKS2 encryption for sensitive system volumes, including `STATE` and `EPHEMERAL`. Trust uses the independent [coordinator KMS](#trust-bootstrap-kms); Backup, Pi, and Metal use the [OpenBao-backed adapter](#talos-kms-adapter). This does not encrypt every boot partition. Validate volume coverage and compatibility with the assigned OS disks/MD RAID1 on each platform.
 - **Manual pools:** preparation and migration must preserve the [manual-storage boundary](../layout.md#provisioning-and-storage-ownership).
-- **OpenTofu:** the Trust infrastructure and workload roots enforce AES-GCM for state and plans. Each root recovers its own wrapped 32-byte key through an external provider. Only encrypted state ciphertext may persist in the separate private sibling Git checkout, with one designated operator using local locking. Plaintext state, plans, credentials, provider output and recovery files stay off workstation disk. See the [Trust OpenTofu bootstrap runbook](../../runbooks/trust-opentofu-bootstrap.md) and [layout](../layout.md#common-cluster-layout).
+- **OpenTofu:** the infrastructure and workload roots on both Trust and Backup enforce AES-GCM for state and plans. Each root recovers its own wrapped 32-byte key through an external provider. Only encrypted state ciphertext may persist in the separate private sibling Git checkout, with one designated operator using local locking. Plaintext state, plans, credentials, provider output and recovery files stay off workstation disk. See the [Trust OpenTofu bootstrap runbook](../../runbooks/trust-opentofu-bootstrap.md) and [layout](../layout.md#common-cluster-layout).
 - **Bootstrap:** Trust's state backend and unlock services must work before its protected storage or OpenBao is available.
 
 ## Trust bootstrap KMS
@@ -204,7 +339,13 @@ decision after bootstrap; the Talos policy does not set Kubernetes lifetimes.
 
 Startup is **coordinator/time readiness → YubiKey-authorized KMS session → Trust system-volume unlock → ZFS unlock from the protected local key file → workstation/YubiKey OpenBao unseal → transit/KMS readiness → dependent clusters**. Starting hosts remains operator-controlled.
 
-The [draft contract](trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate) defines a proposed rebuild path and its verification gate. Independent coordinator-loss recovery remains TBD in [backup-and-restore.md](../backup-and-restore.md#independent-recovery-material). The [temporary OpenBao container recovery path](../backup-and-restore.md#required-recovery-targets) bypasses the coordinator to recover OpenBao access; it does not by itself restore Trust's Talos unlock service.
+The [draft contract](trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate)
+describes how to rebuild and test the coordinator using [independent recovery material](../backup-and-restore.md#independent-recovery-material).
+Recovery after coordinator loss still needs verification. The operator
+can verify an R2 snapshot while Trust is offline. The [isolated OpenBao
+rehearsal](../backup-and-restore.md#openbao-disaster-recovery-rehearsal)
+runs on an already unlocked Trust cluster. A cold start still requires
+the coordinator's KMS before Trust can run OpenBao.
 
 ## Talos KMS adapter
 
@@ -219,6 +360,20 @@ and Helm chart with a separate deployment for each cluster. Give each
 deployment its own HTTPS endpoint, Trust Kubernetes service account, and
 OpenBao Kubernetes auth role scoped to Transit operations on its cluster's
 keys. Keep OpenBao tokens in memory and Transit key material in OpenBao.
+The [KMS bootstrap helper](../installation/trust-talos-kms.md#configure-openbao-and-deploy)
+uses the wrapped OpenBao bootstrap credential over verified HTTPS. First
+enrollment requires explicit confirmation. Routine access setup checks
+the key and all required versions before changing the adapter's grants.
+For Backup, the `talos-backup` service account in `talos-kms` requests
+audience `talos-backup`. Its role issues five-minute batch tokens with
+only the matching encrypt and decrypt policy.
+
+[Recovery check enrollment](../installation/trust-talos-kms.md#preserve-transit-recovery-checks)
+uses a separate five-minute batch token with that same policy. Retain
+test ciphertexts as [independent wrapped records](yubikey.md#transit-recovery-checks).
+During recovery the operator supplies them and the bootstrap token through
+standard input to the OpenBao pod while its Services are held.
+
 Trust's independent [bootstrap KMS](#trust-bootstrap-kms) runs on `ups-aux`
 and starts before Trust Kubernetes.
 
@@ -226,7 +381,9 @@ Dependent-node unlock requires the Trust-hosted adapter and an available,
 unsealed OpenBao. Startup follows **Trust → OpenBao unseal → adapter
 readiness → dependent nodes**. The [deployment runbook](../installation/trust-talos-kms.md)
 covers Backup's endpoint, TLS issuance, node admission, and Transit setup.
-Key rotation and recovery procedures still need live verification.
+The [isolated restore](../backup-and-restore.md#openbao-disaster-recovery-rehearsal)
+verified Backup Transit v1 decryption. Live key rotation and recovery
+across multiple versions remain untested.
 
 Networking, DNS, time, and TLS trust must work before encrypted `STATE`
 loads. A custom CA stored in `STATE` is unavailable at that point. Verify

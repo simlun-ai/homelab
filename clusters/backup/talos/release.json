@@ -1,6 +1,6 @@
 {
   "installers": {
-    "735884d29150a10e58ba0d8162a44713fec71aa043fbac7ec7cd1960d3c001db": "factory.talos.dev/metal-installer/735884d29150a10e58ba0d8162a44713fec71aa043fbac7ec7cd1960d3c001db@sha256:a24ae714e2c97a78bea68ab8dc269de723a43dd2177c19b102c81f0bca340734"
+    "4ec17a295fce8dcb704e991504bb4b32413c88f689ba982699a9b1c84c215eb8": "factory.talos.dev/metal-installer/4ec17a295fce8dcb704e991504bb4b32413c88f689ba982699a9b1c84c215eb8@sha256:cb9680d533bb735166da6d1f53ffdd1ee89c12e9b01a96974c0b58c7baa9e0ce"
   },
-  "version": "v1.14.5"
+  "version": "v1.14.8"
 }

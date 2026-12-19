@@ -1,0 +1,75 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: garage
+spec:
+  serviceName: garage-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: garage
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: garage
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: garage
+          image: docker.io/dxflrs/garage:{{ .Chart.AppVersion }}@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020
+          command: ["/garage", "server", "--single-node"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            # OpenBao declaration: secrets/openbao/workload-kv/backup/garage/rpc-secret.yaml
+            - name: GARAGE_RPC_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: garage-rpc-secret
+                  key: rpcSecret
+            # OpenBao declaration: secrets/openbao/workload-kv/backup/garage/admin-token.yaml
+            - name: GARAGE_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: garage-admin-token
+                  key: adminToken
+          ports:
+            - name: s3
+              containerPort: 3900
+          readinessProbe:
+            exec:
+              command: ["/garage", "health", "--quiet"]
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: config
+              mountPath: /etc/garage.toml
+              subPath: garage.toml
+              readOnly: true
+            - name: meta
+              mountPath: /mnt/meta
+            - name: data
+              mountPath: /mnt/data
+      volumes:
+        - name: config
+          configMap:
+            name: garage
+        - name: meta
+          persistentVolumeClaim:
+            claimName: {{ required "metaClaim is required" .Values.metaClaim | quote }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ required "dataClaim is required" .Values.dataClaim | quote }}

@@ -139,6 +139,7 @@ extraObjects:
       data:
         - secretKey: htpasswd
           remoteRef:
+            # OpenBao declaration: secrets/openbao/workload-kv/trust/zot/publisher-verifier.yaml
             key: trust/zot/publisher-verifier
             property: htpasswd
   - apiVersion: cert-manager.io/v1

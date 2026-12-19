@@ -20,3 +20,9 @@ dist/
 
 /clusters/trust/tofu-workload/.terraform/
 /clusters/trust/tofu-workload/*.tfstate*
+
+/clusters/backup/tofu/.terraform/
+/clusters/backup/tofu/*.tfstate*
+
+/clusters/backup/tofu-workload/.terraform/
+/clusters/backup/tofu-workload/*.tfstate*

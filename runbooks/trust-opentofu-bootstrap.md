@@ -4,7 +4,7 @@ Trust's first OpenTofu root installs the OpenEBS ZFS LocalPV 2.11.2 driver
 and a disposable-test StorageClass on the existing `trust-data` pool.
 The deployment uses OpenTofu 1.13.9, the locked Helm and Kubernetes
 providers, and the upstream chart whose SHA-256 is pinned in
-[`zfs-localpv.json`](../clusters/trust/tofu/zfs-localpv.json).
+[`zfs-localpv.json`](../clusters/common/helm/pins/zfs-localpv.json).
 The cluster-specific [Helm values](../clusters/trust/helm/values/infrastructure/zfs-localpv.yaml)
 configure the host ZFS binary, kubelet path, and placement on `trust-cp1`.
 The same infrastructure root also owns [Trust cert-manager and its ACME issuers](../docs/installation/trust-cert-manager.md). The [OpenBao workload](../docs/installation/trust-openbao.md) uses a separate root and state.
@@ -14,21 +14,20 @@ The same infrastructure root also owns [Trust cert-manager and its ACME issuers]
 Run from the homelab checkout root on the designated operator workstation.
 Initialize the public HSM tools and private wrapped-record submodules using
 your normal Git credentials. Use the same Linux workstation, approved swap
-configuration, HSM environment, and YubiKey as for Trust administration.
+configuration, workstation Python environment, and YubiKey as for Trust administration.
 `RAM_ROOT` defaults to `/dev/shm` and must be on verified tmpfs.
 
 ```sh
 git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
-  make -C support/hsm tools &&
+  make python-tools &&
   make -C clusters/trust tools tofu-tools
 ```
 
-For the **first-ever** Trust state, initialize the sibling checkout if it
-does not exist. If this infrastructure has already been applied, clone or
-restore the current private state checkout in that location instead.
+Use a current checkout of the private state repository on `main`.
+If the sibling checkout is missing, clone it before applying anything.
 
-```sh
-git init --initial-branch=main ../homelab-opentofu-state
+```zsh
+git clone git@github.com:simlun-ai/homelab-opentofu-state.git ../homelab-opentofu-state
 ```
 
 The state file for this infrastructure root is
@@ -75,18 +74,19 @@ make -C clusters/trust tofu-validate
 Trust's only node runs both the control plane and workloads. Its
 `KubeNodeConfig` patch removes the standard control-plane scheduling
 taint. The install and rebuild configuration includes the patch. For an
-already installed node that still has the taint, preview the live change.
+already installed node that still has the taint, [preview the full Talos
+configuration](../docs/installation/02-trust.md#reconcile-the-running-talos-configuration).
 
 ```sh
-make -C clusters/trust scheduling-preview
+make -C clusters/trust config-preview
 ```
 
 Confirm that the preview removes only
 `node-role.kubernetes.io/control-plane: NoSchedule` from the node's
-taints. Apply it live.
+taints. Resolve any other differences before applying the full configuration.
 
 ```sh
-make -C clusters/trust scheduling-apply
+make -C clusters/trust config-apply
 ```
 
 Use the Trust administration flow to confirm the taint is absent in the
@@ -113,8 +113,9 @@ make -C clusters/trust tofu-apply
 ```
 
 Review the new plan printed by apply and confirm it at the prompt.
-Touch the YubiKey once to recover the OpenTofu state key and once for the
-Talos admin identity, plus one touch for the cert-manager token. Keep your finger off the key during each no-touch
+Touch the YubiKey once for the OpenTofu state key and once for the
+cert-manager token. Outside a Trust admin session, the Talos identity
+also requires a touch. Keep your finger off the key during each no-touch
 check, tap when prompted, and lift your finger when the helper confirms
 the touch. OpenTofu reuses the recovered state key for this invocation
 over a private Unix socket in the verified RAM workspace. The helper
@@ -124,33 +125,26 @@ so they can execute even when tmpfs is mounted `noexec`. State and plan
 encryption are enforced by the Trust root. Plans are reviewed in the
 terminal.
 
-After an apply, check the OpenTofu envelope without displaying the state.
-This checks its on-disk format. The next OpenTofu plan checks authenticated
-decryption.
+After reviewing the apply result, publish the encrypted state from the homelab root.
 
-```sh
-python3 - ../homelab-opentofu-state/trust-infrastructure.tfstate <<'PYTHON'
-import json
-import sys
-from pathlib import Path
-
-state = json.loads(Path(sys.argv[1]).read_bytes())
-if not all(state.get(name) for name in ("encrypted_data", "encryption_version", "meta")):
-    raise SystemExit("Missing encrypted state envelope. Do not commit this state.")
-print(f"Encrypted Trust state envelope, serial {state['serial']}")
-PYTHON
+```zsh
+make -C clusters/trust tofu-state-publish
 ```
 
-Review and commit only the encrypted state file.
+The [shared publisher](../scripts/tofu_publish.py) checks that the sibling
+checkout is on `main` at the current GitHub tip and both origin URLs point
+to `simlun-ai/homelab-opentofu-state`. It checks the encrypted envelope and
+the root's key ID without decrypting the state. For an existing file the
+lineage must match and the serial must increase. The next OpenTofu plan
+checks authenticated decryption.
 
-```sh
-git -C ../homelab-opentofu-state status --short &&
-  git -C ../homelab-opentofu-state add -- trust-infrastructure.tfstate &&
-  git -C ../homelab-opentofu-state commit -m 'Update Trust infrastructure state'
-```
+The target commits only the selected state file and pushes that commit
+to `main`. It prints the hash and leaves unrelated staged files, backups
+and locks alone. The default message is `Update Trust infrastructure state`.
+Supply `MESSAGE='Record Trust MetalLB infrastructure state'` to override it.
+If the push fails after the commit, inspect the private checkout and remote
+history before retrying the push. The local commit remains in place.
 
-Push after the private `simlun-ai/homelab-opentofu-state` repo and its
-remote are ready. Keep routine `.backup` and lock files out of commits.
 If an apply fails, inspect the encrypted state checkout for changes before
 retrying. If the helper prints a retained `errored.tfstate` path, keep the
 workstation running and recover the state before another plan or apply.

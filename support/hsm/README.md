@@ -1,37 +1,26 @@
-# Parent helper dependencies
+# Workstation prerequisites and KMS checks
 
-`make -C support/hsm tools` installs the HSM submodule's committed wheel bundle,
-then the parent-owned YAML parser from `wheels/` with hashes enforced by
-`requirements.txt`. Installation requires no network. Crypto/token pins remain
-owned by homelab-hsm; the parent declares PyYAML in its `pyproject.toml`.
-
-The pure-Python PyYAML 6.0.3 wheel supports both parent Python versions and
-operator architectures without a native extension. It was built from the
-[upstream PyPI source distribution](https://pypi.org/project/PyYAML/6.0.3/#files),
-SHA-256 `d76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f`:
-
-```sh
-PYYAML_FORCE_LIBYAML=0 python3 -m pip wheel --no-deps --no-build-isolation \
-  --no-cache-dir --no-binary=PyYAML --wheel-dir support/hsm/wheels PyYAML==6.0.3
-```
-
-Build preparation is online and needs setuptools and wheel. Wheel bytes can
-vary with build timestamps/tool versions; a deliberate rebuild requires updating
-the lock hash and testing offline installation on supported Python versions.
-The wheel includes upstream MIT license metadata. No source build runs during
-installation. PyYAML is used only through safe loading; native Talos tooling
-continues to own generation, signing and machine validation.
+Run `make -C support/hsm system-dependencies` on Debian or Ubuntu for
+system prerequisites. Select Python 3.13 or 3.14 before running the
+[workstation setup](../../README.md#workstation-python) from the root.
+The standalone [YubiKey setup](../../docs/installation/00-yubikey-setup.md)
+uses the HSM project's own offline installer.
 
 ## Trust KMS loopback rehearsal
 
-After the offline helper environment is installed, fetch the pinned rehearsal
-dependencies once, then run the test:
+Install the optional [pinned packages](kms-rehearsal-requirements.txt) online
+into a separate virtualenv. The installer uses the same
+[wheel hash checks](../../docs/layout.md#workstation-python) as the root
+environment. The Trust seal and unseal probes and the UPS
+`kms-tls-check` target also use this interpreter. Override `KMS_VENV` for
+a custom path. The default is `~/.local/share/homelab/venvs/kms-rehearsal`.
 
 ```sh
 make -C support/hsm kms-rehearsal-tools
 make -C support/hsm kms-tls-rehearse
 ```
 
+The check runs the Transit adapter tests and both loopback rehearsals.
 The rehearsal creates its certificate and disposable key material in memory,
 binds an ephemeral port on loopback, and exercises the Talos KMS wire contract.
 It also uses a temporary Unix socket to open and revoke disposable worker

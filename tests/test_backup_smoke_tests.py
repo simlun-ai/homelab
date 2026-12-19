@@ -1,8 +1,9 @@
 """Exercise the Backup smoke suite with disposable Talos responses."""
 
+import json
 import sys
 import unittest
-from contextlib import redirect_stdout
+from contextlib import ExitStack, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -12,17 +13,21 @@ sys.path[:0] = [
     str(ROOT / "clusters/backup/smoke-tests"),
     str(ROOT / "clusters/common"),
 ]
+import backup_kubernetes_checks  # noqa: E402
 import backup_storage_checks  # noqa: E402
 import backup_talos_checks  # noqa: E402
 import upgrade  # noqa: E402
+from backup_session import BackupSession  # noqa: E402
 
 import backup_talos_install as install  # noqa: E402
 from homelab import smoke  # noqa: E402
+from test_trust_talos_credentials import admin_kubeconfig  # noqa: E402
+from test_trust_zfs_smoke_test import pool_status  # noqa: E402
 
 
 def responses() -> dict[tuple[str, ...], bytes]:
-    version, _ = install.install_release.read(install.SCOPE, install.SCHEMATIC)
-    schematic = upgrade.schematic.read_id(install.SCHEMATIC)
+    version, image = install.install_release.read(install.SCOPE)
+    schematic = install.install_release.installer_schematic(image)
     return {
         ("version",): f"Client:\n  Tag: v0.0.0\nServer:\n  Tag: {version}\n".encode(),
         (
@@ -38,6 +43,8 @@ def responses() -> dict[tuple[str, ...], bytes]:
             "-o",
             "yaml",
         ): f"spec: {{schematicId: {schematic}}}".encode(),
+        ("get", "extensions", "-o", "yaml"): b"spec: {metadata: {name: zfs}}",
+        ("read", "/sys/module/zfs/initstate"): b"live\n",
         (
             "get",
             "SystemDisks.block.talos.dev",
@@ -66,18 +73,250 @@ def responses() -> dict[tuple[str, ...], bytes]:
     }
 
 
-def run_with(replies: dict[tuple[str, ...], bytes]) -> tuple[smoke.SmokeResult, str]:
+def pool_report(key: str = "available") -> bytes:
+    first, second = install.DATA_DISK_LINKS
+    status = pool_status(
+        pool_name="backup-data",
+        members=(Path(first).name + "-part1", Path(second).name + "-part1"),
+    )
+    properties = (
+        "encryption\taes-256-gcm\nencryptionroot\tbackup-data\nkeyformat\traw\n"
+        "keylocation\tfile:///var/lib/backup-zfs/keys/data.key\n"
+        f"keystatus\t{key}\nmountpoint\tnone\n"
+    )
+    report = json.dumps({"status": status.decode(), "properties": properties})
+    return (
+        f"10.10.0.15: pulled maintenance image\nBACKUP_ZFS_STATUS {report}\n".encode()
+    )
+
+
+def run_with(
+    replies: dict[tuple[str, ...], bytes],
+    key: str = "available",
+    reclaim: str = "Retain",
+    expansion: bool | None = True,
+    auto_assign: bool = False,
+    traefik_ip: str = "10.10.0.210",
+    default_class: str = "false",
+    eso_webhook: int = 1,
+    store_established: str = "True",
+    store_ready: str = "True",
+    tls_source: str = "backup/garage/tls",
+    tls_ready: str = "True",
+    rpc_source: str = "backup/garage/rpc-secret",
+    admin_ready: str = "True",
+    server_store: str = "garage-server",
+    refresh_time: str = "2026-12-15T00:00:00Z",
+    token_target: str = "garage-tls-reader",
+    token_requester: str = "external-secrets",
+    garage_ready: int = 1,
+    garage_phase: str = "Bound",
+    data_capacity: str = "5Ti",
+    service_ports: tuple[str, ...] = ("s3",),
+) -> tuple[smoke.SmokeResult, str]:
     output = StringIO()
 
     def read(*args: str) -> bytes:
         return replies[args]
 
-    with patch.object(upgrade.Talos, "read", side_effect=read), redirect_stdout(output):
+    def crd(established: str) -> dict[str, object]:
+        condition = {"type": "Established", "status": established}
+        return {"status": {"conditions": [condition]}}
+
+    available = {"status": {"availableReplicas": 1}}
+    ready = {"status": {"numberReady": 1}}
+    eso = ("-n", "external-secrets")
+    metallb = ("-n", "metallb-system")
+    zfs = ("-n", "openebs-zfs")
+    kube_responses: dict[tuple[str, ...], object] = {
+        ("-n", "garage", "externalsecret.external-secrets.io/garage-tls"): {
+            "spec": {
+                "dataFrom": [{"extract": {"key": tls_source}}],
+                "secretStoreRef": {"kind": "SecretStore", "name": "garage-tls"},
+                "target": {
+                    "name": "garage-tls",
+                    "template": {"type": "kubernetes.io/tls"},
+                },
+            },
+            "status": {
+                "conditions": [{"type": "Ready", "status": tls_ready}],
+                "refreshTime": refresh_time,
+            },
+        },
+        (*eso, "deployment/external-secrets"): available,
+        (*eso, "deployment/external-secrets-cert-controller"): available,
+        (*eso, "deployment/external-secrets-webhook"): {
+            "status": {"availableReplicas": eso_webhook}
+        },
+        ("crd/externalsecrets.external-secrets.io",): crd("True"),
+        ("crd/secretstores.external-secrets.io",): crd(store_established),
+        (*metallb, "deployment/metallb-controller"): available,
+        (*metallb, "daemonset/metallb-speaker"): ready,
+        (*metallb, "ipaddresspool/backup-services"): {
+            "spec": {
+                "addresses": ["10.10.0.210-10.10.0.219"],
+                "autoAssign": auto_assign,
+            }
+        },
+        (*metallb, "l2advertisement/backup-services"): {
+            "spec": {"ipAddressPools": ["backup-services"]}
+        },
+        ("-n", "traefik", "deployment/traefik"): available,
+        ("-n", "traefik", "service/traefik"): {
+            "spec": {
+                "type": "LoadBalancer",
+                "allocateLoadBalancerNodePorts": False,
+                "ports": [{"port": 443, "protocol": "TCP"}],
+            },
+            "status": {"loadBalancer": {"ingress": [{"ip": traefik_ip}]}},
+        },
+        ("ingressclass/traefik",): {
+            "spec": {"controller": "traefik.io/ingress-controller"},
+            "metadata": {
+                "annotations": {
+                    "ingressclass.kubernetes.io/is-default-class": default_class
+                }
+            },
+        },
+        ("storageclass", "backup-zfs-retain"): {
+            "provisioner": "zfs.csi.openebs.io",
+            "reclaimPolicy": reclaim,
+            **({"allowVolumeExpansion": expansion} if expansion is not None else {}),
+            "volumeBindingMode": "WaitForFirstConsumer",
+            "parameters": {
+                "fstype": "zfs",
+                "poolname": "backup-data",
+                "compression": "lz4",
+            },
+        },
+        ("csinode", "backup-cp1"): {
+            "spec": {"drivers": [{"name": "zfs.csi.openebs.io"}]}
+        },
+        (*zfs, "daemonset/zfs-localpv-node"): ready,
+        (*zfs, "deployment/zfs-localpv-controller"): available,
+    }
+
+    garage = ("-n", "garage")
+    kube_responses[*garage, "statefulset/garage"] = {
+        "spec": {"replicas": 1},
+        "status": {
+            "readyReplicas": garage_ready,
+            "currentRevision": "garage-1",
+            "updateRevision": "garage-1",
+        },
+    }
+    for name, size in (("garage-meta", "64Gi"), ("garage-data", "5Ti")):
+        kube_responses[*garage, f"pvc/{name}"] = {
+            "spec": {
+                "accessModes": ["ReadWriteOnce"],
+                "storageClassName": "backup-zfs-retain",
+                "resources": {"requests": {"storage": size}},
+            },
+            "status": {
+                "phase": garage_phase,
+                "capacity": {
+                    "storage": data_capacity if name == "garage-data" else size
+                },
+            },
+        }
+    kube_responses[*garage, "service/garage"] = {
+        "spec": {
+            "type": "ClusterIP",
+            "selector": {"app.kubernetes.io/name": "garage"},
+            "ports": [
+                {"port": 3900, "targetPort": target, "protocol": "TCP"}
+                for target in service_ports
+            ],
+        }
+    }
+    for store in ("garage-tls", "garage-server"):
+        account = f"{store}-reader"
+        kube_responses[*garage, f"secretstore.external-secrets.io/{store}"] = {
+            "status": {"conditions": [{"type": "Ready", "status": store_ready}]}
+        }
+        kube_responses[*garage, f"serviceaccount/{account}"] = {
+            "automountServiceAccountToken": False
+        }
+        kube_responses[*garage, f"role/{account}"] = {
+            "rules": [
+                {
+                    "apiGroups": [""],
+                    "resources": ["serviceaccounts/token"],
+                    "resourceNames": [
+                        token_target if store == "garage-tls" else account
+                    ],
+                    "verbs": ["create"],
+                }
+            ]
+        }
+        kube_responses[*garage, f"rolebinding/{account}"] = {
+            "roleRef": {
+                "apiGroup": "rbac.authorization.k8s.io",
+                "kind": "Role",
+                "name": account,
+            },
+            "subjects": [
+                {
+                    "kind": "ServiceAccount",
+                    "namespace": "external-secrets",
+                    "name": token_requester,
+                }
+            ],
+        }
+    for name, field, path, synced in (
+        ("garage-rpc-secret", "rpcSecret", rpc_source, "True"),
+        ("garage-admin-token", "adminToken", "backup/garage/admin-token", admin_ready),
+    ):
+        kube_responses[*garage, f"externalsecret.external-secrets.io/{name}"] = {
+            "spec": {
+                "secretStoreRef": {"kind": "SecretStore", "name": server_store},
+                "target": {"name": name},
+                "data": [
+                    {
+                        "secretKey": field,
+                        "remoteRef": {"key": path, "property": "value"},
+                    }
+                ],
+            },
+            "status": {
+                "conditions": [{"type": "Ready", "status": synced}],
+                "refreshTime": refresh_time,
+            },
+        }
+
+    def kubectl(command: list[str], **_kwargs: object) -> bytes:
+        args = tuple(command[command.index("get") + 1 : -2])
+        return json.dumps(kube_responses[args]).encode()
+
+    with (
+        ExitStack() as stack,
+        patch.object(BackupSession, "read", side_effect=read),
+        patch.object(
+            install.maintenance, "debug_python", return_value=pool_report(key)
+        ),
+        patch.object(install.bootstrap, "executable", return_value="/kubectl"),
+        patch.object(
+            install.bootstrap,
+            "capture_bundle",
+            return_value=read("get", "systeminformation", "-o", "yaml"),
+        ),
+        patch.object(
+            install.config, "kubernetes_client", return_value=admin_kubeconfig()
+        ) as fetch,
+        patch.object(
+            backup_kubernetes_checks.subprocess,
+            "check_output",
+            side_effect=kubectl,
+        ),
+        redirect_stdout(output),
+    ):
         result = smoke.run_checks(
-            upgrade.Talos([], -1),
+            BackupSession([], -1, stack),
             backup_talos_checks.BackupTalosNode,
             backup_storage_checks.BackupStorage,
+            backup_kubernetes_checks.BackupKubernetes,
         )
+        fetch.assert_called_once()
     return result, output.getvalue()
 
 
@@ -85,8 +324,103 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 6)
-        self.assertEqual(output.count("PASS"), 6)
+        self.assertEqual(result.testsRun, 21)
+        self.assertEqual(output.count("PASS"), 21)
+
+    def test_garage_requires_ready_server_and_bound_storage(self) -> None:
+        for (result, output), message in (
+            (run_with(responses(), garage_ready=0), "one ready replica"),
+            (run_with(responses(), garage_phase="Pending"), "garage-meta"),
+            (run_with(responses(), data_capacity="4Ti"), "garage-data capacity"),
+        ):
+            self.assertEqual(len(result.failures), 1)
+            self.assertIn(message, output)
+
+    def test_garage_service_must_only_route_s3(self) -> None:
+        for ports in (("s3", "admin"), ("rpc",)):
+            with self.subTest(ports=ports):
+                result, output = run_with(responses(), service_ports=ports)
+                self.assertEqual(len(result.failures), 1)
+                self.assertIn("FAIL  BackupKubernetes / garage service", output)
+
+    def test_garage_requires_ready_store_and_successful_refresh(self) -> None:
+        for (result, output), message in (
+            (run_with(responses(), tls_source="wrong/path"), "wrong/path"),
+            (
+                run_with(responses(), store_ready="False"),
+                "garage/secretstore.external-secrets.io/garage-tls is not Ready",
+            ),
+            (
+                run_with(responses(), tls_ready="False"),
+                "garage/externalsecret.external-secrets.io/garage-tls is not Ready",
+            ),
+            (run_with(responses(), refresh_time=""), "garage-tls has never refreshed"),
+            (
+                run_with(responses(), rpc_source="backup/garage/admin-token"),
+                "backup/garage/rpc-secret",
+            ),
+            (run_with(responses(), server_store="garage-tls"), "garage-server"),
+            (
+                run_with(responses(), admin_ready="False"),
+                "garage-admin-token is not Ready",
+            ),
+        ):
+            self.assertFalse(result.wasSuccessful())
+            self.assertIn(message, output)
+
+    def test_external_secrets_requires_webhook(self) -> None:
+        result, output = run_with(responses(), eso_webhook=0)
+        self.assertFalse(result.wasSuccessful())
+        self.assertIn("deployment/external-secrets-webhook", output)
+
+    def test_external_secrets_requires_established_store_api(self) -> None:
+        result, output = run_with(responses(), store_established="False")
+        self.assertFalse(result.wasSuccessful())
+        self.assertIn("secretstores.external-secrets.io is not established", output)
+
+    def test_reader_requires_exact_token_target_and_requester(self) -> None:
+        for result, output in (
+            run_with(responses(), token_target="default"),
+            run_with(responses(), token_requester="default"),
+        ):
+            self.assertFalse(result.wasSuccessful())
+            self.assertIn(
+                "FAIL  BackupKubernetes / openbao reader token grants", output
+            )
+
+    def test_metallb_rejects_automatic_allocation(self) -> None:
+        result, output = run_with(responses(), auto_assign=True)
+        self.assertFalse(result.wasSuccessful())
+        self.assertIn("Automatic allocation must be disabled", output)
+
+    def test_traefik_requires_reserved_address(self) -> None:
+        result, output = run_with(responses(), traefik_ip="10.10.0.211")
+        self.assertFalse(result.wasSuccessful())
+        self.assertIn("10.10.0.210", output)
+
+    def test_traefik_requires_explicit_class_selection(self) -> None:
+        result, output = run_with(responses(), default_class="true")
+        self.assertFalse(result.wasSuccessful())
+        self.assertIn("FAIL  BackupKubernetes / traefik", output)
+
+    def test_running_pool_must_have_its_key_available(self) -> None:
+        result, output = run_with(responses(), key="unavailable")
+        self.assertFalse(result.wasSuccessful())
+        self.assertEqual(len(result.failures), 1)
+        self.assertIn("backup-data must report keystatus=available", output)
+
+    def test_running_localpv_class_must_retain_datasets(self) -> None:
+        result, output = run_with(responses(), reclaim="Delete")
+        self.assertFalse(result.wasSuccessful())
+        self.assertEqual(len(result.failures), 1)
+        self.assertIn("Unexpected reclaimPolicy on backup-zfs-retain", output)
+
+    def test_running_localpv_class_must_allow_expansion(self) -> None:
+        for expansion in (False, None):
+            with self.subTest(expansion=expansion):
+                result, output = run_with(responses(), expansion=expansion)
+                self.assertEqual(len(result.failures), 1)
+                self.assertIn("backup-zfs-retain must allow volume expansion", output)
 
     def test_degraded_mirror_and_unencrypted_volume_report_separate_failures(
         self,
@@ -102,3 +436,18 @@ class BackupSmokeTests(unittest.TestCase):
         self.assertIn("degraded must be 0", output)
         self.assertIn("STATE must use LUKS2", output)
         self.assertIn("PASS  BackupStorage / ephemeral volume ready with luks2", output)
+
+    def test_running_upgrade_schematic_requires_its_extensions(self) -> None:
+        (node,) = upgrade.profile(install.SCOPE)
+        identifier = upgrade.schematic.read_id(node.schematic)
+        image = f"factory.talos.dev/metal-installer/{identifier}@sha256:{'2' * 64}"
+        with patch.object(
+            install.install_release, "read", return_value=("v1.14.5", image)
+        ):
+            replies = responses()
+            replies["get", "extensions", "-o", "yaml"] = (
+                b"spec: {metadata: {name: schematic}}"
+            )
+            result, output = run_with(replies)
+        self.assertFalse(result.wasSuccessful())
+        self.assertIn("Missing Talos extensions: zfs", output)

@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import trust_kms_acme_state_operator as operator  # noqa: E402
 import trust_kms_tls_payload as extraction  # noqa: E402
 from homelab.trust_kms import control, daemon, session, tls, transport  # noqa: E402
+from rehearsal_swap import mock_swap_if_active  # noqa: E402
 
 
 def identity(hostname: str = tls.HOSTNAME) -> tuple[bytes, bytes]:
@@ -175,6 +176,7 @@ class ListenerTests(unittest.TestCase):
             "certificate": base64.b64encode(b"not-a-chain").decode(),
         }
         with (
+            mock_swap_if_active("homelab.trust_kms.tls.require_memory_policy"),
             patch.object(transport, "listen_tls") as bind,
             self.assertRaises(ValueError),
         ):

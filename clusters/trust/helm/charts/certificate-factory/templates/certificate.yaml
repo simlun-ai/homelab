@@ -1,0 +1,14 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: endpoint
+spec:
+  secretName: endpoint-tls
+  dnsNames:
+    {{- required "dnsNames is required" .Values.dnsNames | toYaml | nindent 4 }}
+  issuerRef:
+    name: letsencrypt-production
+    kind: ClusterIssuer
+    group: cert-manager.io
+  privateKey:
+    rotationPolicy: Always

@@ -8,14 +8,23 @@ from pathlib import Path
 from typing import cast
 
 RELEASE = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+INSTALLER = re.compile(
+    r"factory\.talos\.dev/metal-installer/([0-9a-f]{64})@sha256:[0-9a-f]{64}"
+)
 
 
 def path_for(scope: Path) -> Path:
     return scope / "talos/release.json"
 
 
-def read(scope: Path, schematic: Path) -> tuple[str, str]:
-    identifier = schematic.with_suffix(".id").read_text(encoding="ascii").strip()
+def installer_schematic(image: str) -> str:
+    match = INSTALLER.fullmatch(image)
+    if match is None:
+        raise ValueError("Invalid digest-pinned reinstall installer")
+    return match[1]
+
+
+def read(scope: Path, schematic: Path | None = None) -> tuple[str, str]:
     data = cast(
         dict[str, object], json.loads(path_for(scope).read_text(encoding="ascii"))
     )
@@ -25,15 +34,17 @@ def read(scope: Path, schematic: Path) -> tuple[str, str]:
         raise ValueError("Invalid Talos reinstall version")
     if not isinstance(images, dict):
         raise ValueError("Missing Talos reinstall installer map")
-    image = cast(dict[str, object], images).get(identifier)
-    if (
-        not re.fullmatch(r"[0-9a-f]{64}", identifier)
-        or not isinstance(image, str)
-        or not re.fullmatch(
-            rf"factory\.talos\.dev/metal-installer/{identifier}@sha256:[0-9a-f]{{64}}",
-            image,
-        )
-    ):
+    installers = cast(dict[str, object], images)
+    if schematic is None:
+        if len(installers) != 1:
+            raise ValueError(
+                "Expected one reinstall installer or an explicit schematic"
+            )
+        identifier, image = next(iter(installers.items()))
+    else:
+        identifier = schematic.with_suffix(".id").read_text(encoding="ascii").strip()
+        image = installers.get(identifier)
+    if not isinstance(image, str) or installer_schematic(image) != identifier:
         raise ValueError("No digest-pinned reinstall installer for the node schematic")
     return version, image
 
@@ -62,7 +73,7 @@ def write(scope: Path, version: str, images: dict[str, str]) -> Path:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scope", type=Path)
-    parser.add_argument("schematic", type=Path)
+    parser.add_argument("schematic", type=Path, nargs="?")
     args = parser.parse_args()
     print(*read(args.scope, args.schematic))
 

@@ -1,36 +1,24 @@
 .DEFAULT_GOAL := help
 SCOPE := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
-ROOT := $(abspath $(SCOPE)/../..)
-HSM_REPO ?= $(ROOT)/tools/homelab-hsm
-HSM_VENV ?= $(HOME)/.local/share/homelab/venvs/hsm
-PYTHON := $(HSM_VENV)/bin/python
+include $(SCOPE)/../../python.mk
 
-.PHONY: help system-dependencies tools test kms-rehearsal-tools kms-tls-rehearse
+.PHONY: help system-dependencies kms-rehearsal-tools kms-tls-rehearse
 help:
-	@printf '%s\n' 'Application helper environment (token setup uses homelab-hsm directly):' \
+	@printf '%s\n' 'Workstation prerequisites and optional Trust KMS checks:' \
 	  'make -C support/hsm system-dependencies' \
-	  'make -C support/hsm tools' \
-	  'make -C support/hsm test' \
+	  'make python-tools (from the repository root)' \
 	  'make -C support/hsm kms-rehearsal-tools (downloads test dependencies)' \
 	  'make -C support/hsm kms-tls-rehearse'
 
 system-dependencies:
 	@bash "$(SCOPE)/install-system-dependencies.sh"
 
-tools:
-	@test -f "$(HSM_REPO)/homelab_secrets/pyproject.toml" || { printf '%s\n' 'Initialize tools/homelab-hsm or set HSM_REPO to a local checkout.' >&2; exit 2; }
-	@python3 -c 'import sys; sys.exit(0 if (3, 13) <= sys.version_info[:2] < (3, 15) else "Parent helpers require Python 3.13–3.14")'
-	@python3 -B "$(HSM_REPO)/homelab_secrets/scripts/offline.py" install --venv "$(HSM_VENV)"
-	@"$(PYTHON)" -m pip install --no-index --no-deps --require-hashes \
-	  --find-links "$(SCOPE)/wheels" -r "$(SCOPE)/requirements.txt"
-
-test:
-	@"$(PYTHON)" -I -B "$(ROOT)/scripts/test_helpers.py"
-	@cd "$(HSM_REPO)/homelab_secrets" && "$(PYTHON)" -I -B -m unittest discover -s tests -v
-
-kms-rehearsal-tools:
-	@"$(PYTHON)" -m pip install --only-binary=:all: -r "$(SCOPE)/kms-rehearsal-requirements.txt"
+kms-rehearsal-tools: check-python-setup
+	@python3 -m venv "$(KMS_VENV)"
+	@PIP_CONFIG_FILE=/dev/null "$(KMS_PYTHON)" $(PIP_INSTALL) -r "$(SCOPE)/kms-rehearsal-requirements.txt"
+	@"$(KMS_PYTHON)" -Im pip check
 
 kms-tls-rehearse:
-	@"$(PYTHON)" -I -B "$(SCOPE)/kms_tls_rehearsal.py"
-	@"$(PYTHON)" -I -B "$(SCOPE)/kms_tls_listener_rehearsal.py"
+	@"$(KMS_PYTHON)" -IB "$(SCOPE)/../../tests/kms/test_transit_kms.py"
+	@"$(KMS_PYTHON)" -IB "$(SCOPE)/kms_tls_rehearsal.py"
+	@"$(KMS_PYTHON)" -IB "$(SCOPE)/kms_tls_listener_rehearsal.py"

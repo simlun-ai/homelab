@@ -1,0 +1,53 @@
+{{- range $name, $reader := .Values.readers }}
+{{- $account := required (printf "Missing service account for %s" $name) $reader.serviceAccount }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $account | quote }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $account | quote }}
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts/token]
+    resourceNames: [{{ $account | quote }}]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $account | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $account | quote }}
+subjects:
+  - kind: ServiceAccount
+    namespace: external-secrets
+    name: external-secrets
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: {{ $name | quote }}
+spec:
+  provider:
+    vault:
+      server: https://bao.k8s-aux.simlun.se
+      path: workload-kv
+      version: v2
+      auth:
+        jwt:
+          path: {{ required "Missing JWT mount" $reader.mount | quote }}
+          role: {{ $name | quote }}
+          kubernetesServiceAccountToken:
+            # ESO 2.11 adds "vault" if this legacy audience list is omitted.
+            audiences: []
+            serviceAccountRef:
+              name: {{ $account | quote }}
+              audiences: [{{ required "Missing JWT audience" $reader.audience | quote }}]
+{{- end }}

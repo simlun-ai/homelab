@@ -6,6 +6,7 @@ import os
 import re
 import resource
 import selectors
+import stat
 import subprocess
 import sys
 import time
@@ -32,6 +33,12 @@ def cluster_version(component: str, scope: Path) -> str:
 
 class PreflightError(ValueError):
     """A deliberately public diagnostic containing no subprocess output."""
+
+
+def require_pipe() -> None:
+    mode = os.fstat(sys.stdout.fileno()).st_mode
+    if not (stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)):
+        raise ValueError("Plaintext recovery requires a pipe or socket")
 
 
 def harden() -> None:
