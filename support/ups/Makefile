@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 SCOPE := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
-HSM_VENV ?= $(HOME)/.local/share/homelab/venvs/hsm
+include $(SCOPE)/../../python.mk
 PYTHON := $(SCOPE)/.venv/bin/python
 ANSIBLE_PLAYBOOK := $(SCOPE)/.venv/bin/ansible-playbook
 export ANSIBLE_CONFIG := $(SCOPE)/ansible.cfg
@@ -94,17 +94,17 @@ bootstrap verify harden verify-hardening diff apply: check-tools ssh-key-check
 	esac; \
 	exec "$(ANSIBLE_PLAYBOOK)" -i "$(SCOPE)/inventory.yaml" --limit "$$HOST" "$$@"
 
-# Reuse the pinned token SDK environment; no secret values enter Make or Ansible.
+# Use the shared workstation environment; no secret values enter Make or Ansible.
 .PHONY: password-create password-reveal password-apply
 password-create password-reveal password-apply:
 	@case "$$HOST" in ups-aux|ups-pi|ups-metal) ;; \
 	  *) printf '%s\n' 'Set HOST to exactly ups-aux, ups-pi, or ups-metal.' >&2; exit 2;; esac; \
-	exec "$(HSM_VENV)/bin/python" -I -B \
+	exec "$(HOMELAB_PYTHON)" -I -B \
 	  "$(SCOPE)/../../scripts/coordinator_password_cli.py" $(patsubst password-%,%,$@) --host "$$HOST"
 
 .PHONY: ssh-key-create ssh-key-load ssh-key-public ssh-key-unload ssh-key-check
 ssh-key-create ssh-key-load ssh-key-public:
-	@"$(HSM_VENV)/bin/python" -I -B \
+	@"$(HOMELAB_PYTHON)" -I -B \
 	  "$(SCOPE)/../../scripts/coordinator_ssh_cli.py" $(patsubst ssh-key-%,%,$@)
 
 ssh-key-check ssh-key-unload: check-tools
@@ -130,16 +130,16 @@ export ACME_IMPORT_RECORD
 .PHONY: kms-acme-state
 kms-acme-state: ssh-key-check
 	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust ACME.' >&2; exit 2; }
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_kms_acme_state_operator.py" \
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_kms_acme_state_operator.py" \
 	  --environment "$(ACME_ENVIRONMENT)" --mode "$(ACME_STATE_MODE)" --email "$$ACME_EMAIL" \
-	  --wrap "$(HSM_VENV)/bin/homelab-wrap" --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
+	  --wrap "$(HOMELAB_VENV)/bin/homelab-wrap" --unwrap "$(HOMELAB_VENV)/bin/homelab-unwrap"
 
 .PHONY: kms-tls-authorize kms-tls-status kms-tls-check kms-restart
 kms-tls-authorize: ssh-key-check
 	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust TLS.' >&2; exit 2; }
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_kms_acme_state_operator.py" \
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_kms_acme_state_operator.py" \
 	  --environment production --mode recover --activate-tls --email "$$ACME_EMAIL" \
-	  --wrap "$(HSM_VENV)/bin/homelab-wrap" --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
+	  --wrap "$(HOMELAB_VENV)/bin/homelab-wrap" --unwrap "$(HOMELAB_VENV)/bin/homelab-unwrap"
 
 kms-tls-status: ssh-key-check
 	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust TLS.' >&2; exit 2; }
@@ -149,7 +149,7 @@ kms-tls-status: ssh-key-check
 
 kms-tls-check:
 	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust TLS.' >&2; exit 2; }
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_kms_tls_check.py"
+	@"$(KMS_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_kms_tls_check.py"
 
 kms-restart: ssh-key-check
 	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust KMS restart.' >&2; exit 2; }

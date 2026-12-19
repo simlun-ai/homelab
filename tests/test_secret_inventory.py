@@ -146,7 +146,7 @@ class SecretInventoryTests(unittest.TestCase):
                 "-C",
                 "secrets",
                 *args,
-                f"HSM_VENV={sys.prefix}",
+                f"HOMELAB_VENV={sys.prefix}",
             ],
             cwd=inventory.ROOT,
             capture_output=True,

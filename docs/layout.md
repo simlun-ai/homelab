@@ -29,7 +29,8 @@ Keep details in their owning document and link from other documents. The recover
 | `/.worklog/{todo,doing,done}/` | Queued tasks, active worklogs, and numbered completion records. See the [worklog rules](../AGENTS.md#keep-task-worklogs). |
 | `/Makefile` | Help, explicit scope dispatch, and root `make ci` validation. |
 | `/.gitignore` | Downloaded tools and non-secret caches; subject to [secret-handling rules](security/security.md#secret-handling-boundary). |
-| `/pyproject.toml` | Shared Python helper package/development configuration; locking format TBD. |
+| `/pyproject.toml` | Python helper package metadata, Ruff and Pyright configuration. |
+| [`/requirements.txt`](../requirements.txt), [`/python.mk`](../python.mk) | Workstation pip pins and shared interpreter paths. |
 | `/ci/`, `/docker-bake.hcl`, `/.github/workflows/ci.yml` | Container-based validation; [CI instructions](../ci/README.md). |
 | `/docs/` | Documents listed above. |
 | `/docs/installation/` | Installation plan and `NN-<headline>.md` runbooks; grow implementation as each step is tried. |
@@ -44,7 +45,7 @@ Keep details in their owning document and link from other documents. The recover
 | `/charts/` | Repository-owned Helm source where useful. |
 | `/tofu/modules/` | Reusable modules; live roots/state stay with their scopes. |
 | `/support/ups/` | Shutdown-coordinator management and Trust bootstrap KMS configuration. |
-| `/support/hsm/` | Offline HSM environment for parent application helpers; token setup CLI belongs to homelab-hsm. |
+| `/support/hsm/` | Debian and Ubuntu prerequisites, optional Trust KMS rehearsals and probes. |
 | `/runbooks/` | Reusable supporting-host setup, ongoing operation, maintenance, and recovery procedures. |
 
 ## Common cluster layout
@@ -359,9 +360,44 @@ shell command and keep secrets out of `KUBECTL_ARGS`.
 
 Make verifies pins, uses absolute executable paths, and prepends the scope's `bin/` to subprocess `PATH`. Missing/mismatched tools fail or trigger pinned installation; never fall back to global tools. Document/check bootstrap Make and helper-runtime prerequisites.
 
-`support/hsm/` prepares the offline wheel bundle from the pinned code submodule for parent application helpers. Its environment defaults to `~/.local/share/homelab/venvs/hsm`, outside the checkout; override `HSM_VENV` consistently for installation and consumers. The code project owns dependency pins and all HSM CLIs. [Step 00](installation/00-yubikey-setup.md) instead uses the standalone imported HSM checkout directly, without parent Make entry points.
+### Workstation Python
 
-Illustrative targets, not yet implemented:
+The [root Makefile](../Makefile) owns the [operator setup](../README.md#workstation-python).
+Only installation needs the network. The public HSM submodule supplies its
+verified offline bundle, including the wrapping library and CLIs. Pip installs
+PyYAML, boto3 and their additional dependencies from the root requirements.
+Both `make python-tools` and `make -C support/hsm kms-rehearsal-tools`
+use [the same pip options](../python.mk) for their online packages. They
+install only explicitly listed wheels and require a matching SHA-256 hash.
+Each explicit setup reinstalls those packages so pip checks the wheel bytes
+even when the version already matches. Routine commands do not reinstall.
+
+When updating either requirements file, pin every dependency outside the
+HSM bundle with `==`. Download the wheels for CPython 3.13 and 3.14 on
+Linux x86-64, compare their SHA-256 hashes with the release files on PyPI
+and add one `--hash=sha256:…` per distinct wheel. A single compatible
+wheel can cover both versions. Keep the wheels outside the repository.
+
+`make python-check` checks the format of the hash entries, compares the
+installed workstation versions with the root and HSM pins and runs
+`pip check` offline. It does not rehash installed files.
+
+| Purpose | Default path | Setup from the repository root |
+| --- | --- | --- |
+| Cluster, secret and coordinator administration | `~/.local/share/homelab/venvs/homelab` | `make python-tools` |
+| [KMS probes and rehearsals](../support/hsm/README.md#trust-kms-loopback-rehearsal) | `~/.local/share/homelab/venvs/kms-rehearsal` | `make -C support/hsm kms-rehearsal-tools` |
+| UPS Ansible | `support/ups/.venv` | `make -C support/ups tools` |
+
+Use distinct absolute paths for `HOMELAB_VENV` and `KMS_VENV` overrides.
+Set them consistently for setup and use. Admin sessions export the selected
+`HOMELAB_VENV` to nested Make commands. `make python` uses isolated Python
+with bytecode writes disabled. Cluster tooling that bootstraps the pinned
+clients still runs with `python3`.
+
+[Step 00](installation/00-yubikey-setup.md) uses the standalone imported
+HSM checkout directly. It remains independent of the parent requirements.
+
+### Planned command dispatch
 
 ```sh
 make help
@@ -401,7 +437,7 @@ Use one `/support/ups/` scope for Ansible provisioning and ongoing management of
 | --- | --- |
 | `README.md` | Operational entry points and links to mappings/recovery. |
 | `Makefile` | Implemented local tools/inventory/syntax targets and single-host bootstrap/hardening/verification. |
-| `requirements.txt` and `.venv/` | Implemented Ansible dependency pins and ignored tools, invoked explicitly as in the YubiKey scope. |
+| `requirements.txt` and `.venv/` | Pinned Ansible dependencies and ignored tools, run with their own interpreter. |
 | `install-system-dependencies.sh`, `check-tools.py` | Ubuntu 22.04+ workstation prerequisites and Python 3.13–3.14 runtime/dependency verification. |
 | `inventory.yaml`, `ansible.cfg` | Three approved hostnames, `administrator` SSH account, and strict SSH settings. See [first boot and trusted SSH access](../runbooks/ups-coordinator-base-setup.md#3-first-boot-and-trusted-ssh-access) for address and name resolution setup. |
 | `ansible/playbooks/`, `ansible/tasks/`, `ansible/files/` | Implemented single-host bootstrap, sudo policy, and verification. |

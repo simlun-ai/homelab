@@ -188,7 +188,7 @@ class ClusterClients(unittest.TestCase):
                         clients.CLUSTERS / cluster,
                         "kubectl",
                         "PYTHON=true",
-                        f"HSM_VENV={directory}",
+                        f"HOMELAB_VENV={directory}",
                         f"KUBECTL_ARGS={args}",
                     ],
                     text=True,

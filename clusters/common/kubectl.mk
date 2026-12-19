@@ -5,5 +5,5 @@ check-talosctl check-kubectl:
 # Preserve literal dollar signs in JSONPath, Go templates and exec arguments.
 kubectl: override export KUBECTL_ARGS := $(value KUBECTL_ARGS)
 kubectl: check-talosctl check-kubectl
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/cluster_clients.py" \
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/cluster_clients.py" \
 	  --scope "$(notdir $(SCOPE))" --ram-root "$(RAM_ROOT)"

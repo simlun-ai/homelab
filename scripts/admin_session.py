@@ -80,7 +80,7 @@ def launch(cluster: str, root: Path) -> int:
             KUBECONFIG=str(directory / "kubeconfig"),
             TALOSCONFIG=str(directory / "talosconfig"),
             SHELL=shell,
-            HSM_VENV=sys.prefix,
+            HOMELAB_VENV=sys.prefix,
             RAM_ROOT=str(directory.parent),
             HOMELAB_SESSION_DIR=str(directory),
             HOMELAB_SESSION_BIN=str(clients.CLUSTERS / cluster / "bin"),

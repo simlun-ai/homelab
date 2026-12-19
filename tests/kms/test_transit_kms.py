@@ -2,19 +2,16 @@
 
 import base64
 import json
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-try:
-    import grpc
+import grpc
 
-    from homelab import transit_kms, transit_kms_service
-    from homelab.talos_kms_wire import REQUEST, RESPONSE
-except ModuleNotFoundError as error:
-    if error.name not in {"grpc", "google", "google.protobuf"}:
-        raise
-    raise unittest.SkipTest("Install the optional KMS test dependencies") from None
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from homelab import transit_kms, transit_kms_service  # noqa: E402
+from homelab.talos_kms_wire import REQUEST, RESPONSE  # noqa: E402
 
 NODE = "00000000-0000-0000-0000-000000000001"
 OTHER_NODE = "00000000-0000-0000-0000-000000000002"
@@ -131,3 +128,7 @@ class TransitKMSTests(unittest.TestCase):
         context.abort.assert_called_once_with(
             grpc.StatusCode.UNAVAILABLE, "OpenBao Transit request failed"
         )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -14,12 +14,12 @@ The same infrastructure root also owns [Trust cert-manager and its ACME issuers]
 Run from the homelab checkout root on the designated operator workstation.
 Initialize the public HSM tools and private wrapped-record submodules using
 your normal Git credentials. Use the same Linux workstation, approved swap
-configuration, HSM environment, and YubiKey as for Trust administration.
+configuration, workstation Python environment, and YubiKey as for Trust administration.
 `RAM_ROOT` defaults to `/dev/shm` and must be on verified tmpfs.
 
 ```sh
 git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
-  make -C support/hsm tools &&
+  make python-tools &&
   make -C clusters/trust tools tofu-tools
 ```
 

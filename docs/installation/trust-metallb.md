@@ -35,7 +35,7 @@ pool and Layer 2 advertisement. This uses the existing Trust admin flow.
 
 ```sh
 make -C clusters/trust check-tools &&
-  "${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B - <<'PYTHON'
+  make python <<'PYTHON'
 import subprocess
 import sys
 from pathlib import Path

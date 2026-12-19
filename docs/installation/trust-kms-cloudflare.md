@@ -65,7 +65,7 @@ must meet the existing secret-storage policy before managing tokens.
 
 ### Wrap and store the coordinator token
 
-From the homelab repository root, install the [HSM tools](../../support/hsm/README.md)
+From the homelab repository root, install the [workstation tools](../../README.md#workstation-python)
 and prepare the private `homelab-secrets` submodule at `secrets/wrapped`.
 Use the YubiKey-backed hidden prompt to wrap and verify the real token.
 
@@ -75,7 +75,7 @@ git -C secrets/wrapped fetch origin
 git -C secrets/wrapped switch main
 git -C secrets/wrapped pull --ff-only origin main
 
-"$HOME/.local/share/homelab/venvs/hsm/bin/homelab-wrap" \
+"${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}/bin/homelab-wrap" \
   --key-id homelab/v1/support-aux/dns-api/cloudflare/r1 \
   --root-key golden-1 --output secrets/wrapped/ups-aux-cloudflare-dns-api.json
 ```

@@ -70,7 +70,7 @@ class PublishTests(unittest.TestCase):
                     "-C",
                     tofu.ROOT / "clusters" / scope.cluster,
                     f"{target}-state-publish",
-                    f"HSM_VENV={self.repo}",
+                    f"HOMELAB_VENV={self.repo}",
                     f"MESSAGE={message}",
                 ],
                 text=True,

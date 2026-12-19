@@ -152,10 +152,13 @@ precmd() { hook=ran; }
                 {p.name for p in directory.iterdir()},
                 {"session.json", "kubeconfig", "talosconfig"},
             )
-            os.write(fd, b'echo "paths=$HOME:$KUBECONFIG:$TALOSCONFIG:$PATH;"\n')
+            os.write(
+                fd,
+                b'echo "venv=$HOMELAB_VENV paths=$HOME:$KUBECONFIG:$TALOSCONFIG:$PATH;"\n',
+            )
             output = self.read_until(fd, f"[{cluster},7h49m] work $ ")
             self.assertIn(
-                f"paths={self.home}:{directory}/kubeconfig:{directory}/talosconfig:{admin.clients.CLUSTERS / cluster / 'bin'}:/user/bin:",
+                f"venv={sys.prefix} paths={self.home}:{directory}/kubeconfig:{directory}/talosconfig:{admin.clients.CLUSTERS / cluster / 'bin'}:/user/bin:",
                 output,
             )
             os.write(fd, b"show_workstation; type kubectl talosctl\n")

@@ -33,7 +33,7 @@ git submodule update --init -- secrets/wrapped &&
   git -C secrets/wrapped fetch origin &&
   git -C secrets/wrapped switch main &&
   git -C secrets/wrapped pull --ff-only origin main &&
-  "${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/homelab-wrap" \
+  "${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}/bin/homelab-wrap" \
     --key-id homelab/v1/trust/cert-manager/dns-api/cloudflare/r1 \
     --root-key golden-1 \
     --output secrets/wrapped/trust-cert-manager-cloudflare.json
@@ -91,7 +91,7 @@ inbound HTTP access are unnecessary for the DNS-01 test.
 
 ```sh
 make -C clusters/trust check-tools &&
-"${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B - <<'PYTHON'
+make python <<'PYTHON'
 import json
 import secrets as random
 import subprocess

@@ -8,7 +8,8 @@ for the Talos install.
 
 ## Prepare independent recovery
 
-Initialize the pinned submodules and tools. The pinned `secrets/wrapped`
+Initialize the pinned submodules and install tools while online.
+Use `make python-check` to verify an existing environment offline. The pinned `secrets/wrapped`
 revision supplies `trust-openbao-r2-repository-r1.json`. The recovery and
 job credential commands unwrap that record with the YubiKey. Use the
 designated sibling `../homelab-opentofu-state` checkout with both encrypted
@@ -16,7 +17,7 @@ Trust state files.
 
 ```sh
 git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
-  make -C support/hsm tools &&
+  make python-tools &&
   make -C clusters/trust tools tofu-tools &&
   git rev-parse HEAD &&
   git -C ../homelab-opentofu-state status --short --branch &&
@@ -106,7 +107,7 @@ Expect `trust-data` and both mirror members `ONLINE` with zero errors, and
 `keystatus=available`.
 
 ```sh
-"${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B -c '
+"${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}/bin/python" -I -B -c '
 import sys
 from pathlib import Path
 
@@ -256,7 +257,7 @@ make -C clusters/trust kubectl \
 Pull the pinned Backup KMS image into Talos on Trust.
 
 ```sh
-"${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B - <<'PY'
+make python <<'PY'
 import json
 import sys
 from pathlib import Path

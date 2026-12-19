@@ -57,9 +57,9 @@ Create the password once. If the repository already exists, use its existing
 password.
 
 ```bash
-hsm="${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin"
+tools="${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}/bin"
 openssl rand -base64 32 | tr -d '\n' |
-  "$hsm/homelab-wrap" --stdin --root-key golden-1 \
+  "$tools/homelab-wrap" --stdin --root-key golden-1 \
     --key-id homelab/v1/trust/openbao-backup/restic-password/r1 \
     --output secrets/wrapped/trust-openbao-restic-password-r1.json
 ```
@@ -72,7 +72,7 @@ passed to the wrapper over stdin.
 (
   set -eu
   role=writer
-  hsm="${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin"
+  tools="${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}/bin"
   read -rsp "R2 $role access key ID: " access </dev/tty
   printf '\n'
   read -rsp "R2 $role secret access key: " secret </dev/tty
@@ -80,7 +80,7 @@ passed to the wrapper over stdin.
   [ -n "$access" ] && [ -n "$secret" ]
   printf '%s\n%s\n' "$access" "$secret" |
     python3 -c 'import json,sys; a,b=sys.stdin.read().splitlines(); print(json.dumps({"access-key-id":a,"secret-access-key":b}))' |
-    "$hsm/homelab-wrap" --stdin --root-key golden-1 \
+    "$tools/homelab-wrap" --stdin --root-key golden-1 \
       --key-id "homelab/v1/trust/openbao-backup/r2-$role/r1" \
       --output "secrets/wrapped/trust-openbao-r2-$role-r1.json"
 )
@@ -264,7 +264,7 @@ input to `bao operator seal` in that pod. It resumes the schedule only
 after confirming the seal.
 
 ```sh
-"$HSM_VENV/bin/python" -IB - <<'PY'
+make python <<'PY'
 import json, os, sys
 from pathlib import Path
 sys.path.insert(0, str(Path("scripts").resolve()))

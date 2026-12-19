@@ -9,11 +9,12 @@ RUN --mount=type=cache,id=homelab-ci-apt-packages,target=/var/cache/apt,sharing=
     bash ca-certificates git make openssl python3 python3-venv
 
 FROM base AS helper-tools
-ENV HSM_VENV=/opt/homelab-hsm
-COPY --link support/hsm/Makefile support/hsm/requirements.txt ./support/hsm/
-COPY --link support/hsm/wheels/ ./support/hsm/wheels/
+ENV HOMELAB_VENV=/opt/homelab
+COPY --link Makefile python.mk requirements.txt ./
+COPY --link scripts/check_python.py ./scripts/
 COPY --link tools/homelab-hsm/homelab_secrets/ ./tools/homelab-hsm/homelab_secrets/
-RUN --network=none make -C support/hsm tools
+RUN --mount=type=cache,id=homelab-ci-helpers-pip,target=/root/.cache/pip,sharing=locked \
+    make python-tools
 
 FROM helper-tools AS secrets-validate
 COPY --link scripts/ ./scripts/
@@ -23,7 +24,8 @@ COPY --link secrets/ ./secrets/
 RUN --network=none test ! -e secrets/wrapped && make -C secrets validate
 
 FROM helper-tools AS kms-rehearsal-tools
-COPY --link support/hsm/kms-rehearsal-requirements.txt ./support/hsm/
+ENV KMS_VENV=/opt/kms-rehearsal
+COPY --link support/hsm/Makefile support/hsm/kms-rehearsal-requirements.txt ./support/hsm/
 RUN --mount=type=cache,id=homelab-ci-kms-rehearsal-pip,target=/root/.cache/pip,sharing=locked \
     make -C support/hsm kms-rehearsal-tools
 
@@ -46,12 +48,14 @@ COPY --link tools/homelab-hsm/homelab_secrets/scripts/ ./tools/homelab-hsm/homel
 COPY --link tools/homelab-hsm/homelab_secrets/tests/ ./tools/homelab-hsm/homelab_secrets/tests/
 ARG CI_MOCK_SWAP=0
 RUN --network=none test ! -e secrets/wrapped && \
-    /opt/homelab-hsm/bin/python -m pip check && \
+    "$HOMELAB_VENV/bin/python" -IB -c 'from importlib.util import find_spec; assert find_spec("grpc") is None' && \
+    "$KMS_VENV/bin/python" -IB -c 'from importlib.util import find_spec; assert find_spec("boto3") is None' && \
     make -C secrets check-seed-tools && \
-    TEST_HELM=/opt/helm make -C support/hsm test && \
+    TEST_HELM=/opt/helm make python-test && \
     make -C support/hsm kms-tls-rehearse
 
 FROM base AS ups-tools
+COPY --link python.mk ./
 COPY --link support/ups/Makefile support/ups/requirements.txt support/ups/check-tools.py support/ups/ansible.cfg ./support/ups/
 RUN --mount=type=cache,id=homelab-ci-ups-pip,target=/root/.cache/pip,sharing=locked \
     make -C support/ups tools
@@ -97,7 +101,9 @@ COPY --link tests/ ./tests/
 COPY --link support/ ./support/
 COPY --link ci/check-syntax.py ./ci/check-syntax.py
 COPY --link clusters/ ./clusters/
-RUN --network=none node /opt/pyright/index.js --pythonpath /opt/homelab-hsm/bin/python
+# Let Pyright resolve both sets of imports in this check only.
+RUN --network=none PYTHONPATH=$("$KMS_VENV/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))') \
+    node /opt/pyright/index.js --pythonpath "$HOMELAB_VENV/bin/python"
 
 FROM base AS ansible-lint-tools
 COPY --link support/ups/requirements.txt ./support/ups/requirements.txt
@@ -117,6 +123,7 @@ ENV ANSIBLE_CONFIG="/project/support/ups/ansible.cfg" \
 RUN --network=none cd support/ups && ansible-lint --offline ansible inventory.yaml
 
 FROM base AS talos-render
+COPY --link python.mk ./
 COPY --link clusters/common/ ./clusters/common/
 
 FROM talos-render AS trust-render
@@ -128,6 +135,7 @@ COPY --link clusters/backup/ ./clusters/backup/
 RUN --network=none make -C clusters/backup check-rendered
 
 FROM base AS trust-tools
+COPY --link python.mk ./
 COPY --link clusters/ ./clusters/
 RUN make -C clusters/trust tools
 
@@ -144,5 +152,5 @@ COPY --link tests/trust_talos_native.py ./tests/
 ARG CI_MOCK_SWAP=0
 RUN --mount=type=tmpfs,target=/run/trust-native,size=16777216 \
     --network=none sh -ec 'make -C clusters/trust check-tools check-rendered; \
-    /opt/homelab-hsm/bin/python -I -B tests/trust_talos_native.py \
+    "$HOMELAB_VENV/bin/python" -I -B tests/trust_talos_native.py \
       --talosctl /project/clusters/trust/bin/talosctl --ram-root /run/trust-native'

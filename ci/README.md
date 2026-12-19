@@ -21,7 +21,7 @@ downloads during preparation.
 | `lint` | Pinned Ruff lint and formatting checks across parent Python in `scripts/`, `tests/`, `support/`, `ci/`, and `clusters/`. |
 | `typecheck` | Pinned strict Pyright across all parent Python, targeting Python 3.13 on Linux and resolving the pinned HSM library source. |
 | `ansible-lint` | Pinned Ansible lint with the `safety` profile across UPS playbooks, tasks, role, and inventory. |
-| `helpers` | Offline hashed-wheel installation into `/opt/homelab-hsm`; `pip check`; parent unit/integration tests (including interactive Bash and Zsh sessions with disposable clients, native OpenSSL production-certificate trust checks with public test fixtures, Trust KMS envelope vectors, controlled-clock sessions and in-flight race cases) and component unit tests through `make -C support/hsm test`. |
+| `helpers` | Installs the offline HSM bundle and online workstation pins in `/opt/homelab`. Checks both sets of pins and runs `pip check` offline. Runs parent unit/integration tests (including interactive Bash and Zsh sessions with disposable clients, native OpenSSL production-certificate trust checks with public test fixtures, Trust KMS envelope vectors, controlled-clock sessions and in-flight race cases) and component unit tests through `make python-test`. Runs Transit tests and both KMS rehearsals in `/opt/kms-rehearsal`. |
 | `secrets-validate` | Runs [`make -C secrets validate`](../docs/layout.md#public-secret-inventory) offline. Checks the public inventory, ownership, dependencies, links in both directions, cluster read grants, KMS registrations and declared Transit version lists. |
 | `ups` | Pinned Ansible environment, exact tool-version checks, inventory parsing, and all playbook syntax checks through the UPS Makefile. |
 | `trust-render` | Verifies the committed Trust node bundle against its native patches. |
@@ -37,7 +37,7 @@ build cache; nothing is loaded or published.
 
 Only the public code submodule is required. `.dockerignore` allowlists validation
 inputs and excludes private records, Git metadata, local environments, and offline
-wheelhouses except the pinned HSM bundles and parent YAML wheel.
+wheelhouses except the pinned HSM bundles.
 Both `helpers` and `secrets-validate` assert that `secrets/wrapped` is absent.
 The `helpers` stage installs `apache2-utils` and checks for `htpasswd` so
 the offline OpenBao seed tests exercise bcrypt with disposable passwords.

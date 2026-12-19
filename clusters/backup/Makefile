@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 SCOPE := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 PYTHON ?= python3
-HSM_VENV ?= $(HOME)/.local/share/homelab/venvs/hsm
+include $(SCOPE)/../../python.mk
 RAM_ROOT ?= /dev/shm
 TOOLING := "$(SCOPE)/../common/tooling.py"
 TALOSCTL := "$(SCOPE)/bin/talosctl"
@@ -57,10 +57,10 @@ zfs-key-install: check-kubectl
 
 eso-issuer-enroll: private ESO_OPTION := --enroll-issuer
 eso-preflight eso-issuer-enroll: check-tools check-kubectl
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/backup_eso_preflight.py" $(ESO_OPTION) --ram-root "$(RAM_ROOT)"
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/backup_eso_preflight.py" $(ESO_OPTION) --ram-root "$(RAM_ROOT)"
 
 smoke-test: check-talosctl check-kubectl
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/smoke-tests/run_backup_smoke_tests.py" \
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/smoke-tests/run_backup_smoke_tests.py" \
 	  --ram-root "$(RAM_ROOT)"
 
 render:
@@ -114,8 +114,8 @@ config-preview: INSTALL_ACTION := config-preview
 config-apply: INSTALL_ACTION := config-apply
 install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe zfs-pool-create config-preview config-apply: HSM_TOOL := homelab-unwrap
 secrets-init install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe zfs-pool-create config-preview config-apply: check-tools
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/backup_talos_install.py" \
-	  $(INSTALL_ACTION) --talosctl $(TALOSCTL) --hsm-tool "$(HSM_VENV)/bin/$(HSM_TOOL)" \
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/backup_talos_install.py" \
+	  $(INSTALL_ACTION) --talosctl $(TALOSCTL) --hsm-tool "$(HOMELAB_VENV)/bin/$(HSM_TOOL)" \
 	  --ram-root "$(RAM_ROOT)"
 
 include $(SCOPE)/../common/upgrade.mk

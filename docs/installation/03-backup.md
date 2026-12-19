@@ -14,7 +14,7 @@ operator workstation with the wrapped identity checked out. Run these
 commands directly in a terminal from the repository root.
 
 ```zsh
-make -C support/hsm tools
+make python-tools
 make -C clusters/backup tools
 make -C clusters/backup admin-session
 ```
@@ -106,10 +106,10 @@ On subsequent boots, Talos loads the installed boot image from disk.
 ## Enroll and validate the Backup identity
 
 On the workstation, initialize and update the private `secrets/wrapped`
-submodule, then prepare the pinned HSM environment:
+submodule, then prepare the pinned workstation Python environment:
 
 ```sh
-make -C support/hsm tools
+make python-tools
 make -C clusters/backup secrets-init
 ```
 
@@ -177,7 +177,7 @@ recovered Trust KMS adapter.
 ## Smoke test the running installation
 
 From the operator workstation on the Backup LAN, use the [scoped Talos
-client](#review-and-validate-the-config) and the [HSM environment and wrapped
+client](#review-and-validate-the-config) and the [workstation Python environment and wrapped
 Backup identity](#enroll-and-validate-the-backup-identity). The suite reuses
 an active Backup session. Otherwise, touch the YubiKey when prompted.
 

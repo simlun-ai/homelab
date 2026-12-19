@@ -66,14 +66,14 @@ Keep the resulting configuration off workstation disk.
 
 This repository already has a wrapped Trust identity. Recover it for
 ordinary installs, repairs and administration. If deliberately enrolling
-a new identity, install the scoped clients and the HSM environment, and
+a new identity, install the scoped clients and [workstation Python](../../README.md#workstation-python), then
 initialize the private wrapped-record submodule first. From the checkout
-root, with the HSM environment activated or `HSM_VENV` set, run:
+root, run the following command.
 
 ```sh
-hsm="${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}"
-"$hsm/bin/python" -I -B scripts/trust_talos_secrets.py init \
-  --talosctl "$PWD/clusters/trust/bin/talosctl" --wrap "$hsm/bin/homelab-wrap"
+venv="${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}"
+"$venv/bin/python" -I -B scripts/trust_talos_secrets.py init \
+  --talosctl "$PWD/clusters/trust/bin/talosctl" --wrap "$venv/bin/homelab-wrap"
 ```
 
 The helper creates `secrets/wrapped/trust-talos-bootstrap.json` exclusively.

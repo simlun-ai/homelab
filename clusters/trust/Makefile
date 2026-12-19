@@ -2,7 +2,7 @@
 SCOPE := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 PYTHON ?= python3
 RAM_ROOT ?= /dev/shm
-HSM_VENV ?= $(HOME)/.local/share/homelab/venvs/hsm
+include $(SCOPE)/../../python.mk
 .PHONY: help tools check-tools render check-rendered validate admin-inspect smoke-test
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
@@ -65,12 +65,12 @@ check-rendered:
 	@$(PYTHON) "$(SCOPE)/render.py" check
 
 smoke-test: check-talosctl check-kubectl
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/smoke-tests/run_smoke_tests.py" --ram-root "$(RAM_ROOT)"
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/smoke-tests/run_smoke_tests.py" --ram-root "$(RAM_ROOT)"
 
 admin-inspect: check-tools check-rendered
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_admin.py" inspect \
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_talos_admin.py" inspect \
 	  --talosctl "$(SCOPE)/bin/talosctl" --ram-root "$(RAM_ROOT)" \
-	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
+	  --unwrap "$(HOMELAB_VENV)/bin/homelab-unwrap"
 
 .PHONY: kms-enroll kms-key-verify kms-window-open kms-window-status kms-window-lock
 kms-enroll: check-tools
@@ -80,14 +80,14 @@ kms-window-open: KMS_ACTION := open
 kms-window-status: KMS_ACTION := status
 kms-window-lock: KMS_ACTION := lock
 kms-enroll kms-key-verify kms-window-open kms-window-status kms-window-lock:
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_kms_node_operator.py" \
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_kms_node_operator.py" \
 	  $(KMS_ACTION) \
-	  --talosctl "$(SCOPE)/bin/talosctl" --wrap "$(HSM_VENV)/bin/homelab-wrap" \
-	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
+	  --talosctl "$(SCOPE)/bin/talosctl" --wrap "$(HOMELAB_VENV)/bin/homelab-wrap" \
+	  --unwrap "$(HOMELAB_VENV)/bin/homelab-unwrap"
 
 .PHONY: kms-probe-seal kms-probe-unseal
 kms-probe-seal kms-probe-unseal:
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_kms_tls_check.py" $(patsubst kms-probe-%,%,$@)
+	@"$(KMS_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_kms_tls_check.py" $(patsubst kms-probe-%,%,$@)
 
 validate: check-tools check-rendered
 	@bash -o pipefail -c 'talosctl="$$1"; shift; "$$talosctl" gen config trust-install-rehearsal https://trust-install-rehearsal.invalid:6443 \
@@ -98,13 +98,13 @@ validate: check-tools check-rendered
 
 .PHONY: install-config-validate
 install-config-validate: check-tools check-rendered
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_config.py" \
-	  --talosctl "$(SCOPE)/bin/talosctl" --validate-install --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_talos_config.py" \
+	  --talosctl "$(SCOPE)/bin/talosctl" --validate-install --unwrap "$(HOMELAB_VENV)/bin/homelab-unwrap"
 
 .PHONY: install-config-apply
 install-config-apply: check-tools check-rendered
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_config.py" \
-	  --talosctl "$(SCOPE)/bin/talosctl" --apply-install --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_talos_config.py" \
+	  --talosctl "$(SCOPE)/bin/talosctl" --apply-install --unwrap "$(HOMELAB_VENV)/bin/homelab-unwrap"
 
 export SCHEMATIC DEVICE
 .PHONY: schematic-id
@@ -136,24 +136,24 @@ include $(SCOPE)/../common/tofu.mk
 bootstrap reboot shutdown: check-tools
 config-preview config-apply: check-talosctl
 bootstrap reboot shutdown config-preview config-apply: check-rendered
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_talos_admin.py" \
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_talos_admin.py" \
 	  $@ --talosctl "$(SCOPE)/bin/talosctl" --ram-root "$(RAM_ROOT)" \
-	  --unwrap "$(HSM_VENV)/bin/homelab-unwrap"
+	  --unwrap "$(HOMELAB_VENV)/bin/homelab-unwrap"
 
 .PHONY: openbao-status openbao-initialize openbao-unseal openbao-restart
 openbao-status openbao-initialize openbao-unseal openbao-restart: check-tools
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao.py" \
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_openbao.py" \
 	  $(patsubst openbao-%,%,$@) --ram-root "$(RAM_ROOT)"
 
 .PHONY: headlamp-login-token
 headlamp-login-token:
 	@$(MAKE) --no-print-directory check-tools >&2
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_headlamp.py" --ram-root "$(RAM_ROOT)"
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_headlamp.py" --ram-root "$(RAM_ROOT)"
 
 export R2_REPOSITORY KMS_CLUSTER OPENBAO_RESTORE_SNAPSHOT
 .PHONY: openbao-kms-create openbao-kms-auth openbao-kms-recovery-enroll
 openbao-kms-create openbao-kms-auth openbao-kms-recovery-enroll:
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao_kms.py" \
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_openbao_kms.py" \
 	  $(patsubst openbao-kms-%,%,$@)
 
 .PHONY: openbao-restore-unseal openbao-restore-shell
@@ -163,20 +163,20 @@ openbao-kms-create openbao-kms-auth openbao-kms-recovery-enroll:
 .PHONY: openbao-jobs-repository-enroll openbao-jobs-repository-capture
 openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-eso-preview openbao-secrets-bootstrap openbao-jobs-repository-capture: check-tools
 openbao-restore-unseal openbao-restore-shell openbao-backup-auth openbao-jobs-credentials openbao-backup-init-repo openbao-eso-preview openbao-secrets-bootstrap openbao-jobs-repository-capture openbao-jobs-repository-enroll:
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao.py" \
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_openbao.py" \
 	  $(patsubst openbao-%,%,$@) --ram-root "$(RAM_ROOT)"
 
 .PHONY: openbao-restore-plan openbao-restore-production openbao-restore-verify
 openbao-restore-production openbao-restore-verify: check-tools
 openbao-restore-plan openbao-restore-production openbao-restore-verify:
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao_restore.py" \
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_openbao_restore.py" \
 	  $(patsubst openbao-restore-%,%,$@) --ram-root "$(RAM_ROOT)"
 
 .PHONY: openbao-ui-token openbao-secrets-zot-publisher
 openbao-ui-token:
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao_credentials.py" ui-token
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_openbao_credentials.py" ui-token
 
 openbao-secrets-zot-publisher:
-	@"$(HSM_VENV)/bin/python" -I -B "$(SCOPE)/../../scripts/trust_openbao_credentials.py" zot-publisher
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_openbao_credentials.py" zot-publisher
 
 include $(SCOPE)/../common/upgrade.mk

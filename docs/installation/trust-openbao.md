@@ -115,7 +115,7 @@ at this stage because its listener binds to pod loopback.
 
 ```sh
 make -C clusters/trust check-tools &&
-  "${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B - <<'PYTHON'
+  make python <<'PYTHON'
 import subprocess
 import sys
 from pathlib import Path

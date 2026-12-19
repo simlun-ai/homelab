@@ -59,7 +59,7 @@ syntax checks remain available through this scope's `inventory` and `syntax` tar
 
 See the [password runbook](../../runbooks/coordinator-passwords.md) for
 `password-create`, `password-reveal`, and `password-apply`, each with `HOST=...`.
-These reuse `HSM_VENV` (default `~/.local/share/homelab/venvs/hsm`), installed by `make -C support/hsm tools`, and keep secrets out of Ansible. Use the same override for installation and consumers.
+These reuse `HOMELAB_VENV` (default `~/.local/share/homelab/venvs/homelab`), installed by `make python-tools`, and keep secrets out of Ansible. Use the same override for installation and consumers.
 
 ## Shared SSH identity
 
@@ -84,7 +84,7 @@ with TLS disabled. `kms-tls-authorize HOST=ups-aux ACME_EMAIL=...` recovers only
 the existing production identity and explicitly activates TLS; `kms-tls-status`
 reports public state, `kms-tls-check` verifies trusted TLS and locked RPCs from
 the management workstation, and `kms-restart` discards in-memory authorization.
-The check requires the pinned `support/hsm kms-rehearsal-tools` dependencies.
+Install the separate KMS probe environment with `make -C support/hsm kms-rehearsal-tools`.
 Follow the [complete validation sequence](../../docs/installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
 Deployment, workstation TLS checks, restart and reauthorization passed on
 `ups-aux` on 2026-11-11. For Pi key enrollment and authorization, see the [coordinator runbook](../../docs/installation/01-main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key). Automatic renewal/reload remains pending.

@@ -1,7 +1,7 @@
 # Upgrade Talos
 
 Run from the homelab checkout on the designated Linux workstation during a
-maintenance window. Install the [HSM tooling](../support/hsm/Makefile) and the
+maintenance window. Install the [workstation Python tools](../README.md#workstation-python) and the
 cluster's pinned client as described in its installation runbook. Review the
 release notes and the cluster's backup and recovery prerequisites before
 starting. If you use an [admin session](../docs/security/security.md#interactive-admin-sessions),

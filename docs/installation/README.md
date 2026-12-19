@@ -39,8 +39,8 @@ Create each part when a runbook first needs it, following [layout.md](../layout.
 
 | Path | First use |
 | --- | --- |
-| `scripts/homelab/`, `pyproject.toml` | Python helpers, including any token programming/verification support needed in step 00. |
-| `support/hsm/` | Offline environment for parent application helpers; standalone step 00 uses the homelab-hsm Python CLI. |
+| `scripts/homelab/`, `requirements.txt`, `python.mk` | [Workstation Python](../../README.md#workstation-python) for shared administration helpers. |
+| `support/hsm/` | System prerequisites and optional Trust KMS probes and rehearsals. Step 00 uses the standalone homelab-hsm CLI. |
 | `support/ups/` | Coordinator configuration, Ansible, services, and scoped tooling. |
 | `secrets/manifest.json` | Public credential catalogue. |
 | `secrets/wrapped/` | Private `homelab-secrets` submodule containing authenticated encrypted records only. |

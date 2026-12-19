@@ -5,7 +5,7 @@ install_packages() {
     local package
     local -a missing=()
     local -a packages=(
-        python3 python3-venv make git
+        python3 python3-venv make git ca-certificates
     )
 
     for package in "${packages[@]}"; do
@@ -34,7 +34,7 @@ main() {
 
     install_packages
 
-    printf '%s\n' 'Offline Python prerequisites ready. Configure local-user OTP access before token use.'
+    printf '%s\n' 'Python prerequisites ready. Configure local-user OTP access before token use.'
 
 }
 

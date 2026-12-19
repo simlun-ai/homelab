@@ -1,6 +1,5 @@
 .DEFAULT_GOAL := help
-HSM_VENV ?= $(HOME)/.local/share/homelab/venvs/hsm
-PYTHON := $(HSM_VENV)/bin/python
+include ../python.mk
 
 .PHONY: help tools check-tools check-seed-tools list validate check seed
 help:
@@ -11,12 +10,12 @@ help:
 	  'seed: create missing generated and derived OpenBao entries with a YubiKey'
 
 tools:
-	@$(MAKE) --no-print-directory -C ../support/hsm tools HSM_VENV="$(HSM_VENV)"
-	@"$(PYTHON)" -I -B ../clusters/common/tooling.py install --scope . --tool htpasswd
+	@$(MAKE) --no-print-directory -C .. python-tools
+	@"$(HOMELAB_PYTHON)" -I -B ../clusters/common/tooling.py install --scope . --tool htpasswd
 
 check-tools:
-	@"$(PYTHON)" -I -B -c 'import yaml, homelab_secrets.wrapping' 2>/dev/null || \
-	  { echo 'Run make -C secrets tools to install the offline dependencies.' >&2; exit 1; }
+	@"$(HOMELAB_PYTHON)" -I -B -c 'import yaml, homelab_secrets.wrapping' 2>/dev/null || \
+	  { echo 'Run make -C secrets tools to install the workstation dependencies.' >&2; exit 1; }
 
 check-seed-tools: check-tools
 	@command -v htpasswd >/dev/null || \
@@ -25,10 +24,10 @@ check-seed-tools: check-tools
 check: check-tools
 seed: check-seed-tools
 check seed:
-	@"$(PYTHON)" -I -B ../scripts/openbao_secrets.py $@
+	@"$(HOMELAB_PYTHON)" -I -B ../scripts/openbao_secrets.py $@
 
 list: check-tools
-	@"$(PYTHON)" -I -B ../scripts/homelab/secret_inventory.py list $(if $(filter 1,$(VERBOSE)),--verbose)
+	@"$(HOMELAB_PYTHON)" -I -B ../scripts/homelab/secret_inventory.py list $(if $(filter 1,$(VERBOSE)),--verbose)
 
 validate: check-tools
-	@"$(PYTHON)" -I -B ../scripts/homelab/secret_inventory.py validate
+	@"$(HOMELAB_PYTHON)" -I -B ../scripts/homelab/secret_inventory.py validate

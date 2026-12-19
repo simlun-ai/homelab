@@ -1,6 +1,9 @@
 # Include validation files only, even with an initialized private submodule.
 **
 !pyproject.toml
+!Makefile
+!python.mk
+!requirements.txt
 # Public consumer sources, independent of usedBy lists.
 # Keep these patterns in sync with scripts/homelab/secret_references.py.
 !clusters/**/*.json
@@ -39,9 +42,7 @@
 !scripts/admin-shell/.zshrc
 !tests/**/*.py
 !support/hsm/Makefile
-!support/hsm/requirements.txt
 !support/hsm/kms-rehearsal-requirements.txt
-!support/hsm/wheels/*.whl
 !support/ups/Makefile
 !support/ups/requirements.txt
 !support/ups/ansible.cfg

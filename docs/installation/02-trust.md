@@ -41,7 +41,7 @@ operator workstation with the wrapped identity checked out. Run these
 commands directly in a terminal from the repository root.
 
 ```zsh
-make -C support/hsm tools
+make python-tools
 make -C clusters/trust tools
 make -C clusters/trust admin-session
 ```
@@ -68,7 +68,7 @@ after the concurrent Backup session closed.
 ## Smoke test the running installation
 
 From the operator workstation on the Trust LAN, use the [scoped tools and
-HSM environment](#prepare-the-operator-workstation) and the existing wrapped
+workstation Python environment](#prepare-the-operator-workstation) and the existing wrapped
 Trust identity. The suite reuses an active Trust session. Otherwise,
 touch the YubiKey when prompted.
 
@@ -159,7 +159,7 @@ Run from the homelab checkout on the Linux workstation.
 
 ```sh
 git submodule update --init -- tools/homelab-hsm secrets/wrapped
-make -C support/hsm tools
+make python-tools
 make -C clusters/trust tools tofu-tools
 ```
 
@@ -607,7 +607,7 @@ Use a workstation with compatible OpenZFS. Substitute the existing dataset
 you intend to inspect for the historical fixture in the example below.
 
 Run from the homelab root with the private wrapped-record submodule and the
-HSM tools available. First import only `trust-data` with
+[workstation environment](../../README.md#workstation-python) ready. First import only `trust-data` with
 `zpool import -N -o readonly=on -R <temporary-altroot>` and the two verified
 ATA partition links. The example loads the original raw
 key from an anonymous memory file passed as standard input to `zfs load-key`.
@@ -621,7 +621,7 @@ under the alternate root.
   sudo -v
   test "$(sudo -n zpool get -H -o value readonly trust-data)" = on
 
-  "${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B - <<'PY'
+  make python <<'PY'
 import subprocess
 import sys
 from pathlib import Path
