@@ -1,0 +1,7 @@
+crds:
+  enabled: true
+  keep: true
+
+# Trust handles ACME. Backup issues internal service certificates locally.
+extraArgs:
+  - --controllers=*,-orders,-challenges,-certificaterequests-issuer-acme,-certificatesigningrequests-issuer-acme

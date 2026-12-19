@@ -51,17 +51,9 @@ class BackupKubernetes(SmokeCase[BackupSession]):
     def test_kubernetes_admin_certificate_expires_in_eight_hours(self) -> None:
         credentials.check_admin_kubeconfig_expiry(self.fd)
 
-    def test_external_secrets_ready(self) -> None:
-        for deployment in (
-            "external-secrets",
-            "external-secrets-cert-controller",
-            "external-secrets-webhook",
-        ):
-            self.check_ready(
-                "external-secrets", f"deployment/{deployment}", "availableReplicas"
-            )
-        for kind in ("externalsecrets", "secretstores"):
-            crd = f"crd/{kind}.external-secrets.io"
+    def check_crds(self, group: str, *kinds: str) -> None:
+        for kind in kinds:
+            crd = f"crd/{kind}.{group}"
             status = authority.field(self.read(crd), "status")
             conditions = authority.field(status, "conditions")
             self.assertTrue(
@@ -73,6 +65,47 @@ class BackupKubernetes(SmokeCase[BackupSession]):
                 ),
                 f"{crd} is not established",
             )
+
+    def test_cert_manager_ready(self) -> None:
+        for deployment in (
+            "cert-manager",
+            "cert-manager-cainjector",
+            "cert-manager-webhook",
+        ):
+            self.check_ready(
+                "cert-manager", f"deployment/{deployment}", "availableReplicas"
+            )
+        self.check_crds(
+            "cert-manager.io",
+            "issuers",
+            "clusterissuers",
+            "certificates",
+            "certificaterequests",
+        )
+
+    def test_cert_manager_has_no_acme_issuers(self) -> None:
+        for resource in ("issuers.cert-manager.io", "clusterissuers.cert-manager.io"):
+            issuers = self.read(resource, "--all-namespaces")
+            items = authority.field(issuers, "items")
+            self.assertIsInstance(items, list)
+            for item in cast(list[object], items):
+                spec = authority.field(item, "spec")
+                self.assertIsInstance(spec, dict)
+                self.assertTrue(
+                    "acme" not in cast(dict[str, object], spec),
+                    f"Unexpected ACME issuer in {resource} on Backup",
+                )
+
+    def test_external_secrets_ready(self) -> None:
+        for deployment in (
+            "external-secrets",
+            "external-secrets-cert-controller",
+            "external-secrets-webhook",
+        ):
+            self.check_ready(
+                "external-secrets", f"deployment/{deployment}", "availableReplicas"
+            )
+        self.check_crds("external-secrets.io", "externalsecrets", "secretstores")
 
     def ready_resource(self, namespace: str, resource: str) -> object:
         item = self.read("-n", namespace, resource)

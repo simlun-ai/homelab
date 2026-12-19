@@ -97,7 +97,9 @@ The shared [OpenTofu runner](../scripts/tofu.py) stages each
 [root's inputs](../scripts/tofu_roots.py) in memory and uses the
 [scoped key helper](../scripts/tofu_key.py) for state and plan encryption.
 The [shared chart pins](../clusters/common/helm/pins/) cover LocalPV,
-MetalLB, External Secrets Operator and Headlamp.
+MetalLB, External Secrets Operator, Headlamp, cert-manager and Metrics Server.
+Each infrastructure root owns its local cert-manager installation. Only
+Trust stages the ACME issuer chart and recovers the Cloudflare DNS token.
 Trust manages ESO and its CRDs alongside OpenBao in its workload root.
 All other clusters use their infrastructure root for ESO and its CRDs.
 Each cluster owns its Helm values and local charts.
@@ -120,7 +122,9 @@ production ClusterIssuer and its Service requests the reserved MetalLB
 address. The wider workload deployment policy remains open.
 See [Trust OpenTofu bootstrap](../runbooks/trust-opentofu-bootstrap.md).
 Backup uses the same infrastructure workflow in `clusters/backup/tofu/`
-for LocalPV, its StorageClass, MetalLB, Traefik and ESO. It writes `backup-infrastructure.tfstate`
+for LocalPV, its StorageClass, MetalLB, Traefik, ESO and
+[internal cert-manager](installation/03-backup.md#install-and-verify-backup-cert-manager).
+It writes `backup-infrastructure.tfstate`
 in the same private checkout using a separate wrapped key. [Backup LocalPV installation](installation/03-backup.md#install-and-verify-backup-zfs-localpv)
 
 Backup's [workload root](../clusters/backup/tofu-workload/) uses

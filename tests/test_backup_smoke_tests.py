@@ -100,6 +100,9 @@ def run_with(
     auto_assign: bool = False,
     traefik_ip: str = "10.10.0.210",
     default_class: str = "false",
+    cert_manager_unavailable: str | None = None,
+    cert_crd_pending: str | None = None,
+    acme_resource: str | None = None,
     eso_webhook: int = 1,
     store_established: str = "True",
     store_ready: str = "True",
@@ -197,6 +200,30 @@ def run_with(
         (*zfs, "daemonset/zfs-localpv-node"): ready,
         (*zfs, "deployment/zfs-localpv-controller"): available,
     }
+
+    for deployment in (
+        "cert-manager",
+        "cert-manager-cainjector",
+        "cert-manager-webhook",
+    ):
+        kube_responses["-n", "cert-manager", f"deployment/{deployment}"] = {
+            "status": {
+                "availableReplicas": 0 if deployment == cert_manager_unavailable else 1
+            }
+        }
+    for kind in ("issuers", "clusterissuers", "certificates", "certificaterequests"):
+        kube_responses[f"crd/{kind}.cert-manager.io",] = crd(
+            "False" if kind == cert_crd_pending else "True"
+        )
+    for kind in ("issuers", "clusterissuers"):
+        issuers: list[object] = (
+            [{"spec": {"selfSigned": {}}}] if kind == "issuers" else []
+        )
+        if kind == acme_resource:
+            issuers.append({"spec": {"acme": {"email": "private"}}})
+        kube_responses[f"{kind}.cert-manager.io", "--all-namespaces"] = {
+            "items": issuers
+        }
 
     garage = ("-n", "garage")
     kube_responses[*garage, "statefulset/garage"] = {
@@ -464,8 +491,36 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 29)
-        self.assertEqual(output.count("PASS"), 29)
+        self.assertEqual(result.testsRun, 31)
+        self.assertEqual(output.count("PASS"), 31)
+
+    def test_cert_manager_requires_all_deployments_and_internal_apis(self) -> None:
+        for deployment in (
+            "cert-manager",
+            "cert-manager-cainjector",
+            "cert-manager-webhook",
+        ):
+            result, output = run_with(responses(), cert_manager_unavailable=deployment)
+            self.assertEqual(len(result.failures), 1, output)
+            self.assertIn(
+                f"deployment/{deployment} must have one ready instance", output
+            )
+        for kind in (
+            "issuers",
+            "clusterissuers",
+            "certificates",
+            "certificaterequests",
+        ):
+            result, output = run_with(responses(), cert_crd_pending=kind)
+            self.assertEqual(len(result.failures), 1, output)
+            self.assertIn(f"crd/{kind}.cert-manager.io is not established", output)
+
+    def test_backup_rejects_acme_issuers_at_both_scopes(self) -> None:
+        for kind in ("issuers", "clusterissuers"):
+            result, output = run_with(responses(), acme_resource=kind)
+            self.assertEqual(len(result.failures), 1, output)
+            self.assertIn(f"Unexpected ACME issuer in {kind}.cert-manager.io", output)
+            self.assertNotIn("private", output)
 
     def test_garage_ingress_requires_expected_host_tls_and_s3_port(self) -> None:
         for result, output in (

@@ -250,6 +250,39 @@ class TofuTests(unittest.TestCase):
                 },
             )
 
+    def test_shared_cert_manager_and_metrics_pins_keep_acme_on_trust(self) -> None:
+        with TemporaryDirectory() as directory:
+            trust = Path(directory) / "trust"
+            backup = Path(directory) / "backup"
+            for root in (trust, backup):
+                root.mkdir()
+                tofu_roots.stage_inputs(StateScope(root.name, "infrastructure"), root)
+                self.assertEqual(
+                    (root / "cert-manager.json").read_bytes(),
+                    (tofu_roots.SHARED_PINS / "cert-manager.json").read_bytes(),
+                )
+                values = yaml.safe_load((root / "cert-manager-values.yaml").read_text())
+                self.assertEqual(values["crds"], {"enabled": True, "keep": True})
+                self.assertEqual((root / "trust-acme-issuers").exists(), root == trust)
+                config = (root / "cert-manager.tf").read_text()
+                self.assertEqual(
+                    "cert_manager_cloudflare_token" in config, root == trust
+                )
+                if root == backup:
+                    self.assertEqual(
+                        values["extraArgs"],
+                        [
+                            "--controllers=*,-orders,-challenges,-certificaterequests-issuer-acme,-certificatesigningrequests-issuer-acme"
+                        ],
+                    )
+                else:
+                    self.assertNotIn("extraArgs", values)
+            self.assertEqual(
+                (trust / "metrics-server.json").read_bytes(),
+                (tofu_roots.SHARED_PINS / "metrics-server.json").read_bytes(),
+            )
+            self.assertFalse((backup / "metrics-server.json").exists())
+
     def test_only_trust_infrastructure_loads_cert_manager_credentials(self) -> None:
         for scope in tofu_roots.PROFILES:
             profile = tofu_roots.PROFILES[scope]

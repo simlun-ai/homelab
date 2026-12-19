@@ -5,10 +5,10 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Review the remaining Backup handoff after the [verified Headlamp rollout](#live-backup-headlamp-verification).
-Consider Metrics Server separately. Check the first Garage and Headlamp
-certificate renewals when they occur, and verify restores with each
-[backup client](../todo/plan-other-backup-coverage.md) as it comes online.
+Verify that moving the cert-manager and Metrics Server pins leaves the
+Trust infrastructure plan empty. Review [Backup's infrastructure plan](../../docs/installation/03-backup.md#install-and-verify-backup-cert-manager)
+for just the cert-manager namespace and release before applying. Deploy
+Metrics Server separately after verifying cert-manager.
 
 ## Plan
 
@@ -130,7 +130,6 @@ Update this checklist as results and operator decisions change the work.
 - [x] Review and apply the Backup application plan. Verify all 29 Backup smoke checks including Garage.
 - [x] Compare the served certificate with the synchronized Secret and sign in with a one-hour viewer token. Confirm node and workload visibility, a clean workload plan and encrypted state publication.
 - [ ] Verify the [first Headlamp certificate renewal](../../docs/installation/03-backup.md#recover-and-verify-renewal).
-- [ ] Consider Metrics Server separately because Trust's configuration uses local cert-manager.
 
 On 2026-12-19, the shared v0.45.0 image index included both linux/arm64
 and linux/amd64. Compared with `5367a02`, the Trust chart pin and staged
@@ -165,6 +164,30 @@ both ESO template fields. The rendered Deployment, Service, Ingress and
 ExternalSecret passed their smoke checks with simulated status. Trust's
 staged values and render stayed byte-identical. Local BuildKit CI passed
 with 479 tests. Both GitHub Actions runs passed at `c6c68a1`.
+
+### Internal certificates and Backup metrics
+
+- [x] Agree to use local cert-manager for internal service certificates in each cluster. Keep public DNS-01 issuance and Cloudflare credentials on Trust.
+- [x] Share both chart pins and configure Backup cert-manager without ACME issuance. Verify staged Trust inputs, rendered Backup resources and smoke coverage offline.
+- [ ] Confirm an empty Trust infrastructure plan and review the two Backup additions.
+- [ ] Apply Backup cert-manager, check its workloads and APIs, verify no ACME issuers, confirm a clean plan and publish encrypted infrastructure state.
+- [ ] Deploy Metrics Server separately. Verify local issuance, APIService trust, node usage and Headlamp metrics before publishing the next infrastructure state.
+
+Moving the cert-manager v1.21.2 and Metrics Server chart 3.14.0 pins
+preserved all 22 staged Trust infrastructure files and both workload roots
+byte for byte. Backup infrastructure gained only the cert-manager release
+definition, pin and values. Helm v4.3.3 rendered the digest-verified chart
+identically on Trust. The Backup render contained three Deployments, the
+startup API check and six retained CRDs. The controller arguments disabled
+ACME orders, challenges and both ACME request controllers. No Issuer,
+ClusterIssuer or Secret appeared in the render.
+
+The local wrapper could not verify swap protection. Pinned OpenTofu
+v1.13.9 validated both sets of public infrastructure files separately
+with cached providers and the backend disabled. Local BuildKit CI passed
+all 482 tests, including simulated failures for unavailable deployments,
+unestablished APIs and unexpected ACME issuers. Live plans and the 31
+Backup smoke checks are pending.
 
 ### Operations and handoff
 

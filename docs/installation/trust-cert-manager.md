@@ -7,11 +7,13 @@ names in the public `simlun.se` zone. The operator verified deployment and
 staging issuance. Trust also issued production certificates for
 [OpenBao](trust-openbao.md) and [Garage](#first-production-publication).
 
-The [chart pin](../../clusters/trust/tofu/cert-manager.json) records the
+The [shared chart pin](../../clusters/common/helm/pins/cert-manager.json) records the
 upstream cert-manager version and its OCI manifest digest at
 `oci://quay.io/jetstack/charts/cert-manager`. The runner fetches the manifest
 by digest and verifies both the manifest and chart layer before handing
-the verified archive to OpenTofu.
+the verified archive to OpenTofu. [Backup](03-backup.md#install-and-verify-backup-cert-manager)
+uses its own values for internal certificates. The Cloudflare token and
+ACME issuer steps below apply only to Trust.
 
 ## Prepare the wrapped token
 

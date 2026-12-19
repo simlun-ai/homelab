@@ -10,6 +10,8 @@ verified automatic pool import and key availability.
 [Signed S3 transfers over HTTPS](#garage-https-results) passed from the operator workstation.
 [Backup Headlamp](#backup-headlamp-results) serves HTTPS through Traefik.
 The operator verified the certificate and signed in with the viewer token.
+[Local cert-manager](#install-and-verify-backup-cert-manager) is configured
+for internal certificates. Deployment and verification are pending.
 
 ## Open an admin shell
 
@@ -556,8 +558,8 @@ before applying. The scheduling change removes the
 
 With `backup-data` online and unlocked, run `make -C clusters/backup tofu-plan`.
 Review the full root before applying. A fresh install includes the three
-LocalPV resources plus MetalLB, Traefik and ESO. Stop if the plan includes
-an unexpected replacement or unrelated changes.
+LocalPV resources plus MetalLB, Traefik, ESO and cert-manager. Stop if the
+plan includes an unexpected replacement or unrelated changes.
 
 If the plan shows intended changes, run `make -C clusters/backup tofu-apply`
 and review its confirmation prompt. Plan and apply each recover the
@@ -753,9 +755,8 @@ git -C ../homelab-opentofu-state pull --ff-only &&
   make -C clusters/backup tofu-plan
 ```
 
-With LocalPV, MetalLB and Traefik already deployed, expect only the
-`external-secrets` namespace and Helm release. Check the image digest for
-all three deployments and confirm `rbac.serviceAccountTokenCreate` is false.
+ESO adds the `external-secrets` namespace and Helm release. Check the image
+digest for all three deployments and confirm `rbac.serviceAccountTokenCreate` is false.
 Review the fresh plan again at the apply prompt.
 
 ```zsh
@@ -776,6 +777,75 @@ The shared publisher verified the encrypted envelope and pushed infrastructure
 state serial 9 to the private state repository at `2d830fa`.
 The [Garage readers](#configure-the-garage-reader-identity) use this controller
 to synchronize the certificate, RPC secret and administration token.
+
+## Install and verify Backup cert-manager
+
+The [infrastructure root](../../clusters/backup/tofu/cert-manager.tf) installs
+the [shared v1.21.2 chart](../../clusters/common/helm/pins/cert-manager.json).
+The [Backup values](../../clusters/backup/helm/values/infrastructure/cert-manager.yaml)
+retain the standard CRDs and disable the [ACME request, order and challenge
+controllers](https://cert-manager.io/docs/cli/controller/). The chart still
+installs the Order and Challenge CRDs. Trust keeps the Cloudflare token
+and both Let's Encrypt issuers. ESO continues to deliver the Garage and
+Headlamp certificates from OpenBao.
+
+For the move to shared cert-manager and [Metrics Server pins](../../clusters/common/helm/pins/metrics-server.json),
+run the Trust checks from the workstation at the repository root, outside
+any Backup session. Expect an empty infrastructure plan. Stop and investigate
+any proposed Trust changes.
+
+```zsh
+git -C ../homelab-opentofu-state pull --ff-only &&
+  make -C clusters/trust tofu-validate &&
+  make -C clusters/trust tofu-plan
+```
+
+Exit any Trust session before checking Backup.
+
+```zsh
+make -C clusters/backup tofu-validate &&
+  make -C clusters/backup tofu-plan
+```
+
+With the existing infrastructure through ESO installed, expect two
+additions, `kubernetes_namespace_v1.cert_manager` and
+`helm_release.cert_manager`. Stop on changes to existing resources, any
+deletion, or a request for Cloudflare credentials on Backup. This rollout
+installs no issuer or Metrics Server release. Review the fresh plan at
+the apply prompt.
+
+```zsh
+make -C clusters/backup tofu-apply
+```
+
+On the running cluster with Garage and Headlamp, expect 31 checks.
+The two cert-manager checks require the controller, webhook and CA injector
+to be available, the four `cert-manager.io` CRDs to be established, and
+no ACME Issuer or ClusterIssuer anywhere on Backup. Verify certificate
+issuance separately when installing Metrics Server.
+
+```zsh
+make -C clusters/backup smoke-test &&
+  make -C clusters/backup tofu-plan
+```
+
+If a check fails, inspect the rollout and issuer inventory in a
+[Backup admin shell](#open-an-admin-shell). Check events before retrying.
+Preserve the CRDs and any existing certificate resources.
+
+```zsh
+kubectl -n cert-manager get deployments,pods,jobs
+kubectl -n cert-manager get events --sort-by=.metadata.creationTimestamp
+kubectl get issuers.cert-manager.io -A
+kubectl get clusterissuers.cert-manager.io
+```
+
+After a successful apply, passing checks and an empty repeat plan, publish
+the encrypted infrastructure state.
+
+```zsh
+make -C clusters/backup tofu-state-publish MESSAGE='Record Backup cert-manager for internal certificates'
+```
 
 ## Prepare the Backup workload root
 
@@ -1018,7 +1088,8 @@ serial 4 to `homelab-opentofu-state` on `main` at `2da816b`.
 ### Verify Garage HTTPS
 
 After [DNS and certificate setup](#prepare-garage-https), run the Backup
-smoke suite from the operator workstation on the LAN. Expect 29 checks with Headlamp deployed.
+smoke suite from the operator workstation on the LAN. With Headlamp and
+[cert-manager](#install-and-verify-backup-cert-manager) deployed, expect 31 checks.
 The HTTPS check uses the workstation trust store and requires an anonymous
 `GET /` to return HTTP 403 with S3 error `AccessDenied` and region `garage`.
 
@@ -1241,8 +1312,9 @@ kubectl -n headlamp wait --for=condition=Ready \
   make -C clusters/backup smoke-test
 ```
 
-Expect 29 checks. The six Headlamp checks cover rollout, internal Service,
-TLS synchronization, Ingress, trusted HTTPS and viewer permissions. The
+With cert-manager installed, expect 31 checks. The six Headlamp checks cover
+rollout, internal Service, TLS synchronization, Ingress, trusted HTTPS
+and viewer permissions. The
 suite impersonates the viewer to check that it can list nodes and pods,
 cannot get Secrets in Headlamp or list them in Garage and cannot patch
 Headlamp Deployments. It issues no viewer token.

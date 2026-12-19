@@ -20,7 +20,14 @@ from tofu_key import ROOT, StateScope
 
 SHARED_HELM = ROOT / "clusters/common/helm"
 SHARED_PINS = SHARED_HELM / "pins"
-SHARED_CHARTS = ("zfs-localpv", "metallb", "external-secrets", "headlamp")
+SHARED_CHARTS = (
+    "zfs-localpv",
+    "cert-manager",
+    "metallb",
+    "metrics-server",
+    "external-secrets",
+    "headlamp",
+)
 
 
 def check_cert_manager_record() -> None:
@@ -125,7 +132,7 @@ PROFILES = {
         stage_extra=stage_openbao_readers,
     ),
     StateScope("backup", "infrastructure"): RootProfile(
-        ("zfs-localpv", "metallb", "traefik", "external-secrets"),
+        ("zfs-localpv", "metallb", "traefik", "external-secrets", "cert-manager"),
         ("backup-metallb-config",),
     ),
 }

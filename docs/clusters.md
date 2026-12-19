@@ -6,6 +6,11 @@ See the [network overview](network.md) for VLANs, IP allocations, and the CNI an
 
 Each cluster will run its own Headlamp instance for Kubernetes visibility and management.
 
+Each cluster will use local cert-manager for internal service certificates.
+Trust already uses this for [Metrics Server](installation/trust-headlamp.md#cpu-and-memory-metrics).
+Trust remains the only Kubernetes cluster with Cloudflare credentials and
+ACME issuers for [publicly trusted certificates](#certificate-factory).
+
 ## Trust
 
 Independent, single-node foundation. All other clusters depend on its services. The intended Talos node policy allows workloads on the control-plane node, `trust-cp1`. Bootstrap, disk unlock, and OpenBao recovery use independently available credentials. Workloads that start after OpenBao can use its [workload secret delivery](installation/trust-workload-secrets.md).
@@ -87,6 +92,11 @@ the Traefik listener with Garage. Traefik terminates HTTPS for
 ESO uses a dedicated reader in the `headlamp` namespace to synchronize the
 [certificate published by Trust](../secrets/openbao/workload-kv/backup/headlamp/tls.yaml).
 The operator verified viewer access to the node and workloads.
+
+[Backup cert-manager](installation/03-backup.md#install-and-verify-backup-cert-manager)
+is configured for internal certificates and awaits deployment. Garage and
+Headlamp continue to receive their HTTPS certificates from Trust through
+OpenBao. Metrics Server is planned separately.
 
 ## Shared infrastructure
 
