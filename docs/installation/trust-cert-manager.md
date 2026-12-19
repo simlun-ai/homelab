@@ -171,8 +171,9 @@ policy were removed after verification. Namespaced PushSecret processing
 is enabled in the Trust workload release.
 
 Backup's [Garage ExternalSecret](03-backup.md#configure-the-garage-reader-identity)
-reported a successful initial sync. Verify renewal at the HTTPS endpoint
-once the Garage Ingress is deployed.
+reported a successful initial sync. On 2026-12-19 the operator
+[verified the same leaf certificate at Traefik](03-backup.md#garage-https-results).
+Repeat the [endpoint check](03-backup.md#verify-garage-https) at the first renewal.
 
 ## Publish the Garage certificate
 

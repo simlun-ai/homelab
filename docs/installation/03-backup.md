@@ -7,7 +7,7 @@ Kubernetes is bootstrapped and healthy. The [encrypted data mirror](#create-the-
 is online and unlocked. A [controlled reboot](#verify-the-backup-data-mirror-after-reboot)
 verified automatic pool import and key availability.
 [Garage serves internal S3](#garage-deployment-and-persistence-results).
-The [HTTPS route](#verify-garage-https) is configured in the chart and awaits deployment.
+[Signed S3 transfers over HTTPS](#garage-https-results) passed from the operator workstation.
 
 ## Open an admin shell
 
@@ -633,7 +633,7 @@ It publishes the address assigned to the Traefik Service by MetalLB.
 Each workload owns its namespace, Service, Ingress and TLS Secret. Set
 `spec.ingressClassName: traefik` on the Ingress, reference the local TLS
 Secret and point the workload hostname at `10.10.0.210`. Garage is the
-first planned consumer.
+first consumer.
 [Traefik Kubernetes Ingress provider](https://doc.traefik.io/traefik/reference/install-configuration/providers/kubernetes/kubernetes-ingress/)
 
 From the operator workstation, preview the infrastructure changes.
@@ -673,8 +673,8 @@ Trust [published the production certificate](trust-cert-manager.md#first-product
 to [`workload-kv/backup/garage/tls`](../../secrets/openbao/workload-kv/backup/garage/tls.yaml)
 on 2026-12-13. Backup's Garage reader synced it into a local TLS Secret.
 On 2026-12-16 the public leaf certificate fingerprints matched on Trust
-and Backup. Once the Garage Ingress references the Secret, verify the
-chain and hostname served by Traefik.
+and Backup. The [live HTTPS check](#garage-https-results) confirmed that
+Traefik served the same certificate.
 
 ### Check ESO prerequisites
 
@@ -1012,11 +1012,10 @@ serial 4 to `homelab-opentofu-state` on `main` at `2da816b`.
 
 ### Verify Garage HTTPS
 
-The [DNS and certificate prerequisites](#prepare-garage-https) passed.
-Live Ingress verification is pending. Run the Backup smoke suite from the
-operator workstation on the LAN. Expect 23 checks. The HTTPS check uses
-the workstation trust store and requires an anonymous `GET /` to return
-HTTP 403 with S3 error `AccessDenied` and region `garage`.
+After [DNS and certificate setup](#prepare-garage-https), run the Backup
+smoke suite from the operator workstation on the LAN. Expect 23 checks.
+The HTTPS check uses the workstation trust store and requires an anonymous
+`GET /` to return HTTP 403 with S3 error `AccessDenied` and region `garage`.
 
 In a [Backup admin shell](#open-an-admin-shell), compare the public leaf
 certificate in the synced Secret with the one served by Traefik. Stop if
@@ -1065,6 +1064,30 @@ make -C clusters/backup tofu-workload-state-publish MESSAGE='Route Garage S3 ove
 
 At the first renewal, confirm Trust published the new leaf, ESO synced it
 to Backup and Traefik serves it. Repeat the fingerprint comparison above.
+
+### Garage HTTPS results
+
+On 2026-12-19 the operator applied the reviewed plan at `921cb1c`.
+OpenTofu upgraded only `helm_release.garage` from chart `0.3.0` to
+`0.4.0` in place. All 23 Backup smoke checks passed, including the
+S3-only Ingress and the expected anonymous `AccessDenied` response.
+
+The operator workstation verified the chain and hostname at
+`https://s3.k8s-aux.simlun.se` via Traefik at `10.10.0.210:443`.
+The served leaf's SHA-256 fingerprint matched `garage/garage-tls` and
+the fingerprint recorded on Trust on 2026-12-16.
+
+Signed uploads and downloads passed for a 1 MiB object and a 17 MiB
+object in three parts. Both downloads matched the original byte count
+and SHA-256. The multipart test used a ranged download. The
+[single-GET checksum issue](#verify-garage-https) remains relevant when
+testing each backup client's restore path. The operator removed both
+objects, the scoped key and the bucket, then published encrypted
+`backup-workload.tfstate` serial 5 to `homelab-opentofu-state` on
+`main` at `e079ea2`.
+
+The first certificate renewal and restores with actual backup clients
+remain unverified.
 
 ### Garage reader rollout history
 

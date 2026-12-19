@@ -90,10 +90,13 @@ Backup storage and procedures for wrapped credential records are deferred until 
 
 Garage runs on Backup. An [internal S3 check](installation/03-backup.md#garage-deployment-and-persistence-results)
 verified that an object survived pod replacement on the original encrypted
-volumes. Recovery after losing the mirror remains untested. Trust's
-[certificate factory](clusters.md#certificate-factory) has delivered the
-certificate to Backup. The Garage HTTPS route, backup clients, coverage,
-schedules, retention and restore procedures remain pending.
+volumes. The operator workstation [verified signed uploads and downloads
+over HTTPS](installation/03-backup.md#garage-https-results) with disposable
+data. Before relying on Garage, verify each backup client's network path
+and restore representative data, including multipart objects. Check for
+the [multipart checksum issue](installation/03-backup.md#verify-garage-https)
+when using a single GET. Coverage, schedules and retention remain open.
+Recovery after losing the mirror remains untested.
 
 Trust's OpenBao Raft snapshots use Cloudflare R2 as described above. Manual pools, cluster state, and supporting hosts still need explicit coverage. The inventory's restore disk does not establish a backup policy.
 

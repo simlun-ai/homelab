@@ -32,7 +32,8 @@ See the [hardware inventory](../inventory.md#trust) and the
   Backup verified delivery of the [Garage certificate](03-backup.md#prepare-garage-https)
   and [both server secrets](03-backup.md#provision-garage-server-secrets).
   [Internal S3 persistence](03-backup.md#garage-deployment-and-persistence-results)
-  passed. The Garage Ingress and the Pi and Metal adapter rollouts remain pending.
+  and [signed transfers over HTTPS](03-backup.md#garage-https-results) passed.
+  The first Garage certificate renewal and the Pi and Metal adapter rollouts remain pending.
 
 ## Open an admin shell
 

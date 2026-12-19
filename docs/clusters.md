@@ -48,7 +48,7 @@ Trust smoke checks. Delivery works in three steps.
    `ExternalSecret` to read that entry and maintain a local Kubernetes TLS
    Secret for the service.
 
-Garage's HTTPS endpoint on Backup will be the first consumer. OpenBao's own
+Garage's HTTPS endpoint on Backup is the first consumer. OpenBao's own
 HTTPS certificate comes directly from cert-manager in Trust so that bringing
 up OpenBao does not depend on reading from it. The coordinator KMS certificate
 continues to use its independent [Certbot flow](installation/trust-kms-cloudflare.md).
@@ -57,8 +57,9 @@ The Garage publisher has its own role scoped to `workload-kv/backup/garage/tls`.
 Trust verified the [Backup reader role](installation/trust-workload-secrets.md#backup-eso-reader-access)
 and its read-only policy for this entry. [ESO is ready on Backup](installation/03-backup.md#install-and-verify-backup-eso).
 Backup's [reader and TLS sync](installation/03-backup.md#configure-the-garage-reader-identity)
-passed the initial smoke checks. Both clusters reported the same public
-leaf certificate fingerprint. Verify renewal once Traefik serves the Garage endpoint.
+passed the initial smoke checks. The leaf certificate fingerprints matched
+on Trust, Backup and Traefik. [First renewal verification](installation/03-backup.md#verify-garage-https)
+is pending.
 
 ## Backup
 
@@ -73,12 +74,11 @@ RPC and administration use pod loopback. Backup's [Garage server reader](install
 synced the RPC secret and administration token into separate Kubernetes
 Secrets. The TLS reader keeps its certificate-only grant.
 
-The shared [Traefik listener](installation/03-backup.md#install-and-verify-backup-traefik)
-is reachable from the operator workstation at `10.10.0.210:443`. Backup's
-Garage TLS Secret matches the certificate from Trust's [certificate factory](#certificate-factory).
-The [Garage Ingress](installation/03-backup.md#verify-garage-https) in chart
-`0.4.0` routes `s3.k8s-aux.simlun.se` to S3 only. Deployment and live
-HTTPS verification are pending.
+The [Traefik listener](installation/03-backup.md#install-and-verify-backup-traefik)
+at `10.10.0.210:443` terminates TLS using the certificate from Trust's
+[certificate factory](#certificate-factory). The Garage Ingress routes
+`s3.k8s-aux.simlun.se` to S3 only. The operator workstation
+[verified signed transfers over HTTPS](installation/03-backup.md#garage-https-results).
 [Backup clients and retention schedules](backup-and-restore.md#other-backup-coverage) remain TBD.
 
 ## Shared infrastructure

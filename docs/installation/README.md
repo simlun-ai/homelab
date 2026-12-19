@@ -20,7 +20,9 @@ Later milestones; split and number their runbooks when the next step is concrete
 - [x] Verify [Backup KMS unlock after Trust recovery](03-backup.md#verify-backup-kms-after-trust-recovery). Verified 2026-12-11.
 - [x] [Bootstrap Backup Kubernetes](03-backup.md#bootstrap-kubernetes). Cluster health verified 2026-12-11.
 - [x] [Commission Backup storage](03-backup.md#create-the-encrypted-backup-data-mirror) and [verify internal Garage S3 persistence](03-backup.md#garage-deployment-and-persistence-results) across pod replacement. Verified 2026-12-19.
-- [ ] [Expose Garage through Traefik](03-backup.md#verify-garage-https). Verify S3 over HTTPS, the certificate delivered by the factory and its first renewal.
+- [x] [Expose Garage through Traefik](03-backup.md#garage-https-results). Verified the served certificate and signed single-part and multipart transfers from the operator workstation on 2026-12-19.
+- [ ] [Verify the first Garage certificate renewal](03-backup.md#verify-garage-https) through OpenBao, Backup's TLS Secret and Traefik.
+- [ ] [Verify backup clients and restores](../backup-and-restore.md#other-backup-coverage) with representative workload data as clients come online.
 - [ ] Install Pi, its coordinator, and home automation workloads.
 - [ ] Deploy [central monitoring on Pi](../clusters.md#central-monitoring), then install lightweight collectors on Trust and Backup and verify that Pi receives metrics from both.
 - [ ] Install Metal, its coordinator, and heavier workloads.
