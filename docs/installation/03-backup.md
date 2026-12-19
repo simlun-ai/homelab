@@ -6,6 +6,8 @@ The [post-recovery KMS check](#verify-backup-kms-after-trust-recovery) passed.
 Kubernetes is bootstrapped and healthy. The [encrypted data mirror](#create-the-encrypted-backup-data-mirror)
 is online and unlocked. A [controlled reboot](#verify-the-backup-data-mirror-after-reboot)
 verified automatic pool import and key availability.
+[Garage serves internal S3](#garage-deployment-and-persistence-results).
+The HTTPS route through Traefik is still pending.
 
 ## Open an admin shell
 
@@ -452,13 +454,12 @@ with its key available automatically.
 
 ## Garage storage design
 
-Garage storage is configured in the repository and awaits deployment.
 Backup uses the same OpenEBS ZFS LocalPV release
 and Talos integration as Trust, scoped to `backup-cp1`. The non-default
 [`backup-zfs-retain` StorageClass](../../clusters/backup/tofu/zfs-localpv.tf)
 uses `poolname=backup-data`, `fstype=zfs`, `compression=lz4`,
-`WaitForFirstConsumer`, and `Retain`. LocalPV will
-provision a child ZFS filesystem per claim, each inheriting encryption
+`WaitForFirstConsumer`, and `Retain`. LocalPV provisioned
+a child ZFS filesystem per claim, each inheriting encryption
 from `backup-data`. Pool creation and repair remain manual.
 [OpenEBS StorageClass parameters](https://openebs.io/docs/user-guides/local-storage-user-guide/local-pv-zfs/configuration/zfs-storageclass-parameters)
 
@@ -476,13 +477,15 @@ Both claims can be Pending until Kubernetes schedules that pod.
 Keep at least 20% headroom on `backup-data` when sizing Garage. On 2026-12-18
 the [ZFS report](#inspect-zfs-storage) showed 7.14 TiB available on the
 dataset. Budgeting both requests in full leaves 2.08 TiB (29.1%) of that
-space. Neither claim has been provisioned.
+space. Both [bound claims](#garage-deployment-and-persistence-results)
+use quotas without reservations. Account for other pool usage before
+increasing either quota.
 
 Count metadata snapshots when sizing the metadata claim if snapshots are
 enabled. Base the Garage node layout on the space available to the data
 claim. Garage recommends fast metadata storage. This layout puts both
-datasets on the assigned HDD mirror, so check metadata performance during
-the first S3 test. Both claims depend on the same node and mirror.
+datasets on the same node and HDD mirror. The persistence test did not
+measure metadata performance under a backup workload.
 [Garage v2.4.1 storage settings](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/doc/book/reference-manual/configuration.md#metadata_dir-metadata_dir)
 
 Scaling down or uninstalling the Garage release leaves both claims in place.
@@ -941,6 +944,7 @@ handles and matching datasets for recovery.
 
 ```zsh
 kubectl -n garage get statefulset,pod,service,pvc &&
+  kubectl -n garage exec garage-0 -- /garage node id --quiet &&
   kubectl -n garage exec garage-0 -- /garage status &&
   kubectl -n garage exec garage-0 -- /garage layout show &&
   kubectl get pv -o custom-columns='CLAIM:.spec.claimRef.name,PV:.metadata.name,DRIVER:.spec.csi.driver,HANDLE:.spec.csi.volumeHandle,RECLAIM:.spec.persistentVolumeReclaimPolicy' &&
@@ -969,6 +973,37 @@ Review the encrypted workload state and publish it from the repository root.
 make -C clusters/backup tofu-workload-state-publish MESSAGE='Record Garage server and retained volumes on Backup'
 ```
 
+### Garage deployment and persistence results
+
+The operator applied the reviewed workload plan at `1fa3ddf`. OpenTofu
+created both claims and upgraded the Garage chart from `0.2.0` to `0.3.0`
+in place. It destroyed nothing. All 21 Backup smoke checks passed,
+including the server rollout, bound storage and internal S3 Service.
+
+On 2026-12-19, Garage v2.4.1 reported one healthy node on `backup-cp1`
+with layout version 1, zone `dc1` and 5.0 TiB usable capacity. The node ID
+was `f09fdf5041f6e580fb6a991afcbf305db9226ad2e089e4b0e3b5b05676246128`.
+Use these bindings when checking recovery. Each PV name equals its
+`zfs.csi.openebs.io` volume handle. Both PVs have reclaim policy `Retain`.
+
+| Claim | PV name and CSI handle | Mounted ZFS dataset | Quota |
+| --- | --- | --- | ---: |
+| `garage-meta` | `pvc-64780596-17e5-4b32-bd0f-cd5e3525ed31` | `backup-data/pvc-64780596-17e5-4b32-bd0f-cd5e3525ed31` | 64 GiB |
+| `garage-data` | `pvc-49221ec8-d481-4e1b-8408-ce4ac64c87e6` | `backup-data/pvc-49221ec8-d481-4e1b-8408-ce4ac64c87e6` | 5 TiB |
+
+The mirror was online with no known data errors. Both datasets reported
+`encryptionroot=backup-data`, `encryption=aes-256-gcm`, `keystatus=available`
+and `compression=lz4`. Both had `reservation`, `refreservation` and
+`refquota` set to `none`.
+
+Through a loopback port-forward to the Garage Service, the operator
+uploaded a random 1 MiB object and verified its SHA-256 before and after
+replacing `garage-0`. The Garage node ID, PVC and PV UIDs and both CSI
+handles stayed the same. Cleanup removed the object, scoped key
+and bucket. The operator published encrypted `backup-workload.tfstate`
+serial 4 to `homelab-opentofu-state` on `main` at `2da816b`.
+[HTTPS verification](#prepare-garage-https) still requires the Garage Ingress.
+
 ### Garage reader rollout history
 
 The original TLS apply created the namespace and two Helm releases.
@@ -978,8 +1013,7 @@ All 15 Backup smoke checks passed.
 no additions or destroys. All 18 Backup smoke checks passed, including
 reader token grants, both SecretStores and all three ExternalSecrets.
 The operator published encrypted `backup-workload.tfstate` serial 2 at
-`23746ba` on the state repository's `main` branch. Garage server startup
-and S3 access remain unverified.
+`23746ba` on the state repository's `main` branch.
 
 Inspect synchronization with the [shared kubectl target](../layout.md#tool-versions-and-command-scopes)
 without reading the Secret contents.

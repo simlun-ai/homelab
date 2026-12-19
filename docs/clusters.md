@@ -62,14 +62,22 @@ leaf certificate fingerprint. Verify renewal once Traefik serves the Garage endp
 
 ## Backup
 
-Single-node cluster on the [Lenovo ThinkCentre M93p Tiny](inventory.md#backup). Its installed RAID1 OS mirror passed the [encrypted boot check after Trust recovery](installation/03-backup.md#verify-backup-kms-after-trust-recovery). [Kubernetes bootstrap and readiness](installation/03-backup.md#bootstrap-kubernetes) passed on 2026-12-11. The [encrypted `backup-data` ZFS mirror](installation/03-backup.md#verify-the-backup-data-mirror-after-reboot) imported and unlocked automatically after reboot on 2026-12-13. [ZFS LocalPV](installation/03-backup.md#install-and-verify-backup-zfs-localpv) is ready on `backup-data`. Smoke checks confirmed the `Retain` policy and volume expansion setting on `backup-zfs-retain`. Garage will use separate claims for metadata (`64Gi`) and object data (`5Ti`). The shared [Traefik ingress](installation/03-backup.md#install-and-verify-backup-traefik) is reachable from the operator workstation on TCP port 443 at `10.10.0.210`. Garage will be the first consumer at `s3.k8s-aux.simlun.se`. Trust's [certificate factory](#certificate-factory) has published its HTTPS certificate. Backup's Garage TLS Secret matches Trust's certificate. Verification through Traefik awaits the Garage Ingress. Backup clients and backup-data retention schedules remain TBD. [Garage storage design](installation/03-backup.md#garage-storage-design) · [Backup coverage](backup-and-restore.md#other-backup-coverage)
+Single-node cluster on the [Lenovo ThinkCentre M93p Tiny](inventory.md#backup). Its installed RAID1 OS mirror passed the [encrypted boot check after Trust recovery](installation/03-backup.md#verify-backup-kms-after-trust-recovery). [Kubernetes bootstrap and readiness](installation/03-backup.md#bootstrap-kubernetes) passed on 2026-12-11. The [encrypted `backup-data` ZFS mirror](installation/03-backup.md#verify-the-backup-data-mirror-after-reboot) imported and unlocked automatically after reboot on 2026-12-13. [ZFS LocalPV](installation/03-backup.md#install-and-verify-backup-zfs-localpv) is ready on `backup-data`. Smoke checks confirmed the `Retain` policy and volume expansion setting on `backup-zfs-retain`.
 
-Backup's [Garage server reader](installation/03-backup.md#provision-garage-server-secrets)
+[Garage v2.4.1](installation/03-backup.md#deploy-the-garage-server) runs
+as one replica. Its [retained volumes](installation/03-backup.md#garage-storage-design)
+hold metadata (`64Gi`) and object data (`5Ti`) on the encrypted mirror.
+[Internal S3 verification](installation/03-backup.md#garage-deployment-and-persistence-results)
+on TCP 3900 confirmed that the node identity and object survived pod replacement.
+RPC and administration use pod loopback. Backup's [Garage server reader](installation/03-backup.md#provision-garage-server-secrets)
 synced the RPC secret and administration token into separate Kubernetes
-Secrets. The TLS reader keeps its certificate-only grant. The
-[Garage server](installation/03-backup.md#deploy-the-garage-server) is
-configured for one replica with internal S3 on port 3900. RPC and
-administration use pod loopback. Deployment and Ingress remain pending.
+Secrets. The TLS reader keeps its certificate-only grant.
+
+The shared [Traefik listener](installation/03-backup.md#install-and-verify-backup-traefik)
+is reachable from the operator workstation at `10.10.0.210:443`. Backup's
+Garage TLS Secret matches the certificate from Trust's [certificate factory](#certificate-factory).
+Serving S3 over HTTPS at `s3.k8s-aux.simlun.se` awaits the Garage Ingress.
+[Backup clients and retention schedules](backup-and-restore.md#other-backup-coverage) remain TBD.
 
 ## Shared infrastructure
 

@@ -88,7 +88,14 @@ Backup storage and procedures for wrapped credential records are deferred until 
 
 ## Other backup coverage
 
-Garage is planned on the Backup cluster for periodic backups. Its HTTPS endpoint will be the first consumer of Trust's [certificate factory](clusters.md#certificate-factory). Its coverage, clients, schedules, retention, and restore procedures remain TBD. Trust's OpenBao Raft snapshots use Cloudflare R2 as described above. Manual pools, cluster state, and supporting hosts still need explicit coverage. The inventory's restore disk does not establish a backup policy.
+Garage runs on Backup. An [internal S3 check](installation/03-backup.md#garage-deployment-and-persistence-results)
+verified that an object survived pod replacement on the original encrypted
+volumes. Recovery after losing the mirror remains untested. Trust's
+[certificate factory](clusters.md#certificate-factory) has delivered the
+certificate to Backup. The Garage HTTPS route, backup clients, coverage,
+schedules, retention and restore procedures remain pending.
+
+Trust's OpenBao Raft snapshots use Cloudflare R2 as described above. Manual pools, cluster state, and supporting hosts still need explicit coverage. The inventory's restore disk does not establish a backup policy.
 
 ## Planned work
 

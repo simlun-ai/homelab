@@ -26,7 +26,7 @@ Backup verified the extension in its [v1.14.8 boot](installation/03-backup.md#bo
 | OpenTofu | v1.13.9 | v1.13.9 (infrastructure and workload roots) | v1.13.9 (infrastructure and workload roots) |  |  |
 | External Secrets Operator | v2.11.0 | [v2.11.0, OpenBao sync verified](installation/trust-workload-secrets.md) | [v2.11.0, Garage secret sync verified](installation/03-backup.md#configure-the-garage-reader-identity) | v2.11.0 | v2.11.0 |
 | [cert-manager](installation/trust-cert-manager.md) | v1.21.2 | v1.21.2 |  |  |  |
-| Garage | v2.4.1 |  | [v2.4.1, server configured, deployment pending](installation/03-backup.md#deploy-the-garage-server) |  |  |
+| Garage | v2.4.1 |  | [v2.4.1, internal S3 persistence verified](installation/03-backup.md#garage-deployment-and-persistence-results) |  |  |
 | PostgreSQL | v18.6 |  |  |  |  |
 | Headlamp | v0.45.0 | v0.45.0 | v0.45.0 | v0.45.0 | v0.45.0 |
 | Metrics Server | v0.9.1 | v0.9.1 | — | — | — |

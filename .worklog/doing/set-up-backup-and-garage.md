@@ -5,11 +5,10 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Review the [Backup workload plan](../../docs/installation/03-backup.md#deploy-the-garage-server).
-Expect two new claims (`garage-meta` and `garage-data`) and an in-place
-update of `helm_release.garage`. Stop on replacement, deletion or changes
-to the namespace or reader release. After approval, apply and verify the
-internal service and persistence before adding Ingress.
+Plan the [Garage HTTPS route](../../docs/installation/03-backup.md#prepare-garage-https)
+for `s3.k8s-aux.simlun.se`. Use the shared `traefik` IngressClass, the
+local `garage-tls` Secret and only the `garage` Service on TCP 3900.
+Include checks for the served certificate and signed S3 requests over HTTPS.
 
 ## Plan
 
@@ -110,8 +109,8 @@ Update this checklist as results and operator decisions change the work.
 - [x] Check available space on `backup-data` and size the initial requests to leave at least 20% headroom.
 - [x] Define [two standalone retained claims](../../docs/installation/03-backup.md#garage-storage-design) in the workload root so metadata and object storage can grow independently.
 - [x] Extend the existing Garage chart with a single-node server, secret references and internal S3. Test the rendered chart, smoke suite and server offline.
-- [ ] Review and apply the workload plan. Check all 21 Backup smoke tests, layout capacity, mount permissions and encryption inheritance. Record the node ID, PV names, CSI handles and datasets.
-- [ ] Use a disposable bucket and scoped key to verify node identity and object persistence across pod replacement. Clean up the test and publish encrypted workload state.
+- [x] Review and apply the workload plan. Check all 21 Backup smoke tests, layout capacity, writes to both mounts and encryption inheritance. Record the node ID, PV names, CSI handles and datasets.
+- [x] Use a disposable bucket and scoped key to verify node identity and object persistence across pod replacement. Clean up the test and publish encrypted workload state.
 - [ ] Reference the local TLS Secret from Garage's Ingress using the shared Traefik class.
 - [ ] Verify the hostname, chain and served certificate at `s3.k8s-aux.simlun.se` from an authorized client.
 - [ ] Issue scoped S3 credentials for a disposable bucket and use them to upload and read back test data over HTTPS before using Garage for persistent Pi workloads.
@@ -135,7 +134,7 @@ Trust issued the production certificate for `s3.k8s-aux.simlun.se` and
 published it to `workload-kv/backup/garage/tls`. All 24 Trust smoke checks
 passed. Backup's shared Traefik listener is reachable at `10.10.0.210:443`.
 ESO synced the certificate and [both server secrets](#garage-server-secrets)
-on Backup. The Garage server and Ingress are still pending.
+on Backup. Garage serves internal S3. The Ingress is pending.
 
 ```text
 Trust (verified)
@@ -148,7 +147,7 @@ Backup (ESO ready)                                            │
     ↓
   Kubernetes TLS Secret in the garage namespace
     ↓
-  Traefik terminates TLS for the Garage Ingress → Garage Service
+  Traefik terminates TLS for the Garage Ingress (planned) → Garage Service
 ```
 
 ### OpenTofu ownership
@@ -244,8 +243,7 @@ at `d9b1a0a`.
   to `homelab-opentofu-state` on `main` at
   `23746ba66462b2b4e1371d0b7a4897cf0a8b721f`.
 
-Garage has yet to use the credentials or serve requests through Traefik.
-Use the workstation for initial S3 tests. Check each future client's own
+Use the workstation for the initial HTTPS test. Check each future client's own
 network path before relying on it for backups.
 
 ## Status
@@ -448,7 +446,6 @@ including the live expansion setting. A PVC resize remains untested.
 with no snapshots and 7,851,199,344,640 bytes available on `backup-data`.
 Budgeting `5Ti` for objects and `64Gi` for metadata leaves 2.08 TiB (29.1%)
 of that space. Keep at least 20% headroom when sizing future increases.
-Neither claim has been provisioned.
 
 ### Garage server configuration and offline verification
 
@@ -475,9 +472,34 @@ Offline checks on 2026-12-18 passed.
 - Local `CI_MOCK_SWAP=1 make ci` passed 368 parent and 91 component tests,
   including the staged Helm render and Backup smoke fixtures.
 
-The [live verification](../../docs/installation/03-backup.md#verify-the-garage-server)
-is pending. The local restart used a process on tmpfs. Kubernetes scheduling,
-ZFS permissions, encryption and pod replacement still need operator checks.
+### Garage deployment and live persistence verification
+
+The operator reviewed and applied the Backup workload plan at `1fa3ddf`.
+OpenTofu created `garage-meta` and `garage-data`, upgraded the Garage Helm
+release in place to chart `0.3.0` and destroyed nothing. All 21 Backup smoke
+checks passed. The [runbook](../../docs/installation/03-backup.md#garage-deployment-and-persistence-results)
+records the node ID, PV names, CSI handles, datasets and ZFS properties.
+
+On 2026-12-19, the operator verified Garage v2.4.1 on `backup-cp1`.
+Layout version 1 reported 5.0 TiB usable in `dc1`. Both retained filesystems
+inherited encryption from `backup-data` and had their expected quotas.
+
+After the [workstation Python setup](../../README.md#workstation-python),
+the operator ran a one-off boto3 1.45.5 check with `make python` in a
+Backup admin session. A one-hour key had read and write access only to
+the disposable bucket. The test used a loopback port-forward to the
+Garage Service, signed path-style requests in region `garage` and a
+random 1 MiB object.
+
+- Kubernetes replaced `garage-0` (UID `15c34797-7676-47fe-ab5e-cc2d4ef2d445`)
+  with a ready pod (UID `4815f80e-f3df-4943-83d1-ce711672c5da`).
+  The Garage node ID, PVC and PV UIDs and both CSI handles were unchanged.
+- Both downloads matched the original SHA-256
+  `20642b94fe560ffec1e727f6f789245f1733f0157caa031bddb24df7a68d21d6`.
+  The test removed the object, key and bucket and closed the port-forwards.
+- The operator published encrypted `backup-workload.tfstate` serial 4 to
+  `homelab-opentofu-state` on `main` at
+  `2da816b3d7db7112a3735f88171f7421fb9c3087`.
 
 ## Sources
 
