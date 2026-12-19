@@ -1,7 +1,9 @@
 """Verify infrastructure and workloads running on Backup Kubernetes."""
 
+import http.client
 import json
 import subprocess
+import xml.etree.ElementTree as ET
 from typing import cast
 
 from backup_session import BackupSession
@@ -12,6 +14,7 @@ from homelab.smoke import SmokeCase
 from homelab.talos import authority, bootstrap, credentials
 
 DRIVER = "zfs.csi.openebs.io"
+GARAGE_HOST = "s3.k8s-aux.simlun.se"
 
 
 class BackupKubernetes(SmokeCase[BackupSession]):
@@ -181,6 +184,50 @@ class BackupKubernetes(SmokeCase[BackupSession]):
         self.assertEqual(authority.field(port, "port"), 3900)
         self.assertEqual(authority.field(port, "targetPort"), "s3")
         self.assertEqual(authority.field(port, "protocol"), "TCP")
+
+    def test_garage_ingress_routes_https_to_s3_only(self) -> None:
+        ingress = self.read("-n", "garage", "ingress/garage")
+        metadata = authority.field(ingress, "metadata")
+        annotations = authority.field(metadata, "annotations")
+        for key, value in (("entrypoints", "websecure"), ("tls", "true")):
+            annotation = f"traefik.ingress.kubernetes.io/router.{key}"
+            self.assertEqual(authority.field(annotations, annotation), value)
+        spec = authority.field(ingress, "spec")
+        self.assertEqual(authority.field(spec, "ingressClassName"), "traefik")
+        self.assertNotIn("defaultBackend", cast(dict[str, object], spec))
+        self.assertEqual(
+            self.single_entry(spec, "tls"),
+            {"hosts": [GARAGE_HOST], "secretName": "garage-tls"},
+        )
+        rule = self.single_entry(spec, "rules")
+        self.assertEqual(authority.field(rule, "host"), GARAGE_HOST)
+        path = self.single_entry(authority.field(rule, "http"), "paths")
+        self.assertEqual(authority.field(path, "path"), "/")
+        self.assertEqual(authority.field(path, "pathType"), "Prefix")
+        self.assertEqual(
+            authority.field(path, "backend"),
+            {"service": {"name": "garage", "port": {"number": 3900}}},
+        )
+
+    def test_garage_https_denies_anonymous_s3_access(self) -> None:
+        connection = http.client.HTTPSConnection(GARAGE_HOST, timeout=10)
+        try:
+            connection.request("GET", "/")
+            with connection.getresponse() as response:
+                self.assertEqual(response.status, 403, "Expected HTTP 403 from Garage")
+                error = ET.fromstring(response.read(4096))
+                self.assertTrue(
+                    error.tag == "Error"
+                    and error.findtext("Code") == "AccessDenied"
+                    and error.findtext("Region") == "garage",
+                    "Expected the Garage S3 AccessDenied response",
+                )
+        except (OSError, http.client.HTTPException, ET.ParseError):
+            raise AssertionError(
+                f"https://{GARAGE_HOST}/ failed DNS, TLS, HTTP or S3 XML validation"
+            ) from None
+        finally:
+            connection.close()
 
     def test_openbao_reader_token_grants(self) -> None:
         for reader in load_consumers(install.SCOPE).values():

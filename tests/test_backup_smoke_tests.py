@@ -1,6 +1,7 @@
-"""Exercise the Backup smoke suite with disposable Talos responses."""
+"""Exercise the Backup smoke suite with disposable Talos, Kubernetes and S3 responses."""
 
 import json
+import ssl
 import sys
 import unittest
 from contextlib import ExitStack, redirect_stdout
@@ -113,6 +114,12 @@ def run_with(
     garage_phase: str = "Bound",
     data_capacity: str = "5Ti",
     service_ports: tuple[str, ...] = ("s3",),
+    ingress_host: str = "s3.k8s-aux.simlun.se",
+    ingress_secret: str = "garage-tls",
+    ingress_port: int = 3900,
+    https_status: int = 403,
+    https_body: bytes = b"<Error><Code>AccessDenied</Code><Region>garage</Region></Error>",
+    https_error: OSError | None = None,
 ) -> tuple[smoke.SmokeResult, str]:
     output = StringIO()
 
@@ -229,6 +236,24 @@ def run_with(
             ],
         }
     }
+    path = {
+        "path": "/",
+        "pathType": "Prefix",
+        "backend": {"service": {"name": "garage", "port": {"number": ingress_port}}},
+    }
+    kube_responses[*garage, "ingress/garage"] = {
+        "metadata": {
+            "annotations": {
+                "traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
+                "traefik.ingress.kubernetes.io/router.tls": "true",
+            },
+        },
+        "spec": {
+            "ingressClassName": "traefik",
+            "tls": [{"hosts": [ingress_host], "secretName": ingress_secret}],
+            "rules": [{"host": ingress_host, "http": {"paths": [path]}}],
+        },
+    }
     for store in ("garage-tls", "garage-server"):
         account = f"{store}-reader"
         kube_responses[*garage, f"secretstore.external-secrets.io/{store}"] = {
@@ -308,8 +333,14 @@ def run_with(
             "check_output",
             side_effect=kubectl,
         ),
+        patch("http.client.HTTPSConnection") as https,
         redirect_stdout(output),
     ):
+        connection = https.return_value
+        connection.request.side_effect = https_error
+        response = connection.getresponse.return_value.__enter__.return_value
+        response.status = https_status
+        response.read.return_value = https_body
         result = smoke.run_checks(
             BackupSession([], -1, stack),
             backup_talos_checks.BackupTalosNode,
@@ -317,6 +348,9 @@ def run_with(
             backup_kubernetes_checks.BackupKubernetes,
         )
         fetch.assert_called_once()
+        https.assert_called_once_with("s3.k8s-aux.simlun.se", timeout=10)
+        connection.request.assert_called_once_with("GET", "/")
+        connection.close.assert_called_once()
     return result, output.getvalue()
 
 
@@ -324,8 +358,29 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 21)
-        self.assertEqual(output.count("PASS"), 21)
+        self.assertEqual(result.testsRun, 23)
+        self.assertEqual(output.count("PASS"), 23)
+
+    def test_garage_ingress_requires_expected_host_tls_and_s3_port(self) -> None:
+        for result, output in (
+            run_with(responses(), ingress_host="wrong.example"),
+            run_with(responses(), ingress_secret="wrong-secret"),
+            run_with(responses(), ingress_port=3903),
+        ):
+            self.assertEqual(len(result.failures), 1)
+            self.assertIn("FAIL  BackupKubernetes / garage ingress", output)
+
+    def test_garage_requires_trusted_https_and_s3_denial(self) -> None:
+        for result, output in (
+            run_with(responses(), https_error=ssl.SSLCertVerificationError("private")),
+            run_with(responses(), https_status=200),
+            run_with(responses(), https_status=301),
+            run_with(responses(), https_body=b"private proxy error"),
+            run_with(responses(), https_body=b"<Error><Code>private</Code></Error>"),
+        ):
+            self.assertEqual(len(result.failures), 1)
+            self.assertIn("FAIL  BackupKubernetes / garage https", output)
+            self.assertNotIn("private", output)
 
     def test_garage_requires_ready_server_and_bound_storage(self) -> None:
         for (result, output), message in (

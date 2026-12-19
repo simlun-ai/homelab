@@ -76,7 +76,9 @@ Secrets. The TLS reader keeps its certificate-only grant.
 The shared [Traefik listener](installation/03-backup.md#install-and-verify-backup-traefik)
 is reachable from the operator workstation at `10.10.0.210:443`. Backup's
 Garage TLS Secret matches the certificate from Trust's [certificate factory](#certificate-factory).
-Serving S3 over HTTPS at `s3.k8s-aux.simlun.se` awaits the Garage Ingress.
+The [Garage Ingress](installation/03-backup.md#verify-garage-https) in chart
+`0.4.0` routes `s3.k8s-aux.simlun.se` to S3 only. Deployment and live
+HTTPS verification are pending.
 [Backup clients and retention schedules](backup-and-restore.md#other-backup-coverage) remain TBD.
 
 ## Shared infrastructure

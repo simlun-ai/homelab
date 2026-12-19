@@ -160,8 +160,9 @@ It cannot establish whether a secret exists in either store.
 The [OpenBao declarations](../secrets/openbao/) mirror the `workload-kv`
 and `transit` mounts. For example, [Garage TLS](../secrets/openbao/workload-kv/backup/garage/tls.yaml)
 describes `workload-kv/backup/garage/tls`. Its `usedBy` list points to
-the [publisher helper](../scripts/trust_certificates.py), reader grant and
-delivery template. For each [certificate declaration](installation/trust-cert-manager.md#publish-the-garage-certificate),
+the [publisher helper](../scripts/trust_certificates.py), reader grant,
+delivery template and [Ingress](../clusters/backup/helm/charts/garage/templates/ingress.yaml)
+that consumes the synced Secret. For each [certificate declaration](installation/trust-cert-manager.md#publish-the-garage-certificate),
 the loader derives the publisher name and KV key from the path. The OpenTofu
 runner stages `certificate-publishers.generated.json` in the temporary Trust
 workload directory with just the DNS names and mount-relative keys.

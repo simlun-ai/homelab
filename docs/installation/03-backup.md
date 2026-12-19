@@ -7,7 +7,7 @@ Kubernetes is bootstrapped and healthy. The [encrypted data mirror](#create-the-
 is online and unlocked. A [controlled reboot](#verify-the-backup-data-mirror-after-reboot)
 verified automatic pool import and key availability.
 [Garage serves internal S3](#garage-deployment-and-persistence-results).
-The HTTPS route through Traefik is still pending.
+The [HTTPS route](#verify-garage-https) is configured in the chart and awaits deployment.
 
 ## Open an admin shell
 
@@ -901,7 +901,11 @@ Use path-style S3 requests in region `garage`. The ClusterIP Service
 `garage` and the StatefulSet's headless Service `garage-headless` expose
 only S3 on TCP 3900. RPC and administration listen on loopback at ports
 3901 and 3903. The native readiness probe runs `/garage health --quiet`.
-Ingress and TLS termination come later.
+The [Ingress](../../clusters/backup/helm/charts/garage/templates/ingress.yaml)
+uses the `traefik` class and `websecure` entrypoint. Traefik terminates TLS
+using `garage/garage-tls` and forwards the root path and all subpaths over
+HTTP to `garage:3900`. Keep the original Host header and avoid path rewrites
+or buffering middleware on signed S3 requests.
 
 After [provisioning the server secrets](#provision-garage-server-secrets),
 review the [storage design](#garage-storage-design) and run the combined
@@ -912,12 +916,12 @@ git -C ../homelab-opentofu-state pull --ff-only &&
   make -C clusters/backup tofu-workload-plan
 ```
 
-On the existing Backup installation with all three Secrets synced, expect
-two new PVCs and one in-place upgrade of `helm_release.garage` to chart
-`0.3.0`. The reader release and namespace should be unchanged. Stop on
-replacement, deletion or unexpected changes. A fresh installation also
-creates the namespace and both Helm releases. Verify each reader's name,
-service account, mount and audience. A repeat plan should be empty.
+For the upgrade from chart `0.3.0` to `0.4.0`, expect one in-place update
+of `helm_release.garage`. The only new Kubernetes object is the Ingress.
+The pod template, PVCs, namespace and reader release should stay unchanged.
+Stop on replacement, deletion or unexpected changes. A fresh installation
+creates the namespace, both claims and both Helm releases. Verify each
+reader's name, service account, mount and audience. A repeat plan should be empty.
 
 After reviewing the plan, run the following from the homelab root.
 
@@ -926,13 +930,16 @@ make -C clusters/backup tofu-workload-apply &&
   make -C clusters/backup smoke-test
 ```
 
-Allow ESO time to reconcile. Rerun the smoke test if sync is still pending.
+Allow ESO and Traefik time to reconcile. Rerun the smoke test if sync is still pending.
 The checks inspect both accounts and their RBAC, require both SecretStores
 and all three ExternalSecrets to report Ready and verify the source and
 target mappings and refresh timestamps. They never fetch the Secrets.
 They also check the Garage rollout, both bound claims against their
-requested capacities, and the internal S3 Service. Compare the public
-certificate fingerprint with Trust and check reader permissions separately.
+requested capacities, the internal S3 Service, the Ingress and an anonymous
+HTTPS request. Check reader permissions separately. Follow the
+[initial server checks](#verify-the-garage-server)
+on first installation. For the Ingress upgrade, continue with
+[HTTPS verification](#verify-garage-https) and leave the pod running.
 If Helm rolls back, inspect the pod events and claims before retrying.
 The claims can already contain data.
 
@@ -1002,7 +1009,62 @@ replacing `garage-0`. The Garage node ID, PVC and PV UIDs and both CSI
 handles stayed the same. Cleanup removed the object, scoped key
 and bucket. The operator published encrypted `backup-workload.tfstate`
 serial 4 to `homelab-opentofu-state` on `main` at `2da816b`.
-[HTTPS verification](#prepare-garage-https) still requires the Garage Ingress.
+
+### Verify Garage HTTPS
+
+The [DNS and certificate prerequisites](#prepare-garage-https) passed.
+Live Ingress verification is pending. Run the Backup smoke suite from the
+operator workstation on the LAN. Expect 23 checks. The HTTPS check uses
+the workstation trust store and requires an anonymous `GET /` to return
+HTTP 403 with S3 error `AccessDenied` and region `garage`.
+
+In a [Backup admin shell](#open-an-admin-shell), compare the public leaf
+certificate in the synced Secret with the one served by Traefik. Stop if
+the chain, hostname or fingerprints fail verification.
+
+```zsh
+(
+  set -e -o pipefail
+  host=s3.k8s-aux.simlun.se
+  kubectl -n garage get ingress garage
+  synced=$(kubectl -n garage get secret garage-tls -o 'jsonpath={.data.tls\.crt}' |
+    base64 --decode | openssl x509 -noout -fingerprint -sha256)
+  served=$(openssl s_client -connect "$host:443" -servername "$host" \
+    -verify_hostname "$host" -verify_return_error </dev/null |
+    openssl x509 -noout -fingerprint -sha256)
+  printf 'Synced  %s\nServed  %s\n' "$synced" "$served"
+  [[ -n "$synced" && "$synced" == "$served" ]]
+)
+```
+
+For signed acceptance, use `make python` with boto3 and a disposable bucket
+and short-lived read/write key as in the [internal test](#verify-the-garage-server).
+Use `https://s3.k8s-aux.simlun.se`, SigV4, path-style addressing and region
+`garage`. Keep TLS and checksum verification enabled. Verify a 1 MiB object
+and a 17 MiB multipart object with 8 MiB parts. Include a nested key with
+a space, plus sign and non-ASCII text. Compare the byte count and SHA-256
+of each download to its original. Remove the objects, key and bucket.
+
+- Use `upload_fileobj` and `download_fileobj` with an 8 MiB multipart
+  threshold and chunk size for this test. In an isolated rehearsal,
+  Garage v2.4.1 returned the composite CRC32 for a multipart object.
+  A single boto3 1.45.5 `get_object` read raised `FlexibleChecksumError`
+  both directly and through Traefik. Ranged downloads matched the original
+  bytes. Test each backup client's upload and restore behavior before use.
+- Allow each part to finish within Traefik's default
+  [60-second request read timeout](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/#opt-transport-respondingTimeouts-readTimeout).
+  Avoid repeated slashes and standalone `.` or `..` path segments in keys.
+  [Path sanitization](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/#sanitizepath)
+  can change the signed path.
+
+After verification, review and publish the encrypted workload state.
+
+```zsh
+make -C clusters/backup tofu-workload-state-publish MESSAGE='Route Garage S3 over HTTPS on Backup'
+```
+
+At the first renewal, confirm Trust published the new leaf, ESO synced it
+to Backup and Traefik serves it. Repeat the fingerprint comparison above.
 
 ### Garage reader rollout history
 

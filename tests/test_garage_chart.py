@@ -49,7 +49,8 @@ class GarageChartTests(unittest.TestCase):
     def test_single_node_server(self) -> None:
         self.assertCountEqual(
             (kind for kind, _ in self.resources),
-            ["ExternalSecret"] * 3 + ["ConfigMap", "StatefulSet", "Service", "Service"],
+            ["ExternalSecret"] * 3
+            + ["ConfigMap", "StatefulSet", "Service", "Service", "Ingress"],
         )
         self.assertEqual(self.server["replicas"], 1)
         self.assertNotIn("volumeClaimTemplates", self.server)
@@ -121,4 +122,29 @@ class GarageChartTests(unittest.TestCase):
         self.assertNotIn("clusterIP", self.resources["Service", "garage"]["spec"])
         self.assertEqual(
             self.resources["Service", headless]["spec"]["clusterIP"], "None"
+        )
+
+    def test_https_ingress_uses_the_synced_certificate_and_s3_service(self) -> None:
+        ingress = self.resources["Ingress", "garage"]
+        self.assertEqual(ingress["apiVersion"], "networking.k8s.io/v1")
+        self.assertEqual(
+            ingress["metadata"]["annotations"],
+            {
+                "traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
+                "traefik.ingress.kubernetes.io/router.tls": "true",
+            },
+        )
+        spec = ingress["spec"]
+        self.assertEqual(spec["ingressClassName"], "traefik")
+        self.assertNotIn("defaultBackend", spec)
+        host = "s3.k8s-aux.simlun.se"
+        tls = self.resources["ExternalSecret", "garage-tls"]["spec"]["target"]
+        self.assertEqual(spec["tls"], [{"hosts": [host], "secretName": tls["name"]}])
+        (rule,) = spec["rules"]
+        self.assertEqual(rule["host"], host)
+        (path,) = rule["http"]["paths"]
+        self.assertEqual(path["path"], "/")
+        self.assertEqual(path["pathType"], "Prefix")
+        self.assertEqual(
+            path["backend"], {"service": {"name": "garage", "port": {"number": 3900}}}
         )
