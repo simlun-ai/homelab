@@ -27,7 +27,8 @@ Later milestones; split and number their runbooks when the next step is concrete
 - [ ] Deploy [central monitoring on Pi](../clusters.md#central-monitoring), then install lightweight collectors on Trust and Backup and verify that Pi receives metrics from both.
 - [ ] Install Metal, its coordinator, and heavier workloads.
 - [x] [Prepare Backup Headlamp TLS and reader access](03-backup.md#prepare-backup-headlamp-tls). Verified DNS, TCP 443, publication and reader readiness on 2026-12-19.
-- [ ] [Deploy Headlamp on Backup](03-backup.md#deploy-backup-headlamp) and verify HTTPS and viewer login.
+- [x] [Deploy Headlamp on Backup](03-backup.md#backup-headlamp-results). Verified HTTPS and viewer login on 2026-12-19.
+- [ ] [Verify the first Headlamp certificate renewal](03-backup.md#recover-and-verify-renewal) through OpenBao, Backup's TLS Secret and Traefik.
 - [ ] Deploy Headlamp on Pi and Metal as each cluster comes online.
 
 ## Working method

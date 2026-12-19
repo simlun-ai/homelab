@@ -5,12 +5,10 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Review the [Backup Headlamp workload plan](../../docs/installation/03-backup.md#deploy-backup-headlamp)
-against published serial 6. Expect only a new `helm_release.headlamp`.
-After review, apply it and verify all 29 checks, the served certificate
-and browser login before publishing the next encrypted workload state.
-Keep the first Garage certificate renewal and verification from actual
-backup clients open.
+Review the remaining Backup handoff after the [verified Headlamp rollout](#live-backup-headlamp-verification).
+Consider Metrics Server separately. Check the first Garage and Headlamp
+certificate renewals when they occur, and verify restores with each
+[backup client](../todo/plan-other-backup-coverage.md) as it comes online.
 
 ## Plan
 
@@ -129,9 +127,10 @@ Update this checklist as results and operator decisions change the work.
 - [x] Review and apply the Backup namespace and reader plan, verify the token grant and SecretStore, then publish encrypted Backup workload state.
 - [x] Configure the pinned upstream Headlamp release, ESO certificate sync and Traefik HTTPS route to the internal HTTP Service.
 - [x] Test the rendered resources and extend smoke coverage for TLS delivery, routing, readiness, viewer permissions and HTTPS. Document deployment, recovery and renewal checks.
-- [ ] Review and apply the Backup application plan. Verify all 29 Backup smoke checks including Garage.
-- [ ] Compare the served certificate with the synchronized Secret and sign in with a one-hour viewer token. Confirm node and workload visibility, a clean workload plan and encrypted state publication.
-- [ ] Verify the first Headlamp certificate renewal. Consider Metrics Server separately because Trust's configuration uses local cert-manager.
+- [x] Review and apply the Backup application plan. Verify all 29 Backup smoke checks including Garage.
+- [x] Compare the served certificate with the synchronized Secret and sign in with a one-hour viewer token. Confirm node and workload visibility, a clean workload plan and encrypted state publication.
+- [ ] Verify the [first Headlamp certificate renewal](../../docs/installation/03-backup.md#recover-and-verify-renewal).
+- [ ] Consider Metrics Server separately because Trust's configuration uses local cert-manager.
 
 On 2026-12-19, the shared v0.45.0 image index included both linux/arm64
 and linux/amd64. Compared with `5367a02`, the Trust chart pin and staged
@@ -165,11 +164,11 @@ one-hour session, two viewer bindings, Service selector, HTTP probes and
 both ESO template fields. The rendered Deployment, Service, Ingress and
 ExternalSecret passed their smoke checks with simulated status. Trust's
 staged values and render stayed byte-identical. Local BuildKit CI passed
-with 479 tests. Live Backup application checks remain pending.
+with 479 tests. Both GitHub Actions runs passed at `c6c68a1`.
 
 ### Operations and handoff
 
-- [ ] Extend Backup smoke tests for the services deployed during this task. Record the deployment, verification, and recovery steps in the runbook.
+- [x] Extend Backup smoke tests for the services deployed during this task. Record the deployment, verification, and recovery steps in the runbook.
 - [ ] Verify DNS and TCP connectivity from each actual backup client as it comes online. Hand off client configuration, retention and restores with real workload data to the [backup coverage worklog](../todo/plan-other-backup-coverage.md).
 
 ## Backup secret delivery with External Secrets Operator
@@ -609,6 +608,24 @@ remains open. Cleanup removed both objects, the key and the bucket.
 The operator published encrypted `backup-workload.tfstate` serial 5 to
 `homelab-opentofu-state` on `main` at
 `e079ea2af90118f7a9d2e802f6b1e806b75cdfc6`.
+
+### Live Backup Headlamp verification
+
+On 2026-12-19, the reviewed plan and apply at `c6c68a1` added only
+`helm_release.headlamp`. The first follow-up kubectl command stopped
+after the Backup identity prompt. The operator opened a Backup admin
+session and retried verification without reapplying. The `headlamp-tls`
+ExternalSecret was Ready and all 29 smoke checks passed, including Garage
+and all six Headlamp checks.
+
+OpenSSL verified the chain and hostname at `headlamp-backup.k8s-aux.simlun.se`
+on Traefik at `10.10.0.210:443`. The served leaf certificate and the
+synchronized Secret had the same SHA-256 fingerprint. The operator signed
+in with a one-hour viewer token and saw `backup-cp1`, Garage and Headlamp
+in the `backup` context. The repeat plan showed no changes. The operator
+published encrypted `backup-workload.tfstate` serial 7 to
+`homelab-opentofu-state` on `main` at
+`25f06c42a4c4d40b147ffd78b3b0d44e6c112533`.
 
 ## Sources
 

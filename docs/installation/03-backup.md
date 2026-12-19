@@ -8,9 +8,8 @@ is online and unlocked. A [controlled reboot](#verify-the-backup-data-mirror-aft
 verified automatic pool import and key availability.
 [Garage serves internal S3](#garage-deployment-and-persistence-results).
 [Signed S3 transfers over HTTPS](#garage-https-results) passed from the operator workstation.
-Trust published the [Backup Headlamp certificate](#prepare-backup-headlamp-tls)
-and Backup's reader is ready. The [Headlamp release](#deploy-backup-headlamp)
-is configured and awaits deployment and login verification.
+[Backup Headlamp](#backup-headlamp-results) serves HTTPS through Traefik.
+The operator verified the certificate and signed in with the viewer token.
 
 ## Open an admin shell
 
@@ -1210,25 +1209,35 @@ configure ESO to fetch the certificate and key together from
 `headlamp:80` Service.
 
 Exit any Trust session. From the workstation at the repository root, review
-the plan against [the published reader state](#publisher-and-reader-verification).
+the Backup workload plan.
 
 ```zsh
 git -C ../homelab-opentofu-state pull --ff-only &&
   make -C clusters/backup tofu-workload-plan
 ```
 
-Expect only `helm_release.headlamp` to be added. Check the Backup context,
-pinned image, hostname and viewer bindings. Stop on any change to Garage,
-the readers or existing storage. When installing on a new cluster, the
+An up-to-date installation should report no changes. Skip the apply in
+that case. Starting from [the reader rollout](#publisher-and-reader-verification),
+expect only `helm_release.headlamp` to be added. Check the Backup context,
+pinned image, hostname and viewer bindings. Stop on any change to existing
+Garage resources, readers or storage. On a new cluster, the
 [combined workload plan](#deploy-the-garage-server) includes Garage,
-the Headlamp namespace and its reader as well. Check the `headlamp-tls-reader` account, `backup-eso` mount and
-`backup-eso-headlamp-tls` audience.
+the Headlamp namespace and its reader as well. Check the `headlamp-tls-reader`
+account, `backup-eso` mount and `backup-eso-headlamp-tls` audience.
 
-Review the new plan at the apply prompt. Wait for ESO before checking HTTPS.
+For a new deployment, review the fresh plan at the apply prompt.
 
 ```zsh
-make -C clusters/backup tofu-workload-apply &&
-  make -s -C clusters/backup kubectl KUBECTL_ARGS='-n headlamp wait --for=condition=Ready externalsecret.external-secrets.io/headlamp-tls --timeout=5m' &&
+make -C clusters/backup tofu-workload-apply
+```
+
+In a [Backup admin shell](#open-an-admin-shell), wait for ESO before
+checking HTTPS. If authentication fails after a successful apply, open a
+fresh Backup shell and resume here.
+
+```zsh
+kubectl -n headlamp wait --for=condition=Ready \
+  externalsecret.external-secrets.io/headlamp-tls --timeout=5m &&
   make -C clusters/backup smoke-test
 ```
 
@@ -1278,6 +1287,20 @@ make -C clusters/backup tofu-workload-plan
 ```zsh
 make -C clusters/backup tofu-workload-state-publish MESSAGE='Record Backup Headlamp HTTPS and viewer access'
 ```
+
+### Backup Headlamp results
+
+On 2026-12-19, OpenTofu added only `helm_release.headlamp` at `c6c68a1`.
+The `headlamp-tls` ExternalSecret reached Ready and all 29 Backup smoke
+checks passed. Traefik returned HTTP 200 for `headlamp-backup.k8s-aux.simlun.se`
+at `10.10.0.210:443`. OpenSSL verified the chain and hostname. The served
+leaf's SHA-256 fingerprint matched the certificate in `headlamp/headlamp-tls`.
+
+The operator signed in with a one-hour viewer token and confirmed that the
+`backup` context showed `backup-cp1` and the Garage and Headlamp workloads.
+The repeat workload plan showed no changes. The operator published encrypted
+`backup-workload.tfstate` [serial 7 at `25f06c4`](https://github.com/simlun-ai/homelab-opentofu-state/commit/25f06c42a4c4d40b147ffd78b3b0d44e6c112533)
+on `main`. The first certificate renewal remains unverified.
 
 ### Recover and verify renewal
 
