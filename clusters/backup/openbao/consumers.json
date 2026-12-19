@@ -23,6 +23,16 @@
           "declaredIn": "secrets/openbao/workload-kv/backup/garage/admin-token.yaml"
         }
       ]
+    },
+    {
+      "namespace": "headlamp",
+      "name": "headlamp-tls",
+      "read": [
+        {
+          "path": "backup/headlamp/tls",
+          "declaredIn": "secrets/openbao/workload-kv/backup/headlamp/tls.yaml"
+        }
+      ]
     }
   ]
 }

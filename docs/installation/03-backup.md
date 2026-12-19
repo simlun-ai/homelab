@@ -8,6 +8,8 @@ is online and unlocked. A [controlled reboot](#verify-the-backup-data-mirror-aft
 verified automatic pool import and key availability.
 [Garage serves internal S3](#garage-deployment-and-persistence-results).
 [Signed S3 transfers over HTTPS](#garage-https-results) passed from the operator workstation.
+[Backup Headlamp](#prepare-backup-headlamp-tls) has a working DNS record.
+Certificate publication, the reader and the application await deployment.
 
 ## Open an admin shell
 
@@ -826,8 +828,8 @@ make -C secrets validate &&
   make -C clusters/trust openbao-eso-preview
 ```
 
-The preview covers only Backup reader changes. A TLS-only installation
-needs the [two server grants](trust-workload-secrets.md#backup-eso-reader-access).
+The preview covers all Backup readers. Review the
+[Garage and Headlamp grants](trust-workload-secrets.md#backup-eso-reader-access).
 An up-to-date installation should report zero operations.
 After review, reconcile Trust and confirm that a second preview is empty.
 
@@ -836,7 +838,7 @@ make -C clusters/trust openbao-secrets-bootstrap &&
   make -C clusters/trust openbao-eso-preview
 ```
 
-Run `make -C secrets check` separately. If all six entries are `PRESENT`,
+Run `make -C secrets check` separately. If the server entries are `PRESENT`,
 skip seeding. Review every missing path because [seeding](trust-workload-secrets.md#check-and-seed)
 covers the entire inventory. On the first server rollout the check exited
 nonzero with only the two new entries `MISSING`. Run the following only
@@ -916,11 +918,11 @@ git -C ../homelab-opentofu-state pull --ff-only &&
   make -C clusters/backup tofu-workload-plan
 ```
 
-For the upgrade from chart `0.3.0` to `0.4.0`, expect one in-place update
-of `helm_release.garage`. The only new Kubernetes object is the Ingress.
-The pod template, PVCs, namespace and reader release should stay unchanged.
-Stop on replacement, deletion or unexpected changes. A fresh installation
-creates the namespace, both claims and both Helm releases. Verify each
+The upgrade from chart `0.3.0` to `0.4.0` added the Ingress through an
+in-place update of `helm_release.garage`. A fresh installation now creates
+the Garage namespace, both claims and both Garage Helm releases, plus
+the [Headlamp namespace and reader](#prepare-backup-headlamp-tls).
+Stop on replacement, deletion or unexpected changes. Verify each
 reader's name, service account, mount and audience. A repeat plan should be empty.
 
 After reviewing the plan, run the following from the homelab root.
@@ -931,8 +933,8 @@ make -C clusters/backup tofu-workload-apply &&
 ```
 
 Allow ESO and Traefik time to reconcile. Rerun the smoke test if sync is still pending.
-The checks inspect both accounts and their RBAC, require both SecretStores
-and all three ExternalSecrets to report Ready and verify the source and
+The checks inspect all reader accounts and their RBAC, require all SecretStores
+and the three Garage ExternalSecrets to report Ready and verify the source and
 target mappings and refresh timestamps. They never fetch the Secrets.
 They also check the Garage rollout, both bound claims against their
 requested capacities, the internal S3 Service, the Ingress and an anonymous
@@ -1105,6 +1107,106 @@ without reading the Secret contents.
 
 ```zsh
 make -s -C clusters/backup kubectl KUBECTL_ARGS='-n garage get secretstore,externalsecret'
+```
+
+## Prepare Backup Headlamp TLS
+
+On 2026-12-19, the UniFi resolver and the operator workstation both
+resolved `headlamp-backup.k8s-aux.simlun.se` to `10.10.0.210`. The
+workstation reached Traefik on TCP 443. The certificate and application
+route still need verification. To repeat the connectivity check, run
+from the workstation.
+
+```zsh
+dig +short @10.10.0.1 headlamp-backup.k8s-aux.simlun.se A &&
+  getent ahostsv4 headlamp-backup.k8s-aux.simlun.se &&
+  nc -vz -w 5 headlamp-backup.k8s-aux.simlun.se 443
+```
+
+### Publish the certificate from Trust
+
+The [declaration](../../secrets/openbao/workload-kv/backup/headlamp/tls.yaml)
+uses the [Trust certificate factory](trust-cert-manager.md#publish-the-garage-certificate)
+and production DNS-01 issuer. From the repository root, use a Trust admin
+session or run outside any session. Start with the existing Garage installation.
+
+```zsh
+git -C ../homelab-opentofu-state pull --ff-only &&
+  make -C secrets validate &&
+  make -C clusters/trust tofu-workload-plan &&
+  make -C clusters/trust openbao-eso-preview
+```
+
+Expect two additions on Trust, the namespace and Helm release named
+`cert-backup-headlamp`. The preview should show just the
+[Headlamp reader policy and role](trust-workload-secrets.md#backup-eso-reader-access).
+Stop if Garage changes or anything would be deleted. Review the publisher
+and operator policies separately. Bootstrap also binds the Trust publisher
+to `workload-kv/backup/headlamp/tls` and grants the check policy access to
+its metadata. After review, reconcile access and expect an empty repeat preview.
+
+```zsh
+make -C clusters/trust openbao-secrets-bootstrap &&
+  make -C clusters/trust openbao-eso-preview
+```
+
+Review the fresh plan at the apply prompt.
+
+```zsh
+make -C clusters/trust tofu-workload-apply
+```
+
+Allow time for issuance and ESO publication, then verify both publishers
+and all seven OpenBao entries.
+
+```zsh
+make -C clusters/trust smoke-test &&
+  make -C secrets check &&
+  make -C clusters/trust tofu-workload-plan
+```
+
+If publication stalls, inspect the Certificate, SecretStore and PushSecret
+without reading the TLS Secret. For a lost certificate, restore publisher
+access and let cert-manager reissue it. Seeding skips certificates.
+
+```zsh
+make -s -C clusters/trust kubectl KUBECTL_ARGS='-n cert-backup-headlamp get certificates.cert-manager.io,secretstores.external-secrets.io,pushsecrets.external-secrets.io'
+```
+
+Once `workload-kv/backup/headlamp/tls` is `PRESENT` and the plan is empty,
+publish the encrypted Trust state.
+
+```zsh
+make -C clusters/trust tofu-workload-state-publish MESSAGE='Record Backup Headlamp certificate publisher'
+```
+
+### Install the Backup reader
+
+Exit the Trust admin session first. From the same checkout, review the
+Backup workload plan.
+
+```zsh
+make -C clusters/backup tofu-workload-plan
+```
+
+With Garage deployed, expect only `kubernetes_namespace_v1.workload["headlamp"]`
+and `helm_release.openbao_readers["headlamp"]` to be added. Check the
+`headlamp-tls-reader` account, `backup-eso` mount and `backup-eso-headlamp-tls`
+audience. Review the fresh plan before approving the apply.
+
+```zsh
+make -C clusters/backup tofu-workload-apply &&
+  make -C clusters/backup smoke-test &&
+  make -C clusters/backup tofu-workload-plan
+```
+
+The checks cover the namespaced token grant and `headlamp-tls` SecretStore
+readiness. Actual certificate delivery requires the application's
+ExternalSecret in a later rollout. After an empty repeat plan, publish
+the encrypted Backup state.
+
+```zsh
+make -C clusters/backup tofu-workload-state-publish MESSAGE='Record Backup Headlamp namespace and TLS reader'
 ```
 
 ## Reconcile the running Talos configuration

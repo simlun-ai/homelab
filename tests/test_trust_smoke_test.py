@@ -105,46 +105,59 @@ class RuntimeSmokeTests(unittest.TestCase):
                 run.call_args_list[1].kwargs["pass_fds"], (session.talos_fd,)
             )
 
-    def test_certificate_requires_confirmed_publication_to_garage(self) -> None:
+    def test_certificates_require_publication_to_their_own_keys(self) -> None:
         ready = {"conditions": [{"type": "Ready", "status": "True"}]}
-        spec: dict[str, object] = {
-            "dnsNames": ["s3.k8s-aux.simlun.se"],
-            "issuerRef": {"name": "letsencrypt-production"},
-        }
         check = cluster_services.ClusterServices(
             "test_certificates_published", TrustSession()
         )
-        key = "workload-kv/backup/garage/tls"
-        inventory = Inventory((), {key: load_inventory().openbao[key]})
+        entries = load_inventory().openbao
+        keys = ("workload-kv/backup/garage/tls", "workload-kv/backup/headlamp/tls")
+        inventory = Inventory((), {key: entries[key] for key in keys})
         self.enterContext(
             patch.object(cluster_services, "load_inventory", return_value=inventory)
         )
 
-        def verify(live_spec: dict[str, object], path: str) -> None:
-            cert = {"spec": live_spec, "status": ready}
-            push: dict[str, object] = {
-                "status": {
-                    **ready,
-                    "syncedPushSecrets": {"SecretStore/openbao": {path: {}}},
-                }
-            }
-            with patch.object(
-                TrustSession, "get", side_effect=[cert, {"status": ready}, push]
-            ) as get:
-                check.test_certificates_published()
+        def publication(
+            host: str, path: str, issuer: str = "letsencrypt-production"
+        ) -> list[object]:
+            return [
+                {
+                    "spec": {"dnsNames": [host], "issuerRef": {"name": issuer}},
+                    "status": ready,
+                },
+                {"status": ready},
+                {
+                    "status": {
+                        **ready,
+                        "syncedPushSecrets": {"SecretStore/openbao": {path: {}}},
+                    }
+                },
+            ]
+
+        garage = publication("s3.k8s-aux.simlun.se", "backup/garage/tls")
+        host, path = "headlamp-backup.k8s-aux.simlun.se", "backup/headlamp/tls"
+        with patch.object(
+            TrustSession, "get", side_effect=garage + publication(host, path)
+        ) as get:
+            check.test_certificates_published()
+            for service in ("garage", "headlamp"):
                 get.assert_any_call(
-                    "-n", "cert-backup-garage", "certificate.cert-manager.io/endpoint"
+                    "-n",
+                    f"cert-backup-{service}",
+                    "certificate.cert-manager.io/endpoint",
                 )
 
-        verify(spec, "backup/garage/tls")
-        with self.assertRaisesRegex(AssertionError, "publication"):
-            verify(spec, "other/tls")
-        for change in (
-            {"issuerRef": {"name": "letsencrypt-staging"}},
-            {"dnsNames": ["other.test"]},
+        for wrong in (
+            publication(host, "backup/garage/tls"),
+            publication(host, path, "letsencrypt-staging"),
+            publication("other.test", path),
         ):
-            with self.subTest(change=change), self.assertRaises(AssertionError):
-                verify(spec | change, "backup/garage/tls")
+            with (
+                self.subTest(wrong=wrong),
+                patch.object(TrustSession, "get", side_effect=garage + wrong),
+                self.assertRaises(AssertionError),
+            ):
+                check.test_certificates_published()
 
     def test_degraded_raid_fails(self) -> None:
         mdstat = b"md127 : active raid1 sda[0]\n  100 blocks [2/1] [U_]\n"

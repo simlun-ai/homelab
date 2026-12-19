@@ -7,6 +7,7 @@ from homelab.secret_inventory import Certificate, Inventory
 
 def publishers(inventory: Inventory) -> Iterator[Certificate]:
     # OpenBao declaration: secrets/openbao/workload-kv/backup/garage/tls.yaml
+    # OpenBao declaration: secrets/openbao/workload-kv/backup/headlamp/tls.yaml
     for entry in inventory.openbao.values():
         if isinstance(entry.provision, Certificate):
             yield entry.provision

@@ -5,9 +5,9 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Verify that the shared Headlamp tooling leaves the Trust workload plan
-empty and that the one-hour viewer login still works on Trust. Backup has
-the login command but no Headlamp deployment yet.
+Review the [Trust workload plan and Backup reader preview](../../docs/installation/03-backup.md#publish-the-certificate-from-trust)
+for Headlamp. Expect two new Trust resources and two OpenBao reader
+operations. The application and Ingress remain planned.
 Keep the first Garage certificate renewal and verification from actual
 backup clients open.
 
@@ -121,11 +121,12 @@ Update this checklist as results and operator decisions change the work.
 ### Deploy Headlamp on Backup
 
 - [x] Share the chart and image pin, viewer permissions and pipe-only login command. Verify Trust's staged values and rendered resources offline.
-- [ ] Check the Trust workload plan for zero changes and sign in to [Trust Headlamp](../../docs/installation/trust-headlamp.md) with a fresh viewer token.
-- [ ] Point the local UniFi record for `headlamp-backup.k8s-aux.simlun.se` at the shared Traefik address `10.10.0.210` and verify DNS from the operator workstation.
-- [ ] Declare `workload-kv/backup/headlamp/tls` in the OpenBao inventory with the Trust certificate publisher and a dedicated Backup reader. Validate both directions of the consumer links.
+- [x] Check the Trust workload plan for zero changes and sign in to [Trust Headlamp](../../docs/installation/trust-headlamp.md) with a fresh viewer token.
+- [x] Point the local UniFi record for `headlamp-backup.k8s-aux.simlun.se` at the shared Traefik address `10.10.0.210` and verify DNS from the operator workstation.
+- [x] Declare `workload-kv/backup/headlamp/tls` in the OpenBao inventory with the Trust certificate publisher and a dedicated Backup reader. Validate both directions of the consumer links.
 - [ ] Review the Trust workload plan and reader preview. Reconcile OpenBao access, deploy the publisher, check certificate publication and publish encrypted Trust workload state.
-- [ ] Configure the Backup workload root with the Headlamp namespace, reader and pinned upstream release. Sync the TLS Secret through ESO and terminate HTTPS at Traefik, forwarding HTTP to the internal ClusterIP Service.
+- [ ] Review and apply the Backup namespace and reader plan, verify the token grant and SecretStore, then publish encrypted Backup workload state.
+- [ ] Add the pinned upstream Headlamp release. Sync the TLS Secret through ESO and terminate HTTPS at Traefik, forwarding HTTP to the internal ClusterIP Service.
 - [ ] Test the rendered resources and extend read-only smoke coverage for TLS delivery, routing, readiness, viewer permissions and the HTTPS page. Review the Backup plan before applying.
 - [ ] Verify the served certificate and browser login. Check that the viewer can list nodes and workloads and cannot read Secrets or modify workloads. Recheck Garage, confirm a clean workload plan and publish encrypted Backup workload state.
 - [ ] Document deployment, recovery and first renewal checks. Consider Metrics Server separately because Trust's configuration uses local cert-manager.
@@ -134,8 +135,16 @@ On 2026-12-19, the shared v0.45.0 image index included both linux/arm64
 and linux/amd64. Compared with `5367a02`, the Trust chart pin and staged
 values were byte-identical. Helm v4.3.3 rendered the same ten resources
 from the checksum-verified chart with the Trust context and pinned image.
-The existing Trust HTTPS smoke check still covers the endpoint. Token
-issuance and interactive sign-in remain separate operator checks.
+The Trust workload plan showed no changes after the refactor at `275b4e7`.
+The operator verified viewer login, workloads, nodes and metrics on Trust.
+UniFi and workstation DNS returned `10.10.0.210` for Backup Headlamp and
+the workstation reached the shared listener on TCP 443.
+
+Offline checks validated 22 wrapped records and seven OpenBao declarations.
+Helm rendered the Trust publisher for `backup/headlamp/tls` and a separate
+Backup reader account, Role, RoleBinding and SecretStore. The existing
+inventory-driven smoke checks cover both publishers and all three readers.
+Live issuance, publication and reader verification are pending.
 
 ### Operations and handoff
 

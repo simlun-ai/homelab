@@ -38,7 +38,7 @@ changes only.
 | `trust-workload-seed` | Read metadata and create values for `generate` and `derive` entries. Read values only where a derivation names the entry as its source. |
 
 For Zot, seed can read the publisher password to derive the bcrypt verifier.
-It cannot read the verifier, update existing values or access Garage TLS
+It cannot read the verifier, update existing values or access TLS entries
 or Transit. The separate Zot publisher, ESO reader and certificate publisher
 policies retain their own grants. Changes to the generated policies take
 effect when bootstrap runs. Offline validation does not check live grants.
@@ -61,7 +61,7 @@ configuration. It makes no writes and covers only the Backup reader changes.
 
 On a new installation expect the dedicated `backup-eso` JWT mount,
 the Backup issuer and RS256 keys, and a policy and role for each reader.
-Upgrading a TLS-only installation adds the `backup-eso-garage-server`
+The Garage server rollout added the `backup-eso-garage-server`
 policy and the `garage-server` role. Verify the
 subject `system:serviceaccount:garage:garage-server-reader` and audience
 `backup-eso-garage-server`. The policy permits token self-lookup and
@@ -79,6 +79,15 @@ On 2026-12-18 Trust applied just those two Backup reader changes.
 The issuer, roles and policies matched the inventory on readback.
 The next preview reported zero operations. Backup later verified
 [delivery through both readers](03-backup.md#configure-the-garage-reader-identity).
+
+On a cluster with both Garage readers, the [Backup Headlamp rollout](03-backup.md#prepare-backup-headlamp-tls)
+should add only the `backup-eso-headlamp-tls` policy and `headlamp-tls` JWT
+role in the reader preview. Check the subject
+`system:serviceaccount:headlamp:headlamp-tls-reader` and audience
+`backup-eso-headlamp-tls`. Allow token self-lookup and read access to
+`workload-kv/data/backup/headlamp/tls` only. Separately, bootstrap gives
+`trust-workload-check` metadata access to this entry and configures the
+Trust publisher. The seed policy stays unchanged.
 
 ### Rotation, recovery and removal
 

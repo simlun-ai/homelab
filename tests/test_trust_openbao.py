@@ -32,10 +32,14 @@ class TrustOpenBaoTests(unittest.TestCase):
         self.assertIn(
             'path "transit/keys/talos-backup" { capabilities = ["read"] }', check
         )
-        self.assertIn(
-            'path "workload-kv/metadata/backup/garage/tls" { capabilities = ["read"] }',
-            check,
-        )
+        for service in ("garage", "headlamp"):
+            key = f"backup/{service}/tls"
+            self.assertIn(
+                f'path "workload-kv/metadata/{key}" {{ capabilities = ["read"] }}',
+                check,
+            )
+            self.assertNotIn(key, seed)
+            self.assertEqual(args[args.index(f"cert-backup-{service}") + 1], key)
         self.assertNotIn("workload-kv/data/", check)
         for entry in ("rpc-secret", "admin-token"):
             metadata = f'path "workload-kv/metadata/backup/garage/{entry}" {{ capabilities = ["read"] }}'
@@ -45,7 +49,6 @@ class TrustOpenBaoTests(unittest.TestCase):
                 f'path "workload-kv/data/backup/garage/{entry}" {{ capabilities = ["create"] }}',
                 seed,
             )
-        self.assertNotIn("backup/garage/tls", seed)
         self.assertNotIn("transit/", seed)
         self.assertIn(
             'path "workload-kv/data/trust/zot/publisher-password" { capabilities = ["create", "read"] }',

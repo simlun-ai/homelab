@@ -26,7 +26,8 @@ Later milestones; split and number their runbooks when the next step is concrete
 - [ ] Install Pi, its coordinator, and home automation workloads.
 - [ ] Deploy [central monitoring on Pi](../clusters.md#central-monitoring), then install lightweight collectors on Trust and Backup and verify that Pi receives metrics from both.
 - [ ] Install Metal, its coordinator, and heavier workloads.
-- [ ] Deploy Headlamp on Backup, Pi, and Metal as each cluster comes online.
+- [ ] [Prepare TLS and reader access](03-backup.md#prepare-backup-headlamp-tls) and deploy Headlamp on Backup. DNS and TCP 443 verified on 2026-12-19.
+- [ ] Deploy Headlamp on Pi and Metal as each cluster comes online.
 
 ## Working method
 

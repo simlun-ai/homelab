@@ -160,7 +160,14 @@ class TofuTests(unittest.TestCase):
                             "mount": "backup-eso",
                             "audience": "backup-eso-garage-server",
                         },
-                    }
+                    },
+                    "headlamp": {
+                        "headlamp-tls": {
+                            "serviceAccount": "headlamp-tls-reader",
+                            "mount": "backup-eso",
+                            "audience": "backup-eso-headlamp-tls",
+                        },
+                    },
                 },
             )
             self.assertFalse((work / "external-secrets.tf").exists())
@@ -185,6 +192,13 @@ class TofuTests(unittest.TestCase):
                 {
                     "remoteKey": "backup/garage/tls",
                     "dnsNames": ["s3.k8s-aux.simlun.se"],
+                },
+            )
+            self.assertEqual(
+                publisher["cert-backup-headlamp"],
+                {
+                    "remoteKey": "backup/headlamp/tls",
+                    "dnsNames": ["headlamp-backup.k8s-aux.simlun.se"],
                 },
             )
 

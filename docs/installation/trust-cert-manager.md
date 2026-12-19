@@ -205,11 +205,11 @@ both are named `cert-backup-garage`. The production issuer requests
 `s3.k8s-aux.simlun.se`. Only cert-manager and ESO handle the TLS contents
 during publication. OpenTofu manages the resource definitions.
 
-For the inventory migration on an existing installation, run
-`make -C clusters/trust tofu-workload-plan` with the state checkout current.
-Expect no changes. Investigate any difference before proceeding. Check the
-existing publisher with `make -C clusters/trust smoke-test`. The migration
-requires no bootstrap, apply or certificate reissue.
+The inventory migration left the Garage publisher unchanged. The new
+[Backup Headlamp declaration](../../secrets/openbao/workload-kv/backup/headlamp/tls.yaml)
+adds a separate namespace and release named `cert-backup-headlamp`. Follow
+the [Headlamp rollout](03-backup.md#prepare-backup-headlamp-tls) to review
+the additional OpenBao grants, apply the plan and verify publication.
 
 For a new publisher, follow the original Garage rollout procedure.
 

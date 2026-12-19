@@ -66,7 +66,7 @@ class InventoryTest(unittest.TestCase):
         log = StringIO()
         with redirect_stdout(log):
             eso.reconcile(self.bao)
-        self.assertIn("6 planned operations", log.getvalue())
+        self.assertIn("8 planned operations", log.getvalue())
         self.assertNotIn("fixture-token", log.getvalue())
         self.installed()
         self.assertEqual(self.state[CONFIG]["bound_issuer"], ISSUER)
@@ -109,12 +109,35 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(binding["bound_audiences"], [SERVER_POLICY])
         self.assertEqual(binding["token_policies"], [SERVER_POLICY])
 
+    def test_garage_installation_only_adds_headlamp_tls_access(self) -> None:
+        self.installed()
+        acl = "backup-eso-headlamp-tls"
+        path = "auth/backup-eso/role/headlamp-tls"
+        del self.state[acl], self.state[path]
+        policy, role = eso.plan(self.bao, eso.backup.SCOPE, ISSUER)
+        self.assertEqual(policy.args, ("policy", "write", acl, "-"))
+        self.assertEqual(
+            policy.payload,
+            "# Managed by homelab for backup-eso/headlamp-tls\n"
+            'path "auth/token/lookup-self" { capabilities = ["read"] }\n'
+            'path "workload-kv/data/backup/headlamp/tls" { capabilities = ["read"] }\n',
+        )
+        self.assertEqual(role.args, ("write", path, "-"))
+        binding = json.loads(role.payload)
+        self.assertEqual(
+            binding["bound_subject"],
+            "system:serviceaccount:headlamp:headlamp-tls-reader",
+        )
+        self.assertEqual(binding["bound_audiences"], [acl])
+        self.assertEqual(binding["token_policies"], [acl])
+        self.assertIs(binding["token_no_default_policy"], True)
+        self.assertEqual(binding["token_max_ttl"], 300)
+
     def test_only_owned_grants_removed_in_order(self) -> None:
         self.installed()
-        server = eso.load_consumers(eso.backup.SCOPE)["garage-server"]
-        with patch.object(
-            eso, "load_consumers", return_value={"garage-server": server}
-        ):
+        remaining = eso.load_consumers(eso.backup.SCOPE)
+        del remaining["garage-tls"]
+        with patch.object(eso, "load_consumers", return_value=remaining):
             self.assertEqual(
                 [c.args for c in eso.plan(self.bao, eso.backup.SCOPE, ISSUER)],
                 [("delete", ROLE), ("policy", "delete", POLICY)],

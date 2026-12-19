@@ -102,6 +102,7 @@ def run_with(
     eso_webhook: int = 1,
     store_established: str = "True",
     store_ready: str = "True",
+    headlamp_store_ready: str = "True",
     tls_source: str = "backup/garage/tls",
     tls_ready: str = "True",
     rpc_source: str = "backup/garage/rpc-secret",
@@ -254,15 +255,20 @@ def run_with(
             "rules": [{"host": ingress_host, "http": {"paths": [path]}}],
         },
     }
-    for store in ("garage-tls", "garage-server"):
+    for namespace, store, status in (
+        ("garage", "garage-tls", store_ready),
+        ("garage", "garage-server", store_ready),
+        ("headlamp", "headlamp-tls", headlamp_store_ready),
+    ):
+        scope = ("-n", namespace)
         account = f"{store}-reader"
-        kube_responses[*garage, f"secretstore.external-secrets.io/{store}"] = {
-            "status": {"conditions": [{"type": "Ready", "status": store_ready}]}
+        kube_responses[*scope, f"secretstore.external-secrets.io/{store}"] = {
+            "status": {"conditions": [{"type": "Ready", "status": status}]}
         }
-        kube_responses[*garage, f"serviceaccount/{account}"] = {
+        kube_responses[*scope, f"serviceaccount/{account}"] = {
             "automountServiceAccountToken": False
         }
-        kube_responses[*garage, f"role/{account}"] = {
+        kube_responses[*scope, f"role/{account}"] = {
             "rules": [
                 {
                     "apiGroups": [""],
@@ -274,7 +280,7 @@ def run_with(
                 }
             ]
         }
-        kube_responses[*garage, f"rolebinding/{account}"] = {
+        kube_responses[*scope, f"rolebinding/{account}"] = {
             "roleRef": {
                 "apiGroup": "rbac.authorization.k8s.io",
                 "kind": "Role",
@@ -397,6 +403,13 @@ class BackupSmokeTests(unittest.TestCase):
                 result, output = run_with(responses(), service_ports=ports)
                 self.assertEqual(len(result.failures), 1)
                 self.assertIn("FAIL  BackupKubernetes / garage service", output)
+
+    def test_headlamp_needs_its_own_ready_store(self) -> None:
+        result, output = run_with(responses(), headlamp_store_ready="False")
+        self.assertEqual(len(result.failures), 1)
+        self.assertIn(
+            "headlamp/secretstore.external-secrets.io/headlamp-tls is not Ready", output
+        )
 
     def test_garage_requires_ready_store_and_successful_refresh(self) -> None:
         for (result, output), message in (

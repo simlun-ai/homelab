@@ -85,3 +85,8 @@ state](https://github.com/simlun-ai/homelab-opentofu-state/commit/fa36c8e) was
 published at serial 9 and the encrypted [workload
 state](https://github.com/simlun-ai/homelab-opentofu-state/commit/f81100a) at
 serial 16.
+
+On 2026-12-19, after sharing the chart pin, viewer permissions and login
+helper with Backup, the Trust workload plan showed no changes. The
+operator signed in with a fresh viewer token and confirmed node,
+workload and metrics visibility.
