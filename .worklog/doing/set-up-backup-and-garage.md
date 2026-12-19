@@ -5,9 +5,10 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Review the [Trust workload plan and Backup reader preview](../../docs/installation/03-backup.md#publish-the-certificate-from-trust)
-for Headlamp. Expect two new Trust resources and two OpenBao reader
-operations. The application and Ingress remain planned.
+Review the [Backup Headlamp workload plan](../../docs/installation/03-backup.md#deploy-backup-headlamp)
+against published serial 6. Expect only a new `helm_release.headlamp`.
+After review, apply it and verify all 29 checks, the served certificate
+and browser login before publishing the next encrypted workload state.
 Keep the first Garage certificate renewal and verification from actual
 backup clients open.
 
@@ -124,12 +125,13 @@ Update this checklist as results and operator decisions change the work.
 - [x] Check the Trust workload plan for zero changes and sign in to [Trust Headlamp](../../docs/installation/trust-headlamp.md) with a fresh viewer token.
 - [x] Point the local UniFi record for `headlamp-backup.k8s-aux.simlun.se` at the shared Traefik address `10.10.0.210` and verify DNS from the operator workstation.
 - [x] Declare `workload-kv/backup/headlamp/tls` in the OpenBao inventory with the Trust certificate publisher and a dedicated Backup reader. Validate both directions of the consumer links.
-- [ ] Review the Trust workload plan and reader preview. Reconcile OpenBao access, deploy the publisher, check certificate publication and publish encrypted Trust workload state.
-- [ ] Review and apply the Backup namespace and reader plan, verify the token grant and SecretStore, then publish encrypted Backup workload state.
-- [ ] Add the pinned upstream Headlamp release. Sync the TLS Secret through ESO and terminate HTTPS at Traefik, forwarding HTTP to the internal ClusterIP Service.
-- [ ] Test the rendered resources and extend read-only smoke coverage for TLS delivery, routing, readiness, viewer permissions and the HTTPS page. Review the Backup plan before applying.
-- [ ] Verify the served certificate and browser login. Check that the viewer can list nodes and workloads and cannot read Secrets or modify workloads. Recheck Garage, confirm a clean workload plan and publish encrypted Backup workload state.
-- [ ] Document deployment, recovery and first renewal checks. Consider Metrics Server separately because Trust's configuration uses local cert-manager.
+- [x] Review the Trust workload plan and reader preview. Reconcile OpenBao access, deploy the publisher, check certificate publication and publish encrypted Trust workload state.
+- [x] Review and apply the Backup namespace and reader plan, verify the token grant and SecretStore, then publish encrypted Backup workload state.
+- [x] Configure the pinned upstream Headlamp release, ESO certificate sync and Traefik HTTPS route to the internal HTTP Service.
+- [x] Test the rendered resources and extend smoke coverage for TLS delivery, routing, readiness, viewer permissions and HTTPS. Document deployment, recovery and renewal checks.
+- [ ] Review and apply the Backup application plan. Verify all 29 Backup smoke checks including Garage.
+- [ ] Compare the served certificate with the synchronized Secret and sign in with a one-hour viewer token. Confirm node and workload visibility, a clean workload plan and encrypted state publication.
+- [ ] Verify the first Headlamp certificate renewal. Consider Metrics Server separately because Trust's configuration uses local cert-manager.
 
 On 2026-12-19, the shared v0.45.0 image index included both linux/arm64
 and linux/amd64. Compared with `5367a02`, the Trust chart pin and staged
@@ -144,7 +146,26 @@ Offline checks validated 22 wrapped records and seven OpenBao declarations.
 Helm rendered the Trust publisher for `backup/headlamp/tls` and a separate
 Backup reader account, Role, RoleBinding and SecretStore. The existing
 inventory-driven smoke checks cover both publishers and all three readers.
-Live issuance, publication and reader verification are pending.
+On 2026-12-19 at `3ceff22`, Trust reconciled only the two previewed
+Backup reader changes, the `backup-eso-headlamp-tls` policy and
+`headlamp-tls` JWT role. Readback matched the inventory and the next
+preview was empty. Trust added the `cert-backup-headlamp` namespace and
+publisher release. All 25 smoke checks passed, all seven OpenBao entries
+were present and the repeat plan was empty. The operator published
+`trust-workload.tfstate` serial 22 at `998b05069dde77a4d5b8675c9bb8482eb34acf08`.
+
+Backup added only the `headlamp` namespace and its `openbao-readers`
+release. All 23 smoke checks passed, including the reader grants,
+SecretStores and Garage HTTPS. The repeat plan was empty. The operator
+published `backup-workload.tfstate` serial 6 at `e332fe96f7b49475ce5f591ae622e3284f98c641`.
+
+Helm v4.3.3 rendered ten Backup resources from the checksum-verified
+v0.45.0 chart. An offline check verified the image digest, Backup context,
+one-hour session, two viewer bindings, Service selector, HTTP probes and
+both ESO template fields. The rendered Deployment, Service, Ingress and
+ExternalSecret passed their smoke checks with simulated status. Trust's
+staged values and render stayed byte-identical. Local BuildKit CI passed
+with 479 tests. Live Backup application checks remain pending.
 
 ### Operations and handoff
 

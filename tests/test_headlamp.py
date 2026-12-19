@@ -37,6 +37,63 @@ class HeadlampValues(unittest.TestCase):
         self.assertNotIn("${", "".join(viewer))
         self.assertIn("name: trust-headlamp-viewer", viewer[1])
 
+    def test_backup_uses_traefik_and_the_published_certificate(self) -> None:
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            tofu_roots.stage_inputs(StateScope("backup", "workload"), work)
+            self.assertEqual(
+                (work / "headlamp.json").read_bytes(),
+                (tofu_roots.SHARED_PINS / "headlamp.json").read_bytes(),
+            )
+            values = yaml.safe_load((work / "headlamp-values.yaml").read_text())
+        self.assertEqual(
+            values["config"],
+            {"sessionTTL": 3600, "unsafeUseServiceAccountToken": False},
+        )
+        self.assertIs(values["clusterRoleBinding"]["create"], False)
+        self.assertEqual(values["service"], {"type": "ClusterIP", "port": 80})
+        ingress = values["ingress"]
+        host = "headlamp-backup.k8s-aux.simlun.se"
+        self.assertIs(ingress["enabled"], True)
+        self.assertEqual(ingress["ingressClassName"], "traefik")
+        self.assertEqual(
+            ingress["annotations"],
+            {
+                "traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
+                "traefik.ingress.kubernetes.io/router.tls": "true",
+            },
+        )
+        self.assertEqual(
+            ingress["hosts"],
+            [{"host": host, "paths": [{"path": "/", "type": "Prefix"}]}],
+        )
+        self.assertEqual(
+            ingress["tls"], [{"hosts": [host], "secretName": "headlamp-tls"}]
+        )
+        external, *viewer = values["extraManifests"]
+        self.assertEqual(len(viewer), 4)
+        self.assertIn("name: backup-headlamp-viewer", viewer[1])
+        self.assertNotIn("OpenBao declaration:", external)
+        item = yaml.safe_load(external)
+        self.assertEqual(item["kind"], "ExternalSecret")
+        spec = item["spec"]
+        self.assertEqual(
+            spec["secretStoreRef"], {"name": "headlamp-tls", "kind": "SecretStore"}
+        )
+        self.assertEqual(
+            spec["dataFrom"], [{"extract": {"key": "backup/headlamp/tls"}}]
+        )
+        self.assertEqual(spec["target"]["name"], "headlamp-tls")
+        template = spec["target"]["template"]
+        self.assertEqual(template["type"], "kubernetes.io/tls")
+        self.assertEqual(
+            template["data"],
+            {
+                "tls.crt": '{{ `{{ index . "tls.crt" }}` }}',
+                "tls.key": '{{ `{{ index . "tls.key" }}` }}',
+            },
+        )
+
     def test_viewer_grants_are_scoped_for_other_clusters(self) -> None:
         with TemporaryDirectory() as directory:
             path = Path(directory) / "values.yaml"

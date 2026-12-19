@@ -1,0 +1,57 @@
+config:
+  sessionTTL: 3600
+  unsafeUseServiceAccountToken: false
+
+clusterRoleBinding:
+  create: false
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: true
+  ingressClassName: traefik
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+  hosts:
+    - host: headlamp-backup.k8s-aux.simlun.se
+      paths:
+        - path: /
+          type: Prefix
+  tls:
+    - hosts:
+        - headlamp-backup.k8s-aux.simlun.se
+      # OpenBao declaration: secrets/openbao/workload-kv/backup/headlamp/tls.yaml
+      secretName: headlamp-tls
+
+extraManifests:
+  - |
+    apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata:
+      name: headlamp-tls
+      namespace: "{{ .Release.Namespace }}"
+    spec:
+      refreshInterval: 5m
+      secretStoreRef:
+        name: headlamp-tls
+        kind: SecretStore
+      target:
+        name: headlamp-tls
+        creationPolicy: Owner
+        deletionPolicy: Retain
+        template:
+          type: kubernetes.io/tls
+          engineVersion: v2
+          mergePolicy: Replace
+          data:
+            tls.crt: '{{ `{{ index . "tls.crt" }}` }}'
+            tls.key: '{{ `{{ index . "tls.key" }}` }}'
+      # Read both halves of a renewal from the same KV revision.
+      dataFrom:
+        - extract:
+            # OpenBao declaration: secrets/openbao/workload-kv/backup/headlamp/tls.yaml
+            key: backup/headlamp/tls
+  - ${headlamp_viewer}

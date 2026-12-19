@@ -107,7 +107,9 @@ For Headlamp, put `  - ${headlamp_viewer}` on its own line in the cluster's
 The OpenTofu runner inserts the [viewer account and permissions](../clusters/common/helm/values/headlamp-viewer.yaml)
 there and prefixes the RBAC resource names with the cluster name. This keeps
 the viewer and cluster-specific resources in one list. The chart receives
-the staged values file.
+the staged values file. [Backup's values](../clusters/backup/helm/values/workloads/headlamp.yaml)
+add the ExternalSecret and configure Traefik TLS termination. Trust mounts
+its local certificate in Headlamp.
 
 Trust uses `clusters/trust/tofu/` for LocalPV, StorageClasses, cert-manager,
 the shared ACME issuers, MetalLB, and Metrics Server. Its encrypted state is held in the separate single-writer checkout `../homelab-opentofu-state`.
@@ -370,7 +372,9 @@ shell command and keep secrets out of `KUBECTL_ARGS`.
 The [Headlamp login target](../clusters/common/headlamp.mk) uses the same
 client selection. It requests a one-hour token for `headlamp-viewer` in the
 `headlamp` namespace and streams it only to a pipe or socket. Follow the
-[Trust login procedure](installation/trust-headlamp.md#deploy-and-verify).
+[Trust](installation/trust-headlamp.md#deploy-and-verify) or
+[Backup](installation/03-backup.md#verify-the-backup-headlamp-certificate-and-login)
+login procedure for the target cluster.
 Backup includes the target for its planned deployment. It needs the viewer
 account before it can issue a token.
 

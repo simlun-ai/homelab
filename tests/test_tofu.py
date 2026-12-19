@@ -99,6 +99,7 @@ class TofuTests(unittest.TestCase):
                 "namespaces.tf",
                 "openbao-readers.tf",
                 "garage.tf",
+                "headlamp.tf",
                 "terraform.tf",
                 "providers.tf",
                 "variables.tf",

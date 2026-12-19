@@ -81,11 +81,12 @@ at `10.10.0.210:443` terminates TLS using the certificate from Trust's
 [verified signed transfers over HTTPS](installation/03-backup.md#garage-https-results).
 [Backup clients and retention schedules](backup-and-restore.md#other-backup-coverage) remain TBD.
 
-The [planned Backup Headlamp endpoint](installation/03-backup.md#prepare-backup-headlamp-tls)
-shares Traefik's address. DNS and TCP 443 passed from the workstation.
-The [Headlamp certificate declaration](../secrets/openbao/workload-kv/backup/headlamp/tls.yaml)
-gives Trust a separate publisher and Backup a dedicated reader in the
-`headlamp` namespace. Publication, reader deployment and UI access are pending.
+Trust [published the Headlamp certificate](../secrets/openbao/workload-kv/backup/headlamp/tls.yaml)
+and Backup verified its dedicated reader in the `headlamp` namespace.
+The [Backup Headlamp configuration](installation/03-backup.md#deploy-backup-headlamp)
+routes `headlamp-backup.k8s-aux.simlun.se` through the same Traefik listener
+to an internal HTTP Service. DNS and TCP 443 passed from the workstation.
+Application deployment, TLS delivery and viewer login remain pending.
 
 ## Shared infrastructure
 

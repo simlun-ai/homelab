@@ -15,6 +15,7 @@ from homelab.talos import authority, bootstrap, credentials
 
 DRIVER = "zfs.csi.openebs.io"
 GARAGE_HOST = "s3.k8s-aux.simlun.se"
+HEADLAMP_HOST = "headlamp-backup.k8s-aux.simlun.se"
 
 
 class BackupKubernetes(SmokeCase[BackupSession]):
@@ -93,9 +94,9 @@ class BackupKubernetes(SmokeCase[BackupSession]):
                 reader.namespace, f"secretstore.external-secrets.io/{reader.name}"
             )
 
-    def garage_external_secret(self, name: str, store: str) -> object:
+    def external_secret(self, namespace: str, name: str, store: str) -> object:
         item = self.ready_resource(
-            "garage", f"externalsecret.external-secrets.io/{name}"
+            namespace, f"externalsecret.external-secrets.io/{name}"
         )
         spec = authority.field(item, "spec")
         self.assertEqual(
@@ -110,11 +111,18 @@ class BackupKubernetes(SmokeCase[BackupSession]):
         return spec
 
     def test_garage_tls_synced(self) -> None:
-        spec = self.garage_external_secret("garage-tls", "garage-tls")
+        self.check_tls_sync("garage")
+
+    def test_headlamp_tls_synced(self) -> None:
+        self.check_tls_sync("headlamp")
+
+    def check_tls_sync(self, namespace: str) -> None:
+        name = f"{namespace}-tls"
+        spec = self.external_secret(namespace, name, name)
         extract = authority.field(self.single_entry(spec, "dataFrom"), "extract")
         self.assertIn(
             authority.field(extract, "key"),
-            load_consumers(install.SCOPE)["garage-tls"].read,
+            load_consumers(install.SCOPE)[name].read,
         )
         target = authority.field(spec, "target")
         self.assertEqual(
@@ -123,7 +131,7 @@ class BackupKubernetes(SmokeCase[BackupSession]):
         )
 
     def check_garage_server_secret(self, entry: str, key: str) -> None:
-        spec = self.garage_external_secret(f"garage-{entry}", "garage-server")
+        spec = self.external_secret("garage", f"garage-{entry}", "garage-server")
         mapping = self.single_entry(spec, "data")
         self.assertEqual(authority.field(mapping, "secretKey"), key)
         remote = authority.field(mapping, "remoteRef")
@@ -186,7 +194,13 @@ class BackupKubernetes(SmokeCase[BackupSession]):
         self.assertEqual(authority.field(port, "protocol"), "TCP")
 
     def test_garage_ingress_routes_https_to_s3_only(self) -> None:
-        ingress = self.read("-n", "garage", "ingress/garage")
+        self.check_https_ingress("garage", GARAGE_HOST, 3900)
+
+    def test_headlamp_ingress_routes_https_to_headlamp(self) -> None:
+        self.check_https_ingress("headlamp", HEADLAMP_HOST, 80)
+
+    def check_https_ingress(self, name: str, host: str, port: int) -> None:
+        ingress = self.read("-n", name, f"ingress/{name}")
         metadata = authority.field(ingress, "metadata")
         annotations = authority.field(metadata, "annotations")
         for key, value in (("entrypoints", "websecure"), ("tls", "true")):
@@ -197,16 +211,16 @@ class BackupKubernetes(SmokeCase[BackupSession]):
         self.assertNotIn("defaultBackend", cast(dict[str, object], spec))
         self.assertEqual(
             self.single_entry(spec, "tls"),
-            {"hosts": [GARAGE_HOST], "secretName": "garage-tls"},
+            {"hosts": [host], "secretName": f"{name}-tls"},
         )
         rule = self.single_entry(spec, "rules")
-        self.assertEqual(authority.field(rule, "host"), GARAGE_HOST)
+        self.assertEqual(authority.field(rule, "host"), host)
         path = self.single_entry(authority.field(rule, "http"), "paths")
         self.assertEqual(authority.field(path, "path"), "/")
         self.assertEqual(authority.field(path, "pathType"), "Prefix")
         self.assertEqual(
             authority.field(path, "backend"),
-            {"service": {"name": "garage", "port": {"number": 3900}}},
+            {"service": {"name": name, "port": {"number": port}}},
         )
 
     def test_garage_https_denies_anonymous_s3_access(self) -> None:
@@ -228,6 +242,85 @@ class BackupKubernetes(SmokeCase[BackupSession]):
             ) from None
         finally:
             connection.close()
+
+    def test_headlamp_deployment_ready(self) -> None:
+        deployment = self.read("-n", "headlamp", "deployment/headlamp")
+        spec = authority.field(deployment, "spec")
+        status = authority.field(deployment, "status")
+        self.assertEqual(authority.field(spec, "replicas"), 1)
+        self.assertEqual(
+            authority.field(status, "observedGeneration"),
+            authority.field(authority.field(deployment, "metadata"), "generation"),
+        )
+        for field in ("replicas", "updatedReplicas", "availableReplicas"):
+            self.assertEqual(authority.field(status, field), 1, field)
+        pod = authority.field(authority.field(spec, "template"), "spec")
+        self.assertEqual(authority.field(pod, "serviceAccountName"), "headlamp")
+
+    def test_headlamp_service_internal_http_only(self) -> None:
+        service = self.read("-n", "headlamp", "service/headlamp")
+        spec = authority.field(service, "spec")
+        self.assertEqual(authority.field(spec, "type"), "ClusterIP")
+        self.assertFalse(cast(dict[str, object], spec).get("externalIPs"))
+        port = self.single_entry(spec, "ports")
+        self.assertEqual(authority.field(port, "port"), 80)
+        self.assertEqual(authority.field(port, "targetPort"), "http")
+        self.assertEqual(authority.field(port, "protocol"), "TCP")
+
+    def test_headlamp_https_serves_its_page(self) -> None:
+        connection = http.client.HTTPSConnection(HEADLAMP_HOST, timeout=10)
+        try:
+            connection.request("GET", "/")
+            with connection.getresponse() as response:
+                self.assertEqual(
+                    response.status, 200, "Expected HTTP 200 from Headlamp"
+                )
+                self.assertTrue(
+                    response.headers.get_content_type() == "text/html",
+                    "Expected the Headlamp HTML page",
+                )
+        except (OSError, http.client.HTTPException):
+            raise AssertionError(
+                f"https://{HEADLAMP_HOST}/ failed DNS, TLS or HTTP validation"
+            ) from None
+        finally:
+            connection.close()
+
+    def test_headlamp_viewer_permissions(self) -> None:
+        viewer = self.read("-n", "headlamp", "serviceaccount/headlamp-viewer")
+        self.assertIs(authority.field(viewer, "automountServiceAccountToken"), False)
+        # Include the viewer's group grants when checking effective access.
+        for verb, resource, scope, allowed in (
+            ("list", "nodes", "--all-namespaces", True),
+            ("list", "pods", "--all-namespaces", True),
+            ("get", "secrets", "--namespace=headlamp", False),
+            ("list", "secrets", "--namespace=garage", False),
+            ("patch", "deployments.apps", "--namespace=headlamp", False),
+        ):
+            command = [
+                self.kubectl,
+                "--kubeconfig",
+                f"/proc/self/fd/{self.fd}",
+                "auth",
+                "can-i",
+                verb,
+                resource,
+                scope,
+                "--as=system:serviceaccount:headlamp:headlamp-viewer",
+                "--as-group=system:authenticated",
+                "--as-group=system:serviceaccounts",
+                "--as-group=system:serviceaccounts:headlamp",
+            ]
+            result = subprocess.run(
+                command, pass_fds=(self.fd,), timeout=15, capture_output=True
+            )
+            # A failed API call must never count as a denial.
+            answer = result.stdout.strip().split(b" - ", 1)[0]
+            self.assertTrue(
+                (result.returncode, answer) == ((0, b"yes") if allowed else (1, b"no")),
+                f"Expected viewer {verb} {resource} {scope} to be "
+                + ("allowed" if allowed else "denied"),
+            )
 
     def test_openbao_reader_token_grants(self) -> None:
         for reader in load_consumers(install.SCOPE).values():

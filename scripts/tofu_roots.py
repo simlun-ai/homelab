@@ -120,7 +120,7 @@ PROFILES = {
         stage_extra=stage_trust_workload,
     ),
     StateScope("backup", "workload"): RootProfile(
-        (),
+        ("headlamp",),
         ("garage",),
         stage_extra=stage_openbao_readers,
     ),

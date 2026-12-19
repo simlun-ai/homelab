@@ -80,9 +80,10 @@ The issuer, roles and policies matched the inventory on readback.
 The next preview reported zero operations. Backup later verified
 [delivery through both readers](03-backup.md#configure-the-garage-reader-identity).
 
-On a cluster with both Garage readers, the [Backup Headlamp rollout](03-backup.md#prepare-backup-headlamp-tls)
-should add only the `backup-eso-headlamp-tls` policy and `headlamp-tls` JWT
-role in the reader preview. Check the subject
+On 2026-12-19, the [Backup Headlamp rollout](03-backup.md#publisher-and-reader-verification)
+added only the `backup-eso-headlamp-tls` policy and `headlamp-tls` JWT
+role in the reader preview. Readback matched the inventory and the repeat
+preview reported zero operations. Check the subject
 `system:serviceaccount:headlamp:headlamp-tls-reader` and audience
 `backup-eso-headlamp-tls`. Allow token self-lookup and read access to
 `workload-kv/data/backup/headlamp/tls` only. Separately, bootstrap gives

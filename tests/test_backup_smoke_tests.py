@@ -2,12 +2,13 @@
 
 import json
 import ssl
+import subprocess
 import sys
 import unittest
 from contextlib import ExitStack, redirect_stdout
 from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, call, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [
@@ -121,6 +122,13 @@ def run_with(
     https_status: int = 403,
     https_body: bytes = b"<Error><Code>AccessDenied</Code><Region>garage</Region></Error>",
     https_error: OSError | None = None,
+    headlamp_available: int = 1,
+    headlamp_service: str = "ClusterIP",
+    headlamp_tls_source: str = "backup/headlamp/tls",
+    headlamp_ingress_port: int = 80,
+    headlamp_content: str = "text/html",
+    headlamp_error: OSError | None = None,
+    viewer_override: tuple[str, int, bytes] | None = None,
 ) -> tuple[smoke.SmokeResult, str]:
     output = StringIO()
 
@@ -137,20 +145,6 @@ def run_with(
     metallb = ("-n", "metallb-system")
     zfs = ("-n", "openebs-zfs")
     kube_responses: dict[tuple[str, ...], object] = {
-        ("-n", "garage", "externalsecret.external-secrets.io/garage-tls"): {
-            "spec": {
-                "dataFrom": [{"extract": {"key": tls_source}}],
-                "secretStoreRef": {"kind": "SecretStore", "name": "garage-tls"},
-                "target": {
-                    "name": "garage-tls",
-                    "template": {"type": "kubernetes.io/tls"},
-                },
-            },
-            "status": {
-                "conditions": [{"type": "Ready", "status": tls_ready}],
-                "refreshTime": refresh_time,
-            },
-        },
         (*eso, "deployment/external-secrets"): available,
         (*eso, "deployment/external-secrets-cert-controller"): available,
         (*eso, "deployment/external-secrets-webhook"): {
@@ -237,24 +231,77 @@ def run_with(
             ],
         }
     }
-    path = {
-        "path": "/",
-        "pathType": "Prefix",
-        "backend": {"service": {"name": "garage", "port": {"number": ingress_port}}},
-    }
-    kube_responses[*garage, "ingress/garage"] = {
-        "metadata": {
-            "annotations": {
-                "traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
-                "traefik.ingress.kubernetes.io/router.tls": "true",
-            },
-        },
+    headlamp = ("-n", "headlamp")
+    kube_responses[*headlamp, "deployment/headlamp"] = {
+        "metadata": {"generation": 2},
         "spec": {
-            "ingressClassName": "traefik",
-            "tls": [{"hosts": [ingress_host], "secretName": ingress_secret}],
-            "rules": [{"host": ingress_host, "http": {"paths": [path]}}],
+            "replicas": 1,
+            "template": {"spec": {"serviceAccountName": "headlamp"}},
+        },
+        "status": {
+            "observedGeneration": 2,
+            "replicas": 1,
+            "updatedReplicas": 1,
+            "availableReplicas": headlamp_available,
         },
     }
+    kube_responses[*headlamp, "service/headlamp"] = {
+        "spec": {
+            "type": headlamp_service,
+            "ports": [{"port": 80, "targetPort": "http", "protocol": "TCP"}],
+        }
+    }
+    kube_responses[*headlamp, "serviceaccount/headlamp-viewer"] = {
+        "automountServiceAccountToken": False
+    }
+    for namespace, source, synced in (
+        ("garage", tls_source, tls_ready),
+        ("headlamp", headlamp_tls_source, "True"),
+    ):
+        name = f"{namespace}-tls"
+        kube_responses[
+            "-n", namespace, f"externalsecret.external-secrets.io/{name}"
+        ] = {
+            "spec": {
+                "dataFrom": [{"extract": {"key": source}}],
+                "secretStoreRef": {"kind": "SecretStore", "name": name},
+                "target": {
+                    "name": name,
+                    "template": {"type": "kubernetes.io/tls"},
+                },
+            },
+            "status": {
+                "conditions": [{"type": "Ready", "status": synced}],
+                "refreshTime": refresh_time,
+            },
+        }
+    for namespace, host, secret, port in (
+        ("garage", ingress_host, ingress_secret, ingress_port),
+        (
+            "headlamp",
+            "headlamp-backup.k8s-aux.simlun.se",
+            "headlamp-tls",
+            headlamp_ingress_port,
+        ),
+    ):
+        path = {
+            "path": "/",
+            "pathType": "Prefix",
+            "backend": {"service": {"name": namespace, "port": {"number": port}}},
+        }
+        kube_responses["-n", namespace, f"ingress/{namespace}"] = {
+            "metadata": {
+                "annotations": {
+                    "traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
+                    "traefik.ingress.kubernetes.io/router.tls": "true",
+                },
+            },
+            "spec": {
+                "ingressClassName": "traefik",
+                "tls": [{"hosts": [host], "secretName": secret}],
+                "rules": [{"host": host, "http": {"paths": [path]}}],
+            },
+        }
     for namespace, store, status in (
         ("garage", "garage-tls", store_ready),
         ("garage", "garage-server", store_ready),
@@ -315,6 +362,32 @@ def run_with(
             },
         }
 
+    def can_i(
+        command: list[str], **_kwargs: object
+    ) -> subprocess.CompletedProcess[bytes]:
+        assert command[3:5] == ["auth", "can-i"]
+        assert set(command[8:]) == {
+            "--as=system:serviceaccount:headlamp:headlamp-viewer",
+            "--as-group=system:authenticated",
+            "--as-group=system:serviceaccounts",
+            "--as-group=system:serviceaccounts:headlamp",
+        }
+        check = " ".join(command[5:8])
+        allowed = {
+            "list nodes --all-namespaces": True,
+            "list pods --all-namespaces": True,
+            "get secrets --namespace=headlamp": False,
+            "list secrets --namespace=garage": False,
+            "patch deployments.apps --namespace=headlamp": False,
+        }[check]
+        if viewer_override and viewer_override[0] == check:
+            return subprocess.CompletedProcess(command, *viewer_override[1:])
+        return (
+            subprocess.CompletedProcess(command, 0, b"yes\n")
+            if allowed
+            else subprocess.CompletedProcess(command, 1, b"no\n")
+        )
+
     def kubectl(command: list[str], **_kwargs: object) -> bytes:
         args = tuple(command[command.index("get") + 1 : -2])
         return json.dumps(kube_responses[args]).encode()
@@ -339,10 +412,27 @@ def run_with(
             "check_output",
             side_effect=kubectl,
         ),
+        patch.object(
+            backup_kubernetes_checks.subprocess, "run", side_effect=can_i
+        ) as auth,
         patch("http.client.HTTPSConnection") as https,
         redirect_stdout(output),
     ):
-        connection = https.return_value
+        connection = MagicMock()
+        ui = MagicMock()
+
+        def connect(host: str, timeout: int) -> MagicMock:
+            assert timeout == 10
+            return {
+                "s3.k8s-aux.simlun.se": connection,
+                "headlamp-backup.k8s-aux.simlun.se": ui,
+            }[host]
+
+        https.side_effect = connect
+        ui.request.side_effect = headlamp_error
+        page = ui.getresponse.return_value.__enter__.return_value
+        page.status = 200
+        page.headers.get_content_type.return_value = headlamp_content
         connection.request.side_effect = https_error
         response = connection.getresponse.return_value.__enter__.return_value
         response.status = https_status
@@ -354,7 +444,17 @@ def run_with(
             backup_kubernetes_checks.BackupKubernetes,
         )
         fetch.assert_called_once()
-        https.assert_called_once_with("s3.k8s-aux.simlun.se", timeout=10)
+        if viewer_override is None:
+            assert auth.call_count == 5
+        https.assert_has_calls(
+            [
+                call("s3.k8s-aux.simlun.se", timeout=10),
+                call("headlamp-backup.k8s-aux.simlun.se", timeout=10),
+            ],
+            any_order=True,
+        )
+        ui.request.assert_called_once_with("GET", "/")
+        ui.close.assert_called_once()
         connection.request.assert_called_once_with("GET", "/")
         connection.close.assert_called_once()
     return result, output.getvalue()
@@ -364,8 +464,8 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 23)
-        self.assertEqual(output.count("PASS"), 23)
+        self.assertEqual(result.testsRun, 29)
+        self.assertEqual(output.count("PASS"), 29)
 
     def test_garage_ingress_requires_expected_host_tls_and_s3_port(self) -> None:
         for result, output in (
@@ -403,6 +503,31 @@ class BackupSmokeTests(unittest.TestCase):
                 result, output = run_with(responses(), service_ports=ports)
                 self.assertEqual(len(result.failures), 1)
                 self.assertIn("FAIL  BackupKubernetes / garage service", output)
+
+    def test_headlamp_requires_ready_internal_service_and_own_tls(self) -> None:
+        for (result, output), check in (
+            (run_with(responses(), headlamp_available=0), "deployment"),
+            (run_with(responses(), headlamp_service="LoadBalancer"), "service"),
+            (run_with(responses(), headlamp_tls_source="backup/garage/tls"), "tls"),
+            (run_with(responses(), headlamp_ingress_port=3900), "ingress"),
+            (run_with(responses(), headlamp_content="application/xml"), "https"),
+            (run_with(responses(), headlamp_error=ssl.SSLError("private")), "https"),
+        ):
+            self.assertEqual(len(result.failures), 1, output)
+            self.assertIn(f"FAIL  BackupKubernetes / headlamp {check}", output)
+            self.assertNotIn("private", output)
+
+    def test_headlamp_rejects_missing_or_excessive_access_and_api_errors(self) -> None:
+        for override in (
+            ("list nodes --all-namespaces", 1, b"no"),
+            ("get secrets --namespace=headlamp", 0, b"yes"),
+            ("patch deployments.apps --namespace=headlamp", 0, b"yes"),
+            ("list secrets --namespace=garage", 1, b"private"),
+        ):
+            result, output = run_with(responses(), viewer_override=override)
+            self.assertEqual(len(result.failures), 1, output)
+            self.assertIn("FAIL  BackupKubernetes / headlamp viewer", output)
+            self.assertNotIn("private", output)
 
     def test_headlamp_needs_its_own_ready_store(self) -> None:
         result, output = run_with(responses(), headlamp_store_ready="False")
