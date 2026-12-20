@@ -1,227 +1,172 @@
-# Trust OpenTofu bootstrap
+# Deploy Trust infrastructure with OpenTofu
 
-Trust's first OpenTofu root installs the OpenEBS ZFS LocalPV 2.11.2 driver
-and a disposable-test StorageClass on the existing `trust-data` pool.
-The deployment uses OpenTofu 1.13.9, the locked Helm and Kubernetes
-providers, and the upstream chart whose SHA-256 is pinned in
-[`zfs-localpv.json`](../clusters/common/helm/pins/zfs-localpv.json).
-The cluster-specific [Helm values](../clusters/trust/helm/values/infrastructure/zfs-localpv.yaml)
-configure the host ZFS binary, kubelet path, and placement on `trust-cp1`.
-The same infrastructure root also owns [Trust cert-manager and its ACME issuers](../docs/installation/trust-cert-manager.md). The [OpenBao workload](../docs/installation/trust-openbao.md) uses a separate root and state.
+One [infrastructure root](../clusters/trust/tofu/) installs ZFS LocalPV,
+cert-manager, MetalLB and Metrics Server. Verify it before deploying
+[workloads](../docs/installation/trust-openbao.md) in their separate state.
+For a rebuild, follow the [OpenBao restore order](trust-openbao-restore.md)
+to protect retained volumes.
 
 ## 1. Prepare tools and the state checkout
 
-Run from the homelab checkout root on the designated operator workstation.
-Initialize the public HSM tools and private wrapped-record submodules using
-your normal Git credentials. Use the same Linux workstation, approved swap
-configuration, workstation Python environment, and YubiKey as for Trust administration.
-`RAM_ROOT` defaults to `/dev/shm` and must be on verified tmpfs.
+Run from the homelab root on the designated Linux operator workstation
+with approved swap, a YubiKey and verified tmpfs for `RAM_ROOT` (default
+`/dev/shm`). Set up the tools once.
 
-```sh
+```zsh
 git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
   make python-tools &&
   make -C clusters/trust tools tofu-tools
 ```
 
-Use a current checkout of the private state repository on `main`.
-If the sibling checkout is missing, clone it before applying anything.
+Use a single writer on `main` in the private sibling checkout. Resolve any
+[failed apply](#recover-state) or unpublished revision **before pulling or
+switching workstations**. Clone only if the checkout is missing.
 
 ```zsh
 git clone git@github.com:simlun-ai/homelab-opentofu-state.git ../homelab-opentofu-state
 ```
 
-The state file for this infrastructure root is
-`../homelab-opentofu-state/trust-infrastructure.tfstate`.
-This is the live, single-writer state. Use the designated checkout and
-finish publishing any pending revision before applying from a different
-workstation.
+<a name="2-enroll-the-state-key"></a>
 
-## 2. Enroll the state key
+## 2. Prepare the state key and Cloudflare token
 
-With the private wrapped-record submodule initialized and the YubiKey
-connected, run:
+Trust already has `trust-infrastructure.tfstate` in the private checkout.
+Reuse `secrets/wrapped/trust-opentofu-state-r1.json`. If either is missing,
+[recover state](#recover-state). To check the key or resume an interrupted
+enrollment after the record was written, run `make -C clusters/trust tofu-key-verify`.
 
-```sh
-make -C clusters/trust tofu-key-enroll
-```
+**First enrollment only.** For a new root with no previous key or state,
+run `make -C clusters/trust tofu-key-enroll`. Touch once to wrap the 32-byte
+key and again for independent recovery. Push the record to the private
+submodule, then [update and push the parent pin](../docs/security/encrypted-record-storage.md#checkout-and-updates).
 
-Touch the YubiKey for wrapping and again for independent recovery. The
-helper generates 32 random bytes for AES-256-GCM and creates
-`secrets/wrapped/trust-opentofu-state-r1.json` exclusively. The key ID is
-`homelab/v1/trust/opentofu/state/infrastructure/r1`. For an existing record,
-or an interrupted enrollment that may have written it, run:
-
-```sh
-make -C clusters/trust tofu-key-verify
-```
-
-Review and push the wrapped record to the private secrets repo, then
-commit and push the updated submodule pointer to the parent repo before
-depending on the key. Trust, OpenBao, and the UPS coordinator are
-independent of this key-recovery path. The OpenTofu external key provider
-supplies keys through the child process protocol and records only the
-non-secret key ID in encryption metadata.
+Plan and apply also need `secrets/wrapped/trust-cert-manager-cloudflare.json`.
+Reuse the existing record or [prepare the dedicated DNS token](../docs/installation/trust-cert-manager.md#prepare-the-wrapped-token)
+before the first plan.
 
 ## 3. Validate, plan, and install
 
-The validation command downloads and checks the charts and installs the
-locked providers. It does not require a YubiKey touch or contact the cluster.
+Open a [Trust admin shell](../docs/installation/02-trust.md#open-an-admin-shell)
+with `make -C clusters/trust admin-session`. Defer the full smoke suite until
+workloads are ready. Confirm `trust-cp1` is Ready and schedulable and
+[`trust-data`](../docs/installation/02-trust.md#verify-trust-data-storage-after-a-reboot)
+is online and unlocked. If the control-plane `NoSchedule` taint remains,
+[reconcile Talos](../docs/installation/02-trust.md#reconcile-the-running-talos-configuration)
+first. Check the preview for unrelated changes.
 
-```sh
-make -C clusters/trust tofu-validate
+```zsh
+git -C ../homelab-opentofu-state pull --ff-only &&
+  make -C clusters/trust tofu-validate tofu-plan
 ```
 
-Trust's only node runs both the control plane and workloads. Its
-`KubeNodeConfig` patch removes the standard control-plane scheduling
-taint. The install and rebuild configuration includes the patch. For an
-already installed node that still has the taint, [preview the full Talos
-configuration](../docs/installation/02-trust.md#reconcile-the-running-talos-configuration).
+Validation checks pinned charts and locked providers without contacting
+the cluster. Each plan and apply needs separate YubiKey touches for the state
+key and DNS token. Outside an admin session, the Talos identity also needs
+a touch. Keep your finger off during each no-touch check, tap when prompted
+and lift after confirmation.
 
-```sh
-make -C clusters/trust config-preview
-```
+On an empty cluster with new state, expect **12 additions** across three
+namespaces, six Helm releases, two StorageClasses and one Secret.
 
-Confirm that the preview removes only
-`node-role.kubernetes.io/control-plane: NoSchedule` from the node's
-taints. Resolve any other differences before applying the full configuration.
+| Component | Expected configuration |
+| --- | --- |
+| [ZFS LocalPV](../clusters/trust/tofu/zfs-localpv.tf) | `zfs-localpv` in `openebs-zfs`, then the non-default `trust-zfs-rehearsal` and `trust-zfs-retain` classes on the existing `trust-data` pool. |
+| [cert-manager](../clusters/trust/tofu/cert-manager.tf) | `cert-manager` and the `trust-cert-manager-cloudflare` Secret in `cert-manager`, then `trust-acme-issuers` for staging and production. |
+| [MetalLB](../clusters/trust/tofu/metallb.tf) | `metallb` in `metallb-system`, then `trust-metallb-config` for the VLAN 10 pool and Layer 2 advertisement. |
+| [Metrics Server](../clusters/trust/tofu/metrics-server.tf) | `metrics-server` in `kube-system` after cert-manager. [TLS settings](../clusters/trust/helm/values/infrastructure/metrics-server.yaml) enable APIService verification and disable verification only on the kubelet connection. |
 
-```sh
-make -C clusters/trust config-apply
-```
+Expect zero changes on an unchanged installation. Stop on unexpected
+changes, replacements or deletions. For an empty plan, skip apply and
+publication. Otherwise review the fresh plan at the prompt before confirming.
 
-Use the Trust administration flow to confirm the taint is absent in the
-Kubernetes node's `spec.taints`. If recovering from the first failed
-LocalPV apply, recover the state below before running another OpenTofu
-plan or apply.
-
-Before applying, confirm that `trust-cp1` is `Ready` and `trust-data` is
-online and unlocked. The CSI driver uses the existing pool. Review the
-plan with an attached YubiKey. First prepare the [wrapped cert-manager token](../docs/installation/trust-cert-manager.md#prepare-the-wrapped-token), which plan and apply now recover automatically:
-
-```sh
-make -C clusters/trust tofu-plan
-```
-
-Expect the `openebs-zfs` namespace, the standalone `zfs-localpv` Helm
-release, and the non-default `trust-zfs-rehearsal` StorageClass to be
-created on the first run. The class uses `trust-data`, native ZFS
-datasets, `WaitForFirstConsumer`, and `Delete` for the disposable test.
-The [cert-manager runbook](../docs/installation/trust-cert-manager.md#review-and-apply-trust-infrastructure) lists that installation's additions. Check for unexpected changes before applying.
-
-```sh
+```zsh
 make -C clusters/trust tofu-apply
 ```
 
-Review the new plan printed by apply and confirm it at the prompt.
-Touch the YubiKey once for the OpenTofu state key and once for the
-cert-manager token. Outside a Trust admin session, the Talos identity
-also requires a touch. Keep your finger off the key during each no-touch
-check, tap when prompted, and lift your finger when the helper confirms
-the touch. OpenTofu reuses the recovered state key for this invocation
-over a private Unix socket in the verified RAM workspace. The helper
-keeps the kubeconfig, working files, provider diagnostics, and any
-failure-recovery state in private verified tmpfs. Public provider packages are cached under `clusters/trust/bin/`
-so they can execute even when tmpfs is mounted `noexec`. State and plan
-encryption are enforced by the Trust root. Plans are reviewed in the
-terminal.
+<a name="4-verify-and-recover"></a>
 
-After reviewing the apply result, publish the encrypted state from the homelab root.
+## 4. Verify and publish
+
+Allow time for issuer registration and the first metrics sample. In the
+Trust admin shell, expect [14/14 checks](../docs/installation/02-trust.md#smoke-test-the-running-installation),
+including both issuers, MetalLB controller and speaker readiness, and node
+metrics. The coordinator KMS window can stay locked.
+
+```zsh
+make -C clusters/trust smoke-test-infrastructure &&
+  kubectl -n metallb-system get ipaddresspool/trust-services l2advertisement/trust-services -o yaml
+```
+
+Confirm `10.10.0.200-10.10.0.209`, `autoAssign: false` and an advertisement
+for `trust-services`. On first install or after relevant changes, verify
+[staging DNS-01 issuance](../docs/installation/trust-cert-manager.md#verify-staging-dns-01)
+and [both storage policies](#5-verify-the-storage-policies) separately.
+
+If apply or verification fails, [inspect state](#recover-state) before
+retrying. After successful verification **with changed state**, run
+`make -C clusters/trust tofu-plan` again and require zero changes. Publish
+the encrypted infrastructure state once.
 
 ```zsh
 make -C clusters/trust tofu-state-publish
 ```
 
-The [shared publisher](../scripts/tofu_publish.py) checks that the sibling
-checkout is on `main` at the current GitHub tip and both origin URLs point
-to `simlun-ai/homelab-opentofu-state`. It checks the encrypted envelope and
-the root's key ID without decrypting the state. For an existing file the
-lineage must match and the serial must increase. The next OpenTofu plan
-checks authenticated decryption.
+The [publisher](../scripts/tofu_publish.py) verifies the private origin,
+current `main` tip, encrypted envelope and key ID. For existing state it
+requires matching lineage and an increased serial. It commits and pushes
+only this root's state. Use `MESSAGE='Update Trust infrastructure state after rebuild'`
+to override the default message. If the push fails, inspect the local
+commit and remote history before retrying the push.
 
-The target commits only the selected state file and pushes that commit
-to `main`. It prints the hash and leaves unrelated staged files, backups
-and locks alone. The default message is `Update Trust infrastructure state`.
-Supply `MESSAGE='Record Trust MetalLB infrastructure state'` to override it.
-If the push fails after the commit, inspect the private checkout and remote
-history before retrying the push. The local commit remains in place.
+**Verified 2026-12-20.** All 14 infrastructure checks passed and the plan
+was empty. The initial rollout was incremental. A fresh install with new
+state in one apply remains untested.
 
-If an apply fails, inspect the encrypted state checkout for changes before
-retrying. If the helper prints a retained `errored.tfstate` path, keep the
-workstation running and recover the state before another plan or apply.
-Run the following with the exact RAM path printed by the helper.
+<a name="5-verify-the-production-retention-policy"></a>
 
-```sh
+## 5. Verify the storage policies
+
+Use disposable claims only. Check `kubectl get csinode trust-cp1 -o yaml`
+for `zfs.csi.openebs.io`. For each class, create a scratch PVC in a temporary
+namespace and mount it in a test pod. Both use `WaitForFirstConsumer`.
+
+1. Record the bound PV, CSI handle and corresponding dataset. Write a
+   non-secret fixture, replace the pod and verify the bytes on the same PVC.
+2. Use [Talos debug](../docs/installation/02-trust.md#inspect-trust-zfs-properties-with-talos-debug)
+   to check `encryption=aes-256-gcm`, `encryptionroot=trust-data` and effective
+   compression. Expect `lz4` for `trust-zfs-retain`.
+3. Delete the test pod and scratch PVC. For `trust-zfs-rehearsal` (`Delete`),
+   verify the PV and dataset disappear. For `trust-zfs-retain` (`Retain`),
+   expect a `Released` PV and intact dataset. Match the scratch PV, handle
+   and dataset before deliberately reclaiming **only that test volume**.
+   Verify both PV and dataset are gone, then delete the test namespace.
+
+Retention still depends on the Pi and mirror. Keep independent
+[OpenBao snapshots](../docs/backup-and-restore.md#openbao-online-backups).
+
+## Recover state
+
+Inspect the private checkout for partial changes. If the helper reports
+`errored.tfstate`, keep the workstation running. Recover **before another
+plan, apply or pull** using the exact RAM path printed by the helper.
+
+```zsh
 make -C clusters/trust tofu-state-recover \
   TOFU_RECOVERY_FILE=/dev/shm/trust-tofu-recovery-REPLACE/errored.tfstate
 ```
 
-The helper checks that the recovery file resides on tmpfs and is a private
-operator-owned file. If the emergency snapshot is encrypted, the helper
-opens a copy through a separate temporary backend and captures the
-decrypted state in memory. It passes the state to the usual encrypted
-backend with OpenTofu's lineage and serial checks enabled. Only the
-wrapped state key is needed. Leave the RAM recovery copy
-in place until the encrypted state is verified and the next plan accounts
-for the resources left by the failed apply. Avoid `tofu state pull` during
-normal operations because it prints decrypted state.
+Recovery needs only the wrapped state key. The helper checks file ownership,
+permissions and tmpfs, then uses OpenTofu's lineage and serial checks.
+Keep the RAM copy until the next plan verifies the encrypted state and
+accounts for any resources created before failure.
 
-## 4. Verify and recover
+For lost state, restore the latest committed ciphertext and matching
+[wrapped key generation](../docs/security/yubikey.md#opentofu-state-keys).
+Run `make -C clusters/trust tofu-key-verify tofu-plan` and reconcile the
+plan with the live cluster before applying. Preserve `trust-data` and its
+[separate ZFS key](../docs/installation/02-trust.md#recover-trust-data-on-the-workstation).
+Keep older key generations for backups.
 
-Once the infrastructure releases are ready, run the [infrastructure
-checks](../docs/installation/02-trust.md#smoke-test-the-running-installation)
-from the workstation before deploying workloads.
-
-```zsh
-make -C clusters/trust smoke-test-infrastructure
-```
-
-Verify the CSI node plugin registered on `trust-cp1` and the controller
-is ready before provisioning a test claim. Use the existing Trust
-memory-only administration flow to create a disposable PVC with
-`storageClassName: trust-zfs-rehearsal`. It will bind once a consumer pod
-is scheduled. Write a fixture, replace the consumer, and verify that the
-same claim serves the original bytes. Use Talos debug to inspect the
-backing ZFS dataset and verify `encryption=aes-256-gcm`,
-`encryptionroot=trust-data`, and the effective `compression` property.
-Delete the test PVC and verify reclamation of its dataset.
-
-To recover state, restore the most recent committed ciphertext to the
-sibling checkout and recover the corresponding wrapped key generation.
-Run `make -C clusters/trust tofu-key-verify` and
-`make -C clusters/trust tofu-plan`. Review the plan against the live
-cluster before applying, especially if restoring an older state revision.
-Retain historical key generations needed by backed-up state. Preserve
-`trust-data` and use the [Trust recovery runbook](../docs/installation/02-trust.md)
-for the pool and its separate ZFS key.
-
-## 5. Verify the production retention policy
-
-The Trust infrastructure root defines the non-default
-`trust-zfs-retain` StorageClass for OpenBao's Raft data and other
-workloads that explicitly select it. It provisions ZFS filesystems on
-`trust-data` with `WaitForFirstConsumer`, `Retain`, and explicit
-`compression=lz4`. The backing dataset inherits encryption from
-`trust-data`.
-
-For an existing Trust installation whose latest plan reports no changes,
-review a new `make -C clusters/trust tofu-plan` for exactly one addition,
-`kubernetes_storage_class_v1.zfs_retain`. Apply it with the same
-`tofu-apply` workflow and commit the updated encrypted state.
-
-Rehearse the policy with a disposable claim before pointing OpenBao at it.
-
-1. In a temporary namespace, create a scratch PVC that explicitly selects
-   `trust-zfs-retain`. Mount it from a consumer pod and write a non-secret
-   fixture. Record the bound PV, its CSI volume handle, and the matching
-   ZFS dataset.
-2. Use Talos debug to confirm `encryption=aes-256-gcm`,
-   `encryptionroot=trust-data`, and `compression=lz4`.
-3. Delete the consumer and the scratch claim. Confirm that the PV moves to
-   `Released` and that the recorded ZFS dataset is still present.
-4. Confirm the released PV and dataset identities before deliberately
-   reclaiming that disposable test volume. Verify both are gone, then
-   delete the temporary namespace.
-
-Retained local volumes still depend on the Pi and mirror. The planned
-[OpenBao Raft snapshots](../docs/backup-and-restore.md#openbao-online-backups)
-cover recovery from their loss.
+The runner keeps the kubeconfig, provider diagnostics, key socket and
+recovery files in private tmpfs. The root enforces AES-GCM for state and
+plans. Avoid provider tracing and `tofu state pull`, which prints plaintext.

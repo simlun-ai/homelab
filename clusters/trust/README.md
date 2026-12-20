@@ -104,8 +104,6 @@ for boot media, validation, installation, and verification. Follow the
 
 ## OpenTofu infrastructure
 
-The [Trust OpenTofu bootstrap runbook](../../runbooks/trust-opentofu-bootstrap.md)
-covers key enrollment, encrypted state in the private sibling checkout,
-and LocalPV installation. See the [cert-manager runbook](../../docs/installation/trust-cert-manager.md)
-for the wrapped Cloudflare token and staging verification. Use the scoped `tofu-tools`, `tofu-validate`,
-`tofu-plan`, and `tofu-apply` Make targets.
+Use the [Trust infrastructure runbook](../../runbooks/trust-opentofu-bootstrap.md)
+to prepare keys and encrypted state, deploy LocalPV, cert-manager, MetalLB
+and Metrics Server together, then verify and publish state.

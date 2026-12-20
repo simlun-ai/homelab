@@ -11,8 +11,10 @@ See the [hardware inventory](../inventory.md#trust) and the
 - Encrypted boot from both OS mirror members, locked and same-boot KMS
   recovery, and single-member boot were verified. Kubernetes and workload
   networking were verified.
-- Trust runs [cert-manager](trust-cert-manager.md), [MetalLB](trust-metallb.md),
-  [OpenBao](trust-openbao-network.md), [External Secrets](trust-workload-secrets.md),
+- [Trust infrastructure](#deploy-trust-infrastructure) includes ZFS LocalPV,
+  [cert-manager](trust-cert-manager.md), [MetalLB](trust-metallb.md) and
+  [Metrics Server](trust-headlamp.md#cpu-and-memory-metrics).
+- Trust runs [OpenBao](trust-openbao-network.md), [External Secrets](trust-workload-secrets.md),
   [Zot](trust-zot.md), [the Backup KMS adapter](trust-talos-kms.md), and
   [Headlamp](trust-headlamp.md). Headlamp node metrics were verified on
   2026-11-28. The [staging certificate publication check](trust-cert-manager.md#cross-cluster-certificate-delivery)
@@ -679,15 +681,15 @@ talosctl --endpoints 10.10.0.10 --nodes 10.10.0.10 debug --namespace cri \
   "$debug_image"
 ```
 
-### Install ZFS LocalPV
+<a name="install-zfs-localpv"></a>
 
-After ZFS is online, follow the [Trust infrastructure runbook](../../runbooks/trust-opentofu-bootstrap.md)
-for the encrypted infrastructure state, control-plane workload scheduling
-and the infrastructure plan. Apply the infrastructure root before the
-workload root. `trust-zfs-retain` uses ZFS datasets on `trust-data`,
-inherits encryption, uses `compression=lz4`, and retains volumes when
-claims are deleted. Check the [retention test instructions](../../runbooks/trust-opentofu-bootstrap.md#5-verify-the-production-retention-policy)
-when changing this configuration.
+### Deploy Trust infrastructure
+
+Once `trust-data` is online and unlocked, follow the [Trust infrastructure
+runbook](../../runbooks/trust-opentofu-bootstrap.md) for one OpenTofu apply,
+verification and encrypted state publication. Finish this before deploying
+workloads. During a rebuild, return to the [restore procedure](#clean-reinstall-and-openbao-recovery)
+before reattaching retained storage.
 
 ## Clean reinstall and OpenBao recovery
 

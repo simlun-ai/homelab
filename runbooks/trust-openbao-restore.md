@@ -23,8 +23,9 @@ git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
   docker pull "$(python3 -c 'import json; print(json.load(open("clusters/trust/tofu-workload/openbao-jobs-tools.json"))["restic"]["image"])')"
 ```
 
-Ensure the wrapped Talos, coordinator KMS, ZFS, OpenBao and R2 records are
-available independently of the running cluster. Include the original
+Ensure the wrapped Talos, coordinator KMS, ZFS, OpenTofu state keys,
+Cloudflare DNS token, OpenBao and R2 records are available independently
+of the running cluster. Include the original
 [wrapped Transit test ciphertexts](../docs/security/yubikey.md#transit-recovery-checks)
 for every registered key and required version. Backup requires
 `trust-openbao-transit-check-talos-backup-v1-r1.json`. If a record is
@@ -134,23 +135,11 @@ admin.run_on_node(
 
 If the pool or key is unavailable, inspect the
 [existing pool and key](../docs/installation/02-trust.md#verify-trust-data-storage-after-a-reboot)
-before continuing. With the pool online, review the infrastructure plan
-against the rebuilt API. Review any proposed replacement or destroy before
-confirming apply.
-
-```sh
-make -C clusters/trust tofu-plan
-```
-
-```sh
-make -C clusters/trust tofu-apply
-```
-
-Verify the encrypted state envelope and publish the infrastructure checkpoint.
-
-```sh
-make -C clusters/trust tofu-state-publish MESSAGE='Update Trust infrastructure state after rebuild'
-```
+before continuing. With the pool online, [plan, apply, verify and publish
+Trust infrastructure](trust-opentofu-bootstrap.md#3-validate-plan-and-install)
+using the existing encrypted state and wrapped records. Review the plan
+against the rebuilt API. Stop on any unexpected replacement or destroy.
+Return here before applying workloads.
 
 Verify the node label and the retained datasets using the handles in the
 reviewed manifests.

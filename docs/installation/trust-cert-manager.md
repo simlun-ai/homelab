@@ -17,22 +17,20 @@ ACME issuer steps below apply only to Trust.
 
 ## Prepare the wrapped token
 
-In Cloudflare, create a dedicated API token named
+Reuse `secrets/wrapped/trust-cert-manager-cloudflare.json` if enrolled.
+For first enrollment, create a dedicated Cloudflare API token named
 `homelab-trust-cert-manager-dns` with **Zone → DNS → Edit** and
 **Zone → Zone → Read**. Under **Zone Resources**, include only the specific
 zone `simlun.se`. These permissions allow DNS edits throughout that zone.
 Certbot on `ups-aux` retains its separate token and owns the
 `_acme-challenge.kms.k8s-aux.simlun.se` challenge.
 
-On the operator workstation, follow the
-[OpenTofu bootstrap runbook](../../runbooks/trust-opentofu-bootstrap.md)
-to prepare the tools and the encrypted state checkout. From the homelab
-root, check out the private records branch and wrap the token at the hidden
-prompt. The wrapper verifies the record before publication.
+After [workstation setup](../../runbooks/trust-opentofu-bootstrap.md#1-prepare-tools-and-the-state-checkout),
+run from the homelab root. Enter the token at the hidden prompt. The
+wrapper verifies the record before publication.
 
-```sh
-git submodule update --init -- secrets/wrapped &&
-  git -C secrets/wrapped fetch origin &&
+```zsh
+git -C secrets/wrapped fetch origin &&
   git -C secrets/wrapped switch main &&
   git -C secrets/wrapped pull --ff-only origin main &&
   "${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}/bin/homelab-wrap" \
@@ -44,115 +42,64 @@ git submodule update --init -- secrets/wrapped &&
 Commit and push the wrapped record in the private submodule, then update the
 parent pointer using the [submodule workflow](../security/encrypted-record-storage.md#checkout-and-updates).
 
-```sh
+```zsh
 git -C secrets/wrapped add -- trust-cert-manager-cloudflare.json &&
   git -C secrets/wrapped commit --only -m "Store wrapped Trust cert-manager DNS token" \
     -- trust-cert-manager-cloudflare.json &&
   git -C secrets/wrapped push origin main
 ```
 
-## Review and apply Trust infrastructure
+The [infrastructure apply](../../runbooks/trust-opentofu-bootstrap.md#3-validate-plan-and-install)
+receives the token in its process environment and writes it to the
+`trust-cert-manager-cloudflare` Secret in `cert-manager`. Protect access
+to that Secret and to encrypted state, including older revisions.
 
-```sh
-make -C clusters/trust tofu-plan
-```
-
-On the existing Trust installation, expect four additions if this is the
-first cert-manager install. Review the namespace, cert-manager release,
-Cloudflare token Secret, and Trust ACME issuer release. The existing
-LocalPV resources should stay as they are.
-
-```sh
-make -C clusters/trust tofu-apply
-```
-
-Plan and apply each prompt for the wrapped state key, the Trust Talos
-identity, and the cert-manager token. The runner supplies the token in the
-OpenTofu process environment for that invocation. Review the apply plan and
-approve it at the prompt. The same apply writes the token to the
-`trust-cert-manager-cloudflare` Kubernetes Secret in `cert-manager` and
-installs the issuers after cert-manager's CRDs and webhook are ready.
-
-The token is a sensitive value in the AES-GCM-encrypted infrastructure
-state. Follow the [state publication procedure](../../runbooks/trust-opentofu-bootstrap.md#3-validate-plan-and-install)
-and commit only the encrypted state in the private state checkout.
-Avoid decrypted state output and provider trace logging. The Kubernetes
-Secret is subject to the cluster's Secret access and storage controls.
-For rotation, wrap the replacement under the same key ID to a new local
-ciphertext filename, then replace the current record with the verified
-ciphertext. Commit the replacement and update the parent pointer, apply,
-verify issuance and revoke the previous Cloudflare token. Previous encrypted
-Git state revisions can still contain the previous token.
+**Rotation.** Wrap the replacement under the same key ID to a new local
+ciphertext filename. Replace the current file with the verified ciphertext,
+push the record and parent pin, then apply, verify staging issuance and
+publish state before revoking the old token.
 
 ## Verify staging DNS-01
 
-Use the operator workstation and a connected YubiKey. The following command
-waits for both issuers to register, requests a temporary staging certificate,
-and removes its namespace and TLS Secret on exit. A public A record and
-inbound HTTP access are unnecessary for the DNS-01 test.
+Both issuers must register. To prove the DNS solver works, request a
+staging certificate from a [Trust admin shell](02-trust.md#open-an-admin-shell).
+No public A record or inbound HTTP access is required.
 
-```sh
-make -C clusters/trust check-tools &&
-make python <<'PYTHON'
-import json
-import secrets as random
-import subprocess
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path("scripts").resolve()))
-import cluster_clients
-from homelab.talos import bootstrap, config
-
-bootstrap.harden()
-ram_root = Path("/dev/shm")
-kubeconfig = cluster_clients.get_kubeconfig("trust", ram_root)
-kubectl = str(cluster_clients.CLUSTERS / "trust/bin/kubectl")
-namespace = "trust-acme-check-" + random.token_hex(4)
-
-with config.memory_file(kubeconfig) as fd:
-    def kub(*args, **kwargs):
-        return subprocess.run(
-            [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}",
-             "--request-timeout=330s", *args],
-            pass_fds=(fd,), check=True, **kwargs,
-        )
-
-    kub("wait", "--for=condition=Ready", "--timeout=120s",
-        "clusterissuer/letsencrypt-staging", "clusterissuer/letsencrypt-production")
-    kub("create", "namespace", namespace)
-    try:
-        certificate = {
-            "apiVersion": "cert-manager.io/v1",
-            "kind": "Certificate",
-            "metadata": {"name": "dns01-check"},
-            "spec": {
-                "secretName": "dns01-check-tls",
-                "dnsNames": ["trust-acme-check.k8s-aux.simlun.se"],
-                "issuerRef": {"kind": "ClusterIssuer", "name": "letsencrypt-staging"},
-            },
-        }
-        kub("-n", namespace, "create", "-f", "-", input=json.dumps(certificate), text=True)
-        kub("-n", namespace, "wait", "--for=condition=Ready", "--timeout=300s",
-            "certificate/dns01-check")
-        print("PASS: Let's Encrypt staging issued the DNS-01 certificate.", flush=True)
-    except subprocess.CalledProcessError:
-        try:
-            kub("-n", namespace, "get", "certificate,certificaterequest,order,challenge")
-        except subprocess.CalledProcessError:
-            pass
-        raise
-    finally:
-        kub("delete", "namespace", namespace, "--timeout=90s")
-PYTHON
+```zsh
+(
+  kubectl wait --for=condition=Ready --timeout=120s \
+    clusterissuer/letsencrypt-staging clusterissuer/letsencrypt-production || exit 1
+  ns=$(kubectl create -f - -o jsonpath='{.metadata.name}' <<'YAML'
+apiVersion: v1
+kind: Namespace
+metadata:
+  generateName: trust-acme-check-
+YAML
+  ) || exit 1
+  [[ "$ns" == trust-acme-check-?* ]] || exit 1
+  trap 'kubectl delete namespace "$ns" --timeout=90s || exit 1' EXIT
+  echo "Testing DNS-01 in $ns"
+  kubectl -n "$ns" create -f - <<'YAML' || exit 1
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: dns01-check
+spec:
+  secretName: dns01-check-tls
+  dnsNames: [trust-acme-check.k8s-aux.simlun.se]
+  issuerRef: {kind: ClusterIssuer, name: letsencrypt-staging}
+YAML
+  kubectl -n "$ns" wait --for=condition=Ready --timeout=300s certificate/dns01-check || {
+    kubectl -n "$ns" get certificate,certificaterequest,order,challenge
+    exit 1
+  }
+)
 ```
 
-A Ready ClusterIssuer confirms ACME account registration. The Ready staging
-Certificate confirms the DNS-01 workflow. The operator observed both issuers
-ready, a successful staging issuance, and deletion of the test namespace.
-A fresh OpenTofu plan reported no changes, and the updated encrypted state
-was pushed. The [OpenBao installation](trust-openbao.md) verified
-production issuance.
+Expect a Ready Certificate followed by deletion of the generated namespace
+and TLS Secret. If interrupted, check for the printed namespace and remove
+only that test namespace. Staging issuance and [OpenBao production issuance](trust-openbao.md)
+have both passed.
 
 ## Cross-cluster certificate delivery
 
@@ -243,8 +190,7 @@ All 24 Trust checks then passed without a reapply.
 
 ## OpenBao network prerequisites
 
-OpenBao's future workload root will own its `Certificate` for
-`bao.k8s-aux.simlun.se` and use `letsencrypt-production`. MetalLB reserves
-`10.10.0.200` for the OpenBao HTTPS Service. See the
+The OpenBao workload owns its `Certificate` for `bao.k8s-aux.simlun.se`
+and uses `letsencrypt-production`. See the
 [MetalLB runbook](trust-metallb.md#use-the-address-when-deploying-openbao)
 for the UniFi A record and client access checks.

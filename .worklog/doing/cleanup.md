@@ -28,6 +28,10 @@ keeping the running systems unchanged.
 - [x] Simplify Backup Talos installation and storage setup. Separate rebuilds
   using the existing mirror from first commissioning. Archive the original
   ZFS upgrade and rollout results. Check the installer, commands, links and CI.
+- [x] Consolidate Trust LocalPV, cert-manager, MetalLB and Metrics Server
+  into one infrastructure apply. Preserve Cloudflare enrollment, DNS-01
+  verification and storage recovery. Archive rollout history and check
+  the root, commands, links and CI.
 - [ ] Trim the installation index and runbooks to the steps needed today.
   Correct stale status claims and keep prerequisites, verification,
   failure recovery and genuinely outstanding work easy to find.
@@ -182,8 +186,33 @@ both recovery and blank-disk setup.
   until the original key is back on encrypted `EPHEMERAL`. Direct install
   with this image and recovery of the existing mirror remain untested.
 
+Both GitHub Actions runs passed for `f79956c` in draft PR #98.
+
+## Trust infrastructure on 2026-12-20
+
+The [Trust infrastructure runbook](../../runbooks/trust-opentofu-bootstrap.md)
+covers all four components in one apply. Both installation and recovery
+use it. Keep the staging DNS-01 test, MetalLB pool inspection and disposable
+storage tests alongside the read-only infrastructure checks. Eight rollout
+sections for [LocalPV](../../.archive/2026-12-20/runbooks/trust-opentofu-bootstrap.md),
+[cert-manager](../../.archive/2026-12-20/docs/installation/trust-cert-manager.md),
+[MetalLB](../../.archive/2026-12-20/docs/installation/trust-metallb.md) and
+[Metrics Server](../../.archive/2026-12-20/docs/installation/trust-headlamp.md)
+match `f79956c` apart from link destinations.
+
+- Offline OpenTofu validation passed with the locked providers and backend
+  disabled. Checked all 12 resources and the release dependencies, storage
+  policies, ACME names, MetalLB pool and Metrics Server TLS settings.
+- Dry-ran 12 Make targets. Eleven command blocks passed Zsh and Bash syntax
+  checks. Eight simulated DNS-01 cases passed in each shell, including
+  creation failure, timeout and cleanup failure.
+- Local `CI_MOCK_SWAP=1 make ci` passed all 490 tests. Active and archived
+  links passed. The two stale links in completed worklogs remain unchanged.
+- Only Markdown changed. No live smoke tests, plans, issuance, storage
+  drills, fresh installation or recovery were run for this edit.
+
 ## Next step
 
 After staged review and an approved push, check hosted CI. Next, trace
-the Trust infrastructure root and identify which component procedures
-can share one deployment sequence.
+Trust workload dependencies and identify which steps can share an apply.
+Separate OpenBao initialization and restore prerequisites from repeat runs.

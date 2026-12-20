@@ -154,7 +154,7 @@ Run a fresh plan and expect no changes.
 make -C clusters/trust tofu-workload-plan
 ```
 
-Use the [shared publisher](../../runbooks/trust-opentofu-bootstrap.md#3-validate-plan-and-install)
+Use the [shared publisher](../../runbooks/trust-opentofu-bootstrap.md#4-verify-and-publish)
 for `trust-workload.tfstate`. Omit `MESSAGE` to use `Update Trust workload state`.
 
 ```zsh
