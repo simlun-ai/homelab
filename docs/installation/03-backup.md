@@ -10,9 +10,8 @@ verified automatic pool import and key availability.
 [Signed S3 transfers over HTTPS](#garage-https-results) passed from the operator workstation.
 [Backup Headlamp](#backup-headlamp-results) serves HTTPS through Traefik.
 The operator verified the certificate and signed in with the viewer token.
-[Local cert-manager](#install-and-verify-backup-cert-manager) issued the
-serving certificate for [Metrics Server](#install-and-verify-backup-metrics-server).
-The operator verified node CPU and memory usage in Headlamp.
+[Backup infrastructure](#deploy-backup-infrastructure) includes local
+cert-manager and Metrics Server. Headlamp shows node CPU and memory usage.
 
 ## Open an admin shell
 
@@ -27,15 +26,15 @@ make -C clusters/backup admin-session
 ```
 
 Touch the YubiKey once. When the prompt shows `[backup,7h59m]` or a
-similar countdown, check the selected node and run the smoke suite.
+similar countdown, check the selected node.
 
 ```sh
 kubectl get nodes
 talosctl version
-make -C clusters/backup smoke-test
 ```
 
-Expect `backup-cp1` and no further touches for these commands. Use a
+Expect `backup-cp1` and no further touches for these commands. Choose the
+[smoke suite](#smoke-test-the-running-installation) for the installed roots. Use a
 separate terminal for another cluster. Type `exit` to remove this session's
 credentials. Your shell's normal history settings apply.
 See [interactive admin sessions](../security/security.md#interactive-admin-sessions)
@@ -460,6 +459,144 @@ eight smoke checks passed on that boot. The OS RAID1 mirror was healthy,
 `STATE` and `EPHEMERAL` were ready with LUKS2, and `backup-data` imported
 with its key available automatically.
 
+## Deploy Backup infrastructure
+
+The [Backup infrastructure root](../../clusters/backup/tofu/) installs all
+six components together. Run from the repository root on the operator
+workstation in a [Backup admin shell](#open-an-admin-shell).
+
+Confirm `backup-cp1` is Ready and schedulable and the [encrypted mirror](#verify-the-backup-data-mirror-after-reboot)
+is online with its key available. If the control-plane `NoSchedule` taint
+remains, [reconcile the Talos configuration](#reconcile-the-running-talos-configuration)
+first.
+
+### Prepare the infrastructure state
+
+Use the [private state checkout](../../runbooks/trust-opentofu-bootstrap.md#1-prepare-tools-and-the-state-checkout)
+`../homelab-opentofu-state` on `main` with a single writer. Resolve pending
+recovery or unpublished state before pulling. Keep plaintext in RAM.
+Install OpenTofu once with `make -C clusters/backup tofu-tools`.
+
+Backup already has a [wrapped state key](../security/yubikey.md#opentofu-state-keys)
+in `secrets/wrapped/backup-opentofu-state-r1.json`. On rebuild, recover the
+latest encrypted `backup-infrastructure.tfstate` and its matching key.
+If either is missing, stop. To check the key or resume interrupted enrollment
+after the record was written, run `make -C clusters/backup tofu-key-verify`.
+
+**First enrollment only.** For a new root with no previous key or state,
+run `make -C clusters/backup tofu-key-enroll`. Touch the YubiKey for wrapping
+and again for independent recovery. Commit and push the record in the private
+submodule, then commit and push the updated parent pin before using the key.
+
+### Plan and apply Backup infrastructure
+
+```zsh
+git -C ../homelab-opentofu-state pull --ff-only &&
+  make -C clusters/backup tofu-validate tofu-plan
+```
+
+Plan and apply each require a YubiKey touch for the state key, even in an
+admin shell. On an empty cluster with new state, expect **13 additions**
+across five namespaces, seven Helm releases and one StorageClass.
+
+<a name="install-and-verify-backup-zfs-localpv"></a>
+
+| Component | Expected configuration |
+| --- | --- |
+| [ZFS LocalPV](../../clusters/backup/tofu/zfs-localpv.tf) | `zfs-localpv` in `openebs-zfs`. The `backup-zfs-retain` class uses `backup-data`, `Retain`, `WaitForFirstConsumer` and [allows expansion](https://github.com/hashicorp/terraform-provider-kubernetes/blob/v3.5.0/kubernetes/resource_kubernetes_storage_class_v1.go#L67-L72). |
+| [MetalLB](../../clusters/backup/tofu/metallb.tf) | `metallb` in `metallb-system`, then `backup-metallb-config`. The control-plane speaker advertises assigned addresses from `backup-services` on VLAN 10 using Layer 2. Pool `10.10.0.210–10.10.0.219`, automatic allocation off. |
+| [Traefik](../../clusters/backup/tofu/traefik.tf) | After the pool, `traefik` in its own namespace requests `10.10.0.210` on TCP 443 only. Its IngressClass is non-default. The controller reads Secrets across all namespaces. |
+| [External Secrets Operator](../../clusters/backup/tofu/external-secrets.tf) (ESO) | Controller, webhook and certificate controller in `external-secrets` share a pinned image digest. [Values](../../clusters/backup/helm/values/infrastructure/external-secrets.yaml) enable namespaced `SecretStore` and `ExternalSecret`, disable PushSecrets and cluster-wide variants, and set `rbac.serviceAccountTokenCreate: false`. |
+| [cert-manager](../../clusters/backup/tofu/cert-manager.tf) | Local issuance in `cert-manager`. [Values](../../clusters/backup/helm/values/infrastructure/cert-manager.yaml) retain standard CRDs including Order and Challenge, with ACME controllers disabled. Only Trust has ACME issuers and the Cloudflare token. |
+| [Metrics Server](../../clusters/backup/tofu/metrics-server.tf) | After cert-manager, the release in `kube-system` uses a self-signed Issuer and Certificate. CA injection enables APIService TLS verification. [`--kubelet-insecure-tls`](../../clusters/backup/helm/values/infrastructure/metrics-server.yaml) applies only to the kubelet connection. |
+
+Stop on unexpected changes, replacements, deletions or any request for
+Cloudflare credentials. For an empty plan, skip apply and publication,
+and run the [verification checks](#verify-and-publish-backup-infrastructure).
+Otherwise review the fresh plan at the apply prompt before confirming.
+
+```zsh
+make -C clusters/backup tofu-apply
+```
+
+### Verify and publish Backup infrastructure
+
+Wait for certificate issuance and API registration. Expect CPU and memory
+values for `backup-cp1`, 17/17 checks and a successful LAN connection.
+
+```zsh
+kubectl -n kube-system wait --for=condition=Ready --timeout=120s \
+  issuer.cert-manager.io/metrics-server-issuer certificate.cert-manager.io/metrics-server &&
+  kubectl wait --for=condition=Available --timeout=120s apiservice/v1beta1.metrics.k8s.io &&
+  kubectl top nodes &&
+  make -C clusters/backup smoke-test-infrastructure &&
+  nc -vz -w 5 10.10.0.210 443
+```
+
+If apply or verification fails, [inspect the failure](#recover-from-a-failed-infrastructure-deployment)
+before retrying. After successful verification, **only if state changed**,
+run `make -C clusters/backup tofu-plan` again and require zero changes.
+Then publish the encrypted infrastructure state to the private repository's
+`main` branch. The [publisher](../../scripts/tofu_publish.py) checks the
+envelope, key ID and, for existing state, lineage and increasing serial.
+
+```zsh
+make -C clusters/backup tofu-state-publish
+```
+
+Continue with [Garage](#garage-storage-design). Each workload owns its
+Service, Ingress, TLS Secret and namespaced ESO reader grants. Set
+`spec.ingressClassName: traefik`, reference the local TLS Secret and point
+DNS at `10.10.0.210`. ESO fetches public certificates from Trust via OpenBao.
+
+<a name="backup-metrics-server-results"></a>
+
+**Verified 2026-12-20.** All 17 infrastructure checks passed, including
+local certificate issuance and APIService TLS verification. The plan was
+empty. The operator also verified node metrics in
+[Headlamp](#verify-the-backup-headlamp-certificate-and-login). The original
+rollout was incremental. A fresh combined install and a live PVC resize
+remain untested.
+
+### Recover from a failed infrastructure deployment
+
+Inspect the local encrypted state before retrying. If OpenTofu reports
+`errored.tfstate`, keep the workstation running. Recover **before another
+plan, apply or pull** using the exact RAM path printed by the helper.
+
+```zsh
+make -C clusters/backup tofu-state-recover \
+  TOFU_RECOVERY_FILE=/dev/shm/backup-tofu-recovery-REPLACE/errored.tfstate
+```
+
+Keep the RAM copy until the encrypted state is verified and a new plan
+accounts for all resources already created. If publication failed after
+the local commit, compare local and remote history before retrying the push.
+
+**MetalLB webhook refused the connection.** Helm can roll back
+`backup-metallb-config` while the controller starts. Wait for the webhook
+endpoints, then run `make -C clusters/backup tofu-plan` against the local
+state. Retry only if the plan shows the expected remaining resources,
+including Traefik if still pending.
+
+```zsh
+kubectl -n metallb-system get deployments,pods,services,endpointslices
+```
+
+**Certificate or metrics checks failed.** Preserve existing CRDs and
+certificates. Inspect rollout events, issuers, CA injection, the APIService
+CA bundle and the Metrics Server Service and Deployment before retrying.
+
+```zsh
+kubectl -n cert-manager get deployments,pods,jobs
+kubectl -n cert-manager get events --sort-by=.metadata.creationTimestamp
+kubectl get issuers.cert-manager.io -A
+kubectl get clusterissuers.cert-manager.io
+kubectl -n kube-system describe issuer.cert-manager.io/metrics-server-issuer certificate.cert-manager.io/metrics-server
+kubectl describe apiservice/v1beta1.metrics.k8s.io
+kubectl -n kube-system get deployment,service -l app.kubernetes.io/instance=metrics-server
+```
+
 ## Garage storage design
 
 Backup uses the same OpenEBS ZFS LocalPV release
@@ -531,146 +668,6 @@ does not allocate space or resize any claim.
    change with the existing metadata. [Garage v2.4.1 refuses to start in
    single-node mode after layout version 1](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/src/garage/server.rs#L184-L221).
 
-## Install and verify Backup ZFS LocalPV
-
-The Backup [OpenTofu infrastructure root](../../clusters/backup/tofu/) owns
-the `openebs-zfs` namespace, `zfs-localpv` Helm release, and
-`backup-zfs-retain` StorageClass. It uses the shared chart pin and the same
-provider versions and RAM-only workflow. Use the existing private
-`../homelab-opentofu-state` checkout. Backup's encrypted state is stored in
-`backup-infrastructure.tfstate` with a separate wrapped key.
-[Trust OpenTofu bootstrap](../../runbooks/trust-opentofu-bootstrap.md)
-
-```zsh
-make -C clusters/backup tools tofu-tools &&
-  make -C clusters/backup tofu-validate &&
-  make -C clusters/backup tofu-key-enroll
-```
-
-Touch the YubiKey for wrapping and again for independent recovery. For an
-existing record, run `tofu-key-verify`. Commit and push
-`backup-opentofu-state-r1.json` in the private wrapped-record checkout and
-update the parent pin before using the key. [Wrapped Backup state key](../security/yubikey.md#opentofu-state-keys)
-
-The operator validated the root, enrolled the key, and verified independent
-YubiKey recovery. Private commit `0b93c74` added the wrapped infrastructure record.
-
-As on Trust, the only node runs the control plane and workloads. For an
-existing installation, use the [full Talos configuration preview](#reconcile-the-running-talos-configuration)
-before applying. The scheduling change removes the
-`node-role.kubernetes.io/control-plane: NoSchedule` taint.
-
-With `backup-data` online and unlocked, run `make -C clusters/backup tofu-plan`.
-Review the full root before applying. A fresh install includes the three
-LocalPV resources plus MetalLB, Traefik, ESO, cert-manager and Metrics Server.
-Stop if the plan includes an unexpected replacement or unrelated changes.
-
-If the plan shows intended changes, run `make -C clusters/backup tofu-apply`
-and review its confirmation prompt. Plan and apply each recover the
-OpenTofu state key and the Backup Talos identity. Run
-`make -C clusters/backup smoke-test-infrastructure` to verify driver registration,
-readiness, `Retain` and `allowVolumeExpansion: true`.
-
-If the apply changed state, review and publish the encrypted
-`backup-infrastructure.tfstate` using the [shared publisher](../../runbooks/trust-opentofu-bootstrap.md#3-validate-plan-and-install).
-
-```zsh
-make -C clusters/backup tofu-state-publish
-```
-
-The default commit message is `Update Backup infrastructure state`.
-
-During the original installation, OpenTofu created the three planned
-resources, and all nine Backup smoke checks passed. The driver is ready on
-`backup-cp1`, and `backup-zfs-retain` targets the encrypted `backup-data` pool.
-The operator verified the encrypted infrastructure state envelope and
-published the state to the private repository.
-
-On 2026-12-18, explicitly setting `allow_volume_expansion = true` produced
-an empty plan. The [pinned Kubernetes provider](https://github.com/hashicorp/terraform-provider-kubernetes/blob/v3.5.0/kubernetes/resource_kubernetes_storage_class_v1.go#L67-L72)
-already defaults to `true`. All 18 Backup smoke checks passed, confirming
-the live StorageClass allows expansion. A live PVC resize remains untested.
-
-## Install and verify Backup MetalLB
-
-Backup's infrastructure root uses [the shared MetalLB chart pin](../../clusters/common/helm/pins/metallb.json)
-and native Layer 2 speaker configuration. The speaker can advertise from
-`backup-cp1` with its control-plane load-balancer exclusion label. The
-`backup-services` pool reserves `10.10.0.210–10.10.0.219` on VLAN 10
-with automatic allocation disabled. The Traefik Service
-explicitly requests `10.10.0.210` for shared HTTPS ingress.
-
-From the operator workstation, preview the infrastructure changes.
-
-```zsh
-make -C clusters/backup tofu-plan
-```
-
-MetalLB accounts for three additions.
-Review the `metallb-system` namespace, the `metallb` chart and the
-`backup-metallb-config` release. The latter installs the pool and
-advertisement after the controller and CRDs are ready.
-
-```zsh
-make -C clusters/backup tofu-apply &&
-  make -C clusters/backup smoke-test-infrastructure
-```
-
-Confirm the fresh plan at the apply prompt. Verify the controller, speaker,
-address range, allocation policy and Layer 2 advertisement in the smoke
-results. Verify and publish the updated encrypted state as in the
-[LocalPV procedure](#install-and-verify-backup-zfs-localpv). Verify actual
-LAN reachability once Traefik requests the service address.
-
-During installation the webhook refused connections while Helm was
-creating the pool and advertisement. Helm rolled back
-`backup-metallb-config`. The operator verified the encrypted state and
-ran `make -C clusters/backup tofu-plan` again. The retry created only the
-configuration release. All 10 smoke checks passed. The operator verified
-the encrypted state envelope and published serial 5 to the private state repository.
-
-## Install and verify Backup Traefik
-
-The infrastructure root owns the `traefik` namespace and the shared
-[Traefik Helm release](../../clusters/backup/tofu/traefik.tf). The
-[chart values](../../clusters/backup/helm/values/infrastructure/traefik.yaml)
-configure a non-default `traefik` IngressClass. The controller watches all
-namespaces and its ClusterRole grants read access to Secrets across Backup.
-It publishes the address assigned to the Traefik Service by MetalLB.
-
-Each workload owns its namespace, Service, Ingress and TLS Secret. Set
-`spec.ingressClassName: traefik` on the Ingress, reference the local TLS
-Secret and point the workload hostname at `10.10.0.210`. Garage is the
-first consumer.
-[Traefik Kubernetes Ingress provider](https://doc.traefik.io/traefik/reference/install-configuration/providers/kubernetes/kubernetes-ingress/)
-
-From the operator workstation, preview the infrastructure changes.
-
-```zsh
-make -C clusters/backup tofu-plan
-```
-
-Expect two Traefik resources, the `traefik` namespace and the Helm release.
-Review the fresh plan at apply.
-
-```zsh
-make -C clusters/backup tofu-apply &&
-  make -C clusters/backup smoke-test-infrastructure &&
-  nc -vz -w 5 10.10.0.210 443
-```
-
-Check deployment readiness, the IngressClass, the MetalLB address and the single TCP 443
-Service port. The connection test checks LAN reachability. Verify and
-publish the updated encrypted state using the [LocalPV procedure](#install-and-verify-backup-zfs-localpv).
-Verify the certificate and S3 traffic after the Garage route and TLS
-Secret are deployed.
-
-OpenTofu created the namespace and installed Traefik chart 43.2.0. All
-11 smoke checks passed, including the IngressClass and Service checks.
-The operator workstation connected to `10.10.0.210` on TCP port 443.
-The operator verified the encrypted state envelope and published serial 7
-to the private state repository.
-
 ## Prepare Garage HTTPS
 
 Point the local UniFi A record for `s3.k8s-aux.simlun.se` at `10.10.0.210`.
@@ -733,176 +730,13 @@ keep this grant independent of Trust's certificate publisher.
 
 Editing the inventory alone does not grant or revoke access. Follow the
 [Trust reader preview and bootstrap procedure](trust-workload-secrets.md#backup-eso-reader-access)
-before deploying ESO on Backup. During the original TLS rollout, Trust
-applied all four operations and verified the issuer, role and policy.
+before applying the [Backup workload root](#prepare-the-backup-workload-root).
+During the original TLS rollout, Trust applied all four operations and
+verified the issuer, role and policy.
 A repeat preview reported zero operations.
 The subsequent [Garage TLS sync](#configure-the-garage-reader-identity)
 verified delivery through this reader. The [server reader](#provision-garage-server-secrets)
 now has separate grants for the RPC secret and administration token.
-
-## Install and verify Backup ESO
-
-Backup's [infrastructure root](../../clusters/backup/tofu/external-secrets.tf)
-manages the External Secrets Operator (ESO) controller, webhook, certificate
-controller and CRDs. Trust and Backup use the same [chart and image pin](../../clusters/common/helm/pins/external-secrets.json).
-The [Backup values](../../clusters/backup/helm/values/infrastructure/external-secrets.yaml)
-enable namespaced `SecretStore` and `ExternalSecret` resources. They disable
-PushSecrets and the cluster-wide variants of stores, external secrets,
-generators and PushSecrets.
-The controller needs a namespaced Role for each reader to request a service
-account token. The workload root owns those grants and consumer resources.
-
-From the operator workstation at the repository root, preview the change.
-
-```zsh
-git -C ../homelab-opentofu-state pull --ff-only &&
-  make -C clusters/backup tofu-plan
-```
-
-ESO adds the `external-secrets` namespace and Helm release. Check the image
-digest for all three deployments and confirm `rbac.serviceAccountTokenCreate` is false.
-Review the fresh plan again at the apply prompt.
-
-```zsh
-make -C clusters/backup tofu-apply &&
-  make -C clusters/backup smoke-test-infrastructure
-```
-
-The ESO check requires all three deployments to be available and the
-`SecretStore` and `ExternalSecret` CRDs to be established. Verify and
-publish the encrypted state after review.
-
-```zsh
-make -C clusters/backup tofu-state-publish MESSAGE='Record Backup ESO infrastructure state'
-```
-
-The operator installed ESO 2.11.0 and all 12 Backup smoke checks passed.
-The shared publisher verified the encrypted envelope and pushed infrastructure
-state serial 9 to the private state repository at `2d830fa`.
-The [Garage readers](#configure-the-garage-reader-identity) use this controller
-to synchronize the certificate, RPC secret and administration token.
-
-## Install and verify Backup cert-manager
-
-The [infrastructure root](../../clusters/backup/tofu/cert-manager.tf) installs
-the [shared v1.21.2 chart](../../clusters/common/helm/pins/cert-manager.json).
-The [Backup values](../../clusters/backup/helm/values/infrastructure/cert-manager.yaml)
-retain the standard CRDs and disable the [ACME request, order and challenge
-controllers](https://cert-manager.io/docs/cli/controller/). The chart still
-installs the Order and Challenge CRDs. Trust keeps the Cloudflare token
-and both Let's Encrypt issuers. ESO continues to deliver the Garage and
-Headlamp certificates from OpenBao.
-
-At `ae8ec0e`, both infrastructure roots validated after the chart pins
-moved. The Trust plan was empty. Backup added only the `cert-manager`
-namespace and release. All 31 smoke checks passed, including readiness of
-the controller, webhook, CA injector and four `cert-manager.io` CRDs.
-Backup had no ACME Issuer or ClusterIssuer. The repeat plan was empty.
-The operator published encrypted `backup-infrastructure.tfstate`
-[serial 11 at `d500f6c`](https://github.com/simlun-ai/homelab-opentofu-state/commit/d500f6ce71be6fd6671a08d96a7a859f509773b1)
-on `main`.
-
-On a rebuild, use the [full infrastructure root](#install-and-verify-backup-zfs-localpv).
-OpenTofu installs cert-manager before Metrics Server. Stop if Backup asks
-for Cloudflare credentials.
-
-If a check fails, inspect the rollout and issuer inventory in a
-[Backup admin shell](#open-an-admin-shell). Check events before retrying.
-Preserve the CRDs and any existing certificate resources.
-
-```zsh
-kubectl -n cert-manager get deployments,pods,jobs
-kubectl -n cert-manager get events --sort-by=.metadata.creationTimestamp
-kubectl get issuers.cert-manager.io -A
-kubectl get clusterissuers.cert-manager.io
-```
-
-## Install and verify Backup Metrics Server
-
-The [Backup release](../../clusters/backup/tofu/metrics-server.tf) uses the
-[same chart 3.14.0 and image v0.9.1 digest](../../clusters/common/helm/pins/metrics-server.json)
-as Trust. The [values](../../clusters/backup/helm/values/infrastructure/metrics-server.yaml)
-select cert-manager. The chart creates a self-signed Issuer and Certificate
-in `kube-system`. The CA injector populates the APIService CA bundle so the
-Kubernetes API server can verify Metrics Server. As on Trust,
-`--kubelet-insecure-tls` disables certificate verification only when
-Metrics Server connects to the kubelet over HTTPS.
-
-From the workstation repository root, exit any Trust session, update the
-private state checkout and preview Backup infrastructure.
-
-```zsh
-git -C ../homelab-opentofu-state pull --ff-only &&
-  make -C clusters/backup tofu-validate &&
-  make -C clusters/backup tofu-plan
-```
-
-For the first install on a cluster with cert-manager already running,
-expect only `helm_release.metrics_server` in `kube-system`. Stop on any
-other addition, change or deletion. Review the fresh plan at the apply
-prompt. If the release is already installed and the plan is empty, skip
-the apply and proceed to verification.
-
-```zsh
-make -C clusters/backup tofu-apply
-```
-
-In a [Backup admin shell](#open-an-admin-shell), wait for issuance and API
-registration. Expect CPU and memory values for `backup-cp1`.
-
-```zsh
-kubectl -n kube-system wait --for=condition=Ready --timeout=120s \
-  issuer.cert-manager.io/metrics-server-issuer certificate.cert-manager.io/metrics-server &&
-  kubectl wait --for=condition=Available --timeout=120s apiservice/v1beta1.metrics.k8s.io &&
-  kubectl top nodes
-```
-
-If issuance fails, inspect the Issuer and Certificate events. If the API
-is unavailable, check the CA injection annotation, CA bundle, Service
-and Deployment before retrying.
-
-```zsh
-kubectl -n kube-system describe issuer.cert-manager.io/metrics-server-issuer certificate.cert-manager.io/metrics-server
-kubectl describe apiservice/v1beta1.metrics.k8s.io
-kubectl -n kube-system get deployment,service -l app.kubernetes.io/instance=metrics-server
-```
-
-The infrastructure checks require a ready local Issuer and Certificate
-and an available APIService with TLS verification and an injected CA bundle.
-
-```zsh
-make -C clusters/backup smoke-test-infrastructure
-```
-
-After Headlamp is installed, the workload suite verifies CPU and memory
-access as the viewer. [Check the Nodes page](#verify-the-backup-headlamp-certificate-and-login)
-at that stage. Repeat the infrastructure plan now.
-
-```zsh
-make -C clusters/backup tofu-plan
-```
-
-If the apply changed state, publish the encrypted infrastructure state
-after successful verification and an empty repeat plan.
-
-```zsh
-make -C clusters/backup tofu-state-publish MESSAGE='Record Backup Metrics Server with local certificate issuance'
-```
-
-### Backup Metrics Server results
-
-On 2026-12-20 at `0f4a9b0`, OpenTofu added only `helm_release.metrics_server`
-in `kube-system`. The local Issuer and Certificate reached Ready. The
-`v1beta1.metrics.k8s.io` APIService became available with an injected CA
-bundle and TLS verification enabled.
-
-All 34 Backup smoke checks passed, including the node metrics request as
-the Headlamp viewer. At verification time, `kubectl top nodes` reported
-564m CPU (14%) and 2854 MiB memory (39%) for `backup-cp1`. The operator
-also confirmed CPU and memory usage on Headlamp's Nodes page.
-The repeat infrastructure plan was empty. The operator published encrypted
-`backup-infrastructure.tfstate` [serial 12 at `1c6b448`](https://github.com/simlun-ai/homelab-opentofu-state/commit/1c6b4481b1321389b51d2e354298f8ea25c02d5d)
-on `main`.
 
 ## Prepare the Backup workload root
 
@@ -1145,8 +979,8 @@ serial 4 to `homelab-opentofu-state` on `main` at `2da816b`.
 ### Verify Garage HTTPS
 
 After [DNS and certificate setup](#prepare-garage-https), run the Backup
-smoke suite from the operator workstation on the LAN. With Headlamp and
-[Metrics Server](#install-and-verify-backup-metrics-server) deployed, expect 34 checks.
+[full smoke suite](#smoke-test-the-running-installation) from the operator
+workstation on the LAN. With both roots deployed, expect 34 checks.
 The HTTPS check uses the workstation trust store and requires an anonymous
 `GET /` to return HTTP 403 with S3 error `AccessDenied` and region `garage`.
 
@@ -1408,8 +1242,7 @@ make -s --no-print-directory -C clusters/backup headlamp-login-token | pbcopy
 ```
 
 Sign in, clear the clipboard and confirm the `backup` context shows
-`backup-cp1` and Garage workloads. Once [Metrics Server](#install-and-verify-backup-metrics-server)
-is installed, check CPU and memory usage on the Nodes page.
+`backup-cp1` and Garage workloads. Check CPU and memory usage on the Nodes page.
 After verifying Garage and Headlamp, confirm an empty plan, then publish
 the encrypted state.
 

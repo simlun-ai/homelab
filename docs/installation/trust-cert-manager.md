@@ -11,7 +11,7 @@ The [shared chart pin](../../clusters/common/helm/pins/cert-manager.json) record
 upstream cert-manager version and its OCI manifest digest at
 `oci://quay.io/jetstack/charts/cert-manager`. The runner fetches the manifest
 by digest and verifies both the manifest and chart layer before handing
-the verified archive to OpenTofu. [Backup](03-backup.md#install-and-verify-backup-cert-manager)
+the verified archive to OpenTofu. [Backup](03-backup.md#plan-and-apply-backup-infrastructure)
 uses its own values for internal certificates. The Cloudflare token and
 ACME issuer steps below apply only to Trust.
 

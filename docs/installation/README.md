@@ -9,7 +9,7 @@ Main TODO list for installing the homelab and implementing its helpers and repos
 | [00 - YubiKey setup](00-yubikey-setup.md) | Verified procedure | Offline setup helpers, shared wrapping library/CLI and external virtualenv | PASS 2026-11-04: all four tokens, cross-token/software unwrap and independent replica retrieval |
 | [01 - Main coordinator](01-main-coordinator.md) | Shared base setup and Trust KMS | Base setup, hardening, wrapped administrator password, shared SSH key and Trust bootstrap KMS. Scheduled certificate renewal and reload remain open. | Verified `ups-aux` base setup, production TLS and live Trust node authorization. |
 | [02 - Trust](02-trust.md) | Encrypted Talos/Kubernetes install and rebuild runbook | Encrypted Talos, Kubernetes, ZFS LocalPV, [cert-manager](trust-cert-manager.md), and [MetalLB](trust-metallb.md) installed. [OpenBao workload](trust-openbao.md) initialized and unsealed. The [HTTPS listener](trust-openbao-network.md) is active. | Encrypted boot, Kubernetes, retained LocalPV, and staging DNS-01 issuance verified. OpenBao local DNS and HTTPS verified from the operator workstation. Pi and Metal client checks are deferred. Encrypted state published for both roots. |
-| [03 - Backup](03-backup.md) | Backup and Garage installation complete | Encrypted Talos, Kubernetes, ZFS LocalPV, Garage, Headlamp, cert-manager and Metrics Server installed. | All 34 smoke checks passed. Verified Garage persistence and signed HTTPS transfers with disposable data, Headlamp viewer access and node metrics. Encrypted state published for both roots. |
+| [03 - Backup](03-backup.md) | Backup and Garage installation complete | Encrypted Talos, Kubernetes, [Backup infrastructure](03-backup.md#deploy-backup-infrastructure), Garage and Headlamp installed. | All 34 smoke checks passed. Verified Garage persistence and signed HTTPS transfers with disposable data, Headlamp viewer access and node metrics. Encrypted state published for both roots. |
 
 Keep detailed TODOs and verification results in the owning runbook. Update this table as work progresses; written instructions or configuration alone do not establish a verified installation.
 
@@ -20,16 +20,16 @@ Later milestones; split and number their runbooks when the next step is concrete
 - [x] [Reinstall Trust and restore production OpenBao](02-trust.md#clean-reinstall-and-openbao-recovery) from a scheduled R2 backup. Production restore verified 2026-12-08. A one-off backup and isolated restore passed on 2026-12-11.
 - [x] Verify [Backup KMS unlock after Trust recovery](03-backup.md#verify-backup-kms-after-trust-recovery). Verified 2026-12-11.
 - [x] [Bootstrap Backup Kubernetes](03-backup.md#bootstrap-kubernetes). Cluster health verified 2026-12-11.
-- [x] [Commission Backup storage](03-backup.md#create-the-encrypted-backup-data-mirror) and [verify internal Garage S3 persistence](03-backup.md#garage-deployment-and-persistence-results) across pod replacement. Verified 2026-12-19.
+- [x] [Commission Backup storage](03-backup.md#create-the-encrypted-backup-data-mirror) and [verify automatic unlock](03-backup.md#verify-the-backup-data-mirror-after-reboot). Verified 2026-12-13.
+- [x] [Deploy Backup infrastructure](03-backup.md#deploy-backup-infrastructure). All 17 checks passed on 2026-12-20, including local Metrics Server certificate issuance and the absence of ACME issuers.
+- [x] [Verify internal Garage S3 persistence](03-backup.md#garage-deployment-and-persistence-results) across pod replacement. Verified 2026-12-19.
 - [x] [Expose Garage through Traefik](03-backup.md#garage-https-results). Verified the served certificate and signed single-part and multipart transfers from the operator workstation on 2026-12-19.
+- [x] [Prepare Backup Headlamp TLS and reader access](03-backup.md#prepare-backup-headlamp-tls). Verified DNS, TCP 443, publication and reader readiness on 2026-12-19.
+- [x] [Deploy Headlamp on Backup](03-backup.md#backup-headlamp-results). Verified HTTPS and viewer login on 2026-12-19 and [node metrics](03-backup.md#verify-and-publish-backup-infrastructure) on 2026-12-20.
 - [ ] [Verify backup clients and restores](../backup-and-restore.md#other-backup-coverage) with representative workload data as clients come online.
 - [ ] Install Pi, its coordinator, and home automation workloads.
 - [ ] Deploy [central monitoring on Pi](../clusters.md#central-monitoring), then install lightweight collectors on Trust and Backup and verify that Pi receives metrics from both.
 - [ ] Install Metal, its coordinator, and heavier workloads.
-- [x] [Prepare Backup Headlamp TLS and reader access](03-backup.md#prepare-backup-headlamp-tls). Verified DNS, TCP 443, publication and reader readiness on 2026-12-19.
-- [x] [Deploy Headlamp on Backup](03-backup.md#backup-headlamp-results). Verified HTTPS and viewer login on 2026-12-19.
-- [x] [Install Backup cert-manager](03-backup.md#install-and-verify-backup-cert-manager) for internal service certificates and verify the split from Trust's ACME issuers.
-- [x] [Deploy Metrics Server on Backup](03-backup.md#backup-metrics-server-results). Verified node CPU and memory usage in Headlamp on 2026-12-20.
 - [ ] Deploy Headlamp on Pi and Metal as each cluster comes online.
 
 ## Working method

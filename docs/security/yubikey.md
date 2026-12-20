@@ -145,7 +145,9 @@ is `secrets/wrapped/trust-opentofu-workload-state-r1.json`. See
 
 The Backup infrastructure root uses the separately wrapped 32-byte key
 `homelab/v1/backup/opentofu/state/infrastructure/r1` with `golden-1`. Its
-record is `secrets/wrapped/backup-opentofu-state-r1.json`. [Backup infrastructure key enrollment](../installation/03-backup.md#install-and-verify-backup-zfs-localpv)
+record is `secrets/wrapped/backup-opentofu-state-r1.json`.
+[Backup infrastructure key enrollment](../installation/03-backup.md#prepare-the-infrastructure-state)
+and independent YubiKey recovery passed.
 
 Backup's workload root uses a separate 32-byte key under
 `homelab/v1/backup/opentofu/state/workload/r1` with `golden-1`. Its record

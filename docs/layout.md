@@ -122,12 +122,12 @@ The [OpenBao workload](installation/trust-openbao.md) uses
 production ClusterIssuer and its Service requests the reserved MetalLB
 address. The wider workload deployment policy remains open.
 See [Trust OpenTofu bootstrap](../runbooks/trust-opentofu-bootstrap.md).
-Backup uses the same infrastructure workflow in `clusters/backup/tofu/`
-for LocalPV, its StorageClass, MetalLB, Traefik, ESO,
-[internal cert-manager](installation/03-backup.md#install-and-verify-backup-cert-manager)
-and [Metrics Server](installation/03-backup.md#install-and-verify-backup-metrics-server).
-It writes `backup-infrastructure.tfstate`
-in the same private checkout using a separate wrapped key. [Backup LocalPV installation](installation/03-backup.md#install-and-verify-backup-zfs-localpv)
+
+[Backup infrastructure](installation/03-backup.md#deploy-backup-infrastructure)
+uses one root in `clusters/backup/tofu/` for ZFS LocalPV, its StorageClass,
+MetalLB, Traefik, ESO, internal cert-manager and Metrics Server. It writes
+`backup-infrastructure.tfstate` in the same private checkout using a separate
+wrapped key.
 
 Backup's [workload root](../clusters/backup/tofu-workload/) uses
 `backup-workload.tfstate` in the same checkout with its own wrapped key.

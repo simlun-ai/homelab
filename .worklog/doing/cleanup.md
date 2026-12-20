@@ -10,14 +10,17 @@ keeping the running systems unchanged.
 - [x] Record a live baseline for the coordinator and both clusters.
 - [x] Archive the Trust experiments, update links and tests, and check
   that installation and recovery are independent of the archive.
-- [ ] Split Trust and Backup smoke checks by installation phase.
+- [x] Split Trust and Backup smoke checks by installation phase.
   - [x] Add `smoke-test-infrastructure` and `smoke-test-workload` to both
     clusters. Keep `smoke-test` running both in one session with one result.
   - [x] Verify offline that every existing check runs exactly once in the
     full suite, each phase runs independently and failures propagate.
   - [x] Update the runbooks, run CI and stage the change for review.
-  - [ ] Verify all three targets and both OpenTofu plans per cluster on
+  - [x] Verify all three targets and both OpenTofu plans per cluster on
     the operator workstation after the approved push.
+- [x] Consolidate the six Backup infrastructure installs into one procedure.
+  Keep key setup, plan review, verification, publication and failure recovery.
+  Archive rollout results and check links, Make targets and CI.
 - [ ] Trim the installation index and runbooks to the steps needed today.
   Correct stale status claims and keep prerequisites, verification,
   failure recovery and genuinely outstanding work easy to find.
@@ -86,8 +89,8 @@ root. Earlier Backup storage checks use `install-status` and `zfs-status`.
 
 | Cluster | Infrastructure | Workload | Combined |
 | --- | ---: | ---: | ---: |
-| [Trust](../../docs/installation/02-trust.md#smoke-test-the-running-installation) | 14 | 11 | 25 |
-| [Backup](../../docs/installation/03-backup.md#smoke-test-the-running-installation) | 17 | 17 | 34 |
+| [Trust](../../docs/installation/02-trust.md#smoke-test-the-running-installation) | 14/14 | 11/11 | 25/25 |
+| [Backup](../../docs/installation/03-backup.md#smoke-test-the-running-installation) | 17/17 | 17/17 | 34/34 |
 
 ESO follows its owning root. Backup's viewer metrics check needs Headlamp.
 Trust's workload suite requires recent scheduled backup and restore Jobs.
@@ -97,8 +100,33 @@ and output labels. With simulated clients, each combined run used one session,
 ran every check once and printed one summary. Regression tests cover failures
 in both suites. Local `CI_MOCK_SWAP=1 make ci` passed all 490 tests.
 
+Both GitHub Actions runs passed for `311a661` in draft PR #98. After the
+push the operator reported the live results above and zero changes in all
+four OpenTofu plans. The workstation revision was not printed.
+
+## Backup infrastructure on 2026-12-20
+
+The [Backup procedure](../../docs/installation/03-backup.md#deploy-backup-infrastructure)
+now covers all six components in one apply. It retains key enrollment,
+plan review, infrastructure checks, encrypted state publication and recovery,
+including the MetalLB webhook retry. The OpenBao reader grants must be
+ready before the workload apply. All nine paragraphs of [archived rollout
+results](../../.archive/2026-12-20/docs/installation/03-backup.md) match
+`311a661` verbatim.
+
+- Offline OpenTofu validation passed with the locked providers and backend
+  disabled. The root defines five namespaces, seven Helm releases and one
+  StorageClass. Checked the dependencies for MetalLB, Traefik, LocalPV and
+  Metrics Server and dry-ran all nine documented Make targets.
+- Local `CI_MOCK_SWAP=1 make ci` passed all 490 tests. Active and archived
+  Markdown links passed. The two existing stale links in completed
+  worklogs remain unchanged.
+- Only Markdown changed. No live operations were repeated. The original
+  installation was incremental. A combined fresh install, state recovery
+  and live PVC resize were not exercised in this step.
+
 ## Next step
 
-After review and an approved push, check hosted CI and verify all three
-targets and both plans on each live cluster. Then consolidate the Backup
-infrastructure runbook, preserving the MetalLB webhook retry procedure.
+After staged review and an approved push, check hosted CI. Next, trace
+the Backup workload root and propose one Garage and Headlamp procedure
+with Trust certificate publication, reader grants and secrets in order.
