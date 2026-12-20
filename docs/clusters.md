@@ -15,12 +15,12 @@ ACME issuers for [publicly trusted certificates](#certificate-factory).
 
 ## Trust
 
-Independent, single-node foundation. All other clusters depend on its services. The intended Talos node policy allows workloads on the control-plane node, `trust-cp1`. Bootstrap, disk unlock, and OpenBao recovery use independently available credentials. Workloads that start after OpenBao can use its [workload secret delivery](installation/trust-workload-secrets.md).
+Trust runs workloads on its single control-plane node, `trust-cp1`. All other clusters depend on its services. Bootstrap, disk unlock, and OpenBao recovery use independently available credentials. Workloads that start after OpenBao can use its [workload secret delivery](installation/trust-workload-secrets.md).
 
 | Function | Components |
 | --- | --- |
 | Ingress | Traefik. Trust's [MetalLB Layer 2 configuration](installation/trust-metallb.md) covers `10.10.0.200`–`10.10.0.209`. The [OpenBao workload](installation/trust-openbao.md) requests `10.10.0.200` for its HTTPS Service. The [HTTPS listener](installation/trust-openbao-network.md) passed the client test from the operator workstation. Pi and Metal client checks are deferred until their VLANs are set up. |
-| Storage | Local persistent volumes via ZFS LocalPV on the [Trust data mirror](inventory.md#trust), separate from the OS mirror. |
+| Storage | Talos boots from MD RAID1. ZFS LocalPV uses the separate encrypted [`trust-data` mirror](installation/02-trust.md#reuse-the-encrypted-trust-data-mirror). The [inventory](inventory.md#mirror-assignments) identifies all four SSDs. |
 | Observability | Metrics will go to [Pi's monitoring stack](#central-monitoring). |
 | Secrets | OpenBao for application/service secrets and Transit-backed disk-key wrapping through the deployed Backup Talos KMS adapter. |
 | Image registry | [Zot](installation/trust-zot.md) is deployed on Trust's encrypted ZFS data mirror and serves the ARM64 KMS adapter. |
@@ -31,9 +31,6 @@ Separate [adapters](security/security.md#talos-kms-adapter) for Pi and Metal
 will use the same OpenBao Transit backend for system-volume unlock. Trust
 uses its independent
 [YubiKey-backed KMS](security/security.md#trust-bootstrap-kms) on `ups-aux`.
-
-Trust's OS and data mirrors are planned. The [inventory](inventory.md#mirror-assignments)
-records the selected SSDs and their ATA device links.
 
 OpenBao storage, backups, and recovery are specified in [backup-and-restore.md](backup-and-restore.md#openbao-online-backups).
 

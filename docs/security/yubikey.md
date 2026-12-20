@@ -116,7 +116,7 @@ inherit encryption from `backup-data`. Boundaries for planned pools remain TBD.
 
 | Scope / node | Pool | Lookup suffix |
 | --- | --- | --- |
-| Trust / `trust-cp1` | Planned `trust-data` root dataset | `trust/zfs/trust-cp1/trust-data/root/r1` |
+| Trust / `trust-cp1` | [`trust-data` root dataset](../installation/02-trust.md#install-the-trust-zfs-key-on-the-pi) | `trust/zfs/trust-cp1/trust-data/root/r1` |
 | Backup / `backup-cp1` | [`backup-data` root dataset](../installation/03-backup.md#install-the-backup-zfs-key) | `backup/zfs/backup-cp1/backup-data/root/r1` |
 | Metal / worker1 | `immich` | `metal/zfs/worker1/immich/<root-id>/r1` |
 | Metal / worker1 | `photos` | `metal/zfs/worker1/photos/<root-id>/r1` |

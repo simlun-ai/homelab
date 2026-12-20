@@ -36,6 +36,10 @@ keeping the running systems unchanged.
   updates, first initialization and production recovery. Keep unseal, secret
   provisioning, image dependencies and backup checks explicit. Archive
   incremental rollout records and verify the root, commands, links and CI.
+- [x] Simplify Trust Talos and boot media instructions. Separate first
+  commissioning from reusing the encrypted ZFS mirror. Preserve KMS, RAID
+  repair and OpenBao restore ordering. Archive historical results and
+  verify the install configuration, commands, links and CI.
 - [ ] Trim the installation index and runbooks to the steps needed today.
   Correct stale status claims and keep prerequisites, verification,
   failure recovery and genuinely outstanding work easy to find.
@@ -243,8 +247,38 @@ verification and resumption are unchanged.
 - Local `CI_MOCK_SWAP=1 make ci` passed all 490 tests. Only Markdown changed.
   No live plans, smoke tests, first installation or restore were run.
 
+Both GitHub Actions runs passed for `61945dc` in draft PR #98.
+
+## Trust Talos and ZFS on 2026-12-20
+
+The [Pi checklist](../../docs/installation/02-trust.md#trust-pi-rebuild-checklist)
+separates normal boot, single-member repair and reinstall. The
+[OpenBao restore](../../runbooks/trust-openbao-restore.md) verifies the
+snapshot and retained claims before shutdown. Reinstall with the data
+SSDs disconnected, deliver the original key, then verify automatic import
+and unlock before registering Zot. Firmware replacement and first pool
+creation have separate procedures.
+
+Replaced two incompatible Talos helper calls with the ZFS report and
+authenticated `talosctl` commands for pool properties and the pinned
+Backup KMS image pull. Kept RAID repair, claim registration, workload
+deployment, schedule holds, import, unseal and resumption in order.
+
+- `make -C clusters/trust validate check-kubectl` passed. Checked both
+  image schematics, early networking, node UUID, disk assignments, KMS
+  volumes and the ZFS extension against the committed configuration.
+- Dry-ran 32 Make targets. All 47 shell blocks parsed in Zsh and Bash.
+  Each shell passed 23 simulated media cases and 16 workstation recovery
+  cases. Checked the debug and image pull arguments against the pins.
+- Nine [historical sections](../../.archive/2026-12-20/docs/installation/02-trust.md)
+  match `61945dc` apart from link destinations. Active and archived links
+  passed. The two stale links in completed worklogs remain unchanged.
+- Local `CI_MOCK_SWAP=1 make ci` passed all 490 tests. Only Markdown changed.
+  No live smoke tests, OpenTofu plans, media writes, boot or restore drills
+  were run for this edit.
+
 ## Next step
 
-After staged review and an approved push, check hosted CI. Next, trace
-Trust Talos installation and ZFS recovery. Separate current rebuild steps
-from first commissioning and historical firmware or storage migrations.
+After staged review and an approved push, check hosted CI. Next, simplify
+the main coordinator runbook. Separate restart and TLS authorization with
+existing records from initial staging, enrollment and recovery drills.

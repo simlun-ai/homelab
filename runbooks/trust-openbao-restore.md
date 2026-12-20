@@ -7,7 +7,9 @@ for the Talos install.
 
 ## Prepare independent recovery
 
-Initialize the pinned submodules and install tools while online.
+[Prepare the workstation](../docs/installation/02-trust.md#prepare-the-operator-workstation)
+while online. [Check the locked coordinator](../docs/installation/02-trust.md#prepare-the-coordinator)
+and [verify the original keys](../docs/installation/02-trust.md#verify-keys-before-a-rebuild).
 Use `make python-check` to verify an existing environment offline. The pinned `secrets/wrapped`
 revision supplies `trust-openbao-r2-repository-r1.json`. The recovery and
 job credential commands unwrap that record with the YubiKey. Use the
@@ -15,10 +17,7 @@ designated sibling `../homelab-opentofu-state` checkout with both encrypted
 Trust state files.
 
 ```sh
-git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
-  make python-tools &&
-  make -C clusters/trust tools tofu-tools &&
-  git rev-parse HEAD &&
+git rev-parse HEAD &&
   git -C ../homelab-opentofu-state status --short --branch &&
   docker pull "$(python3 -c 'import json; print(json.load(open("clusters/trust/tofu-workload/openbao-jobs-tools.json"))["restic"]["image"])')"
 ```
@@ -77,65 +76,16 @@ make -C clusters/trust shutdown
 
 ## Rebuild Trust and prepare storage
 
-Install Talos and bootstrap the replacement Kubernetes API using the
-[Trust Pi checklist](../docs/installation/02-trust.md#trust-pi-rebuild-checklist).
-With the new API ready, install the original pool key on encrypted
-`EPHEMERAL` and shut down:
+Keep the data pair disconnected. Follow the [Trust installer procedure](../docs/installation/02-trust.md#prepare-boot-media)
+through Kubernetes bootstrap, then [restore the original ZFS key and reconnect
+the mirror](../docs/installation/02-trust.md#reuse-the-encrypted-trust-data-mirror).
+Confirm automatic import, both members online without errors, and the
+[original key location and availability](../docs/installation/02-trust.md#inspect-trust-zfs-properties-with-talos-debug)
+before proceeding. Keep the coordinator window locked.
 
-```sh
-make -C clusters/trust zfs-key-install &&
-  make -C clusters/trust shutdown
-```
+### Restore infrastructure and register Zot
 
-Reconnect both retained data drives while the Pi is off. Open the window,
-power on the Pi, and wait for the Talos dashboard.
-
-```sh
-make -C clusters/trust kms-window-open
-```
-
-Wait for Kubernetes readiness, then close the coordinator KMS window.
-
-```sh
-make -C clusters/trust kubectl KUBECTL_ARGS='wait --for=condition=Ready node/trust-cp1 --timeout=5m' &&
-  make -C clusters/trust kms-window-lock &&
-  make -C clusters/trust kms-window-status
-```
-
-Check automatic pool import and key loading before any manual intervention.
-Expect `trust-data` and both mirror members `ONLINE` with zero errors, and
-`keystatus=available`.
-
-```sh
-"${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}/bin/python" -I -B -c '
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path("scripts").resolve()))
-import trust_talos_admin as admin
-from homelab.talos.maintenance import python_image
-
-scope = Path("clusters/trust").resolve()
-admin.secrets.harden()
-admin.run_on_node(
-    str(scope / "bin/talosctl"),
-    str(Path(sys.executable).with_name("homelab-unwrap")),
-    Path("/dev/shm"),
-    [
-        "debug", "--namespace", "cri",
-        "--args", "/bin/sh,-ec,"
-        "/usr/sbin/chroot /host /usr/local/sbin/zpool status -P trust-data && "
-        "/usr/sbin/chroot /host /usr/local/sbin/zfs get keystatus trust-data && "
-        "/usr/sbin/chroot /host /usr/local/sbin/zfs get keylocation trust-data",
-        python_image(scope),
-    ],
-)
-'
-```
-
-If the pool or key is unavailable, inspect the
-[existing pool and key](../docs/installation/02-trust.md#verify-trust-data-storage-after-a-reboot)
-before continuing. With the pool online, [plan, apply, verify and publish
+With the pool online, [plan, apply, verify and publish
 Trust infrastructure](trust-opentofu-bootstrap.md#3-validate-plan-and-install)
 using the existing encrypted state and wrapped records. Review the plan
 against the rebuilt API. Stop on any unexpected replacement or destroy.
@@ -243,28 +193,12 @@ make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n zot get events --field-selector involvedObject.kind=ExternalSecret,involvedObject.name=zot-publisher --sort-by=.lastTimestamp'
 ```
 
-Pull the pinned Backup KMS image into Talos on Trust.
+Once Zot is ready, use a [Trust admin shell](../docs/installation/02-trust.md#open-an-admin-shell)
+to pull the pinned Backup KMS image on `trust-cp1`. Stop if the pull fails.
 
-```sh
-make python <<'PY'
-import json
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path("scripts").resolve()))
-import trust_talos_admin as admin
-
-scope = Path("clusters/trust").resolve()
-image = json.loads((scope / "tofu-workload/talos-kms.json").read_text())["image"]
-admin.secrets.harden()
-admin.run_on_node(
-    str(scope / "bin/talosctl"),
-    str(Path(sys.executable).with_name("homelab-unwrap")),
-    Path("/dev/shm"),
-    ["image", "pull", "--namespace", "cri", image],
-)
-print(f"PASS: Trust pulled {image}")
-PY
+```zsh
+image=$(python3 -c 'import json; print(json.load(open("clusters/trust/tofu-workload/talos-kms.json"))["image"])') &&
+  talosctl image pull --namespace cri "$image"
 ```
 
 Verify the Backup KMS deployment, certificate and live TLS endpoint.
