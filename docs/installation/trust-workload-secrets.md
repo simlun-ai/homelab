@@ -78,7 +78,7 @@ Verify login and effective permissions separately when Backup ESO is deployed.
 On 2026-12-18 Trust applied just those two Backup reader changes.
 The issuer, roles and policies matched the inventory on readback.
 The next preview reported zero operations. Backup later verified
-[delivery through both readers](03-backup.md#configure-the-garage-reader-identity).
+[delivery through both readers](03-backup.md#publisher-and-reader-verification).
 
 On 2026-12-19, the [Backup Headlamp rollout](03-backup.md#publisher-and-reader-verification)
 added only the `backup-eso-headlamp-tls` policy and `headlamp-tls` JWT
@@ -217,8 +217,8 @@ Live rotation remains untested.
    it may have reactivated before restoring client access.
 
 Trust cert-manager handles renewal and ESO handles [publication](trust-cert-manager.md#publish-the-garage-certificate).
-If a Backup endpoint serves a stale certificate, check delivery to
-[Garage](03-backup.md#verify-garage-https) or [Headlamp](03-backup.md#troubleshoot-backup-headlamp-certificate-delivery).
+If a Backup endpoint serves a stale certificate, [check delivery to Garage
+and Headlamp](03-backup.md#troubleshoot-workload-delivery).
 
 For a planned Transit rotation, follow the [KMS recovery requirements](trust-talos-kms.md#preserve-transit-recovery-checks)
 for every version needed by surviving disks. Wrapped records follow the

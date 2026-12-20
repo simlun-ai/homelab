@@ -63,16 +63,16 @@ continues to use its independent [Certbot flow](installation/trust-kms-cloudflar
 The Garage publisher has its own role scoped to `workload-kv/backup/garage/tls`.
 Trust verified the [Backup reader role](installation/trust-workload-secrets.md#backup-eso-reader-access)
 and its read-only policy for this entry. [ESO is ready on Backup](installation/03-backup.md#plan-and-apply-backup-infrastructure).
-Backup's [reader and TLS sync](installation/03-backup.md#configure-the-garage-reader-identity)
+Backup's [reader and TLS sync](installation/03-backup.md#publisher-and-reader-verification)
 passed the initial smoke checks. The leaf certificate fingerprints matched
-on Trust, Backup and Traefik. See the [Garage HTTPS checks](installation/03-backup.md#verify-garage-https)
+on Trust, Backup and Traefik. See the [delivery checks](installation/03-backup.md#troubleshoot-workload-delivery)
 to troubleshoot certificate delivery.
 
 ## Backup
 
 Single-node cluster on the [Lenovo ThinkCentre M93p Tiny](inventory.md#backup). Its installed RAID1 OS mirror passed the [encrypted boot check after Trust recovery](installation/03-backup.md#verify-backup-kms-after-trust-recovery). [Kubernetes bootstrap and readiness](installation/03-backup.md#bootstrap-kubernetes) passed on 2026-12-11. The [encrypted `backup-data` ZFS mirror](installation/03-backup.md#verify-the-backup-data-mirror-after-reboot) imported and unlocked automatically after reboot on 2026-12-13. [ZFS LocalPV](installation/03-backup.md#plan-and-apply-backup-infrastructure) is ready on `backup-data`. Smoke checks confirmed the `Retain` policy and volume expansion setting on `backup-zfs-retain`.
 
-[Garage v2.4.1](installation/03-backup.md#deploy-the-garage-server) runs
+[Garage v2.4.1](installation/03-backup.md#deploy-backup-workloads) runs
 as one replica. Its [retained volumes](installation/03-backup.md#garage-storage-design)
 hold metadata (`64Gi`) and object data (`5Ti`) on the encrypted mirror.
 [Internal S3 verification](installation/03-backup.md#garage-deployment-and-persistence-results)

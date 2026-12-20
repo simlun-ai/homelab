@@ -29,7 +29,7 @@ See the [hardware inventory](../inventory.md#trust) and the
   successfully used Trust's KMS adapter. The
   [post-recovery KMS check](03-backup.md#verify-backup-kms-after-trust-recovery)
   verified unlock of both Backup system volumes on 2026-12-11.
-  Backup verified delivery of the [Garage certificate](03-backup.md#prepare-garage-https)
+  Backup verified delivery of the [Garage certificate](03-backup.md#verify-both-https-certificates)
   and [both server secrets](03-backup.md#provision-garage-server-secrets).
   [Internal S3 persistence](03-backup.md#garage-deployment-and-persistence-results)
   and [signed transfers over HTTPS](03-backup.md#garage-https-results) passed.

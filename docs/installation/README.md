@@ -22,10 +22,8 @@ Later milestones; split and number their runbooks when the next step is concrete
 - [x] [Bootstrap Backup Kubernetes](03-backup.md#bootstrap-kubernetes). Cluster health verified 2026-12-11.
 - [x] [Commission Backup storage](03-backup.md#create-the-encrypted-backup-data-mirror) and [verify automatic unlock](03-backup.md#verify-the-backup-data-mirror-after-reboot). Verified 2026-12-13.
 - [x] [Deploy Backup infrastructure](03-backup.md#deploy-backup-infrastructure). All 17 checks passed on 2026-12-20, including local Metrics Server certificate issuance and the absence of ACME issuers.
-- [x] [Verify internal Garage S3 persistence](03-backup.md#garage-deployment-and-persistence-results) across pod replacement. Verified 2026-12-19.
-- [x] [Expose Garage through Traefik](03-backup.md#garage-https-results). Verified the served certificate and signed single-part and multipart transfers from the operator workstation on 2026-12-19.
-- [x] [Prepare Backup Headlamp TLS and reader access](03-backup.md#prepare-backup-headlamp-tls). Verified DNS, TCP 443, publication and reader readiness on 2026-12-19.
-- [x] [Deploy Headlamp on Backup](03-backup.md#backup-headlamp-results). Verified HTTPS and viewer login on 2026-12-19 and [node metrics](03-backup.md#verify-and-publish-backup-infrastructure) on 2026-12-20.
+- [x] [Prepare Backup workloads](03-backup.md#prepare-the-backup-workload-root). Verified DNS, both Trust certificate publishers, reader grants and Garage secrets.
+- [x] [Deploy Garage and Headlamp](03-backup.md#deploy-backup-workloads). [Verified persistence, signed S3 transfers, HTTPS and viewer login](03-backup.md#backup-workload-results) on 2026-12-19. Node metrics and all 17 workload checks passed on 2026-12-20.
 - [ ] [Verify backup clients and restores](../backup-and-restore.md#other-backup-coverage) with representative workload data as clients come online.
 - [ ] Install Pi, its coordinator, and home automation workloads.
 - [ ] Deploy [central monitoring on Pi](../clusters.md#central-monitoring), then install lightweight collectors on Trust and Backup and verify that Pi receives metrics from both.

@@ -21,6 +21,10 @@ keeping the running systems unchanged.
 - [x] Consolidate the six Backup infrastructure installs into one procedure.
   Keep key setup, plan review, verification, publication and failure recovery.
   Archive rollout results and check links, Make targets and CI.
+- [x] Consolidate Garage and Headlamp deployment in the Backup workload root.
+  Order Trust publication, reader grants and Garage secrets before the apply.
+  Keep storage recovery and functional checks. Archive rollout history and
+  verify the procedure, links and CI.
 - [ ] Trim the installation index and runbooks to the steps needed today.
   Correct stale status claims and keep prerequisites, verification,
   failure recovery and genuinely outstanding work easy to find.
@@ -125,8 +129,32 @@ results](../../.archive/2026-12-20/docs/installation/03-backup.md) match
   installation was incremental. A combined fresh install, state recovery
   and live PVC resize were not exercised in this step.
 
+Both GitHub Actions runs passed for `b1bda35` in draft PR #98.
+
+## Backup workloads on 2026-12-20
+
+The [workload procedure](../../docs/installation/03-backup.md#prepare-the-backup-workload-root)
+puts DNS, the Backup issuer, Trust reader grants, both certificate publishers
+and Garage secrets before one Backup apply. Publish Backup state once after
+checking both applications. Trust keeps its own state. The live Garage node
+ID and volume bindings remain in the runbook. The [workload rollout excerpts](../../.archive/2026-12-20/docs/installation/03-backup-workloads.md)
+use a separate filename to preserve the same-day infrastructure archive.
+All 21 excerpts match `b1bda35` apart from link destinations.
+
+- Both workload roots validated offline with locked providers and the
+  backend disabled. Checked both generated publishers, all three readers
+  and Backup's eight resources, including the two protected claims.
+- All 16 shell blocks passed Zsh and Bash syntax checks. Make dry runs
+  covered 24 scoped targets. In both shells the certificate comparison
+  accepted matching public certificates and failed for missing, mismatched
+  or untrusted certificates with simulated endpoints.
+- Local `CI_MOCK_SWAP=1 make ci` passed all 490 tests. Active and archived
+  links passed. The two existing stale links in completed worklogs remain.
+- Only Markdown changed. No live plans, smoke tests, fresh installation
+  or recovery drills were run for this edit.
+
 ## Next step
 
-After staged review and an approved push, check hosted CI. Next, trace
-the Backup workload root and propose one Garage and Headlamp procedure
-with Trust certificate publication, reader grants and secrets in order.
+After staged review and an approved push, check hosted CI. Next, review
+the Backup Talos and storage instructions. Separate first commissioning
+from rebuilding with the existing encrypted mirror.

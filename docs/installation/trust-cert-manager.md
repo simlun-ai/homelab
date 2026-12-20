@@ -172,10 +172,10 @@ to KV version 2. The temporary namespace, KV entry, publisher role, and
 policy were removed after verification. Namespaced PushSecret processing
 is enabled in the Trust workload release.
 
-Backup's [Garage ExternalSecret](03-backup.md#configure-the-garage-reader-identity)
+Backup's [Garage ExternalSecret](03-backup.md#publisher-and-reader-verification)
 reported a successful initial sync. On 2026-12-19 the operator
 [verified the same leaf certificate at Traefik](03-backup.md#garage-https-results).
-If the served certificate is stale, repeat the [endpoint check](03-backup.md#verify-garage-https).
+If the served certificate is stale, repeat the [endpoint check](03-backup.md#verify-both-https-certificates).
 
 ## Publish the Garage certificate
 
@@ -213,28 +213,24 @@ uses a separate namespace and release named `cert-backup-headlamp`.
 On 2026-12-19, [Trust verified both publishers](03-backup.md#publisher-and-reader-verification)
 and the Headlamp certificate was present in OpenBao.
 
-For a new publisher, follow the original Garage rollout procedure.
+For Backup, [review both publishers and reader grants](03-backup.md#review-backup-reader-access)
+before deploying Garage and Headlamp. Each new publisher adds a namespace
+and Helm release to the Trust workload plan. With OpenBao unsealed,
+`openbao-secrets-bootstrap` binds each role to the namespace's `publisher`
+account and a dedicated audience. ESO can request tokens for that account.
+The role allows token self-lookup and read, create and update on only its
+own TLS data and metadata.
 
-1. With the single-writer state checkout current, run
-   `make -C clusters/trust tofu-workload-plan`. For the first Garage rollout,
-   expect just the namespace and Helm release to be added.
-2. With OpenBao unsealed, run `make -C clusters/trust openbao-secrets-bootstrap`.
-   This reconciles the existing workload policies and binds the new role
-   to the namespace's `publisher` account and a dedicated audience. ESO can
-   request tokens for that account. The role allows token self-lookup and
-   read, create and update on only the Garage TLS data and metadata.
-3. Run `make -C clusters/trust tofu-workload-apply`, review the fresh plan,
-   then verify and publish encrypted `trust-workload.tfstate` following the
-   [Trust workload procedure](trust-openbao.md).
-4. Allow time for DNS-01 issuance and ESO reconciliation, then run
-   `make -C clusters/trust smoke-test-workload`. The Garage check requires a ready
-   production Certificate, SecretStore and PushSecret, with ESO reporting
-   `backup/garage/tls` synced to the OpenBao store. It reads no Secret values.
+After the reviewed Trust apply, wait for DNS-01 issuance. The
+[Trust workload checks](03-backup.md#publish-both-certificates-from-trust)
+require a ready production Certificate, SecretStore and PushSecret for each
+publisher and a successful sync to its OpenBao path. They read no Secret values.
+Require a clean repeat plan before [publishing Trust state](trust-openbao.md#publish-encrypted-workload-state).
 
 ESO checks every five minutes and writes both TLS fields together under
 `workload-kv/backup/garage/tls`. Removing the publisher leaves the KV entry
 in place. Retire the entry and access explicitly when decommissioning.
-Verify the [served chain](03-backup.md#verify-garage-https) through Backup's Ingress.
+Verify the [served chain](03-backup.md#verify-both-https-certificates) through Backup's Ingress.
 
 ### First production publication
 
