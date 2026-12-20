@@ -175,7 +175,7 @@ is enabled in the Trust workload release.
 Backup's [Garage ExternalSecret](03-backup.md#configure-the-garage-reader-identity)
 reported a successful initial sync. On 2026-12-19 the operator
 [verified the same leaf certificate at Traefik](03-backup.md#garage-https-results).
-Repeat the [endpoint check](03-backup.md#verify-garage-https) at the first renewal.
+If the served certificate is stale, repeat the [endpoint check](03-backup.md#verify-garage-https).
 
 ## Publish the Garage certificate
 
@@ -234,7 +234,7 @@ For a new publisher, follow the original Garage rollout procedure.
 ESO checks every five minutes and writes both TLS fields together under
 `workload-kv/backup/garage/tls`. Removing the publisher leaves the KV entry
 in place. Retire the entry and access explicitly when decommissioning.
-Verify the served chain and renewal separately through Backup's Ingress.
+Verify the [served chain](03-backup.md#verify-garage-https) through Backup's Ingress.
 
 ### First production publication
 

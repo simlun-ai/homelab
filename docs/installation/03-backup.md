@@ -1194,8 +1194,11 @@ After verification, review and publish the encrypted workload state.
 make -C clusters/backup tofu-workload-state-publish MESSAGE='Route Garage S3 over HTTPS on Backup'
 ```
 
-At the first renewal, confirm Trust published the new leaf, ESO synced it
-to Backup and Traefik serves it. Repeat the fingerprint comparison above.
+If Garage serves an expired or unexpected certificate, check the
+[Trust publisher](trust-cert-manager.md#publish-the-garage-certificate)
+and the Garage ExternalSecret refresh status. Confirm Trust published the
+replacement to OpenBao and ESO synchronized it to Backup. Repeat the
+fingerprint comparison above to verify the certificate served by Traefik.
 
 ### Garage HTTPS results
 
@@ -1218,8 +1221,8 @@ objects, the scoped key and the bucket, then published encrypted
 `backup-workload.tfstate` serial 5 to `homelab-opentofu-state` on
 `main` at `e079ea2`.
 
-The first certificate renewal and restores with actual backup clients
-remain unverified.
+[Client verification and restores](../backup-and-restore.md#other-backup-coverage)
+remain untested with real workloads.
 
 ### Garage reader rollout history
 
@@ -1429,9 +1432,9 @@ The operator signed in with a one-hour viewer token and confirmed that the
 `backup` context showed `backup-cp1` and the Garage and Headlamp workloads.
 The repeat workload plan showed no changes. The operator published encrypted
 `backup-workload.tfstate` [serial 7 at `25f06c4`](https://github.com/simlun-ai/homelab-opentofu-state/commit/25f06c42a4c4d40b147ffd78b3b0d44e6c112533)
-on `main`. The first certificate renewal remains unverified.
+on `main`.
 
-### Recover and verify renewal
+### Troubleshoot Backup Headlamp certificate delivery
 
 If the page fails, check rollout, the reader, synchronization and routing
 from the Backup shell without printing Secret contents.
@@ -1442,9 +1445,10 @@ kubectl -n headlamp get deployment,service,ingress,secretstore,externalsecret
 
 For a missing source, [check Trust publication](#publish-the-certificate-from-trust).
 For a failed reader, review [Backup ESO access](trust-workload-secrets.md#backup-eso-reader-access).
-At the first renewal, verify the publisher and ExternalSecret refreshed
-and repeat the fingerprint check against the renewed certificate. Traefik
-uses the Secret directly. Headlamp has no TLS files to reload.
+If Headlamp serves an expired or unexpected certificate, verify that the
+publisher and ExternalSecret refreshed. Repeat the [fingerprint comparison](#verify-the-backup-headlamp-certificate-and-login)
+against the replacement certificate. Traefik uses the Secret directly.
+Headlamp has no TLS files to reload.
 
 ## Reconcile the running Talos configuration
 

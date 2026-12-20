@@ -35,7 +35,7 @@ See the [hardware inventory](../inventory.md#trust) and the
   and [signed transfers over HTTPS](03-backup.md#garage-https-results) passed.
   Trust also [published the Backup Headlamp certificate](03-backup.md#publisher-and-reader-verification)
   on 2026-12-19.
-  The first Garage certificate renewal and the Pi and Metal adapter rollouts remain pending.
+  The Pi and Metal adapter rollouts remain pending.
 
 ## Open an admin shell
 

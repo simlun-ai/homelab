@@ -3,16 +3,21 @@
 Bring Backup online with encrypted storage and verify Garage as an S3
 backup target before relying on it for persistent Pi workloads.
 
-## Next step
+## Outcome and handoff
 
-Verify the first Garage and Headlamp certificate renewals as they occur.
-As each backup client comes online, check DNS and TCP connectivity to
-`s3.k8s-aux.simlun.se:443` and coordinate restore tests with the
-[backup coverage worklog](../todo/plan-other-backup-coverage.md).
+Completed on 2026-12-20 in [PR #95](https://github.com/simlun-ai/homelab/pull/95).
+Backup passed all 34 smoke checks. A test object survived Garage pod
+replacement on the encrypted mirror. Signed single-part and multipart
+transfers passed over HTTPS with disposable data. The operator verified
+Headlamp access and node metrics. Both OpenTofu roots have published
+encrypted state.
 
-## Plan
+The [backup coverage worklog](../todo/plan-other-backup-coverage.md) owns
+client connectivity, configuration, retention and restore tests with real
+workload data. The operator chose to investigate Garage and Backup Headlamp
+certificate renewal failures if they occur. Neither first renewal was tested.
 
-Update this checklist as results and operator decisions change the work.
+## Completed work
 
 ### Backup foundation
 
@@ -115,7 +120,6 @@ Update this checklist as results and operator decisions change the work.
 - [x] Review and apply the Ingress upgrade and run all 23 Backup smoke checks.
 - [x] Verify the hostname, chain and served certificate at `s3.k8s-aux.simlun.se` from the operator workstation.
 - [x] Verify signed single-part and multipart transfers over HTTPS with a disposable bucket and scoped key. Check SHA-256, clean up and publish the encrypted workload state.
-- [ ] At the first renewal, verify the replacement reaches OpenBao, Backup's TLS Secret and the live Traefik endpoint.
 
 ### Deploy Headlamp on Backup
 
@@ -126,10 +130,9 @@ Update this checklist as results and operator decisions change the work.
 - [x] Review the Trust workload plan and reader preview. Reconcile OpenBao access, deploy the publisher, check certificate publication and publish encrypted Trust workload state.
 - [x] Review and apply the Backup namespace and reader plan, verify the token grant and SecretStore, then publish encrypted Backup workload state.
 - [x] Configure the pinned upstream Headlamp release, ESO certificate sync and Traefik HTTPS route to the internal HTTP Service.
-- [x] Test the rendered resources and extend smoke coverage for TLS delivery, routing, readiness, viewer permissions and HTTPS. Document deployment, recovery and renewal checks.
+- [x] Test the rendered resources and extend smoke coverage for TLS delivery, routing, readiness, viewer permissions and HTTPS. Document deployment, recovery and renewal troubleshooting.
 - [x] Review and apply the Backup application plan. Verify all 29 Backup smoke checks including Garage.
 - [x] Compare the served certificate with the synchronized Secret and sign in with a one-hour viewer token. Confirm node and workload visibility, a clean workload plan and encrypted state publication.
-- [ ] Verify the [first Headlamp certificate renewal](../../docs/installation/03-backup.md#recover-and-verify-renewal).
 
 On 2026-12-19, the shared v0.45.0 image index included both linux/arm64
 and linux/amd64. Compared with `5367a02`, the Trust chart pin and staged
@@ -217,7 +220,7 @@ The repeat plan was empty. The operator published encrypted
 ### Operations and handoff
 
 - [x] Extend Backup smoke tests for the services deployed during this task. Record the deployment, verification, and recovery steps in the runbook.
-- [ ] Verify DNS and TCP connectivity from each actual backup client as it comes online. Hand off client configuration, retention and restores with real workload data to the [backup coverage worklog](../todo/plan-other-backup-coverage.md).
+- [x] Hand off client network checks and workload backup and restore testing to the existing backup coverage task.
 
 ## Backup secret delivery with External Secrets Operator
 
@@ -341,11 +344,9 @@ at `d9b1a0a`.
   to `homelab-opentofu-state` on `main` at
   `23746ba66462b2b4e1371d0b7a4897cf0a8b721f`.
 
-Check each future client's own network path before relying on it for backups.
+## Installation history
 
-## Status
-
-In progress. The [post-recovery KMS check](../../docs/installation/03-backup.md#verify-backup-kms-after-trust-recovery)
+The [post-recovery KMS check](../../docs/installation/03-backup.md#verify-backup-kms-after-trust-recovery)
 passed on 2026-12-11. After the cold boot of `backup-cp1`,
 `install-status` reported `STATE` and `EPHEMERAL` ready with LUKS2.
 All six Backup smoke checks passed on the same boot.
@@ -383,8 +384,8 @@ encrypted system volumes were ready, and `backup-data` was online with its
 key available automatically.
 
 Trust and Backup now share a read-only [ZFS status report](../../docs/installation/03-backup.md#inspect-zfs-storage)
-for pool health, capacity, datasets, and snapshots. Live report output is
-pending operator verification.
+for pool health, capacity, datasets, and snapshots. The operator used it
+to [size Garage storage](#backup-volume-expansion-and-garage-capacity).
 
 Backup's OpenTofu configuration validated with the locked providers and
 the pinned LocalPV chart. The operator wrapped the infrastructure state key
@@ -441,7 +442,7 @@ in commit `5aa443d91ee18b5b76cb542d2e820354490d2a09`.
 
 The gateway resolver and workstation both returned `10.10.0.210` for
 `s3.k8s-aux.simlun.se`. The workstation reached TCP 443 by hostname.
-TLS and S3 requests remain unverified.
+The [signed HTTPS tests](#live-garage-https-verification) followed deployment of the Garage Ingress.
 
 ### Trust certificate publication
 

@@ -65,8 +65,8 @@ Trust verified the [Backup reader role](installation/trust-workload-secrets.md#b
 and its read-only policy for this entry. [ESO is ready on Backup](installation/03-backup.md#install-and-verify-backup-eso).
 Backup's [reader and TLS sync](installation/03-backup.md#configure-the-garage-reader-identity)
 passed the initial smoke checks. The leaf certificate fingerprints matched
-on Trust, Backup and Traefik. [First renewal verification](installation/03-backup.md#verify-garage-https)
-is pending.
+on Trust, Backup and Traefik. See the [Garage HTTPS checks](installation/03-backup.md#verify-garage-https)
+to troubleshoot certificate delivery.
 
 ## Backup
 

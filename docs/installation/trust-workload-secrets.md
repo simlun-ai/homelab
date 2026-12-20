@@ -217,8 +217,10 @@ Live rotation remains untested.
    it may have reactivated before restoring client access.
 
 Trust cert-manager handles renewal and ESO handles [publication](trust-cert-manager.md#publish-the-garage-certificate).
-Verify the renewed certificate at the consuming endpoint. For a planned
-Transit rotation, follow the [KMS recovery requirements](trust-talos-kms.md#preserve-transit-recovery-checks)
+If a Backup endpoint serves a stale certificate, check delivery to
+[Garage](03-backup.md#verify-garage-https) or [Headlamp](03-backup.md#troubleshoot-backup-headlamp-certificate-delivery).
+
+For a planned Transit rotation, follow the [KMS recovery requirements](trust-talos-kms.md#preserve-transit-recovery-checks)
 for every version needed by surviving disks. Wrapped records follow the
 separate [rotation and rollback policy](../security/rotation-and-rollback.md).
 
