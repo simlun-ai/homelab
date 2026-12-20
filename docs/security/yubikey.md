@@ -111,12 +111,13 @@ Use one record per ZFS encryption root:
 homelab/v1/<scope>/zfs/<node-id>/<pool>/<root-id>/r1
 ```
 
-`<root-id>` identifies the actual encryption root. The inventory establishes pool names, but dataset/zvol encryption boundaries remain TBD.
+`<root-id>` identifies the actual encryption root. Backup's Garage datasets
+inherit encryption from `backup-data`. Boundaries for planned pools remain TBD.
 
 | Scope / node | Pool | Lookup suffix |
 | --- | --- | --- |
 | Trust / `trust-cp1` | Planned `trust-data` root dataset | `trust/zfs/trust-cp1/trust-data/root/r1` |
-| Backup / `backup-cp1` | Planned `backup-data` root dataset | `backup/zfs/backup-cp1/backup-data/root/r1` |
+| Backup / `backup-cp1` | [`backup-data` root dataset](../installation/03-backup.md#install-the-backup-zfs-key) | `backup/zfs/backup-cp1/backup-data/root/r1` |
 | Metal / worker1 | `immich` | `metal/zfs/worker1/immich/<root-id>/r1` |
 | Metal / worker1 | `photos` | `metal/zfs/worker1/photos/<root-id>/r1` |
 | Metal / worker1 | `media` | `metal/zfs/worker1/media/<root-id>/r1` |

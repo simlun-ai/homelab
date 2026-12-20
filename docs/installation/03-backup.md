@@ -1,189 +1,46 @@
 # 03 - Backup
 
-The first milestone was a cold boot of `backup-cp1` with encrypted `STATE` and
-`EPHEMERAL` unlocked through [Trust's KMS adapter](trust-talos-kms.md).
-The [post-recovery KMS check](#verify-backup-kms-after-trust-recovery) passed.
-Kubernetes is bootstrapped and healthy. The [encrypted data mirror](#create-the-encrypted-backup-data-mirror)
-is online and unlocked. A [controlled reboot](#verify-the-backup-data-mirror-after-reboot)
-verified automatic pool import and key availability.
-[Backup infrastructure](#deploy-backup-infrastructure) provides storage,
-ingress, secret delivery and metrics. [Garage and Headlamp](#prepare-the-backup-workload-root)
-share one workload root. The operator [verified](#backup-workload-results)
-persistence, signed S3 transfers, HTTPS, viewer login and node metrics.
+`backup-cp1` runs Talos and Kubernetes on an encrypted OS mirror.
+[Trust's KMS adapter](trust-talos-kms.md) unlocks `STATE` and `EPHEMERAL`.
+A separate [ZFS key](#install-the-backup-zfs-key) unlocks `backup-data`
+for Garage. [Garage and Headlamp](#backup-workload-results) are deployed.
+
+| Starting point | Procedure |
+| --- | --- |
+| Running cluster | [Open an admin shell](#open-an-admin-shell) and [run the smoke suite](#smoke-test-the-running-installation). |
+| OS mirror intact after Trust recovery | [Check KMS unlock](#verify-backup-kms-after-trust-recovery) with the existing Kubernetes state. |
+| Reinstalling the OS with an existing data mirror | [Prepare Talos](#review-and-validate-the-config), verify the original keys, then [reuse the mirror](#reuse-the-existing-backup-data-mirror). |
+| First installation with blank data disks | [Install Talos](#review-and-validate-the-config), bootstrap Kubernetes and [commission new storage](#commission-new-backup-storage). |
+| Unknown data disks | Keep them disconnected from Backup and [identify the pool](#identify-the-existing-zfs-pool) before booting with them. |
+
+Run commands from the repository root on the Linux operator workstation
+on the Backup LAN. Use the initialized private `secrets/wrapped` checkout
+and touch the YubiKey when prompted.
 
 ## Open an admin shell
 
-For repeated commands on a running Backup cluster, use the Linux
-operator workstation with the wrapped identity checked out. Run these
-commands directly in a terminal from the repository root.
+With the [workstation tools](#review-and-validate-the-config) installed,
+open a terminal for Backup.
 
 ```zsh
-make python-tools
-make -C clusters/backup tools
 make -C clusters/backup admin-session
 ```
 
-Touch the YubiKey once. When the prompt shows `[backup,7h59m]` or a
-similar countdown, check the selected node.
+Touch the YubiKey once. At the `[backup,7h59m]` prompt, verify the node.
 
-```sh
+```zsh
 kubectl get nodes
 talosctl version
 ```
 
-Expect `backup-cp1` and no further touches for these commands. Choose the
-[smoke suite](#smoke-test-the-running-installation) for the installed roots. Use a
-separate terminal for another cluster. Type `exit` to remove this session's
-credentials. Your shell's normal history settings apply.
+Expect `backup-cp1`. Use a separate terminal for Trust. Type `exit` to remove
+the temporary credentials. Normal shell history settings apply.
 See [interactive admin sessions](../security/security.md#interactive-admin-sessions)
-for Bash and Zsh selection, expiry and separate authorization.
-
-**Verified 2026-12-16.** Both native commands reached `backup-cp1` in
-Bash and 16/16 smoke checks passed. The shared `kubectl` Make target
-also reached `backup-cp1`. After exit, the temporary directory was gone
-and standalone access required a new YubiKey touch.
-
-## Review and validate the config
-
-The [rendered bundle](../../clusters/backup/talos/rendered/backup-cp1.yaml) uses the two
-exact OS disk links in the [Backup inventory](../inventory.md#backup) as RAID1
-members and targets the named array for installation. Review the live Talos
-disk identities against the bundle before installing. The two Seagate drives
-are reserved for the manually managed data mirror.
-
-Edit the native [patch sources](../../clusters/backup/talos/patches/), run
-`make -C clusters/backup render`, and commit the regenerated bundle with
-the sources. `make -C clusters/backup check-rendered` verifies that the
-bundle matches the patches.
-
-From the operator workstation, install Backup's checksum-verified
-`talosctl` and `kubectl`, then validate the configuration offline:
-
-```sh
-make -C clusters/backup tools
-make -C clusters/backup validate
-```
-
-Validation uses disposable credentials in a pipe and checks the rendered bundle
-with its pinned installer reference. The planned single-node Kubernetes API
-endpoint is `https://10.10.0.15:6443`.
-
-## Prepare the boot assets
-
-Use the public [maintenance schematic](../../clusters/backup/talos/backup-cp1.schematic.yaml)
-for the amd64 ISO and its matching installer artifact. It configures static networking
-before Talos opens `STATE`. Early DNS uses the gateway, and Talos defaults to
-`time.cloudflare.com` for time synchronization.
-
-When updating Backup's maintenance boot assets, use Make to register the
-public YAML and verify the amd64 installer manifest at the `versions.yaml`
-pin. Commit the regenerated `.id` and `.amd64.image` files and refresh the
-[ISO checksum](../../clusters/backup/talos/backup-cp1.schematic.amd64.iso.sha256).
-Backup pins v1.14.8 for the maintenance ISO and workstation client. The
-full install config reads its installer version and digest from the last
-verified boot in [`talos/release.json`](../../clusters/backup/talos/release.json).
-The upgrade target refreshes that record after verification.
-
-```sh
-make -C clusters/backup installer-image SCHEMATIC=talos/backup-cp1.schematic.yaml
-```
-
-From the repository root, write the pinned ISO to an unmounted installer USB
-disk. Replace `/dev/sda` with the selected whole USB disk.
-
-```sh
-make -C clusters/backup iso-write DEVICE=/dev/sda
-```
-
-The target uses Backup's schematic ID and Talos version pin. It writes
-`clusters/backup/boot/metal-amd64.iso` after verifying its SHA-256, or
-reuses the local ISO if it already matches. It then uses `sudo` to clear
-existing disk signatures, overwrite the USB and verify the bytes read back.
-Use `make -C clusters/backup iso` for download and checksum verification alone.
-
-The checksum was computed from the downloaded Factory ISO. Both the ISO and
-the pinned amd64 installer contain the early `ip=` argument and the
-[USB storage quirk for the Intenso SSD](../inventory.md#backup). Talos pulls
-that installer during installation.
-On subsequent boots, Talos loads the installed boot image from disk.
-
-## Enroll and validate the Backup identity
-
-On the workstation, initialize and update the private `secrets/wrapped`
-submodule, then prepare the pinned workstation Python environment:
-
-```sh
-make python-tools
-make -C clusters/backup secrets-init
-```
-
-Touch the YubiKey when prompted. The target generates the Backup Talos
-authority once and wraps it as `secrets/wrapped/backup-talos-bootstrap.json`
-under `homelab/v1/backup/talos/bootstrap/r1`. If the record already exists,
-continue with validation using that record. Publish the ciphertext in the
-private submodule and commit its updated pointer before installing.
-
-```sh
-make -C clusters/backup install-config-validate
-```
-
-This recovers the same identity with the YubiKey and validates the complete
-machine config offline. It keeps the recovered identity and the assembled
-config in memory. Expect native strict metal validation to pass.
-
-## First encrypted boot
-
-1. Boot the verified Factory ISO from USB in UEFI mode. Wait for maintenance mode at
-   `10.10.0.15` and keep the console visible.
-2. From the workstation, run `make -C clusters/backup install-config-apply`
-   only when ready to write the two assigned OS disks. The helper recovers
-   and validates the same in-memory config, checks the maintenance UUID
-   against the verified value from hardware discovery, and verifies both RAID members by their
-   exact disk links before sending the config.
-3. Watch the console for installation completion. If the apply is interrupted,
-   check the console before retrying. Remove the USB stick and cold-boot from
-   the installed mirror once installation completes.
-4. Check the console for static addressing, DNS, time sync, and KMS unlock.
-   From the workstation, run `make -C clusters/backup install-status` with the
-   YubiKey. It issues a fresh in-memory Talos client and verifies that
-   `STATE` and `EPHEMERAL` are both `ready` with LUKS2 reported.
-   Record the outcome here.
-
-| Check | Status |
-| --- | --- |
-| Hardware discovery | [Verified in maintenance mode](../inventory.md#backup). |
-| Trust KMS deployment | [Adapter](trust-talos-kms.md#deploy-the-adapter) deployed and encrypted workload state published. |
-| Public Talos config | Strict metal-mode validation passed and Talos accepted the configuration. |
-| Factory ISO and installer | ISO downloaded and checksum recorded. Installer pinned by amd64 manifest digest. |
-| Wrapped Talos identity and production config | Identity wrapped and recovered with the YubiKey. Strict validation passed. Ciphertext published at private commit `ccaa18e` and [pinned in homelab](https://github.com/simlun-ai/homelab/commit/4a52fe8). |
-| Installation and first encrypted cold boot | Verified 2026-11-28 using boot assets from [`4d4754f`](https://github.com/simlun-ai/homelab/commit/4d4754f5a5028fb65c1b1c20892b0be3166b30c4). After a clean ACPI shutdown, `backup-cp1` booted in UEFI mode with the installer USB removed. `make -C clusters/backup install-status` reached `10.10.0.15` and reported `STATE: ready (LUKS2)` and `EPHEMERAL: ready (LUKS2)` with Trust KMS configured for both. |
-
-## Verify Backup KMS after Trust recovery
-
-The [Trust recovery exercise](02-trust.md#clean-reinstall-and-openbao-recovery)
-verified Transit v1 and the live adapter endpoint. At the next controlled
-cold boot of `backup-cp1`, boot from the installed mirror with the installer
-USB removed. Check the console for KMS unlock, then run:
-
-```sh
-make -C clusters/backup install-status
-```
-
-Expect `STATE: ready (LUKS2)` and `EPHEMERAL: ready (LUKS2)`. Record the
-result before proceeding to Kubernetes bootstrap.
-
-**Result (2026-12-11):** After the operator cold-booted `backup-cp1`,
-`make -C clusters/backup install-status` completed using the pinned
-`talosctl` v1.14.5 and reported `STATE: ready (LUKS2)` and
-`EPHEMERAL: ready (LUKS2)`. Both system volumes unlocked through the
-recovered Trust KMS adapter.
+for expiry and operations requiring a separate touch.
 
 ## Smoke test the running installation
 
-From the operator workstation on the Backup LAN, use the [scoped Talos
-client](#review-and-validate-the-config) and the [workstation Python environment and wrapped
-Backup identity](#enroll-and-validate-the-backup-identity). The suite reuses
-an active Backup session. Otherwise, touch the YubiKey when prompted.
+The suite reuses an active Backup session or prompts for a YubiKey touch.
 
 | When to run | Command | Coverage |
 | --- | --- | --- |
@@ -194,268 +51,210 @@ an active Backup session. Otherwise, touch the YubiKey when prompted.
 Each read-only check reports pass or fail. A failure returns a nonzero exit
 status. Both Garage and Headlamp must be deployed for the workload suite.
 
-**Result (2026-12-11):** All six checks passed on the post-recovery boot.
-The authenticated hardware UUID, running Talos version, and boot schematic
-matched the install record. The OS RAID1 mirror was healthy, and both
-encrypted system volumes were ready.
-
 ## Inspect ZFS storage
-
-Run the read-only report from the operator workstation. Outside a Backup
-admin session, touch the YubiKey for the Talos identity.
 
 ```zsh
 make -C clusters/backup zfs-status
 ```
 
-This uses the [same report as Trust](02-trust.md#inspect-zfs-storage) and
-queries all imported pools on Backup. It prints raw OpenZFS output first,
-then summarizes pool health and capacity, filesystems, volumes, and snapshots.
+The [read-only report](02-trust.md#inspect-zfs-storage) shows all imported
+pools, member health, capacity, filesystems, volumes and snapshots.
+
+## Verify Backup KMS after Trust recovery
+
+With the original OS mirror intact, verify the [recovered Transit key and
+adapter](02-trust.md#clean-reinstall-and-openbao-recovery) first. On the
+next controlled cold boot, leave the USB installer out, watch the console
+and check both system volumes.
+
+```zsh
+make -C clusters/backup install-status
+```
+
+Expect `STATE: ready (LUKS2)` and `EPHEMERAL: ready (LUKS2)`.
+[Diagnose failed unlock](trust-talos-kms.md#verify-the-first-encrypted-backup-boot)
+before another boot. Keep the existing identity and etcd. On 2026-12-11
+both volumes unlocked after Trust's production OpenBao restore.
+For an intact installation, continue with the [smoke suite](#smoke-test-the-running-installation).
+
+## Review and validate the config
+
+Install the [workstation Python tools](../../README.md#workstation-python)
+and pinned clients. Validate the [rendered bundle](../../clusters/backup/talos/rendered/backup-cp1.yaml)
+with disposable credentials and the recorded installer.
+
+```zsh
+make python-tools &&
+  make -C clusters/backup tools &&
+  make -C clusters/backup validate
+```
+
+Expect strict metal validation to pass. Match the [disk identities](../inventory.md#disk-identities)
+by stable link. Only the Intel SATA SSD and Intenso USB SSD belong to
+`talos:boot` (RAID1). The two 8 TB Seagates hold the separate data mirror.
+Device names can change across boots.
+
+Before installing, confirm Trust is running, OpenBao is unsealed and the
+[KMS adapter](trust-talos-kms.md#deploy-the-adapter) is ready at
+`kms-backup.k8s-aux.simlun.se` (`10.10.0.202:443`). Keep these available
+through every Backup boot.
+
+## Enroll and validate the Backup identity
+
+**On a rebuild**, recover the original Talos identity and verify that
+the wrapped ZFS key can be read before overwriting the OS.
+
+```zsh
+make -C clusters/backup install-config-validate zfs-key-verify
+```
+
+Use `backup-talos-bootstrap.json` and `backup-data-zfs-r1.json` in
+`secrets/wrapped`. Stop if either is missing or fails verification.
+The key check verifies recovery of 32 bytes. Pool unlock is checked
+[after boot](#verify-the-backup-data-mirror-after-reboot). Preserve the
+[Garage bindings](#garage-deployment-and-persistence-results) and both
+encrypted OpenTofu states. With Backup shut down, disconnect the two data
+enclosures for the OS install. Leave the Intenso OS disk connected.
+
+**First installation only.** If the Talos identity has never been enrolled,
+run `make -C clusters/backup secrets-init`. Push the wrapped record in the
+private submodule and the updated parent pin. Run
+`make -C clusters/backup install-config-validate` to recover the identity
+and validate the full configuration in memory. Reuse an existing record.
+
+## Prepare the boot assets
+
+The [maintenance ISO](../../clusters/backup/talos/backup-cp1.schematic.yaml)
+boots the installer environment. Talos pulls the digest-pinned v1.14.8
+installer from [`talos/release.json`](../../clusters/backup/talos/release.json).
+Its [schematic](../../clusters/backup/talos/backup-cp1-zfs.schematic.yaml)
+includes `siderolabs/zfs` and the rendered config loads the kernel module.
+Both images set `10.10.0.15` on `eno1` before unlock, use `10.10.0.1` for
+gateway and DNS, and include the [Intenso USB quirk](../inventory.md#disk-identities).
+
+Use `make -C clusters/backup iso` for download and checksum verification
+alone. To write installation media, identify the spare whole USB disk
+on the workstation by model, size and serial. Unmount its filesystems.
+
+```zsh
+lsblk -p -o NAME,SIZE,MODEL,SERIAL,TRAN,MOUNTPOINTS
+```
+
+**This erases the selected USB disk.** Enter its full device path after
+checking it. The target verifies the ISO, overwrites the device using
+`sudo` and compares the written bytes.
+
+```zsh
+(
+  printf 'Whole installer USB disk to erase: '
+  read -r device && [[ -n "$device" ]] &&
+    make -C clusters/backup iso-write DEVICE="$device"
+)
+```
+
+## First encrypted boot
+
+Boot the USB in UEFI mode. Keep the console visible and wait for maintenance
+mode at `10.10.0.15`. Run only when ready to write both OS disks.
+The helper validates the configuration in memory and checks the enrolled
+hardware UUID and both exact OS disk links before applying.
+
+```zsh
+make -C clusters/backup install-config-apply
+```
+
+If interrupted, check the console before retrying. Once installation
+completes, remove the USB and cold-boot from the OS mirror. Check early
+networking, DNS, time sync and KMS unlock.
+
+```zsh
+make -C clusters/backup install-status
+```
+
+Require `STATE: ready (LUKS2)` and `EPHEMERAL: ready (LUKS2)`.
+For unlock failures, [check Trust, time and registration](trust-talos-kms.md#verify-the-first-encrypted-backup-boot).
+For a wait on `ext-zfs-service`, [check the kernel module](#recover-a-boot-waiting-on-the-zfs-service).
+
+The first encrypted cold boot passed on 2026-11-28. The ZFS-enabled
+image was verified by upgrade on 2026-12-12. A direct reinstall with
+that image and restoration of the existing mirror remain untested.
 
 ## Bootstrap Kubernetes
 
-On the operator workstation, run the bootstrap target once for a fresh
-Backup installation with empty etcd. Use the existing wrapped Backup
-identity and touch the YubiKey when prompted. The target verifies the
-enrolled hardware UUID at `10.10.0.15` before requesting bootstrap.
+Only for a fresh cluster with empty etcd, run
+`make -C clusters/backup bootstrap` once. The helper verifies the hardware
+UUID before requesting bootstrap. If interrupted, check health before
+considering another attempt. Preserve any existing etcd or recovery state.
 
-```sh
-make -C clusters/backup bootstrap
-```
-
-After Talos accepts the request, run the read-only health check. If the
-bootstrap command timed out or was interrupted, use this check to determine
-whether Kubernetes came up before considering another bootstrap attempt.
-
-```sh
+```zsh
 make -C clusters/backup cluster-health
 ```
 
-Talos checks etcd and Kubernetes readiness for up to five minutes. Record
-the result before commissioning the encrypted data mirror.
+Allow up to five minutes for etcd and Kubernetes. Require a healthy,
+schedulable `backup-cp1`. Bootstrap and readiness passed on 2026-12-11.
 
-**Result (2026-12-11):** Talos accepted bootstrap for `backup-cp1`. The
-health check completed successfully after etcd, the control plane, the node,
-kube-proxy, and CoreDNS came online. Talos also confirmed node schedulability.
+- With the original mirror, [restore its key and reuse it](#reuse-the-existing-backup-data-mirror).
+- For a new pool, [commission blank disks](#commission-new-backup-storage).
+
+## Reuse the existing Backup data mirror
+
+Keep the original Seagates disconnected until the key is back on
+encrypted `EPHEMERAL`. Preserve the original pool, both members and all
+child datasets. **Never wipe, repartition, initialize or replace them
+during an OS rebuild.**
+
+### Install the Backup ZFS key
+
+With Kubernetes ready, deliver the existing
+`secrets/wrapped/backup-data-zfs-r1.json` key to `backup-cp1`.
+Authorize key recovery separately even in a Backup admin shell.
+
+```zsh
+make -C clusters/backup zfs-key-install
+```
+
+The helper verifies the hardware UUID and the destination mount before
+sending the key to a temporary pod over authenticated Kubernetes exec.
+Expect `PASS: root-only ZFS key verified on encrypted EPHEMERAL.` and
+namespace deletion. The file `/var/lib/backup-zfs/keys/data.key` must be
+root-owned, mode `0600`. After interruption inspect the `backup-zfs-key-*`
+namespace. Repeating the target verifies the existing file against the
+wrapped key. Stop on a mismatch.
+
+### Reconnect the original mirror
+
+Shut Backup down cleanly, reconnect both original enclosures and cold-boot
+with Trust available. The [ZFS extension](https://github.com/siderolabs/extensions)
+attempts pool import during startup. Check import and key availability
+separately before deploying storage consumers.
 
 ## Inventory the data disks
 
-From the operator workstation on the Backup LAN, run the read-only inventory
-and touch the YubiKey when prompted.
-
-```sh
+```zsh
 make -C clusters/backup storage-inventory
 ```
 
-Match the two 8 TB Seagate enclosures by their [stable links and exact
-capacities](../inventory.md#disk-identities). Use the discovered volumes to
-identify any existing partitions or signatures before deciding how to
-prepare the disks. Check the running extensions for ZFS.
-
-**Result (2026-12-11):** Both assigned Seagate disks matched the inventory
-and reported 8,001,563,221,504 bytes each. Both first partitions had a ZFS
-signature with label `aa02abdcc641df36`. Talos listed only the schematic
-extension status. The [original running schematic](../../clusters/backup/talos/backup-cp1.schematic.yaml)
-omits the ZFS extension.
-
-## Identify the existing ZFS pool
-
-Attach only the two Seagate enclosures to a Linux workstation with OpenZFS
-and automatic pool import disabled. Scan the two member partitions by
-stable ID. This invocation lists matching pools, member layout, and status
-without importing a pool.
-
-```zsh
-sudo zpool import \
-  -d /dev/disk/by-id/usb-Seagate_Expansion_HDD_00000000NAC6HP6W-0:0-part1 \
-  -d /dev/disk/by-id/usb-Seagate_Expansion_SW_00000000NAC85XEH-0:0-part1
-```
-
-Use this scan when the disposition of the disks is unknown. Keep any disks
-that need inspection detached from Backup while testing a ZFS-enabled
-installer. [Talos's ZFS extension](https://github.com/siderolabs/extensions)
-includes a service that imports available pools at startup.
-
-## Clear the old data disk signatures
-
-The operator confirmed on 2026-12-11 that the existing contents of both
-assigned Seagates can be discarded. Keep both enclosures connected to
-`backup-cp1` throughout the operation. From the operator workstation on the
-Backup LAN, run the manual wipe and then inspect the live inventory. Touch
-the YubiKey for the wipe. The inventory also prompts outside a Backup session.
-
-```zsh
-make -C clusters/backup storage-wipe &&
-  make -C clusters/backup storage-inventory
-```
-
-The wipe verifies Backup's UUID, both exact Seagate links, and capacities
-before resolving live disk and partition names. It calls Talos's authenticated
-`wipe disk --method=FAST` on their partitions first, then on the whole
-disks. Talos checks that the targets are unused. The inventory should show
-the two assigned disks with no detected signatures or child partitions.
-If the wipe is interrupted, check the inventory before retrying.
-[Talos v1.14.5 storage API](https://github.com/siderolabs/talos/blob/v1.14.5/internal/app/storaged/server.go)
-
-**Result (2026-12-12):** The authenticated wipe cleared the partition and
-whole-disk signatures on both assigned Seagates. The follow-up Talos
-inventory showed both 8 TB disks with empty signature fields and no child
-partitions.
-
-## Boot the ZFS-enabled image
-
-The [ZFS schematic](../../clusters/backup/talos/backup-cp1-zfs.schematic.yaml)
-keeps the early address and Intenso USB storage quirk and adds
-`siderolabs/zfs`. Keep Trust's adapter and its OpenBao backend available
-during the reboot. From the operator workstation, install the pinned
-v1.14.8 client with `make -C clusters/backup tools` and reconcile the
-[full Talos configuration](#reconcile-the-running-talos-configuration),
-including the ZFS module. Then run the shared upgrade and check Kubernetes health.
-
-```zsh
-make -C clusters/backup upgrade TALOS_VERSION=v1.14.8 &&
-  make -C clusters/backup cluster-health
-```
-
-Touch the YubiKey when prompted. The upgrade verifies the running schematic,
-ZFS extension, healthy OS mirror, and encrypted system volumes. Review the
-generated `talos/release.json` diff after verification. Commissioning the
-encrypted pool follows this checkpoint.
-
-**Result (2026-12-12):** Backup booted v1.14.8 with the ZFS schematic
-after the upgrade client reconnected. The upgrade verified the extension,
-OS RAID1 mirror, and both encrypted system volumes. All Kubernetes health
-checks passed. The verified image is recorded in
-[`talos/release.json`](../../clusters/backup/talos/release.json). The install
-and validation targets include the ZFS kernel module configuration.
-
-### Recover a boot waiting on the ZFS service
-
-The v1.14.8 [ZFS service](https://github.com/siderolabs/extensions/blob/v1.14.8/storage/zfs/zfs-service.yaml)
-waits for `/dev/zfs`. On 2026-12-12, Backup reached
-`startAllServices` and waited for `ext-zfs-service` before eventually
-completing boot. If the machine configuration lacks the ZFS module
-document, [preview the full configuration](#reconcile-the-running-talos-configuration)
-and review all differences before applying without a reboot.
-
-```zsh
-make -C clusters/backup config-apply &&
-  make -C clusters/backup cluster-health
-```
-
-Once cluster health passes, check whether the original upgrade recorded
-`talos/release.json`. If it exited early, rerun the shared upgrade command
-to verify the running image and record it. If the client cannot reach the
-Talos API, capture the console and command output before another reboot.
-
-**Result (2026-12-13):** Talos reported that the module patch matched the
-running configuration. All seven Backup smoke checks passed, including the
-live ZFS kernel module.
-
-## Enroll the Backup ZFS key
-
-The planned `backup-data` mirror uses one raw 32-byte key for its encrypted
-root dataset, following Trust's key enrollment workflow. [OpenZFS key format](https://openzfs.github.io/openzfs-docs/man/master/7/zfsprops.7.html#keyformat)
-
-On the operator workstation, prepare the [private wrapped-record checkout](../security/encrypted-record-storage.md)
-on its up-to-date `main` branch. Run enrollment from the homelab root.
-
-```zsh
-make -C clusters/backup zfs-key-enroll
-```
-
-Touch the YubiKey when prompted for wrapping and for independent recovery.
-The helper compares the recovered bytes with the generated key in memory
-and writes the wrapped record to `secrets/wrapped/backup-data-zfs-r1.json`.
-If the record already exists or enrollment was interrupted after writing
-it, recover the same record with `make -C clusters/backup zfs-key-verify`.
-Commit and push the private record and update the parent pointer before
-delivering the key to Backup.
-
-## Install the Backup ZFS key
-
-With `backup-cp1` ready and the wrapped record available at the parent pin,
-run this from the operator workstation.
-
-```zsh
-make -C clusters/backup tools &&
-  make -C clusters/backup zfs-key-install
-```
-
-Outside a Backup admin session, touch the YubiKey for the Talos identity.
-The helper checks the live hardware UUID even inside a session. Always
-authorize recovery of the enrolled ZFS key separately.
-The same helper used by Trust runs a temporary receiver pod on
-`backup-cp1` with access to `/var/lib/backup-zfs/keys`. Before recovering
-the key, it checks that the directory is on encrypted `EPHEMERAL`. The key
-travels over authenticated Kubernetes exec stdin. The receiver verifies
-`data.key` is root-owned, mode `0600`, and matches the wrapped key. The
-helper deletes the temporary namespace when it finishes.
-[Kubernetes exec reference](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_exec/)
-
-Expect `PASS: root-only ZFS key verified on encrypted EPHEMERAL.` and
-namespace deletion. After an interruption, inspect the temporary
-`backup-zfs-key-*` namespace. Repeating the target verifies the existing
-file against the wrapped key.
-
-**Result (2026-12-13):** The receiver verified the installed key matched
-the wrapped record and was root-owned with mode `0600` on encrypted
-`EPHEMERAL`. The helper deleted the temporary namespace.
-
-## Create the encrypted Backup data mirror
-
-Use this manual target once for initial creation, after both assigned
-Seagates have been cleared and the ZFS key has been installed. Leave both
-enclosures connected throughout. From the operator workstation on the
-Backup LAN, run the target and touch the YubiKey for the Talos identity.
-
-```zsh
-make -C clusters/backup zfs-pool-create
-```
-
-The target verifies Backup's UUID, both exact USB links and capacities,
-and the absence of signatures or child partitions. An authenticated Talos
-debug container rechecks the live disk mappings and the installed key
-before running OpenZFS. It creates one `ashift=12` mirror with an
-`aes-256-gcm` encryption root, `mountpoint=none`, and the local raw key.
-The target verifies both members are online without errors and the key is
-available. [OpenZFS pool creation](https://openzfs.github.io/openzfs-docs/man/8/zpool-create.8.html)
-
-After creation, inspect [ZFS status](#inspect-zfs-storage). If creation
-was interrupted, also inspect `storage-inventory` before retrying.
-Existing disks after an OS reinstall
-need the original pool imported and unlocked with the original wrapped key.
-[Verify pool import and key availability after reboot](#verify-the-backup-data-mirror-after-reboot).
-
-**Result (2026-12-13)** The target verified `backup-data` was online on both
-Seagates with its encryption key available. All eight Backup smoke checks
-passed on the same boot.
+Check the running ZFS extension, partitions and signatures. Match both
+[Seagate enclosure links](../inventory.md#disk-identities) and capacities
+(8,001,563,221,504 bytes each). Stop if either member is absent or ambiguous.
 
 ## Verify the Backup data mirror after reboot
 
-Keep the [Trust-hosted KMS adapter](trust-talos-kms.md) and its unsealed
-OpenBao backend available. Leave both Seagate enclosures connected and keep
-the Backup console visible. Run these targets from the operator workstation.
-Outside a Backup admin session, each requests a YubiKey touch.
-
 ```zsh
-make -C clusters/backup reboot &&
-  make -C clusters/backup install-status zfs-status
+make -C clusters/backup install-status cluster-health zfs-status
 ```
 
-The reboot target checks the enrolled node and asks Talos to power-cycle
-through firmware and wait for a fresh boot. Check that `install-status`
-reports both encrypted system volumes ready. In the ZFS report, confirm
-`backup-data` and both mirror members are online and the pool key is
-available. If the pool or key check fails, capture the result before
-any manual import or unlock. A lost connection can leave the reboot in
-progress. Check the console before issuing another reboot request.
-[Talos reboot tracking](https://github.com/siderolabs/talos/blob/v1.14.8/cmd/talosctl/cmd/talos/reboot.go)
+Require both encrypted system volumes ready and Kubernetes healthy.
+Check the report for `backup-data` and both members `ONLINE` without errors,
+and `keystatus=available` on the encryption root. If the pool or key is
+missing, stop and capture the console, inventory and report before any
+manual import or unlock. Preserve the disks and original key.
 
-**Result (2026-12-13)** Talos verified a fresh boot of `backup-cp1`. All
-eight smoke checks passed on that boot. The OS RAID1 mirror was healthy,
-`STATE` and `EPHEMERAL` were ready with LUKS2, and `backup-data` imported
-with its key available automatically.
+A controlled reboot on 2026-12-13 verified automatic import and key
+availability on the installed node. Before restarting Garage after a
+rebuild, [match its original datasets and recover the bindings](#garage-storage-design).
+If the Kubernetes objects were lost, review the plan for each root
+against its recovered state. Stop if it proposes new claims for existing data.
 
 ## Deploy Backup infrastructure
 
@@ -1060,41 +859,148 @@ The operator verified node CPU and memory usage on 2026-12-20.
 
 ## Reconcile the running Talos configuration
 
-From the operator workstation, run `make -C clusters/backup config-preview`
-and touch the YubiKey for the Backup identity. The target checks that the
-committed bundle matches the patches, then generates the full machine
-configuration in memory from the bundle, pinned release, and recovered
-Talos identity. It checks the authenticated node UUID and MD system disk, compares
-all configuration documents, and asks the running node to validate any
-changes in no-reboot dry-run mode. It summarizes changed fields without
-printing their values. Review the field names against the repository diff
-and investigate any unexpected changes before applying.
+After editing [native patches](../../clusters/backup/talos/patches/), run
+`make -C clusters/backup render` and commit the regenerated public bundle
+with its sources. For a running node, preview the full configuration.
 
-After reviewing the preview, run `make -C clusters/backup config-apply`.
-It runs the same preflight, applies the full desired configuration through
-the authenticated no-reboot API, and checks for remaining differences.
-Run `make -C clusters/backup smoke-test` to verify cluster health and the
-[eight-hour Kubernetes admin certificate policy](../security/security.md#kubernetes-admin-certificates)
-on a freshly issued certificate.
+```zsh
+make -C clusters/backup config-preview
+```
 
-Use [the installation targets](#first-encrypted-boot) for a fresh machine
-in maintenance mode.
+Check the reported fields against the intended change. The helper checks
+the rendered bundle, UUID and MD system disk, generates the full machine
+configuration in memory and requests a no-reboot dry run. Investigate
+unexpected differences. Only after review, apply and verify health.
 
-The operator applied the rendered configuration on `backup-cp1`. The
-post-apply check confirmed the installer configuration and scheduling
-matched the repository. The Talos health check passed, including
-Kubernetes readiness and node schedulability.
+```zsh
+make -C clusters/backup config-apply &&
+  make -C clusters/backup cluster-health
+```
 
-**Verified on 2026-12-16.** Backup first issued one-hour Kubernetes admin
-certificates, then switched to eight hours. Both previews showed only
-`cluster.adminKubeconfig.certLifetime`. After each no-reboot apply,
-the live configuration matched the repository and all 16 smoke checks
-passed. The latest run verified eight hours on a freshly issued certificate.
+Require no remaining differences. Run the [appropriate smoke suite](#smoke-test-the-running-installation)
+once its root is deployed. Use a fresh session to check a change to the
+[Kubernetes admin certificate lifetime](../security/security.md#kubernetes-admin-certificates).
+
+### Recover a boot waiting on the ZFS service
+
+The [ZFS service](https://github.com/siderolabs/extensions/blob/v1.14.8/storage/zfs/zfs-service.yaml)
+waits for `/dev/zfs`. If boot stalls at `startAllServices` on
+`ext-zfs-service`, check the console and Talos API. If the machine config
+lacks `KernelModuleConfig` for `zfs`, [preview and reconcile](#reconcile-the-running-talos-configuration)
+when the API is reachable. If unreachable, capture the console and client
+output before another reboot. After an interrupted upgrade, check the
+release record and follow the [upgrade procedure](#upgrade-talos) to
+verify and record the running image.
 
 ## Upgrade Talos
 
-Use the [shared Talos upgrade runbook](../../runbooks/talos-upgrade.md).
-Backup uses the pinned amd64 Image Factory schematic and Talos's native
-upgrade and reboot flow. The maintenance ISO has its own pin. The install
-targets use the version and installer in
-[`talos/release.json`](../../clusters/backup/talos/release.json). Keep Trust's KMS adapter available during the reboot.
+Use the [shared upgrade procedure](../../runbooks/talos-upgrade.md) for
+an actual release or schematic change. Backup's [upgrade profile](../../clusters/backup/talos/upgrade.yaml)
+requires ZFS. Keep the Trust KMS adapter available through the reboot.
+Review and commit the updated [install record](../../clusters/backup/talos/release.json)
+after verification.
+
+### Refresh the maintenance ISO pin
+
+Only when changing the maintenance assets, register the public schematic
+and verify the amd64 installer manifest at the [tool version](../../clusters/backup/versions.yaml).
+
+```zsh
+make -C clusters/backup installer-image SCHEMATIC=talos/backup-cp1.schematic.yaml
+```
+
+Commit the regenerated `.id` and `.amd64.image` files and refresh the
+[ISO checksum](../../clusters/backup/talos/backup-cp1.schematic.amd64.iso.sha256).
+The maintenance media and installed release have separate pins.
+
+## Identify the existing ZFS pool
+
+For disks of unknown provenance, keep them off the ZFS-enabled Backup
+node. With automatic import disabled on a Linux workstation running
+OpenZFS, attach only the two verified Seagate enclosures. This scan
+lists candidate pools without importing them.
+
+```zsh
+sudo zpool import \
+  -d /dev/disk/by-id/usb-Seagate_Expansion_HDD_00000000NAC6HP6W-0:0-part1 \
+  -d /dev/disk/by-id/usb-Seagate_Expansion_SW_00000000NAC85XEH-0:0-part1
+```
+
+A missing result does not prove that the disks are blank. Preserve any
+pool until its identity and disposition are known. For the original
+`backup-data` mirror, [follow the recovery path](#reuse-the-existing-backup-data-mirror).
+
+## Commission new Backup storage
+
+**Only for first creation on two confirmed blank disks.** The current
+Seagates already hold `backup-data`. On a rebuild [reuse the original
+mirror](#reuse-the-existing-backup-data-mirror) and skip this section.
+
+Check the [live disk inventory](#inventory-the-data-disks). Both assigned
+disks must have no signatures or child partitions. Stop if anything is
+present and [identify the pool](#identify-the-existing-zfs-pool) before
+deciding how to handle the disks.
+
+### Enroll the Backup ZFS key
+
+Only for a new pool without a prior key, run
+`make -C clusters/backup zfs-key-enroll` with the private submodule on
+up-to-date `main`. Touch the YubiKey twice for wrapping and independent
+recovery of the 32-byte key. If a record exists or enrollment was
+interrupted, run `make -C clusters/backup zfs-key-verify` and establish
+which pool the record belongs to before continuing.
+
+Push `backup-data-zfs-r1.json` in the private submodule and the updated
+parent pin. Run `make -C clusters/backup zfs-key-install` and require
+[successful key delivery](#install-the-backup-zfs-key).
+
+### Create the encrypted Backup data mirror
+
+Keep both blank disks connected. The manual creation target verifies
+the node UUID, both exact links, capacities and absence of partitions
+or signatures. It rechecks the mappings and key on the node before
+creating the `ashift=12` mirror with `aes-256-gcm`, `mountpoint=none`
+and the local raw key.
+
+```zsh
+make -C clusters/backup zfs-pool-create &&
+  make -C clusters/backup zfs-status
+```
+
+Require both members online without errors and the key available. If
+interrupted, inspect `zfs-status` and `storage-inventory` before any retry.
+With Trust available and the console visible, test automatic import.
+
+```zsh
+make -C clusters/backup reboot
+```
+
+The target checks the node UUID and waits for a new boot. If the connection
+drops, check the console before requesting another reboot. [Verify the
+mirror and encryption](#verify-the-backup-data-mirror-after-reboot) before
+deploying infrastructure.
+
+## Clear the old data disk signatures
+
+**Destructive exception for discarded media only.** The 2026-12-11
+approval covered only the original wipe. Never use this target
+on the existing `backup-data` mirror or to resolve a failed import.
+It wipes both assigned Seagates without asking for confirmation.
+
+<details>
+<summary>Show the manual wipe procedure for separately approved media</summary>
+
+Only after explicit approval to discard the current contents of both
+identified disks, verify the [live inventory](#inventory-the-data-disks)
+again. Keep both enclosures connected. Talos clears partition signatures
+first, then whole-disk signatures.
+
+```zsh
+make -C clusters/backup storage-wipe &&
+  make -C clusters/backup storage-inventory
+```
+
+If interrupted, inspect the inventory before retrying. Require both disks
+free of signatures and child partitions before [first commissioning](#commission-new-backup-storage).
+
+</details>

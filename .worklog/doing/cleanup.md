@@ -25,6 +25,9 @@ keeping the running systems unchanged.
   Order Trust publication, reader grants and Garage secrets before the apply.
   Keep storage recovery and functional checks. Archive rollout history and
   verify the procedure, links and CI.
+- [x] Simplify Backup Talos installation and storage setup. Separate rebuilds
+  using the existing mirror from first commissioning. Archive the original
+  ZFS upgrade and rollout results. Check the installer, commands, links and CI.
 - [ ] Trim the installation index and runbooks to the steps needed today.
   Correct stale status claims and keep prerequisites, verification,
   failure recovery and genuinely outstanding work easy to find.
@@ -153,8 +156,34 @@ All 21 excerpts match `b1bda35` apart from link destinations.
 - Only Markdown changed. No live plans, smoke tests, fresh installation
   or recovery drills were run for this edit.
 
+Both GitHub Actions runs passed for `d032f14` in draft PR #98.
+
+## Backup Talos and storage on 2026-12-20
+
+The [Backup runbook](../../docs/installation/03-backup.md) separates
+an intact boot, an OS rebuild with the original encrypted mirror and
+first commissioning. The old ZFS upgrade and [installation results](../../.archive/2026-12-20/docs/installation/03-backup-talos-storage.md)
+are archived. The installed v1.14.8 image already includes ZFS. The
+maintenance ISO has a separate schematic. Disk wiping is isolated from
+both recovery and blank-disk setup.
+
+- `make -C clusters/backup validate check-kubectl` passed. Checked the
+  installer and ISO pins, rendered ZFS module, both KMS volume settings
+  and disk identities. No hardware assignments or capacities changed.
+- Dry-ran 27 Make targets and checked 21 shell blocks with Zsh and Bash.
+  The simulated USB prompt rejected blank input and EOF. The rebuild path
+  contains no ZFS enrollment, disk wipe or pool creation. The infrastructure
+  and workload procedures are unchanged from `d032f14`.
+- Local `CI_MOCK_SWAP=1 make ci` passed all 490 tests. The 24 archived
+  blocks match the original text apart from link destinations. Active
+  and archived links passed. The two stale completed-worklog links remain.
+- Only Markdown changed. No live checks, plans or disk operations were
+  run. The proposed reinstall sequence keeps both Seagates disconnected
+  until the original key is back on encrypted `EPHEMERAL`. Direct install
+  with this image and recovery of the existing mirror remain untested.
+
 ## Next step
 
-After staged review and an approved push, check hosted CI. Next, review
-the Backup Talos and storage instructions. Separate first commissioning
-from rebuilding with the existing encrypted mirror.
+After staged review and an approved push, check hosted CI. Next, trace
+the Trust infrastructure root and identify which component procedures
+can share one deployment sequence.

@@ -6,7 +6,8 @@ Cluster entries are **planned** placements at the catalog version, not deployed 
 
 Trust ran ZFS extension `2.4.4-v1.14.5` and loaded the kernel module on
 2026-11-17.
-Backup verified the extension in its [v1.14.8 boot](installation/03-backup.md#boot-the-zfs-enabled-image).
+Backup verified the extension on [v1.14.8](installation/03-backup.md#first-encrypted-boot).
+The [pinned installer](installation/03-backup.md#prepare-the-boot-assets) includes ZFS.
 
 | Component | Latest version | Trust | Backup | Pi | Metal |
 | --- | --- | --- | --- | --- | --- |
