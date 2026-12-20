@@ -7,7 +7,9 @@ See the [network overview](network.md) for VLANs, IP allocations, and the CNI an
 Each cluster will run its own Headlamp instance for Kubernetes visibility and management.
 
 Each cluster will use local cert-manager for internal service certificates.
-Trust already uses this for [Metrics Server](installation/trust-headlamp.md#cpu-and-memory-metrics).
+[Trust](installation/trust-headlamp.md#cpu-and-memory-metrics) and
+[Backup](installation/03-backup.md#backup-metrics-server-results) use it
+to issue TLS certificates for Metrics Server.
 Trust remains the only Kubernetes cluster with Cloudflare credentials and
 ACME issuers for [publicly trusted certificates](#certificate-factory).
 
@@ -95,9 +97,10 @@ The operator verified viewer access to the node and workloads.
 
 [Backup cert-manager](installation/03-backup.md#install-and-verify-backup-cert-manager)
 is running without ACME issuers. Garage and Headlamp receive their HTTPS
-certificates from Trust through OpenBao. [Metrics Server](installation/03-backup.md#install-and-verify-backup-metrics-server)
-is configured to use a local serving certificate. Deployment and verification
-in Headlamp are pending.
+certificates from Trust through OpenBao. The Kubernetes API server verifies
+[Metrics Server](installation/03-backup.md#backup-metrics-server-results)
+using the local CA bundle. The operator verified CPU and memory usage for
+`backup-cp1` in Headlamp.
 
 ## Shared infrastructure
 

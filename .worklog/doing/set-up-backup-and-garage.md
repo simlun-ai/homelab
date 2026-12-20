@@ -5,10 +5,10 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Validate and preview the [Backup Metrics Server installation](../../docs/installation/03-backup.md#install-and-verify-backup-metrics-server).
-Expect only `helm_release.metrics_server` in the infrastructure plan.
-After review and apply, verify the metrics API and the Headlamp viewer
-before publishing encrypted state.
+Verify the first Garage and Headlamp certificate renewals as they occur.
+As each backup client comes online, check DNS and TCP connectivity to
+`s3.k8s-aux.simlun.se:443` and coordinate restore tests with the
+[backup coverage worklog](../todo/plan-other-backup-coverage.md).
 
 ## Plan
 
@@ -172,7 +172,7 @@ with 479 tests. Both GitHub Actions runs passed at `c6c68a1`.
 - [x] Confirm an empty Trust infrastructure plan and review the two Backup additions.
 - [x] Apply Backup cert-manager, check its workloads and APIs, verify no ACME issuers, confirm a clean plan and publish encrypted infrastructure state.
 - [x] Configure Backup Metrics Server with the shared pin and local certificate. Verify the rendered resources and smoke coverage offline.
-- [ ] Deploy Metrics Server separately. Verify local issuance, APIService trust, node usage and Headlamp metrics before publishing the next infrastructure state.
+- [x] Deploy Metrics Server separately. Verify local issuance, APIService trust, node usage and Headlamp metrics before publishing the next infrastructure state.
 
 Moving the cert-manager v1.21.2 and Metrics Server chart 3.14.0 pins
 preserved all 22 staged Trust infrastructure files and both workload roots
@@ -203,8 +203,16 @@ roots validated offline. Helm rendered the same 11 resources for Trust
 and Backup from the checksum-verified chart with the v0.9.1 image digest.
 All 34 Backup checks passed with simulated responses, including the
 rendered Issuer, Certificate and APIService with simulated status and CA
-injection. Local BuildKit CI passed all 486 tests. Live Metrics Server
-deployment and the Headlamp metrics check remain pending.
+injection. Local BuildKit CI passed all 486 tests. Both GitHub Actions
+runs passed at `0f4a9b0`.
+
+On 2026-12-20, Backup infrastructure validated and OpenTofu added only
+`helm_release.metrics_server`. The [live checks](../../docs/installation/03-backup.md#backup-metrics-server-results)
+confirmed local certificate issuance, APIService availability with TLS
+verification and node usage for the viewer. All 34 smoke checks passed.
+The operator confirmed CPU and memory usage for `backup-cp1` in Headlamp.
+The repeat plan was empty. The operator published encrypted
+`backup-infrastructure.tfstate` serial 12 at `1c6b4481b1321389b51d2e354298f8ea25c02d5d`.
 
 ### Operations and handoff
 

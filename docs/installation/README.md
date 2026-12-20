@@ -29,7 +29,7 @@ Later milestones; split and number their runbooks when the next step is concrete
 - [x] [Prepare Backup Headlamp TLS and reader access](03-backup.md#prepare-backup-headlamp-tls). Verified DNS, TCP 443, publication and reader readiness on 2026-12-19.
 - [x] [Deploy Headlamp on Backup](03-backup.md#backup-headlamp-results). Verified HTTPS and viewer login on 2026-12-19.
 - [x] [Install Backup cert-manager](03-backup.md#install-and-verify-backup-cert-manager) for internal service certificates and verify the split from Trust's ACME issuers.
-- [ ] [Deploy Metrics Server on Backup](03-backup.md#install-and-verify-backup-metrics-server) and verify node usage in Headlamp.
+- [x] [Deploy Metrics Server on Backup](03-backup.md#backup-metrics-server-results). Verified node CPU and memory usage in Headlamp on 2026-12-20.
 - [ ] [Verify the first Headlamp certificate renewal](03-backup.md#recover-and-verify-renewal) through OpenBao, Backup's TLS Secret and Traefik.
 - [ ] Deploy Headlamp on Pi and Metal as each cluster comes online.
 

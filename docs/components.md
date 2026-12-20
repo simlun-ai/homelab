@@ -29,7 +29,7 @@ Backup verified the extension in its [v1.14.8 boot](installation/03-backup.md#bo
 | Garage | v2.4.1 |  | v2.4.1, chart 0.4.0. [Persistence](installation/03-backup.md#garage-deployment-and-persistence-results) and [S3 over HTTPS](installation/03-backup.md#garage-https-results) verified |  |  |
 | PostgreSQL | v18.6 |  |  |  |  |
 | Headlamp | v0.45.0 | [v0.45.0, viewer login verified](installation/trust-headlamp.md) | [v0.45.0, viewer login verified](installation/03-backup.md#backup-headlamp-results) | v0.45.0 | v0.45.0 |
-| Metrics Server | v0.9.1 | v0.9.1 | [v0.9.1 configured, deployment pending](installation/03-backup.md#install-and-verify-backup-metrics-server) | — | — |
+| Metrics Server | v0.9.1 | v0.9.1 | [v0.9.1, Headlamp metrics verified](installation/03-backup.md#backup-metrics-server-results) | — | — |
 
 ## Workloads
 

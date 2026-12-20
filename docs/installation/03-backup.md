@@ -10,9 +10,9 @@ verified automatic pool import and key availability.
 [Signed S3 transfers over HTTPS](#garage-https-results) passed from the operator workstation.
 [Backup Headlamp](#backup-headlamp-results) serves HTTPS through Traefik.
 The operator verified the certificate and signed in with the viewer token.
-[Local cert-manager](#install-and-verify-backup-cert-manager) is ready for
-internal certificates. [Metrics Server](#install-and-verify-backup-metrics-server)
-is configured and awaits deployment and verification.
+[Local cert-manager](#install-and-verify-backup-cert-manager) issued the
+serving certificate for [Metrics Server](#install-and-verify-backup-metrics-server).
+The operator verified node CPU and memory usage in Headlamp.
 
 ## Open an admin shell
 
@@ -834,9 +834,11 @@ git -C ../homelab-opentofu-state pull --ff-only &&
   make -C clusters/backup tofu-plan
 ```
 
-With cert-manager installed, expect only `helm_release.metrics_server`
-in `kube-system`. Stop on any other addition, change or deletion. Review
-the fresh plan at the apply prompt.
+For the first install on a cluster with cert-manager already running,
+expect only `helm_release.metrics_server` in `kube-system`. Stop on any
+other addition, change or deletion. Review the fresh plan at the apply
+prompt. If the release is already installed and the plan is empty, skip
+the apply and proceed to verification.
 
 ```zsh
 make -C clusters/backup tofu-apply
@@ -879,12 +881,27 @@ Repeat the infrastructure plan.
 make -C clusters/backup tofu-plan
 ```
 
-After successful verification and an empty repeat plan, publish the
-encrypted infrastructure state.
+If the apply changed state, publish the encrypted infrastructure state
+after successful verification and an empty repeat plan.
 
 ```zsh
 make -C clusters/backup tofu-state-publish MESSAGE='Record Backup Metrics Server with local certificate issuance'
 ```
+
+### Backup Metrics Server results
+
+On 2026-12-20 at `0f4a9b0`, OpenTofu added only `helm_release.metrics_server`
+in `kube-system`. The local Issuer and Certificate reached Ready. The
+`v1beta1.metrics.k8s.io` APIService became available with an injected CA
+bundle and TLS verification enabled.
+
+All 34 Backup smoke checks passed, including the node metrics request as
+the Headlamp viewer. At verification time, `kubectl top nodes` reported
+564m CPU (14%) and 2854 MiB memory (39%) for `backup-cp1`. The operator
+also confirmed CPU and memory usage on Headlamp's Nodes page.
+The repeat infrastructure plan was empty. The operator published encrypted
+`backup-infrastructure.tfstate` [serial 12 at `1c6b448`](https://github.com/simlun-ai/homelab-opentofu-state/commit/1c6b4481b1321389b51d2e354298f8ea25c02d5d)
+on `main`.
 
 ## Prepare the Backup workload root
 
