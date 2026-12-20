@@ -1,0 +1,10 @@
+apiVersion: v1alpha1
+kind: RAIDArrayConfig
+name: boot
+level: raid1
+metadata: "1.0"
+provisioning:
+  volumeSelector:
+    match: >-
+      "/dev/disk/by-id/ata-INTEL_SSDSC2BF180A4L_CVDA431008U01802GN" in disk.symlinks ||
+      "/dev/disk/by-id/usb-Intenso_Portable_SSD_20230210306DC-0:0" in disk.symlinks

@@ -1,0 +1,110 @@
+"""Check the workstation entry points without installing packages or using hardware."""
+
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from check_python import check_pins
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class WorkstationPython(unittest.TestCase):
+    def test_installers_only_accept_listed_hashed_wheels(self) -> None:
+        for scope, target in (
+            (".", "python-tools"),
+            ("support/hsm", "kms-rehearsal-tools"),
+        ):
+            with self.subTest(target=target):
+                plan = subprocess.check_output(
+                    ["make", "-n", "-C", scope, target], cwd=ROOT, text=True
+                )
+                (install,) = (
+                    line
+                    for line in plan.splitlines()
+                    if " pip " in line and " install " in line
+                )
+                for flag in (
+                    "--require-hashes",
+                    "--no-deps",
+                    "--only-binary=:all:",
+                    "--force-reinstall",
+                ):
+                    self.assertIn(flag, install.split())
+
+    def test_check_rejects_missing_or_outdated_pins(self) -> None:
+        with TemporaryDirectory() as directory:
+            pins = Path(directory) / "requirements.txt"
+            for package, reason in (
+                ("homelab-missing-fixture", "missing"),
+                ("pip", "found"),
+            ):
+                with self.subTest(package=package):
+                    pins.write_text(
+                        f"# fixture\n\n{package}==0.0 --hash=sha256:{'0' * 64}\n"
+                    )
+                    with self.assertRaisesRegex(SystemExit, reason):
+                        check_pins(pins)
+
+    def test_check_requires_valid_hashes_on_every_pin(self) -> None:
+        with TemporaryDirectory() as directory:
+            pins = Path(directory) / "requirements.txt"
+            for suffix in ("", " --hash=sha256:abcd", " --hash=md5:" + "0" * 32):
+                with self.subTest(suffix=suffix):
+                    pins.write_text(f"fixture==1.0{suffix}\n")
+                    with self.assertRaisesRegex(SystemExit, "SHA-256"):
+                        check_pins(pins)
+
+    def test_rehearsal_install_rejects_shared_environment(self) -> None:
+        with TemporaryDirectory() as directory:
+            result = subprocess.run(
+                [
+                    "make",
+                    "-C",
+                    "support/hsm",
+                    "kms-rehearsal-tools",
+                    f"KMS_VENV={directory}",
+                    f"HOMELAB_VENV={directory}",
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("separate KMS_VENV", result.stderr)
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_python_uses_selected_environment_and_stdin(self) -> None:
+        result = subprocess.check_output(
+            ["make", "-s", "python", f"HOMELAB_VENV={sys.prefix}"],
+            cwd=ROOT,
+            input="import sys, boto3, yaml, homelab_secrets.wrapping\n"
+            "print(sys.prefix, sys.flags.isolated, sys.dont_write_bytecode)\n",
+            text=True,
+        )
+        self.assertEqual(result.strip(), f"{sys.prefix} 1 True")
+
+    def test_probes_use_the_kms_environment(self) -> None:
+        for scope, target in (
+            ("clusters/trust", "kms-probe-seal"),
+            ("clusters/trust", "kms-probe-unseal"),
+            ("support/ups", "kms-tls-check"),
+        ):
+            with self.subTest(target=target):
+                result = subprocess.check_output(
+                    [
+                        "make",
+                        "-n",
+                        "-C",
+                        scope,
+                        target,
+                        "KMS_VENV=/probe",
+                        "HOMELAB_VENV=/admin",
+                    ],
+                    cwd=ROOT,
+                    text=True,
+                )
+                self.assertIn('"/probe/bin/python"', result)
+                self.assertNotIn("/admin/", result)

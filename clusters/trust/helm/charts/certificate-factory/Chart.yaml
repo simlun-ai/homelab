@@ -1,0 +1,5 @@
+apiVersion: v2
+name: certificate-factory
+description: Issue and renew TLS certificates with cert-manager and publish them to OpenBao
+type: application
+version: 0.1.0

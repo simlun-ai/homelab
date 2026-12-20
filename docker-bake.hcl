@@ -1,9 +1,13 @@
+variable "CI_MOCK_SWAP" {
+  default = "0"
+}
+
 group "default" {
-  targets = ["lint", "typecheck", "ansible-lint", "helpers", "ups", "syntax", "trust-render", "trust-validate", "trust-native"]
+  targets = ["lint", "typecheck", "ansible-lint", "helpers", "secrets-validate", "ups", "syntax", "trust-render", "backup-render", "trust-validate", "trust-native"]
 }
 
 group "ci" {
-  targets = ["lint", "typecheck", "ansible-lint", "helpers", "ups", "syntax", "trust-render", "trust-validate", "trust-native"]
+  targets = ["lint", "typecheck", "ansible-lint", "helpers", "secrets-validate", "ups", "syntax", "trust-render", "backup-render", "trust-validate", "trust-native"]
 }
 
 target "_common" {
@@ -16,7 +20,14 @@ target "_common" {
 target "helpers" {
   inherits = ["_common"]
   target = "helpers"
+  args = { CI_MOCK_SWAP = CI_MOCK_SWAP }
   no-cache-filter = ["helpers"]
+}
+
+target "secrets-validate" {
+  inherits = ["_common"]
+  target = "secrets-validate"
+  no-cache-filter = ["secrets-validate"]
 }
 
 target "ups" {
@@ -62,6 +73,12 @@ target "trust-render" {
   no-cache-filter = ["trust-render"]
 }
 
+target "backup-render" {
+  inherits = ["_common"]
+  target = "backup-render"
+  no-cache-filter = ["backup-render"]
+}
+
 target "trust-validate" {
   inherits = ["_common"]
   target = "trust-validate"
@@ -71,5 +88,6 @@ target "trust-validate" {
 target "trust-native" {
   inherits = ["_common"]
   target = "trust-native"
+  args = { CI_MOCK_SWAP = CI_MOCK_SWAP }
   no-cache-filter = ["trust-native"]
 }

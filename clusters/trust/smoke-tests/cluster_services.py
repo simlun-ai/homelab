@@ -2,6 +2,9 @@
 
 from smoke_support import CLUSTER_NODE, TrustCase, condition, mapping, objects
 
+import trust_certificates
+from homelab.secret_inventory import Certificate, load_inventory
+
 
 class ClusterServices(TrustCase):
     def workloads_ready(self, namespace: str, *resources: str) -> None:
@@ -74,6 +77,31 @@ class ClusterServices(TrustCase):
                 condition(self.session.get("clusterissuer", issuer), "Ready"),
                 f"{issuer} is not Ready",
             )
+
+    def test_certificates_published(self) -> None:
+        for cert in trust_certificates.publishers(load_inventory()):
+            self.check_publication(cert)
+
+    def check_publication(self, cert: Certificate) -> None:
+        namespace = cert.publisher
+
+        def ready(resource: str) -> dict[str, object]:
+            result = self.session.get("-n", namespace, resource)
+            self.assertTrue(
+                condition(result, "Ready"), f"{namespace}/{resource} is not Ready"
+            )
+            return result
+
+        spec = mapping(ready("certificate.cert-manager.io/endpoint").get("spec"))
+        self.assertEqual(spec.get("dnsNames"), list(cert.dns_names))
+        self.assertEqual(mapping(spec.get("issuerRef")).get("name"), cert.issuer)
+        ready("secretstore.external-secrets.io/openbao")
+        push = ready("pushsecret.external-secrets.io/endpoint")
+        synced = mapping(mapping(push.get("status")).get("syncedPushSecrets"))
+        self.assertTrue(
+            cert.remote_key in mapping(synced.get("SecretStore/openbao")),
+            f"ESO has not reported publication for {namespace}",
+        )
 
     def test_external_secrets_ready(self) -> None:
         self.workloads_ready(

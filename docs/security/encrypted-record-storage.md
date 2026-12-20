@@ -82,7 +82,10 @@ Never put ciphertext in the parent to work around missing private access.
 Keep parent-pinned private commits reachable from the private repository's `main`.
 After pulling
 parent changes, repeat `git submodule update --init --recursive -- tools/homelab-hsm secrets/wrapped` to select both
-pinned versions; do not use `--remote` for normal recovery. Rerun `make -C support/hsm tools` after changing the code-submodule version; it installs the matching committed wheels offline into the external environment. Record-only updates do not require reinstalling Python. Preserve uncommitted
+pinned versions. Avoid `--remote` for normal recovery. Rerun `make python-tools`
+after changing the code-submodule version. This installs the matching HSM
+wheels from the submodule and fetches parent dependencies online. Record-only
+updates do not require reinstalling Python. Preserve uncommitted
 changes before switching versions.
 
 ## Coordinator deployment

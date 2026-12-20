@@ -7,8 +7,9 @@ from pathlib import Path
 from typing import cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-import trust_tofu as tofu  # noqa: E402
+import cluster_clients  # noqa: E402
 from homelab.smoke import SmokeCase  # noqa: E402
+from homelab.talos import bootstrap, config, credentials  # noqa: E402
 
 CLUSTER_NODE = "trust-cp1"
 TIMEOUT = 8
@@ -40,41 +41,35 @@ class TrustSession:
         self.cache_fd: int | None = None
 
     def connect(self, stack: ExitStack, ram_root: Path) -> None:
-        tofu.recovery.secrets.harden()
+        bootstrap.harden()
         self.talos_fd = stack.enter_context(
-            tofu.recovery.config.memory_file(tofu.get_talos_client(ram_root))
+            config.memory_file(cluster_clients.get_talos_client("trust", ram_root))
         )
-        _, self.cache_fd = stack.enter_context(
-            tofu.recovery.credentials.ram_directory(ram_root)
-        )
+        _, self.cache_fd = stack.enter_context(credentials.ram_directory(ram_root))
         self.kube_fd = stack.enter_context(
-            tofu.recovery.config.memory_file(
-                tofu.kubeconfig_from_talos_client(self.talos_fd)
+            config.memory_file(
+                cluster_clients.kubeconfig_from_talos_client("trust", self.talos_fd)
             )
         )
 
-    def read(self, tool: str, fds: tuple[int, ...], *args: str) -> bytes:
+    def read(self, command: list[str], fds: tuple[int, ...], *args: str) -> bytes:
         try:
-            return tofu.recovery.secrets.capture_bundle(
-                [str(tofu.SCOPE / "bin" / tool), *args],
+            return bootstrap.capture_bundle(
+                [*command, *args],
                 timeout=TIMEOUT + 2,
                 pass_fds=fds,
             )
         except (OSError, RuntimeError, ValueError):
-            raise AssertionError(f"{tool} query failed or timed out") from None
+            raise AssertionError(
+                f"{Path(command[0]).name} query failed or timed out"
+            ) from None
 
     def talos(self, *args: str) -> bytes:
         if self.talos_fd is None:
             raise AssertionError("Trust Talos client unavailable")
         return self.read(
-            "talosctl",
+            cluster_clients.talos_command("trust", self.talos_fd),
             (self.talos_fd,),
-            "--talosconfig",
-            f"/proc/self/fd/{self.talos_fd}",
-            "--endpoints",
-            tofu.NODE,
-            "--nodes",
-            tofu.NODE,
             *args,
         )
 
@@ -82,7 +77,7 @@ class TrustSession:
         if self.kube_fd is None or self.cache_fd is None:
             raise AssertionError("Trust Kubernetes client unavailable")
         return self.read(
-            "kubectl",
+            [str(cluster_clients.CLUSTERS / "trust/bin/kubectl")],
             (self.kube_fd, self.cache_fd),
             "--kubeconfig",
             f"/proc/self/fd/{self.kube_fd}",

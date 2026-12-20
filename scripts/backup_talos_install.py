@@ -1,8 +1,10 @@
-"""Enroll the Backup Talos identity and install or check the encrypted OS."""
+"""Install and bootstrap Backup using the wrapped Talos identity."""
 
 import argparse
+import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import cast
@@ -10,22 +12,47 @@ from typing import cast
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from homelab.talos import authority, bootstrap, config, credentials, install_release
+import backup_zfs_host as data_pool
+import cluster_clients
+from backup_identity import (
+    ENDPOINT,
+    KEY_ID,
+    NODE,
+    NODE_UUID,
+    RECORD,
+    ROOT,
+    SCOPE,
+    verify_backup_node,
+)
+from homelab.talos import (
+    authority,
+    bootstrap,
+    config,
+    credentials,
+    install_release,
+    maintenance,
+    reconcile,
+)
+from homelab.zfs_health import check_mirrored_pool
 
-ROOT = Path(__file__).resolve().parents[1]
-SCOPE = ROOT / "clusters/backup"
-PATCH = SCOPE / "talos/backup-cp1.yaml"
-SCHEMATIC = SCOPE / "talos/backup-cp1.schematic.yaml"
-RECORD = ROOT / "secrets/wrapped/backup-talos-bootstrap.json"
-KEY_ID = "homelab/v1/backup/talos/bootstrap/r1"
-NODE = "10.10.0.15"
-# Verified in Talos maintenance mode and used for the KMS registration.
-NODE_UUID = "038e1b94-a0f6-11e4-9c0a-9d5496c01100"
-ENDPOINT = f"https://{NODE}:6443"
+RENDERED = SCOPE / "talos/rendered/backup-cp1.yaml"
+DATA_DISK_LINKS = (
+    "/dev/disk/by-id/usb-Seagate_Expansion_HDD_00000000NAC6HP6W-0:0",
+    "/dev/disk/by-id/usb-Seagate_Expansion_SW_00000000NAC85XEH-0:0",
+)
+DATA_DISK_BYTES = 8_001_563_221_504
+ADMIN_ACTIONS = ("status", "reboot", "health", "storage-inventory")
+BOOTSTRAP_ACTIONS = (
+    "bootstrap",
+    "storage-wipe",
+    "zfs-pool-create",
+    "config-preview",
+    "config-apply",
+)
 
 
 def generate(talosctl: str, bundle: bytes) -> bytes:
-    version, image = install_release.read(SCOPE, SCHEMATIC)
+    version, image = install_release.read(SCOPE)
     return config.generate_machine_config(
         talosctl,
         bundle,
@@ -38,7 +65,7 @@ def generate(talosctl: str, bundle: bytes) -> bytes:
             "--install-image",
             image,
             "--config-patch-control-plane",
-            f"@{PATCH}",
+            f"@{RENDERED}",
         ],
     )
 
@@ -122,23 +149,28 @@ def issue_client(talosctl: str, bundle: bytes, ram_root: Path) -> bytes:
     return credentials.issue(talosctl, ca, key, ram_root, context="backup", node=NODE)
 
 
-def check_volumes(talosctl: str, bundle: bytes, ram_root: Path) -> bool:
-    client = issue_client(talosctl, bundle, ram_root)
+def authenticated_command(talosctl: str, fd: int) -> list[str]:
+    return [
+        talosctl,
+        "--talosconfig",
+        f"/proc/self/fd/{fd}",
+        "--nodes",
+        NODE,
+        "--endpoints",
+        NODE,
+    ]
+
+
+def check_volumes(talosctl: str, client: bytes) -> bool:
     ready = True
     with config.memory_file(client) as fd:
         for name in ("STATE", "EPHEMERAL"):
             report = bootstrap.capture_bundle(
                 [
-                    talosctl,
+                    *authenticated_command(talosctl, fd),
                     "get",
                     "volumestatus",
                     name,
-                    "--talosconfig",
-                    f"/proc/self/fd/{fd}",
-                    "--nodes",
-                    NODE,
-                    "--endpoints",
-                    NODE,
                     "-o",
                     "yaml",
                 ],
@@ -160,9 +192,248 @@ def check_volumes(talosctl: str, bundle: bytes, ram_root: Path) -> bool:
     return ready
 
 
+def authenticated_resource(command: list[str], fd: int, resource: str) -> bytes:
+    try:
+        return bootstrap.capture_bundle(
+            [*command, "get", resource, "-o", "yaml"],
+            timeout=20,
+            pass_fds=(fd,),
+            stderr=2,
+        )
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+        raise bootstrap.PreflightError(f"Unable to read Backup {resource}") from exc
+
+
+def data_disk_targets(report: bytes) -> list[str]:
+    disks: list[object] = list(yaml.safe_load_all(report))
+    targets: list[str] = []
+    for link in DATA_DISK_LINKS:
+        matches: list[str] = []
+        for disk in disks:
+            value = authority.field(disk, "spec")
+            if not isinstance(value, dict):
+                raise bootstrap.PreflightError("Unexpected Backup disk inventory entry")
+            spec = cast(dict[str, object], value)
+            links = spec.get("symlinks")
+            if not isinstance(links, list) or link not in cast(list[object], links):
+                continue
+            name = authority.field(authority.field(disk, "metadata"), "id")
+            if (
+                not isinstance(name, str)
+                or not re.fullmatch(r"sd[a-z]+", name)
+                or spec.get("dev_path") != f"/dev/{name}"
+                or spec.get("size") != DATA_DISK_BYTES
+                or spec.get("transport") != "usb"
+            ):
+                raise bootstrap.PreflightError(f"Unexpected data disk at {link}")
+            matches.append(name)
+        if len(matches) != 1 or matches[0] in targets:
+            raise bootstrap.PreflightError(f"Expected one distinct data disk at {link}")
+        targets.append(matches[0])
+    return targets
+
+
+def wipe_data_disks(command: list[str], fd: int) -> None:
+    targets = data_disk_targets(authenticated_resource(command, fd, "disks"))
+    partition_report = authenticated_resource(
+        command, fd, "BlockDevices.block.talos.dev"
+    )
+    partitions: list[str] = []
+    device_rows: list[object] = list(yaml.safe_load_all(partition_report))
+    for device in device_rows:
+        value = authority.field(device, "spec")
+        if not isinstance(value, dict):
+            raise bootstrap.PreflightError("Unexpected Backup block device entry")
+        spec = cast(dict[str, object], value)
+        if spec.get("type") != "partition":
+            continue
+        parent = spec.get("parent")
+        if not isinstance(parent, str) or not parent:
+            raise bootstrap.PreflightError(
+                "Talos reported a partition without a parent"
+            )
+        if parent not in targets:
+            continue
+        number = spec.get("partitionNumber")
+        name = authority.field(authority.field(device, "metadata"), "id")
+        if type(number) is not int or number < 1 or name != f"{parent}{number}":
+            raise bootstrap.PreflightError(f"Unexpected data partition on {parent}")
+        partitions.append(f"{parent}{number}")
+
+    # Talos resolves kernel names, so keep the enclosures connected throughout.
+    wipe = [*command, "wipe", "disk", "--method=FAST"]
+    if partitions:
+        print(f"Clearing partition signatures on {', '.join(partitions)}", flush=True)
+        subprocess.run([*wipe, *partitions], pass_fds=(fd,), check=True, timeout=60)
+    print(f"Clearing disk signatures on {', '.join(targets)}", flush=True)
+    subprocess.run([*wipe, *targets], pass_fds=(fd,), check=True, timeout=60)
+    print("PASS: Talos completed the signature wipe on both Seagate disks.")
+
+
+def check_blank_data_disks(report: bytes, targets: list[str]) -> None:
+    seen: set[str] = set()
+    for row in yaml.safe_load_all(report):
+        value = authority.field(row, "spec")
+        if not isinstance(value, dict):
+            raise bootstrap.PreflightError("Unexpected discovered volume entry")
+        spec = cast(dict[str, object], value)
+        if spec.get("parent") in targets:
+            raise bootstrap.PreflightError("A Backup data disk has existing partitions")
+        name = authority.field(authority.field(row, "metadata"), "id")
+        if not isinstance(name, str) or name not in targets:
+            continue
+        if (
+            name in seen
+            or spec.get("type") != "disk"
+            or spec.get("dev_path") != f"/dev/{name}"
+            or spec.get("size") != DATA_DISK_BYTES
+            or spec.get("name") != ""
+            or any(spec.get(field) for field in ("uuid", "label", "partition_uuid"))
+        ):
+            raise bootstrap.PreflightError(f"Expected a blank data disk at {name}")
+        seen.add(name)
+    if seen != set(targets):
+        raise bootstrap.PreflightError(
+            "Talos did not report both blank Backup data disks"
+        )
+
+
+def verify_data_pool(command: list[str], fd: int, *args: str) -> None:
+    try:
+        output = maintenance.debug_python(
+            command,
+            fd,
+            maintenance.python_image(SCOPE),
+            Path(data_pool.__file__),
+            *args,
+            namespace="cri",
+        )
+    except subprocess.CalledProcessError as exc:
+        if exc.output:
+            print(exc.output.decode(errors="replace").strip(), file=sys.stderr)
+        raise AssertionError("The authenticated Backup ZFS operation failed") from None
+    reports = [
+        line.removeprefix(data_pool.REPORT)
+        for line in output.decode().splitlines()
+        if line.startswith(data_pool.REPORT)
+    ]
+    if len(reports) != 1:
+        raise AssertionError("Backup did not return a ZFS verification report")
+    report: object = json.loads(reports[0])
+    status = authority.field(report, "status")
+    properties = authority.field(report, "properties")
+    if not isinstance(status, str) or not isinstance(properties, str):
+        raise AssertionError("Unexpected Backup ZFS status format")
+    first, second = DATA_DISK_LINKS
+    members = (Path(first).name + "-part1", Path(second).name + "-part1")
+    check_mirrored_pool(status.encode(), data_pool.POOL, members)
+    rows = dict(line.split("\t", 1) for line in properties.splitlines())
+    for name, value in {
+        "encryption": "aes-256-gcm",
+        "encryptionroot": data_pool.POOL,
+        "keyformat": "raw",
+        "keylocation": f"file://{data_pool.KEY}",
+        "keystatus": "available",
+        "mountpoint": "none",
+    }.items():
+        if rows.get(name) != value:
+            raise AssertionError(f"{data_pool.POOL} must report {name}={value}")
+
+
+def create_data_pool(command: list[str], fd: int) -> None:
+    targets = data_disk_targets(authenticated_resource(command, fd, "disks"))
+    check_blank_data_disks(
+        authenticated_resource(command, fd, "discoveredvolumes"), targets
+    )
+    arguments = ["create", str(DATA_DISK_BYTES)]
+    for link, disk in zip(DATA_DISK_LINKS, targets, strict=True):
+        print(f"Verified blank data disk {link} at /dev/{disk}.", flush=True)
+        arguments.extend((link, disk))
+    try:
+        verify_data_pool(command, fd, *arguments)
+    except (
+        AssertionError,
+        KeyError,
+        OSError,
+        ValueError,
+        subprocess.SubprocessError,
+    ) as exc:
+        raise bootstrap.PreflightError(
+            f"{exc}. Check the running pool with smoke-test and inspect storage-inventory before retrying"
+        ) from exc
+    print(
+        f"PASS: {data_pool.POOL} is online on both Seagates with its encryption key available."
+    )
+
+
+def run_cluster_action(
+    talosctl: str, client: bytes, action: str, *, bundle: bytes | None = None
+) -> None:
+    with config.memory_file(client) as fd:
+        command = authenticated_command(talosctl, fd)
+        if action == "bootstrap":
+            verify_backup_node(command, fd)
+            subprocess.run(
+                [*command, "bootstrap"], pass_fds=(fd,), check=True, timeout=60
+            )
+            print("PASS: Talos accepted the bootstrap request for backup-cp1.")
+        elif action == "reboot":
+            verify_backup_node(command, fd)
+            print("Requesting a power-cycle reboot of backup-cp1.", flush=True)
+            subprocess.run(
+                [*command, "reboot", "--mode=powercycle", "--wait", "--timeout=20m"],
+                pass_fds=(fd,),
+                check=True,
+                timeout=1230,
+            )
+            print("PASS: Talos verified a fresh boot of backup-cp1.")
+        elif action == "health":
+            subprocess.run(
+                [
+                    *command,
+                    "health",
+                    f"--control-plane-nodes={NODE}",
+                    "--wait-timeout=5m",
+                ],
+                pass_fds=(fd,),
+                check=True,
+                timeout=315,
+            )
+        elif action == "storage-wipe":
+            verify_backup_node(command, fd)
+            wipe_data_disks(command, fd)
+        elif action == "zfs-pool-create":
+            verify_backup_node(command, fd)
+            create_data_pool(command, fd)
+        elif action in ("config-preview", "config-apply"):
+            if bundle is None:
+                raise ValueError("Full configuration requires the bootstrap identity")
+            reconcile.run(
+                command,
+                fd,
+                generate(talosctl, bundle),
+                cluster="Backup",
+                uuid=NODE_UUID,
+                preview=action == "config-preview",
+            )
+        else:
+            for label, arguments in (
+                ("Disks and stable device links", ("get", "disks", "-o", "yaml")),
+                ("Discovered volumes and signatures", ("get", "discoveredvolumes")),
+                ("Running Talos extensions", ("get", "extensions")),
+            ):
+                print(label, flush=True)
+                subprocess.run(
+                    [*command, *arguments], pass_fds=(fd,), check=True, timeout=20
+                )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("enroll", "validate", "apply", "status"))
+    parser.add_argument(
+        "action",
+        choices=("enroll", "validate", "apply", *ADMIN_ACTIONS, *BOOTSTRAP_ACTIONS),
+    )
     parser.add_argument("--talosctl", type=Path, required=True)
     parser.add_argument("--hsm-tool", type=Path, required=True)
     parser.add_argument("--ram-root", type=Path, default=Path("/dev/shm"))
@@ -170,8 +441,19 @@ def main() -> int:
     stage = "workstation and wrapped-record preflight"
     try:
         bootstrap.harden()
-        bootstrap.require_private_repository(root=ROOT, record=RECORD)
         talosctl = bootstrap.executable(args.talosctl, "talosctl")
+        if args.action in ADMIN_ACTIONS:
+            stage = "Backup admin client acquisition"
+            client = cluster_clients.get_talos_client("backup", args.ram_root)
+            stage = f"authenticated {args.action}"
+            if args.action == "status":
+                return 0 if check_volumes(talosctl, client) else 1
+            if args.action == "reboot":
+                stage += ". Check the console and run smoke-test before retrying"
+            run_cluster_action(talosctl, client, args.action)
+            return 0
+
+        bootstrap.require_private_repository(root=ROOT, record=RECORD)
         hsm_tool = bootstrap.executable(args.hsm_tool, "homelab-wrap/unwrap")
         if args.action == "enroll":
             if os.path.lexists(RECORD):
@@ -194,13 +476,15 @@ def main() -> int:
             print("Verified encrypted Backup bootstrap record created.")
             return 0
         stage = "Backup identity recovery"
-        if args.action == "status":
+        if args.action in BOOTSTRAP_ACTIONS:
             with credentials.ram_directory(args.ram_root):
                 pass
         bundle = recover_identity(hsm_tool)
-        if args.action == "status":
-            stage = "authenticated encrypted volume status"
-            return 0 if check_volumes(talosctl, bundle, args.ram_root) else 1
+        if args.action in BOOTSTRAP_ACTIONS:
+            stage = f"authenticated {args.action}"
+            client = issue_client(talosctl, bundle, args.ram_root)
+            run_cluster_action(talosctl, client, args.action, bundle=bundle)
+            return 0
         stage = "in-memory configuration generation and strict validation"
         machine = generate(talosctl, bundle)
         config.validate_machine(talosctl, machine)
@@ -218,7 +502,7 @@ def main() -> int:
         return 1
     except (Exception, KeyboardInterrupt):
         print(
-            f"Backup operation failed during {stage}. Native output suppressed.",
+            f"Backup operation failed during {stage}.",
             file=sys.stderr,
         )
         return 1

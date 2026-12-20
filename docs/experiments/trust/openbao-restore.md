@@ -74,6 +74,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path("scripts").resolve()))
+import trust_clients
 import trust_openbao as trust
 
 trust.secrets.harden()
@@ -82,13 +83,13 @@ trust.secrets.require_private_repository(record=record)
 unwrap = trust.secrets.executable(
     Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
 )
-kubectl = trust.secrets.executable(trust.tofu.SCOPE / "bin/kubectl", "kubectl")
-kubeconfig = trust.tofu.get_kubeconfig(Path("/dev/shm"))
+kubectl = trust.secrets.executable(trust_clients.SCOPE / "bin/kubectl", "kubectl")
+kubeconfig = trust_clients.get_kubeconfig(Path("/dev/shm"))
 with trust.secrets.hsm_progress_terminal() as tty:
     print("Touch the YubiKey to recover the OpenBao bootstrap token.", flush=True)
     token = trust.secrets.recover_bundle(unwrap, record=record, key_id=key_id, stderr=tty)
 
-with trust.tofu.recovery.config.memory_file(kubeconfig) as fd:
+with trust_clients.recovery.config.memory_file(kubeconfig) as fd:
     def transit(namespace, tls_options, operation, payload):
         result = subprocess.run(
             [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}", "-n", namespace,
@@ -453,8 +454,9 @@ and the ExternalSecret reached `Ready` on reconciliation. `trust-cp1`
 pulled the pinned Zot image by digest. Restored `talos-backup` Transit v1
 encrypted and decrypted a test fixture. The `talos-backup` deployment was
 `1/1`, its certificate was `Ready`, and the Backup KMS hostname reached
-`10.10.0.202:443` with verified TLS and HTTP/2. A Backup cold boot or unlock
-through the recovered adapter remains unverified.
+`10.10.0.202:443` with verified TLS and HTTP/2. On 2026-12-11, a
+[separate Backup cold boot](../../installation/03-backup.md#verify-backup-kms-after-trust-recovery)
+verified that both encrypted system volumes unlocked through the recovered adapter.
 
 The wrapped R2 credentials recreated both Secrets. At the time, the operator
 supplied the complete restic locator, including the repository path after

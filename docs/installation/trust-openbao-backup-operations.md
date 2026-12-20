@@ -3,7 +3,7 @@
 The Trust workload root deploys a backup CronJob in `openbao` and a separate
 `openbao-restore` Helm release and CronJob in the `openbao-restore` namespace.
 The production OpenBao release keeps its existing values, Service, and Raft
-claim. The new release uses the same chart and single-node Raft configuration
+claim. The rehearsal release uses the same chart and single-node Raft configuration
 with a separate disposable `trust-zfs-rehearsal` claim, a loopback-only API,
 and a namespace-local cert-manager CA. The Trust workload configuration
 enables both schedules.
@@ -57,9 +57,9 @@ Create the password once. If the repository already exists, use its existing
 password.
 
 ```bash
-hsm="${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin"
+tools="${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}/bin"
 openssl rand -base64 32 | tr -d '\n' |
-  "$hsm/homelab-wrap" --stdin --root-key golden-1 \
+  "$tools/homelab-wrap" --stdin --root-key golden-1 \
     --key-id homelab/v1/trust/openbao-backup/restic-password/r1 \
     --output secrets/wrapped/trust-openbao-restic-password-r1.json
 ```
@@ -72,7 +72,7 @@ passed to the wrapper over stdin.
 (
   set -eu
   role=writer
-  hsm="${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin"
+  tools="${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}/bin"
   read -rsp "R2 $role access key ID: " access </dev/tty
   printf '\n'
   read -rsp "R2 $role secret access key: " secret </dev/tty
@@ -80,7 +80,7 @@ passed to the wrapper over stdin.
   [ -n "$access" ] && [ -n "$secret" ]
   printf '%s\n%s\n' "$access" "$secret" |
     python3 -c 'import json,sys; a,b=sys.stdin.read().splitlines(); print(json.dumps({"access-key-id":a,"secret-access-key":b}))' |
-    "$hsm/homelab-wrap" --stdin --root-key golden-1 \
+    "$tools/homelab-wrap" --stdin --root-key golden-1 \
       --key-id "homelab/v1/trust/openbao-backup/r2-$role/r1" \
       --output "secrets/wrapped/trust-openbao-r2-$role-r1.json"
 )
@@ -147,7 +147,7 @@ For a new repository, initialize it once using the pinned backup tools.
 
 ```sh
 make -C clusters/trust openbao-backup-init-repo
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n openbao wait --for=condition=complete job/openbao-restic-init --timeout=180s'
 ```
 
@@ -157,22 +157,47 @@ Use the checks below to inspect a scheduled backup and its isolated rehearsal
 restore. The [production restore runbook](../../runbooks/trust-openbao-restore.md)
 covers restoring a completed scheduled backup after rebuilding Trust.
 
-After 05:00 Europe/Stockholm, find the Jobs created by the 03:00 backup
-and 05:00 restore schedules.
+Capture each receipt as soon as its Job completes. The 03:00 backup and
+05:00 restore run in Europe/Stockholm. Kubernetes can retain a completed
+Job after its pod and logs disappear. Open a [Trust admin shell](02-trust.md#open-an-admin-shell)
+from the repository root.
 
 ```sh
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n openbao get cronjob,jobs'
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n openbao-restore get cronjob,jobs'
+make -C clusters/trust admin-session
 ```
 
-Use the actual scheduled Job names from the output. Check that both Jobs
-completed and that `BACKUP COMPLETE` and `RESTORE PASSED` report the same
-restic ID and Raft digest. Check that the restore reports `sealed=true`.
-Setup or image-download failures can be inspected in the Job's pod events.
+Inside the session, enter the backup Job's name from the listing. Check
+that its status is `Complete`.
 
-With repository maintenance deployed, the backup also logs
-`RESTIC RETENTION PASSED` and `RESTIC CHECK PASSED`. A maintenance
-failure marks the Job failed even if `BACKUP COMPLETE` was already logged.
+```sh
+kubectl -n openbao get jobs
+printf 'Backup Job name: '
+read -r backup_job &&
+  kubectl -n openbao logs "job/$backup_job" -c openbao-backup |
+  grep -E '^(BACKUP COMPLETE|RESTIC (RETENTION|CHECK) PASSED) id='
+```
+
+Repeat for the completed restore. Record the Job names and receipt lines
+only. Keep raw logs out of the worklog.
+
+```sh
+kubectl -n openbao-restore get jobs
+printf 'Restore Job name: '
+read -r restore_job &&
+  kubectl -n openbao-restore logs "job/$restore_job" -c openbao-restore |
+  grep '^RESTORE PASSED id='
+```
+
+Match the full restic ID, `created_at` and Raft SHA-256 across the two
+receipts. Require `sealed=true` on the restore. A newer backup can exist
+before the next restore runs. If a receipt is missing, Job completion
+alone cannot identify the snapshot. Capture the next pair of receipts.
+For an independent check, [verify the R2 snapshot](../../runbooks/trust-openbao-restore.md#prepare-independent-recovery)
+with `openbao-restore-plan` and compare it with a fresh restore receipt.
+
+Look for `RESTIC RETENTION PASSED` and `RESTIC CHECK PASSED` with the
+same ID in the backup output. A maintenance failure marks the Job failed
+even if `BACKUP COMPLETE` was already logged.
 The published snapshot remains available to the restore Job.
 
 Both jobs have a 256 MiB `tools` volume. The backup stages `bao`, `jq`, and
@@ -186,46 +211,105 @@ R2 bucket before and after pruning, including objects outside the restic
 prefix. The listing uses the existing writer credential. If a measurement
 fails, the job logs `R2 BUCKET SIZE UNAVAILABLE` and continues maintenance.
 
-```sh
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n openbao logs job/BACKUP_JOB_NAME'
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n openbao-restore logs job/RESTORE_JOB_NAME'
-```
-
 After deployment verification, run the [encrypted workload state
 publication procedure](trust-openbao.md#publish-encrypted-workload-state).
 
 ## Inspect a restored instance or test an upgrade
 
-Pause the restore schedule and wait for any active restore Job to finish
-before inspection or upgrade testing. The backup continues on its own
-schedule. The next enabled restore discards the rehearsal claim.
+In a [Trust admin shell](02-trust.md#open-an-admin-shell), pause only the
+restore schedule. Production backups continue on their own schedule.
+If the schedule was already suspended, check why before changing it.
 
 ```sh
-make -C clusters/trust trust-kubectl \
-  KUBECTL_ARGS="-n openbao-restore patch cronjob openbao-restore --type=merge -p '{\"spec\":{\"suspend\":true}}'"
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n openbao-restore get cronjob,jobs'
+kubectl -n openbao-restore patch cronjob openbao-restore --type=json \
+  -p='[{"op":"test","path":"/spec/suspend","value":false},{"op":"replace","path":"/spec/suspend","value":true}]' &&
+  kubectl -n openbao-restore get cronjob,jobs
 ```
 
+Confirm `SUSPEND=True` and wait for all restore Jobs, including manual
+runs, to finish. Check the [receipt](#verify-a-scheduled-backup-and-restore)
+before unsealing. Keep the instance isolated from production clients.
+
 ```sh
-make -C clusters/trust openbao-restore-unseal
-make -C clusters/trust openbao-restore-shell
+make -C clusters/trust openbao-restore-unseal &&
+  make -C clusters/trust openbao-restore-shell
 ```
 
 In the shell, run `bao status`. The CLI uses the restore pod's loopback
 listener and private CA. Operations that read data require authentication
 from the restored snapshot. The shell opens without a token. Keep the
-namespace isolated from production clients. The automatic job uses only
-throwaway initialization credentials on the empty rehearsal target and
-finishes with the imported data sealed.
+bootstrap token out of the interactive shell. Exit back to the workstation
+when finished. **Do not run `openbao-restore-verify` here.** That target
+addresses the [production pod](../../runbooks/trust-openbao-restore.md#import-and-unseal).
 
 Use `openbao-restore.json` to change the restore release's pinned chart and
 application version independently. The restore CronJob checks that the
 running target specification and backup source version match its expected
 restore version before deleting the claim. Return to the source version
-and re-enable the restore schedule when upgrade testing is finished.
+before resuming the schedule.
 
 The 03:00 backup has a 30-minute start deadline and a 30-minute Job
 deadline, leaving time before the 05:00 restore. The restore uses read-only
 R2 access without a restic repository lock. Run manual backup and restore
 Jobs sequentially, and avoid an active backup when copying the repository
 to the offline drive.
+
+### Reseal and resume the restore schedule
+
+After inspection, run this from the checkout root in the Trust admin
+shell that paused the schedule. The command checks the isolated pod over
+loopback TLS with the rehearsal CA. If unsealed, touch the YubiKey for
+the original bootstrap token. The helper sends the token through standard
+input to `bao operator seal` in that pod. It resumes the schedule only
+after confirming the seal.
+
+```sh
+make python <<'PY'
+import json, os, sys
+from pathlib import Path
+sys.path.insert(0, str(Path("scripts").resolve()))
+import trust_openbao_restore as restore
+
+trust = restore.trust
+trust.secrets.harden()
+cfg = restore.cluster_clients.get_kubeconfig("trust", Path(os.environ["RAM_ROOT"]))
+with restore.config.memory_file(cfg) as fd:
+    ns = "openbao-restore"
+    kube = [str(restore.trust_clients.SCOPE / "bin/kubectl"),
+            "--kubeconfig", f"/proc/self/fd/{fd}", "-n", ns]
+    cron = restore.kube_json(kube, fd, "get", "cronjob", ns)
+    if cron["spec"]["suspend"] is not True or cron.get("status", {}).get("active"):
+        raise SystemExit("Expected a suspended, idle restore schedule")
+    pod = [*kube, "exec", "pod/openbao-restore-0", "-c", "openbao"]
+    tls = trust.RESTORE_TLS_OPTIONS
+    if trust.status(pod, fd, tls) == (True, False):
+        unwrap = str(Path(sys.executable).with_name("homelab-unwrap"))
+        with trust.secrets.hsm_progress_terminal() as tty:
+            token = trust.bootstrap_token(unwrap, tty)
+        seal = 'IFS= read -r BAO_TOKEN && export BAO_TOKEN && exec bao operator seal "$@"'
+        restore.run([*pod, "-i", "--", "sh", "-ec", seal, "seal", *tls],
+                    "Seal rehearsal instance", fd=fd, data=token + b"\n")
+    if trust.status(pod, fd, tls) != (True, True):
+        raise SystemExit("Seal not confirmed. Leave the schedule suspended.")
+    print("PASS  openbao-restore-0 initialized and sealed", flush=True)
+    patch = json.dumps([
+        {"op": "test", "path": "/metadata/uid", "value": cron["metadata"]["uid"]},
+        {"op": "test", "path": "/spec/suspend", "value": True},
+        {"op": "replace", "path": "/spec/suspend", "value": False},
+    ])
+    restore.run([*kube, "patch", "cronjob", ns, "--type=json", "-p", patch],
+                "Resume restore schedule", fd=fd)
+PY
+```
+
+If sealing fails, leave the schedule suspended and investigate. Check
+the live schedule and production status even if the patch command failed.
+
+```sh
+kubectl -n openbao-restore get cronjob,jobs
+make -C clusters/trust openbao-status
+```
+
+Confirm `SUSPEND=False` and that production OpenBao is initialized and
+unsealed. Leave the rehearsal release and claim in place. The next
+restore Job replaces the disposable claim.

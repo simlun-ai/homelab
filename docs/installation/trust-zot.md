@@ -28,24 +28,46 @@ The Zot pod waits for its certificate and the publisher verifier supplied by ESO
 
 ## Enroll the publisher
 
-Run `make -C clusters/trust tools` on the workstation to provision
-`htpasswd`. On Debian and Ubuntu it comes from `apache2-utils`, and on
-Arch it comes from `apache`. A missing package may prompt for sudo.
-With OpenBao unsealed, reconcile its Zot role and seed the workload
-inventory. OpenBao holds the publisher password and a separate bcrypt
-verifier entry. ESO can read only the verifier and syncs it to the
+OpenBao holds the [publisher password](../../secrets/openbao/workload-kv/trust/zot/publisher-password.yaml)
+and a separate [bcrypt verifier](../../secrets/openbao/workload-kv/trust/zot/publisher-verifier.yaml).
+Zot's ESO reader can read only the verifier and syncs it to the
 `zot-publisher` Kubernetes Secret.
+
+After a rebuild or data loss, [restore OpenBao](../../runbooks/trust-openbao-restore.md)
+before enrollment. With OpenBao unsealed, install the inventory tools on
+the workstation, including `htpasswd` from `apache2-utils`. Installing a
+missing package may prompt for sudo. Review the [bootstrap policies](trust-workload-secrets.md#inventory-policies)
+and the Backup ESO preview before reconciling the Zot role.
+
+```sh
+make -C secrets tools
+make -C secrets validate
+make -C clusters/trust openbao-eso-preview
+```
+
+After review, apply the bootstrap and check the central inventory.
 
 ```sh
 make -C clusters/trust openbao-secrets-bootstrap &&
-make -C clusters/trust openbao-secrets-seed &&
-make -C clusters/trust trust-kubectl \
+make -C secrets check
+```
+
+On first enrollment, expect both Zot entries to be `MISSING` and the
+check to exit nonzero. Follow the [check and seed procedure](trust-workload-secrets.md#check-and-seed)
+to review every missing entry across clusters before running
+`make -C secrets seed`. If both Zot entries are already `PRESENT`, skip
+seeding.
+
+Once both Zot entries are `PRESENT`, verify delivery and rollout.
+
+```sh
+make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n zot wait --for=condition=Ready externalsecret/zot-publisher --timeout=5m' &&
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n zot wait --for=condition=Ready certificate/zot --timeout=5m' &&
-make -C clusters/trust trust-kubectl \
+make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n zot rollout status statefulset/zot --timeout=5m'
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='-n zot get pvc,pv,service'
+make -C clusters/trust kubectl KUBECTL_ARGS='-n zot get pvc,pv,service'
 ```
 
 Expect a bound `trust-zfs-retain` claim and `zot-https` at `10.10.0.201`.

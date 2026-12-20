@@ -23,8 +23,12 @@ Headlamp sign-in form.
 make -s --no-print-directory -C clusters/trust headlamp-login-token | pbcopy
 ```
 
-Touch the YubiKey when prompted. The command requests a one-hour Kubernetes
-token for `headlamp-viewer`, which uses the built-in `view` role and has
+The [shared login helper](../../scripts/headlamp.py) reuses a Trust admin
+session or prompts for a YubiKey touch outside a session. Exit any other
+cluster's session first. Keep the token out of terminal output and logs.
+The command requests a one-hour Kubernetes token for
+[`headlamp-viewer`](../../clusters/common/helm/values/headlamp-viewer.yaml),
+which uses the built-in `view` role and has
 read-only access to node objects. Check that
 the UI can list nodes and workloads and that the viewer cannot read Secrets
 or change workloads. The Headlamp pod uses a separate service account.
@@ -63,7 +67,7 @@ certificate verification disabled on that connection. The Kubernetes API
 server verifies Metrics Server using cert-manager's CA bundle.
 
 ```sh
-make -C clusters/trust trust-kubectl KUBECTL_ARGS='top nodes'
+make -C clusters/trust kubectl KUBECTL_ARGS='top nodes'
 ```
 
 Expect CPU and memory usage for `trust-cp1`, then refresh Headlamp's Nodes page.
@@ -81,3 +85,8 @@ state](https://github.com/simlun-ai/homelab-opentofu-state/commit/fa36c8e) was
 published at serial 9 and the encrypted [workload
 state](https://github.com/simlun-ai/homelab-opentofu-state/commit/f81100a) at
 serial 16.
+
+On 2026-12-19, after sharing the chart pin, viewer permissions and login
+helper with Backup, the Trust workload plan showed no changes. The
+operator signed in with a fresh viewer token and confirmed node,
+workload and metrics visibility.

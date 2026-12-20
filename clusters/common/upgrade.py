@@ -1,7 +1,6 @@
 """Upgrade a registered homelab Talos node with a digest-pinned installer."""
 
 import argparse
-import base64
 import fcntl
 import ipaddress
 import json
@@ -24,6 +23,7 @@ sys.path[:0] = [str(COMMON), str(ROOT / "scripts")]
 import pi_efi  # noqa: E402
 import schematic  # noqa: E402
 
+import cluster_clients  # noqa: E402
 from homelab.talos import (  # noqa: E402
     authority,
     bootstrap,
@@ -47,6 +47,7 @@ class Node:
     uuid: str
     schematic: Path
     role: str
+    required_extensions: tuple[str, ...] = ()
 
 
 def string(value: object, key: str) -> str:
@@ -62,12 +63,21 @@ def profile(scope: Path) -> list[Node]:
     if not isinstance(rows, list) or not rows:
         raise ValueError("The upgrade profile must list the installed nodes")
     nodes: list[Node] = []
-    for row in cast(list[object], rows):
+    for node_config in cast(list[object], rows):
+        if not isinstance(node_config, dict):
+            raise ValueError("Expected an upgrade node mapping")
+        row = cast(dict[str, object], node_config)
+        extensions = row.get("required_extensions", [])
+        if not isinstance(extensions, list) or not all(
+            isinstance(name, str) and name for name in cast(list[object], extensions)
+        ):
+            raise ValueError("Expected a list of required Talos extension names")
         node = Node(
             str(ipaddress.ip_address(string(row, "address"))),
             str(UUID(string(row, "uuid"))),
             (scope / "talos" / string(row, "schematic")).resolve(),
             string(row, "role"),
+            tuple(cast(list[str], extensions)),
         )
         if (
             not node.schematic.is_relative_to(scope / "talos")
@@ -139,6 +149,21 @@ class Talos:
             self.spec(SCHEMATIC_TYPE, "image-factory-schematic"), "schematicId"
         )
 
+    def check_extensions(self, required: tuple[str, ...]) -> None:
+        if not required:
+            return
+        rows: list[object] = list(
+            yaml.safe_load_all(self.read("get", "extensions", "-o", "yaml"))
+        )
+        installed = {
+            string(authority.field(authority.field(row, "spec"), "metadata"), "name")
+            for row in rows
+            if row is not None
+        }
+        missing = sorted(set(required) - installed)
+        if missing:
+            raise ValueError(f"Missing Talos extensions: {', '.join(missing)}")
+
     def check_node(self, node: Node) -> None:
         self.check_node_identity(node.uuid)
         self.check_system_mirror()
@@ -179,27 +204,10 @@ class Talos:
 def debug_efi(
     talos: Talos, image: str, partuuid: str, running: str, target: str = ""
 ) -> None:
-    # The existing debug API supplies /host and a private mount namespace.
-    encoded = base64.b64encode((COMMON / "pi_efi.py").read_bytes()).decode("ascii")
-    program = f"exec(__import__('base64').b64decode('{encoded}'))"
-    arguments = ["/usr/local/bin/python3", "-I", "-B", "-c", program, partuuid, running]
-    if target:
-        arguments.append(target)
-    with subprocess.Popen(
-        [*talos.command, "debug", image, "--args", ",".join(arguments)],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        pass_fds=(talos.fd,),
-    ) as process:
-        # Keep the input pipe open until exit, as EOF cancels the debug stream.
-        try:
-            if process.wait(timeout=180):
-                raise RuntimeError("EFI diagnostic container failed")
-            assert process.stdout is not None
-            output = process.stdout.read().decode()
-        finally:
-            if process.poll() is None:
-                process.kill()
+    arguments = (partuuid, running, target) if target else (partuuid, running)
+    output = maintenance.debug_python(
+        talos.command, talos.fd, image, COMMON / "pi_efi.py", *arguments
+    ).decode()
     print(output.strip(), flush=True)
     if (pi_efi.WRITTEN if target else pi_efi.CHECKED) not in output.splitlines():
         raise RuntimeError("EFI operation did not return its verification report")
@@ -280,6 +288,7 @@ def upgrade(
         raise ValueError(f"Unsupported upgrade from {current} to {release}")
     arch = "arm64" if efi_image is not None else "amd64"
     if current == release and talos.schematic_id() == identifier:
+        talos.check_extensions(node.required_extensions)
         recorded, image = "", ""
         try:
             recorded, image = install_release.read(scope, node.schematic)
@@ -363,24 +372,7 @@ def upgrade(
         raise ValueError("The node returned on an unexpected version or schematic")
     if target and talos.efi("LoaderEntrySelected").lower() != target.lower():
         raise ValueError("The Pi booted an unexpected EFI entry")
-    if scope.name == "trust":
-        extensions: list[object] = list(
-            yaml.safe_load_all(
-                talos.read(
-                    "get",
-                    "extensions",
-                    "-o",
-                    "yaml",
-                )
-            )
-        )
-        if not any(
-            string(authority.field(authority.field(item, "spec"), "metadata"), "name")
-            == "zfs"
-            for item in extensions
-            if item is not None
-        ):
-            raise ValueError("Trust came back without the ZFS extension")
+    talos.check_extensions(node.required_extensions)
     print(f"PASS: {node.address} booted {release} ({identifier}).")
     return image
 
@@ -390,18 +382,13 @@ def main() -> int:
     parser.add_argument("--scope", type=Path, required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--ram-root", type=Path, required=True)
-    parser.add_argument("--unwrap", type=Path, required=True)
     args = parser.parse_args()
     try:
         release_number(args.version)
         scope = args.scope.resolve()
-        if scope.parent != ROOT / "clusters" or scope.name not in (
-            "trust",
-            "backup",
-            "pi",
-            "metal",
-        ):
+        if scope.parent != cluster_clients.CLUSTERS:
             raise ValueError("Expected a homelab cluster scope")
+        client_profile = cluster_clients.profile_for(scope.name)
         nodes = [(node, schematic.read_id(node.schematic)) for node in profile(scope)]
         efi_image = (
             maintenance.python_image(scope) if scope.name in ("trust", "pi") else None
@@ -411,13 +398,12 @@ def main() -> int:
         ]
         workers = [node.address for node, _ in nodes if node.role == "worker"]
         rolling = len(nodes) > 1
-        record = ROOT / f"secrets/wrapped/{scope.name}-talos-bootstrap.json"
+        if client_profile.node not in controlplane:
+            raise ValueError("Client node is absent from the upgrade control plane")
         bootstrap.harden()
         signal.signal(signal.SIGTERM, credentials.interrupted)
         signal.signal(signal.SIGHUP, credentials.interrupted)
-        bootstrap.require_private_repository(root=ROOT, record=record)
         talosctl = bootstrap.executable(scope / "bin/talosctl", "talosctl")
-        unwrap = bootstrap.executable(args.unwrap, "homelab-unwrap")
         with credentials.ram_directory(args.ram_root):
             pass
         lock = os.open(
@@ -427,26 +413,7 @@ def main() -> int:
         )
         with os.fdopen(lock):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            print(
-                f"Touch the YubiKey to recover the {scope.name} Talos identity.",
-                flush=True,
-            )
-            with bootstrap.hsm_progress_terminal() as terminal:
-                bundle = bootstrap.recover_bundle(
-                    unwrap,
-                    record=record,
-                    key_id=f"homelab/v1/{scope.name}/talos/bootstrap/r1",
-                    stderr=terminal,
-                )
-            ca, key = authority.talos_ca(bundle)
-            client = credentials.issue(
-                talosctl,
-                ca,
-                key,
-                args.ram_root,
-                context=scope.name,
-                node=controlplane[0],
-            )
+            client = cluster_clients.get_talos_client(scope.name, args.ram_root)
             health_args = [
                 "health",
                 "--wait-timeout=5m",

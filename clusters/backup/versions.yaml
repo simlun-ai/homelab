@@ -1,4 +1,11 @@
 talos:
-  version: v1.14.5
+  version: v1.14.8
 kubernetes:
   version: v1.37.1
+kubectl:
+  version: v1.37.1
+opentofu:
+  version: v1.13.9
+# AMD64 Python receiver image for ZFS key delivery.
+maintenance_python:
+  image: docker.io/library/python:3.13.18-slim-trixie@sha256:e123d49d13f666b842ae2b925bf30703910481c67c89edc0a6b42e09d2b2168d

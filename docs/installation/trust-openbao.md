@@ -115,18 +115,19 @@ at this stage because its listener binds to pod loopback.
 
 ```sh
 make -C clusters/trust check-tools &&
-  "${HSM_VENV:-$HOME/.local/share/homelab/venvs/hsm}/bin/python" -I -B - <<'PYTHON'
+  make python <<'PYTHON'
 import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path("scripts").resolve()))
-import trust_tofu as trust
+import cluster_clients
+from homelab.talos import bootstrap, config
 
-trust.recovery.secrets.harden()
-kubeconfig = trust.get_kubeconfig(Path("/dev/shm"))
-kubectl = str(trust.SCOPE / "bin/kubectl")
-with trust.recovery.config.memory_file(kubeconfig) as fd:
+bootstrap.harden()
+kubeconfig = cluster_clients.get_kubeconfig("trust", Path("/dev/shm"))
+kubectl = str(cluster_clients.CLUSTERS / "trust/bin/kubectl")
+with config.memory_file(kubeconfig) as fd:
     base = [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}", "-n", "openbao"]
     for command, timeout in (
         (["wait", "--for=condition=Ready", "certificate/openbao-api", "--timeout=600s"], 610),
@@ -153,30 +154,11 @@ Run a fresh plan and expect no changes.
 make -C clusters/trust tofu-workload-plan
 ```
 
-Check the workload state envelope and review the private checkout status.
+Use the [shared publisher](../../runbooks/trust-opentofu-bootstrap.md#3-validate-plan-and-install)
+for `trust-workload.tfstate`. Omit `MESSAGE` to use `Update Trust workload state`.
 
-```sh
-python3 - ../homelab-opentofu-state/trust-workload.tfstate <<'PYTHON'
-import json
-import sys
-from pathlib import Path
-
-state = json.loads(Path(sys.argv[1]).read_bytes())
-if not all(state.get(name) for name in ("encrypted_data", "encryption_version", "meta")):
-    raise SystemExit("Missing encrypted workload state envelope")
-print(f"Encrypted Trust workload state envelope, serial {state['serial']}")
-PYTHON
-git -C ../homelab-opentofu-state status --short --branch
-```
-
-Once the envelope check passes, commit and push only the workload state file
-from the designated private checkout.
-
-```sh
-git -C ../homelab-opentofu-state add -- trust-workload.tfstate &&
-  git -C ../homelab-opentofu-state commit --only -m 'Update Trust workload state' \
-    -- trust-workload.tfstate &&
-  git -C ../homelab-opentofu-state push origin main
+```zsh
+make -C clusters/trust tofu-workload-state-publish MESSAGE='Record Trust OpenBao workload state'
 ```
 
 If the runner reports a retained emergency state file, recover it before

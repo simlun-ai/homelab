@@ -1,3 +1,8 @@
+version: v1alpha1
+cluster:
+  adminKubeconfig:
+    certLifetime: 8h0m0s
+---
 apiVersion: v1alpha1
 kind: KubeNetworkConfig
 podSubnets:
@@ -20,10 +25,30 @@ addresses:
 routes:
   - gateway: 10.10.0.1
 ---
+# OS RAID1 disk selection for the trust-cp1 installation.
+apiVersion: v1alpha1
+kind: RAIDArrayConfig
+name: boot
+level: raid1
+metadata: "1.0"
+provisioning:
+  volumeSelector:
+    match: >-
+      "/dev/disk/by-id/ata-Intenso_SSD_Sata_III_2025032901389" in disk.symlinks ||
+      "/dev/disk/by-id/ata-SPCC_Solid_State_Disk_WWDD241210062007013" in disk.symlinks
+---
 apiVersion: v1alpha1
 kind: ResolverConfig
 nameservers:
   - address: 10.10.0.1
+---
+apiVersion: v1alpha1
+kind: UnattendedInstallConfig
+# The installer image comes from the digest in talos/release.json.
+installer: {}
+provisioning:
+  diskSelector:
+    match: '"/dev/disk/by-id/md-name-talos:boot" in disk.symlinks'
 ---
 apiVersion: v1alpha1
 kind: VolumeConfig

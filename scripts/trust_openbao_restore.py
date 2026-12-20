@@ -1,7 +1,6 @@
 """Import the selected R2 snapshot into the rebuilt Trust OpenBao instance."""
 
 import argparse
-import base64
 import hashlib
 import json
 import os
@@ -13,7 +12,12 @@ from pathlib import Path
 from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cluster_clients
+import trust_clients
 import trust_openbao as trust  # noqa: E402
+import trust_openbao_kms as kms
+from homelab.secret_inventory import TransitCheck, load_inventory
+from homelab.talos import config
 
 HOLD_LABEL = "homelab.simlun.se/openbao-restore"
 OLD_VOLUME = "pvc-587ad968-6542-4a8c-92ae-70dd09902cb6"
@@ -66,7 +70,7 @@ def restic_reader(unwrap: str) -> tuple[list[str], bytes]:
     if any(not field or b"\n" in field or b"\r" in field for field in fields):
         raise ValueError("Invalid R2 recovery input.")
     image = json.loads(
-        (trust.tofu.SCOPE / "tofu-workload/openbao-jobs-tools.json").read_text()
+        (trust_clients.SCOPE / "tofu-workload/openbao-jobs-tools.json").read_text()
     )["restic"]["image"]
     argv = [
         "docker",
@@ -381,14 +385,21 @@ bao operator raft snapshot restore -force "$@" "$file"
     raise ValueError("Restored production OpenBao did not become sealed.")
 
 
+def recovery_checks(unwrap: str) -> dict[TransitCheck, str]:
+    # OpenBao declaration: secrets/openbao/transit/talos-backup.yaml
+    checks = {
+        check: kms.recover_check(check, unwrap)
+        for check in load_inventory().kms_checks()
+    }
+    if not checks:
+        raise trust.secrets.PreflightError("No Talos Transit recovery checks declared.")
+    return checks
+
+
 def verify(kube: list[str], fd: int, unwrap: str) -> None:
-    record, key_id = trust.ROOT_TOKEN
-    trust.secrets.require_private_repository(record=record)
-    print("Touch the YubiKey to recover the OpenBao bootstrap token.", flush=True)
+    checks = recovery_checks(unwrap)
     with trust.secrets.hsm_progress_terminal() as tty:
-        token = trust.secrets.recover_bundle(
-            unwrap, record=record, key_id=key_id, stderr=tty
-        )
+        token = trust.bootstrap_token(unwrap, tty)
     command = [
         *kube,
         "-n",
@@ -402,37 +413,50 @@ def verify(kube: list[str], fd: int, unwrap: str) -> None:
         "sh",
         "-ec",
     ]
-    fixture = base64.b64encode(b"Trust production restore check").decode("ascii")
     run(
         [
             *command,
             """
 IFS= read -r BAO_TOKEN
 export BAO_TOKEN
-fixture=$1
-shift
 bao token lookup "$@" >/dev/null
+# OpenBao declaration: secrets/openbao/workload-kv/trust/zot/publisher-password.yaml
 bao read "$@" workload-kv/data/trust/zot/publisher-password >/dev/null
-ciphertext=$(bao write "$@" -field=ciphertext transit/encrypt/talos-backup "plaintext=$fixture" key_version=1)
-case "$ciphertext" in
-    vault:v1:*) ;;
-    *) exit 1 ;;
-esac
-recovered=$(bao write "$@" -field=plaintext transit/decrypt/talos-backup "ciphertext=$ciphertext")
-test "$recovered" = "$fixture"
 """,
             "verify",
-            fixture,
             *trust.TLS_OPTIONS,
         ],
-        "Verify restored OpenBao bootstrap token, Zot secret and Backup Transit v1",
+        "Verify restored OpenBao bootstrap token and Zot secret",
         data=token + b"\n",
         fd=fd,
         timeout=45,
     )
-    print(
-        "PASS: Restored bootstrap token, Zot publisher secret and Backup Transit v1 verified."
-    )
+    print("PASS: Restored bootstrap token and Zot publisher secret verified.")
+    for check, ciphertext in checks.items():
+        label = f"transit/{check.name} v{check.version}"
+        run(
+            [
+                *command,
+                """
+IFS= read -r BAO_TOKEN
+export BAO_TOKEN
+name=$1
+expected=$2
+shift 2
+recovered=$(bao write "$@" -field=plaintext "transit/decrypt/$name" ciphertext=-)
+test "$recovered" = "$expected"
+""",
+                "verify-transit",
+                check.name,
+                kms.check_message(check),
+                *trust.TLS_OPTIONS,
+            ],
+            f"Decrypt saved test ciphertext for {label}",
+            data=token + b"\n" + ciphertext.encode("ascii"),
+            fd=fd,
+            timeout=45,
+        )
+        print(f"PASS: Restored {label} decrypted its saved test ciphertext.")
 
 
 def main() -> int:
@@ -456,7 +480,7 @@ def main() -> int:
             Path(sys.executable).with_name("homelab-unwrap"), "homelab-unwrap"
         )
         version = json.loads(
-            (trust.tofu.SCOPE / "tofu-workload/openbao.json").read_text()
+            (trust_clients.SCOPE / "tofu-workload/openbao.json").read_text()
         )["app_version"]
         selected = None
         if args.action != "verify":
@@ -465,9 +489,13 @@ def main() -> int:
             )
             if args.action == "plan":
                 return 0
-        kubeconfig = trust.tofu.get_kubeconfig(args.ram_root)
-        kubectl = trust.secrets.executable(trust.tofu.SCOPE / "bin/kubectl", "kubectl")
-        with trust.tofu.recovery.config.memory_file(kubeconfig) as fd:
+            # Stop before initializing Raft if independent evidence is unavailable.
+            recovery_checks(unwrap)
+        kubeconfig = cluster_clients.get_kubeconfig("trust", args.ram_root)
+        kubectl = trust.secrets.executable(
+            trust_clients.SCOPE / "bin/kubectl", "kubectl"
+        )
+        with config.memory_file(kubeconfig) as fd:
             kube = [kubectl, "--kubeconfig", f"/proc/self/fd/{fd}"]
             if selected is None:
                 verify(kube, fd, unwrap)

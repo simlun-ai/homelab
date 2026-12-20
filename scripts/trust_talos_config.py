@@ -1,7 +1,6 @@
 """Assemble Trust Talos configurations in memory and optionally install trust-cp1."""
 
 import argparse
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -26,7 +25,6 @@ CLUSTER = "trust-rehearsal"
 ENDPOINT = "https://trust-rehearsal.invalid:6443"
 INSTALL_ENDPOINT = "https://trust-api.k8s-aux.lundmark.internal:6443"
 INSTALL_NODE = "10.10.0.10"
-RAID_PATCH = SCOPE / "talos/trust-cp1-raid1.yaml"
 SCHEMATIC = SCOPE / "talos/trust-cp1-zfs.schematic.yaml"
 
 
@@ -39,21 +37,7 @@ def generate(
     ]
     if install:
         version, image = install_release.read(SCOPE, SCHEMATIC)
-        installer = json.dumps(
-            {
-                "apiVersion": "v1alpha1",
-                "kind": "UnattendedInstallConfig",
-                "installer": {"image": image},
-            }
-        )
-        patches.extend(
-            [
-                "--config-patch-control-plane",
-                f"@{RAID_PATCH}",
-                "--config-patch-control-plane",
-                installer,
-            ]
-        )
+        patches.extend(["--install-image", image])
     else:
         version = secrets.cluster_version("talos")
     return common_config.generate_machine_config(

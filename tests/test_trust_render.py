@@ -6,6 +6,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import yaml
+
 SCRIPT = Path(__file__).resolve().parents[1] / "clusters/trust/render.py"
 spec = importlib.util.spec_from_file_location("trust_render", SCRIPT)
 assert spec is not None and spec.loader is not None
@@ -38,6 +40,46 @@ class TrustRenderTests(unittest.TestCase):
             with patch.object(module, "PATCHES", patches):
                 with self.assertRaisesRegex(ValueError, "Duplicate Talos document"):
                     module.render()
+
+    def test_eight_hour_admin_kubeconfigs_in_both_bundles(self) -> None:
+        for cluster in ("trust", "backup"):
+            path = (
+                SCRIPT.parents[1] / cluster / "talos/rendered" / f"{cluster}-cp1.yaml"
+            )
+            base = [
+                doc for doc in yaml.safe_load_all(path.read_bytes()) if "version" in doc
+            ]
+            self.assertEqual(
+                base,
+                [
+                    {
+                        "version": "v1alpha1",
+                        "cluster": {"adminKubeconfig": {"certLifetime": "8h0m0s"}},
+                    }
+                ],
+            )
+
+    def test_base_patch_rejects_mixed_metadata_secrets_and_duplicates(self) -> None:
+        base = "version: v1alpha1\ncluster:\n  adminKubeconfig:\n    certLifetime: 8h0m0s\n"
+        with (
+            TemporaryDirectory() as directory,
+            patch.object(module, "PATCHES", Path(directory)),
+        ):
+            cluster = Path(directory) / "cluster"
+            cluster.mkdir()
+            path = cluster / "first.yaml"
+            for extra in (
+                "kind: HostnameConfig\n",
+                "apiVersion: v1alpha1\n",
+                "  token: dummy\n",
+            ):
+                path.write_text(base + extra)
+                with self.assertRaises(ValueError):
+                    module.render()
+            path.write_text(base)
+            (cluster / "second.yaml").write_text(base)
+            with self.assertRaisesRegex(ValueError, "Duplicate Talos document"):
+                module.render()
 
     def test_committed_bundle_matches_sources(self) -> None:
         self.assertEqual(module.RENDERED.read_bytes(), module.render())

@@ -18,7 +18,9 @@ from openbao_backups import SCHEDULED_AT, scheduled_job_result  # noqa: E402
 from run_smoke_tests import run_checks  # noqa: E402
 from smoke_support import TrustSession  # noqa: E402
 
-import trust_tofu as tofu  # noqa: E402
+import cluster_clients  # noqa: E402
+from homelab.secret_inventory import Inventory, load_inventory  # noqa: E402
+from homelab.talos import bootstrap  # noqa: E402
 
 NOW = datetime(2026, 12, 12, 10, tzinfo=UTC)
 CRONJOB: dict[str, object] = {
@@ -78,22 +80,23 @@ class RuntimeSmokeTests(unittest.TestCase):
     def test_one_talos_client_supplies_kubernetes_credentials(self) -> None:
         with (
             ExitStack() as stack,
-            patch.object(tofu.recovery.secrets, "harden"),
-            patch.object(tofu, "get_talos_client", return_value=b"talos") as issue,
+            patch.object(bootstrap, "harden"),
+            patch.object(bootstrap, "executable", return_value="/talosctl"),
             patch.object(
-                tofu, "kubeconfig_from_talos_client", return_value=b"kube"
+                cluster_clients, "get_talos_client", return_value=b"talos"
+            ) as issue,
+            patch.object(
+                cluster_clients, "kubeconfig_from_talos_client", return_value=b"kube"
             ) as kubeconfig,
-            patch.object(
-                tofu.recovery.secrets, "capture_bundle", return_value=b"ok"
-            ) as run,
+            patch.object(bootstrap, "capture_bundle", return_value=b"ok") as run,
             redirect_stdout(StringIO()),
         ):
             session = TrustSession()
             session.connect(stack, Path("/dev/shm"))
             self.assertEqual(session.kubectl("get", "--raw=/readyz"), b"ok")
             self.assertEqual(session.talos("read", "/proc/mdstat"), b"ok")
-            issue.assert_called_once_with(Path("/dev/shm"))
-            kubeconfig.assert_called_once_with(session.talos_fd)
+            issue.assert_called_once_with("trust", Path("/dev/shm"))
+            kubeconfig.assert_called_once_with("trust", session.talos_fd)
             self.assertEqual(
                 run.call_args_list[0].kwargs["pass_fds"],
                 (session.kube_fd, session.cache_fd),
@@ -101,6 +104,60 @@ class RuntimeSmokeTests(unittest.TestCase):
             self.assertEqual(
                 run.call_args_list[1].kwargs["pass_fds"], (session.talos_fd,)
             )
+
+    def test_certificates_require_publication_to_their_own_keys(self) -> None:
+        ready = {"conditions": [{"type": "Ready", "status": "True"}]}
+        check = cluster_services.ClusterServices(
+            "test_certificates_published", TrustSession()
+        )
+        entries = load_inventory().openbao
+        keys = ("workload-kv/backup/garage/tls", "workload-kv/backup/headlamp/tls")
+        inventory = Inventory((), {key: entries[key] for key in keys})
+        self.enterContext(
+            patch.object(cluster_services, "load_inventory", return_value=inventory)
+        )
+
+        def publication(
+            host: str, path: str, issuer: str = "letsencrypt-production"
+        ) -> list[object]:
+            return [
+                {
+                    "spec": {"dnsNames": [host], "issuerRef": {"name": issuer}},
+                    "status": ready,
+                },
+                {"status": ready},
+                {
+                    "status": {
+                        **ready,
+                        "syncedPushSecrets": {"SecretStore/openbao": {path: {}}},
+                    }
+                },
+            ]
+
+        garage = publication("s3.k8s-aux.simlun.se", "backup/garage/tls")
+        host, path = "headlamp-backup.k8s-aux.simlun.se", "backup/headlamp/tls"
+        with patch.object(
+            TrustSession, "get", side_effect=garage + publication(host, path)
+        ) as get:
+            check.test_certificates_published()
+            for service in ("garage", "headlamp"):
+                get.assert_any_call(
+                    "-n",
+                    f"cert-backup-{service}",
+                    "certificate.cert-manager.io/endpoint",
+                )
+
+        for wrong in (
+            publication(host, "backup/garage/tls"),
+            publication(host, path, "letsencrypt-staging"),
+            publication("other.test", path),
+        ):
+            with (
+                self.subTest(wrong=wrong),
+                patch.object(TrustSession, "get", side_effect=garage + wrong),
+                self.assertRaises(AssertionError),
+            ):
+                check.test_certificates_published()
 
     def test_degraded_raid_fails(self) -> None:
         mdstat = b"md127 : active raid1 sda[0]\n  100 blocks [2/1] [U_]\n"

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: backup-metallb-config
+description: MetalLB Layer 2 configuration for Backup on VLAN 10
+type: application
+version: 0.1.0

@@ -1,6 +1,9 @@
-"""Read the per-cluster Python maintenance image pin."""
+"""Run authenticated Talos maintenance with a pinned Python image."""
 
+import base64
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -21,3 +24,39 @@ def python_image(scope: Path) -> str:
     ):
         raise ValueError(message)
     return image
+
+
+def debug_python(
+    command: list[str],
+    fd: int,
+    image: str,
+    source: Path,
+    *arguments: str,
+    namespace: str = "inmem",
+) -> bytes:
+    encoded = base64.b64encode(source.read_bytes()).decode("ascii")
+    program = f"exec(__import__('base64').b64decode('{encoded}'))"
+    args = ("/usr/local/bin/python3", "-I", "-B", "-c", program, *arguments)
+    if any("," in arg for arg in args):
+        raise ValueError("Talos debug arguments must not contain commas")
+    # Talos cancels its debug stream on stdin EOF. Keep the write end open
+    # while subprocess.run drains the container's output.
+    read_end, write_end = os.pipe()
+    try:
+        return subprocess.check_output(
+            [
+                *command,
+                "debug",
+                "--namespace",
+                namespace,
+                image,
+                "--args",
+                ",".join(args),
+            ],
+            stdin=read_end,
+            pass_fds=(fd,),
+            timeout=180,
+        )
+    finally:
+        os.close(read_end)
+        os.close(write_end)

@@ -1,0 +1,38 @@
+{
+  "consumers": [
+    {
+      "namespace": "garage",
+      "name": "garage-tls",
+      "read": [
+        {
+          "path": "backup/garage/tls",
+          "declaredIn": "secrets/openbao/workload-kv/backup/garage/tls.yaml"
+        }
+      ]
+    },
+    {
+      "namespace": "garage",
+      "name": "garage-server",
+      "read": [
+        {
+          "path": "backup/garage/rpc-secret",
+          "declaredIn": "secrets/openbao/workload-kv/backup/garage/rpc-secret.yaml"
+        },
+        {
+          "path": "backup/garage/admin-token",
+          "declaredIn": "secrets/openbao/workload-kv/backup/garage/admin-token.yaml"
+        }
+      ]
+    },
+    {
+      "namespace": "headlamp",
+      "name": "headlamp-tls",
+      "read": [
+        {
+          "path": "backup/headlamp/tls",
+          "declaredIn": "secrets/openbao/workload-kv/backup/headlamp/tls.yaml"
+        }
+      ]
+    }
+  ]
+}

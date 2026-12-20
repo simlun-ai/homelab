@@ -40,6 +40,7 @@ Use the [YubiKey or offline golden-key path](security/security.md#core-secret-fo
 | Restic repository password | Recover independently before opening an R2 or offline repository copy. |
 | Disk-unlock material | Access surviving or replacement storage without relying on that storage already being unlocked. |
 | OpenBao transit key versions and Talos sealed payloads | Restore KMS unlock for Backup, Pi, and Metal; retain every key version needed by surviving disks. |
+| [Wrapped Transit test ciphertexts](security/yubikey.md#transit-recovery-checks) | Keep one per required Talos key version in the private records repository, independent of the snapshot being checked. |
 | Trust-hosted KMS adapter deployment configuration | Re-establish each endpoint, TLS, and authorization through its Trust service account before dependent nodes unlock. |
 | Trust coordinator KMS configuration, wrapped credentials, and sealed disk payloads | Rebuild Trust's independent unlock service without its original coordinator or OpenBao; exact recovery copies/locations and procedure TBD. |
 | Talos bootstrap/administration material | Rebuild Trust before its control plane or OpenBao is usable. |
@@ -49,17 +50,18 @@ Wrapped credential records live in the private `homelab-secrets` submodule; coor
 
 ## OpenBao disaster recovery rehearsal
 
-The recurring OpenBao restore test uses a second Helm release with disposable
-Raft storage on the existing Trust Pi Kubernetes cluster. Restore a snapshot retrieved from R2
-using the matching YubiKey-wrapped unseal material. The rehearsal verifies
-OpenBao recovery from backup on a functioning cluster. It depends on Trust
-Kubernetes being available.
+The [daily rehearsal](installation/trust-openbao-backups.md#disaster-recovery-rehearsal-on-trust)
+requires a running Trust cluster. It imports a completed R2 snapshot less
+than 24 hours old into a second OpenBao release and leaves it sealed.
+Keep the release installed. Each restore replaces its disposable Raft
+claim. Production has a separate claim and remains online.
 
-The [operator runbook](installation/trust-openbao-backup-operations.md)
-covers the daily download and import, which must use a snapshot less than
-24 hours old and leave the target sealed. Occasional YubiKey unseal and
-CLI inspection verify restored contents separately.
-See the [Trust restore plan](installation/trust-openbao-backups.md#disaster-recovery-rehearsal-on-trust).
+On 2026-12-18 the operator matched a fresh rehearsal import to an
+independently verified production snapshot. After unsealing with the
+original share, the restored `talos-backup` v1 key decrypted the saved
+test ciphertext. The operator [resealed the instance and resumed the schedule](installation/trust-openbao-backup-operations.md#reseal-and-resume-the-restore-schedule).
+This tested key recovery separately from the daily import and from
+[booting Backup through its KMS adapter](installation/03-backup.md#verify-backup-kms-after-trust-recovery).
 
 ## Trust restore outline
 
@@ -70,7 +72,15 @@ Coordinate [Trust installation](installation/02-trust.md), the planned
 [production OpenBao restore runbook](../runbooks/trust-openbao-restore.md),
 and the [Emergency Recovery Guide's restore outline](emergency-recovery-guide.md#restore-trust-and-openbao).
 
-After restoring OpenBao, verify transit key versions and KMS adapter readiness before starting dependent nodes. Verify snapshot coverage after transit key creation/rotation; an older snapshot may lack keys required by newer disks. The [startup dependency](security/security.md#talos-kms-adapter) must not depend on an encrypted Backup, Pi, or Metal node.
+After restoring OpenBao, verify Transit key versions and KMS adapter
+readiness before starting dependent nodes. Check snapshot coverage after
+key creation or rotation against `recovery.requiredVersions` in each
+[Transit declaration](../secrets/openbao/transit/). [Enroll test ciphertexts](installation/trust-talos-kms.md#preserve-transit-recovery-checks)
+on the original instance. During a production restore, decrypt those
+records before releasing the Services. The backup receipt alone cannot
+establish that the original keys survived. An older snapshot may
+lack keys required by newer disks. The [startup dependency](security/security.md#talos-kms-adapter)
+must not depend on an encrypted Backup, Pi, or Metal node.
 
 ## Wrapped-record backups
 
@@ -78,13 +88,25 @@ Backup storage and procedures for wrapped credential records are deferred until 
 
 ## Other backup coverage
 
-Garage is planned on the Backup cluster for periodic backups. Its HTTPS endpoint will be the first consumer of Trust's [certificate factory](clusters.md#certificate-factory). Its coverage, clients, schedules, retention, and restore procedures remain TBD. Trust's OpenBao Raft snapshots use Cloudflare R2 as described above. Manual pools, cluster state, and supporting hosts still need explicit coverage. The inventory's restore disk does not establish a backup policy.
+Garage runs on Backup. An [internal S3 check](installation/03-backup.md#garage-deployment-and-persistence-results)
+verified that an object survived pod replacement on the original encrypted
+volumes. The operator workstation [verified signed uploads and downloads
+over HTTPS](installation/03-backup.md#garage-https-results) with disposable
+data. Before relying on Garage, verify each backup client's network path
+and restore representative data, including multipart objects. Check for
+the [multipart checksum issue](installation/03-backup.md#verify-garage-https)
+when using a single GET. Coverage, schedules and retention remain open.
+Recovery after losing the mirror remains untested.
+
+Trust's OpenBao Raft snapshots use Cloudflare R2 as described above. Manual pools, cluster state, and supporting hosts still need explicit coverage. The inventory's restore disk does not establish a backup policy.
 
 ## Planned work
 
 Required drill scenarios and completion evidence belong in [recovery procedures](security/recovery-procedures.md). Recovery is verified only after successful testing on the required target.
 
-Implement and test the snapshot/upload job, settle the open decisions above, write the restore runbooks, and complete/distribute the tested recovery guide. YubiKey setup is tracked in [security.md](security/security.md#yubikey-configuration-runbook); the runbook index is in [layout.md](layout.md#central-runbooks).
+Settle the open decisions above and test independent coordinator recovery.
+Complete, test and distribute the recovery guide. See [YubiKey setup](security/security.md#yubikey-configuration-runbook)
+and the [runbook index](layout.md#central-runbooks).
 
 ## Upstream references
 

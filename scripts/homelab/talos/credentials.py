@@ -10,15 +10,16 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import cast
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-from . import bootstrap, config
+from . import authority, bootstrap, config
 
 MAX_FILE = 1024 * 1024
-CLIENT_HOURS = 24
+CLIENT_HOURS = 8
 FILES = {
     "ca.crt",
     "ca.key",
@@ -46,20 +47,33 @@ def require_tmpfs(fd: int) -> None:
     raise bootstrap.PreflightError("RAM root must be on a verifiable tmpfs mount")
 
 
+def require_ram_root(fd: int) -> None:
+    require_tmpfs(fd)
+    info = os.fstat(fd)
+    if info.st_uid not in (0, os.geteuid()) or (
+        info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX
+    ):
+        raise bootstrap.PreflightError(
+            "RAM root must have trusted ownership and safe directory permissions"
+        )
+
+
+def require_private_directory(fd: int) -> None:
+    require_tmpfs(fd)
+    info = os.fstat(fd)
+    if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700:
+        raise bootstrap.PreflightError(
+            "Private RAM workspace must be owned by the operator with mode 0700"
+        )
+
+
 @contextmanager
 def ram_directory(root: Path) -> Generator[tuple[Path, int]]:
     base = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     name: str | None = None
     fd: int | None = None
     try:
-        require_tmpfs(base)
-        info = os.fstat(base)
-        if info.st_uid not in (0, os.geteuid()) or (
-            info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX
-        ):
-            raise bootstrap.PreflightError(
-                "RAM root must have trusted ownership and safe directory permissions"
-            )
+        require_ram_root(base)
         name = Path(
             tempfile.mkdtemp(prefix="talos-credentials-", dir=f"/proc/self/fd/{base}")
         ).name
@@ -68,12 +82,7 @@ def ram_directory(root: Path) -> Generator[tuple[Path, int]]:
             os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
             dir_fd=base,
         )
-        require_tmpfs(fd)
-        info = os.fstat(fd)
-        if info.st_uid != os.geteuid() or info.st_mode & 0o777 != 0o700:
-            raise bootstrap.PreflightError(
-                "Private RAM workspace must be owned by the operator with mode 0700"
-            )
+        require_private_directory(fd)
         path = Path(f"/proc/self/fd/{fd}")
         print(f"Protected RAM workspace: {os.readlink(path)}", flush=True)
         yield path, fd
@@ -155,9 +164,28 @@ def write_file(path: Path, value: bytes) -> None:
         target.write(value)
 
 
-def verify_client(
-    ca_pem: bytes, crt_pem: bytes, key_pem: bytes, before: datetime, after: datetime
-) -> None:
+def check_admin_kubeconfig_expiry(fd: int) -> None:
+    """Check a freshly fetched Talos kubeconfig without moving its read offset."""
+    data = os.pread(fd, bootstrap.MAX_SECRETS + 1, 0)
+    users = authority.field(authority.load(data), "users")
+    entries = cast(list[object], users) if isinstance(users, list) else []
+    if len(entries) != 1:
+        raise AssertionError("Expected one Kubernetes admin user")
+    user = authority.field(entries[0], "user")
+    pem = authority.decode(authority.field(user, "client-certificate-data"))
+    certificate = x509.load_pem_x509_certificate(pem)
+    # Talos backdates NotBefore for clock skew. Compare expiry to fetch time.
+    remaining = certificate.not_valid_after_utc - datetime.now(UTC)
+    if abs(remaining - timedelta(hours=CLIENT_HOURS)) > timedelta(minutes=1):
+        raise AssertionError(
+            f"Expected a fresh Kubernetes admin certificate to expire in {CLIENT_HOURS} hours"
+        )
+
+
+def verify_client_material(
+    ca_pem: bytes, crt_pem: bytes, key_pem: bytes, role: str, now: datetime
+) -> x509.Certificate:
+    """Check issuer, key and client privileges for fresh or reused credentials."""
     ca = x509.load_pem_x509_certificate(ca_pem)
     crt = x509.load_pem_x509_certificate(crt_pem)
     # Talos labels PKCS#8 Ed25519 keys with a legacy PEM armor name.
@@ -170,7 +198,7 @@ def verify_client(
     if not ca.extensions.get_extension_for_class(x509.BasicConstraints).value.ca:
         raise ValueError("Issuer is not a CA")
     if (
-        ca.not_valid_before_utc > before
+        ca.not_valid_before_utc > now
         or ca.not_valid_after_utc < crt.not_valid_after_utc
     ):
         raise ValueError("Client validity exceeds issuer validity")
@@ -183,13 +211,20 @@ def verify_client(
     if [
         entry.value
         for entry in crt.subject.get_attributes_for_oid(NameOID.ORGANIZATION_NAME)
-    ] != ["os:admin"]:
+    ] != [role]:
         raise ValueError("Unexpected client roles")
     if (
         ExtendedKeyUsageOID.CLIENT_AUTH
         not in crt.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
     ):
         raise ValueError("Missing client-auth usage")
+    return crt
+
+
+def verify_client(
+    ca_pem: bytes, crt_pem: bytes, key_pem: bytes, before: datetime, after: datetime
+) -> None:
+    crt = verify_client_material(ca_pem, crt_pem, key_pem, "os:admin", before)
     ttl = timedelta(hours=CLIENT_HOURS)
     if (
         not before + ttl - timedelta(seconds=1)
