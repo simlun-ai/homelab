@@ -120,11 +120,9 @@ git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
 
 ### Prepare the coordinator
 
-Check DNS and time on [`ups-aux`](01-main-coordinator.md). Load the
-[coordinator SSH key](../../runbooks/coordinator-ssh-key.md#load-before-management-operations)
-with `make -C support/ups ssh-key-load` if missing or expired. After a
-coordinator restart, reauthorize TLS with `make -C support/ups kms-tls-authorize HOST=ups-aux ACME_EMAIL=acme@simlun.se`.
-Verify the locked listener with `make -C support/ups kms-tls-check HOST=ups-aux`.
+[Check the coordinator and authorize TLS if needed](01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
+Require a working SSH identity, active TLS and both RPCs reporting locked
+before opening a boot window.
 
 <a name="talos-secrets-lifecycle-point-3"></a>
 

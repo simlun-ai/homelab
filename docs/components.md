@@ -59,7 +59,7 @@ The [pinned installer](installation/03-backup.md#prepare-the-boot-assets) includ
 | OpenTofu CLI (`tofu`) | [Trust](../clusters/trust/versions.yaml) and [Backup](../clusters/backup/versions.yaml) both pin v1.13.9. |
 | [pftf/RPi4 EDK2 UEFI firmware](https://github.com/pftf/RPi4) | v1.53 verified on the [Trust Pi 4](installation/02-trust.md#prepare-boot-media). |
 | Raspberry Pi OS Lite | 64-bit; exact image release TBD. Selected for all UPS coordinators on microSD; [base setup](../runbooks/ups-coordinator-base-setup.md). |
-| Ansible | ansible-core and dependencies pinned in [requirements.txt](../support/ups/requirements.txt); base bootstrap implemented, hardware verification pending. |
-| nftables, unattended-upgrades | Raspberry Pi OS repository versions; [shared hardening](security/coordinator-hardening.md) implemented, hardware verification pending. |
+| Ansible | ansible-core and dependencies pinned in [requirements.txt](../support/ups/requirements.txt). Base bootstrap verified on `ups-aux`. |
+| nftables, unattended-upgrades | Raspberry Pi OS repository versions. [Shared hardening](security/coordinator-hardening.md) verified on `ups-aux`. |
 | [Trust bootstrap KMS](security/security.md#trust-bootstrap-kms) (repository-owned Python gRPC service) | Deployed on the Trust/Backup coordinator. Production TLS authorization, locked RPCs, restart and reauthorization verified from the workstation. Debian APT supplies runtime grpcio/protobuf, cryptography and OpenSSL. |
 | Certbot, Cloudflare DNS plugin, OpenSSL, ca-certificates | Raspberry Pi OS/Debian APT versions, installed by the [ACME tools play](../support/ups/ansible/playbooks/kms-acme-tools.yaml). Staging lifecycle and production initialization/certificate-reuse recovery verified; TLS listener integration verified; actual production renewal/expiry pending. |

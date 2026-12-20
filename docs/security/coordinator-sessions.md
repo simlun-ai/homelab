@@ -10,17 +10,18 @@ Keep the YubiKey in the workstation laptop. Load the [repository-owned shared SS
 into the local agent and use the `administrator` account. SSH access and host-key verification must work independently
 of Trust and OpenBao.
 
-The coordinator starts with KMS locked; UPS management remains available.
+The coordinator starts with KMS locked and TLS disabled.
 
-1. The workstation helper connects over SSH with verified host identity
-   and retrieves the coordinator's public manifest and wrapped records.
+1. Verify the SSH host identity. Use the public manifest and the private
+   checkout on the workstation for the Cloudflare token and Trust node key.
+   Fetch wrapped ACME/TLS state from the coordinator for TLS authorization.
 2. Validate identifiers and allowed golden-key generations against
    independently expected values before querying the token.
 3. Prompt for touch for each required HMAC operation and prepare the
    authorized material in workstation memory.
-4. Stream it through SSH standard input to a coordinator command, which
-   passes it to the running daemon through a local Unix socket restricted
-   to authorized local users.
+4. Supply the DNS token and ACME state to the transient Certbot job
+   over SSH. Deliver TLS material and, separately, the authorized node key
+   over SSH to the daemon through restricted local sockets.
 5. The daemon acknowledges successful activation. The workstation
    discards its secret material; SSH can disconnect and the token can
    be removed.
@@ -40,7 +41,8 @@ unlock secrets continue to use memory or streams.
 | Material delivered | Lifetime |
 | --- | --- |
 | Unwrapped random 32-byte KMS keys for explicitly authorized Trust nodes | One-hour boot window. |
-| Decrypted DNS API credential, TLS private key, and ACME account secrets | Coordinator process lifetime. |
+| TLS key and certificate chain | Listener process lifetime, subject to certificate validity. |
+| Cloudflare token and ACME account secrets | Currently limited to the transient Certbot job on the coordinator. Process-lifetime authorization for renewal remains planned. |
 
 Start the one-hour window on successful KMS activation, measured by the
 coordinator's monotonic clock. Requests and retries do not extend it.
@@ -58,7 +60,7 @@ SSH during authorization. The DNS token retains its private-repository recovery
 copy. Lost coordinator state is explicitly recreated; it never implicitly
 regenerates node KMS keys or Talos authority.
 
-Certificate renewal may use DNS and ACME credentials already in memory.
+Planned scheduled renewal may use DNS and ACME credentials already in memory.
 Wrapping a newly generated private key or updating a secret record
 requires fresh token operations; do not retain HMAC responses for
 unattended rewrapping.

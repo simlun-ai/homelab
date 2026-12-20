@@ -154,7 +154,7 @@ After bootstrap, run from a workstation address in `192.168.254.0/24`. For `ups-
 make -C support/ups harden HOST=ups-aux
 ```
 
-The [shared role](../support/ups/ansible/roles/coordinator_hardening/README.md) applies the [security policy](../docs/security/coordinator-hardening.md). It validates and reloads SSH/firewall configuration, enables automatic Debian security updates without automatic reboots, and configures memory and service restrictions. It owns the complete SSH and firewall configurations; KMS/NUT/exporter ports remain closed until explicitly added. There is no timed rollback.
+The [shared role](../support/ups/ansible/roles/coordinator_hardening/README.md) applies the [security policy](../docs/security/coordinator-hardening.md). It validates and reloads SSH/firewall configuration, enables automatic Debian security updates without automatic reboots, and configures memory and service restrictions. It owns the complete SSH and firewall configurations. Only `ups-aux` allows [KMS traffic](../docs/network.md#trust-kms-listener-admission) on TCP 443. NUT and exporter rules remain pending. There is no timed rollback.
 
 After the first run or swap/radio changes, **reboot manually**, reconnect, and verify before supplying KMS secrets:
 

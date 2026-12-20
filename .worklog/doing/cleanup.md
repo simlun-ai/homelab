@@ -40,6 +40,10 @@ keeping the running systems unchanged.
   commissioning from reusing the encrypted ZFS mirror. Preserve KMS, RAID
   repair and OpenBao restore ordering. Archive historical results and
   verify the install configuration, commands, links and CI.
+- [x] Simplify the main coordinator runbook. Separate routine TLS and
+  boot authorization from staging, enrollment and recovery drills. Archive
+  rollout results, keep certificate renewal work visible and check the
+  documented commands, links and CI.
 - [ ] Trim the installation index and runbooks to the steps needed today.
   Correct stale status claims and keep prerequisites, verification,
   failure recovery and genuinely outstanding work easy to find.
@@ -277,8 +281,39 @@ deployment, schedule holds, import, unseal and resumption in order.
   No live smoke tests, OpenTofu plans, media writes, boot or restore drills
   were run for this edit.
 
+Both GitHub Actions runs passed for `5b693c3` in draft PR #98.
+
+## Main coordinator on 2026-12-20
+
+The [startup procedure](../../docs/installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
+checks hardening and status first. With TLS disabled and KMS locked, one
+Make invocation recovers production state, authorizes TLS and verifies
+the listener. Installation, first enrollment, certificate replacement
+and disruptive drills are separate. The SSH loading example no longer
+bootstraps the host. The recovery notes distinguish private workstation
+records from coordinator-local Certbot state.
+
+The [first enrollment helper](../../scripts/trust_kms_node_operator.py)
+still queries the old discovery address `10.10.0.246`. The current Trust
+ISO uses `10.10.0.10`. Reconcile these before any future first enrollment.
+Existing boots and rebuilds use the original wrapped key. Scheduled
+renewal, reload and independent recovery drills remain open.
+
+- Dry-ran 19 Make targets and checked the registration, record paths,
+  ACME profiles, playbook host limits and firewall scope. All 22 shell
+  blocks parsed in Zsh and Bash. Each shell passed 21 simulated Make
+  cases and 13 two-window probe cases. Explicit exits ensure the lock
+  attempt runs after command failures and lost acknowledgments in Zsh.
+- Ten [coordinator](../../.archive/2026-12-20/docs/installation/01-main-coordinator.md)
+  and [ACME](../../.archive/2026-12-20/docs/installation/trust-kms-cloudflare.md)
+  excerpts match `5b693c3` apart from link destinations. Active and archived
+  links passed. The two stale links in completed worklogs remain unchanged.
+- Local `CI_MOCK_SWAP=1 make ci` passed all 490 tests, Ansible inventory,
+  syntax and lint. Only Markdown changed. No live coordinator operations,
+  issuance, smoke tests or OpenTofu plans were run.
+
 ## Next step
 
-After staged review and an approved push, check hosted CI. Next, simplify
-the main coordinator runbook. Separate restart and TLS authorization with
-existing records from initial staging, enrollment and recovery drills.
+After staged review and an approved push, check hosted CI. Next, review
+the shared UPS base setup, separating initial imaging and SSH trust from
+routine updates and verification.

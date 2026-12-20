@@ -1,208 +1,195 @@
 # 01 - Main coordinator
 
-**Production TLS and live Trust node authorization verified on `ups-aux`.** See the [Trust Pi rebuild checklist](02-trust.md#trust-pi-rebuild-checklist) for the boot sequence.
+`ups-aux` serves Trust's Talos bootstrap KMS at
+`kms.k8s-aux.simlun.se` (`10.10.0.5:443`). Trust needs it to unlock
+`STATE` and `EPHEMERAL`. Backup uses the [adapter on Trust](trust-talos-kms.md).
 
-First complete the shared [UPS coordinator base setup](../../runbooks/ups-coordinator-base-setup.md) for `ups-aux` at `10.10.0.5`, the Trust/Backup host. That runbook owns Raspberry Pi OS Lite installation, SSH access, and Ansible bootstrap for all three coordinators.
-
-This step adds only Trust's independent Talos bootstrap KMS and its supporting TLS/ACME services. Complete [YubiKey setup](00-yubikey-setup.md) before authorizing KMS credentials.
-
-## Additional KMS setup — TODO
-
-The [Trust KMS contract](../security/trust-bootstrap-kms.md) records the
-pinned Talos interface, session protocol and acceptance criteria.
-
-- [x] Implement disposable software-only envelope/session tests for the approved behavior, with a fixed public vector. This verifies the envelope and session core.
-- [x] Verify the [loopback gRPC-over-TLS rehearsal](../../support/hsm/README.md#trust-kms-loopback-rehearsal) on the operator workstation (Python 3.13.18, 2026-11-09).
-- [x] Verify the [local authorization and worker rehearsal](../../support/hsm/README.md#trust-kms-loopback-rehearsal) on the operator workstation (three tests passed, 2026-11-09).
-- [x] Verify the registered Pi can unlock both encrypted system volumes through the [coordinator endpoint](../network.md#trust-kms-endpoint-readiness) on cold boot (2026-11-15).
-- [ ] Review shared VLAN admission rules, independent DNS and time readiness, and [coordinator recovery inputs](../security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate).
-- [x] Stage the locked service on `ups-aux` and verify it reports an empty authorization window (2026-11-09).
-- [x] Verify Certbot staging issuance, same-key renewal, RAM cleanup and public DNS on `ups-aux` (2026-11-10).
-- [x] Validate the [wrapped staging state lifecycle](trust-kms-cloudflare.md#wrapped-staging-state-initialize-recover-and-recreate): coordinator-local import/initialization, default recovery, explicit recreation and archival. Coordinator-local import, default recovery/renewal, explicit recreation and recovery/renewal of the replacement passed on 2026-11-11. The helper reported coordinator-local archival on publication.
-- [x] Validate [production certificate initialization and recovery](trust-kms-cloudflare.md#production-certificate-provisioning-and-recovery). Production initialization and recovery with system-trust verification passed on 2026-11-11; recovery reused the existing certificate and published no unchanged state. Actual due renewal remains unverified.
-- [x] Validate [process-lifetime TLS authorization and the locked listener](#authorize-and-verify-the-locked-tls-listener). Verified on `ups-aux` on 2026-11-11.
-- [ ] Implement scheduled renewal/reload and integration of process-lifetime DNS/ACME authorization.
-- [x] Verify [YubiKey authorization over SSH](#enroll-and-authorize-the-trust-pi-kms-key), explicit lock and one-hour window expiry. On 2026-11-16 the expired window had no authorized nodes and both RPCs reported KMS locked.
-- [ ] Verify independent coordinator startup without Trust or OpenBao, SSH disconnect, restart during an active window and due production renewal under the [session policy](../security/coordinator-sessions.md).
-
-## Prepare Cloudflare and ACME
-
-Follow the [Cloudflare configuration guide](trust-kms-cloudflare.md) to
-wrap the scoped DNS token and recover or provision the coordinator's
-certificate.
-
-## Stage the locked service
-
-After base hardening and SSH setup, run the dedicated play from the workstation:
-
-```sh
-make -C support/ups kms-stage HOST=ups-aux
-```
-
-The play uses the coordinator's Debian `python3-cryptography` package, installs
-root-owned code, and enables `trust-kms.service` under a dedicated service
-account. It verifies the installed unit with `systemd-analyze verify` and
-requires the local status check to report a clean locked start.
-
-To repeat the status check on the coordinator:
-
-```sh
-sudo /usr/bin/python3 -I -B /usr/local/lib/trust-kms/trust_kms_service.py status
-```
-
-Expect `state: locked`, a daemon instance ID, and `listener: disabled`.
+| Situation | Start here |
+| --- | --- |
+| Running coordinator or service restart | [Check status and authorize TLS if needed](#authorize-and-verify-the-locked-tls-listener). |
+| Trust needs to boot | Check the locked listener, then [open the boot window](02-trust.md#console-and-boot-verification). |
+| New coordinator, replacement card or service update | [Stage the locked service](#stage-the-locked-service). Preserve the existing Trust key. |
+| Certificate problem | [Recover the production state](trust-kms-cloudflare.md#production-certificate-provisioning-and-recovery). |
 
 ## Authorize and verify the locked TLS listener
 
-Verified on `ups-aux` on 2026-11-11, including restart, the expected failed
-network check while TLS was disabled, and successful reauthorization.
-The TLS authorization leaves the node-key window locked.
-A service restart starts locked with TLS disabled and requires fresh workstation
-YubiKey authorization before accepting TCP connections.
+Run from the homelab root on the management workstation. Use the
+[workstation tools](#prepare-the-workstation), trusted SSH host key and
+local agent. Check DNS and time independently of Trust. If the SSH key
+is missing or its one-hour agent lifetime expired, [load it](../../runbooks/coordinator-ssh-key.md#load-before-management-operations)
+with `make -C support/ups ssh-key-load`.
 
-From the homelab root, load the SSH identity, then update both code installations:
-
-```sh
-make -C support/ups kms-acme-tools HOST=ups-aux
-make -C support/ups kms-stage HOST=ups-aux
-make -C support/ups kms-tls-status HOST=ups-aux
+```zsh
+make -C support/ups -j1 verify-hardening kms-tls-status HOST=ups-aux
 ```
 
-The KMS play installs Debian's `python3-grpcio`, `python3-protobuf`, cryptography,
-OpenSSL and CA bundle. The dedicated unit permits Internet sockets and only
-`CAP_NET_BIND_SERVICE` for the fixed `10.10.0.5:443` listener. It retains its
-filesystem/core restrictions. The shared nftables template allows TCP 443 on
-`ups-aux` from the existing management networks (currently `192.168.254.0/24`)
-and `trust-cp1`'s configured `10.10.0.10/32`, plus the existing loopback rule.
-Other coordinators receive no KMS port rule. Reapplying normal hardening retains
-this host-specific rule. This does not authenticate peers by UUID or IP; the
-approved trusted-network boundary still applies. The Pi's temporary DHCP
-maintenance address is not added to the allowlist.
+Expect zero changes and no failures. On 2026-12-20 all seven tasks
+passed, `kms_state` was `locked` and `tls_state` was `active`.
 
-Expect `kms_state: locked`, `tls_state: disabled`, and a daemon `instance` ID.
-Then authorize TLS using the existing coordinator-local production record:
+- **KMS active** — Check `make -C clusters/trust kms-window-status`.
+  Investigate unexpected authorization. Let an authorized boot finish,
+  then run `make -C clusters/trust -j1 kms-window-lock kms-window-status`.
+- **KMS locked, TLS active** — Run `make -C support/ups kms-tls-check HOST=ups-aux`.
+- **KMS locked, TLS disabled** — After a restart or certificate invalidation,
+  authorize and check the current daemon with the workstation YubiKey.
 
-```sh
-make -C support/ups kms-tls-authorize HOST=ups-aux ACME_EMAIL=acme@simlun.se
-make -C support/ups kms-tls-status HOST=ups-aux
+```zsh
+make -C support/ups -j1 kms-tls-authorize kms-tls-status kms-tls-check \
+  HOST=ups-aux ACME_EMAIL=acme@simlun.se
 ```
 
-The workstation checks that TLS is disabled and KMS locked, captures the daemon
-instance, and runs production recovery/verification with the existing due-only
-renewal behavior. Changed state is wrapped/verified/published first; unchanged
-state needs no new wrapping. The workstation extracts only the TLS key and full
-chain from the authenticated production snapshot in memory and streams them
-over verified SSH to the root TLS helper. No ACME account or DNS token is sent
-to the daemon. The helper/daemon recheck memory policy, and the daemon verifies
-key, name, validity and system trust using anonymous public-certificate memory
-descriptors. It receives no raw HMAC response or wrapping key.
+Authorization recovers the existing production record, checks renewal
+and publishes any changes before delivering the TLS key and chain.
+Follow the touch prompts for ACME state, the Cloudflare token and any
+updated record. If interrupted, inspect `kms-tls-status` before retrying.
+An active listener refuses another authorization.
 
-The separate `/run/trust-kms/tls.sock` uses bounded framing and peer-UID checks;
-only root and the service UID may call it. It does not use the boot-window
-activation schema. A stale daemon instance, invalid identity, already-active
-TLS listener or unsafe swap fails closed. Authorization returns public status
-only. If interrupted, inspect status: activation may already have succeeded.
-There is no replacement/reload operation in this slice; restart and reauthorize
-explicitly if TLS is already active.
+Confirm active TLS at `10.10.0.5:443`, fingerprint, certificate expiry
+and locked KMS. From the [allowed management network](../network.md#trust-kms-listener-admission),
+expect a pass for hostname and system trust with Seal and Unseal both
+reporting `FAILED_PRECONDITION`. On failure check DNS, time, firewall,
+certificate validity and window status.
 
-After authorization expect `tls_state: active`, endpoint `10.10.0.5:443`, public
-certificate fingerprint/expiry, and `kms_state: locked`. Verify from the
-operator workstation on the allowed management network:
+**Leave KMS locked until Trust needs to boot.** The [Trust boot procedure](02-trust.md#console-and-boot-verification)
+opens the window for at most one hour and closes it after unlock.
+Locking leaves TLS active. See [coordinator sessions](../security/coordinator-sessions.md).
 
-```sh
-# Once if the pinned gRPC rehearsal dependencies are not already installed:
-make -C support/hsm kms-rehearsal-tools
-make -C support/ups kms-tls-check HOST=ups-aux
+## Prepare the workstation
+
+Use an [already provisioned YubiKey](00-yubikey-setup.md).
+Complete the [UPS workstation prerequisites](../../runbooks/ups-coordinator-base-setup.md#1-prepare-the-ubuntu-2204-workstation).
+Once per workstation, prepare the pinned submodules and tools while online.
+
+```zsh
+git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
+  make python-tools &&
+  make -C support/hsm kms-rehearsal-tools
 ```
 
-The check uses the normal hostname and system CA bundle, with no hostname or
-trust override. It must report successful TLS validation and both Seal/Unseal
-returning `FAILED_PRECONDITION` (KMS locked). Its UUID and payload are public test
-values, not actual unlock material. A failure can indicate DNS, routing/firewall,
-missing TLS authorization, certificate validity or unexpected unlocked state.
+Preserve independent access to the wrapped SSH key, Cloudflare token,
+Trust node key and Talos identity. Confirm the [recovery inputs](../security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate)
+before taking a working coordinator offline. A full coordinator-loss drill
+remains outstanding.
 
-Finally, verify that process restart discards TLS authorization:
+## Stage the locked service
 
-```sh
-make -C support/ups kms-restart HOST=ups-aux
-make -C support/ups kms-tls-status HOST=ups-aux
+[Prepare the workstation](#prepare-the-workstation). On new hardware or
+a replacement card, complete the [shared base setup](../../runbooks/ups-coordinator-base-setup.md)
+for `ups-aux` first. Verify the SSH host key, hardening and console access.
+For a service update, schedule downtime with KMS locked. Changed service
+files can restart the daemon and discard its in-memory authorization.
+
+With the coordinator SSH key loaded, install the Certbot helpers and
+KMS service in order on `ups-aux` only.
+
+```zsh
+make -C support/ups -j1 kms-acme-tools kms-stage kms-tls-status HOST=ups-aux
 ```
 
-Expect a new daemon instance, TLS disabled, and KMS locked. The TCP listener
-must no longer be available. Reauthorize and rerun `kms-tls-check` to finish with
-the verified listener active. The daemon closes TLS when certificate validity
-ends or the clock moves before its validity window; renewal/reload remains a
-later slice. All TLS secret material stays in process memory and is discarded
-on restart/exit. The dedicated process disables dumping and rejects non-zram
-swap or zram writeback before private-key acceptance; base hardening still applies.
+The [service play](../../support/ups/ansible/playbooks/kms-stage.yaml)
+installs the runtime, applies the scoped firewall, verifies the unit
+and checks for an empty boot window. A fresh start has a new `instance`,
+locked KMS and disabled TLS. An unchanged service may retain active TLS.
 
-Rollback: restart to drop in-memory TLS immediately. If reverting the feature,
-restore the earlier code/unit and remove the `ups-aux` TCP-443 firewall entry,
-then reapply hardening. Preserve coordinator-local ciphertext for later recovery;
-no key or certificate recreation is required.
+### Prepare Cloudflare and ACME
 
-NUT and Prometheus exporter setup will extend the shared base runbook later.
-
-References: [hardware](../inventory.md#shared-infrastructure), [coordinator layout](../layout.md#ups-shutdown-coordinators), [helper design](../security/helper-implementation.md), [wrapped-record deployment](../security/encrypted-record-storage.md#coordinator-deployment).
-
+With the existing production record, go straight to [TLS authorization and verification](#authorize-and-verify-the-locked-tls-listener).
+For first issuance or lost coordinator state, follow the [Certbot procedure](trust-kms-cloudflare.md)
+first. Replacing the coordinator or its card never requires a new Trust node key.
 
 ## Enroll and authorize the Trust Pi KMS key
 
-The public registration binds the observed `trust-cp1` UUID
-`00d03115-0000-0000-1000-000089261f6e` to generation
-`homelab/v1/trust/kms/trust-cp1/r1`. Pi enrollment, independent key recovery, coordinator staging, and the locked
-TLS check passed on 2026-11-12. Authorization, explicit lock, and key reuse across two windows passed on
-2026-11-14.
+The [registration](../../scripts/homelab/trust_kms/registration.py) binds
+`trust-cp1` UUID `00d03115-0000-0000-1000-000089261f6e` to
+`homelab/v1/trust/kms/trust-cp1/r1`. For a rebuild or interrupted enrollment,
+verify the original `secrets/wrapped/trust-cp1-kms-r1.json` with the YubiKey.
 
-With the Pi in maintenance mode at `10.10.0.246`, the private wrapped-record
-submodule initialized, and the YubiKey connected, run from the workstation:
+```zsh
+make -C clusters/trust kms-key-verify
+```
 
-```sh
+If missing, recover the original record from private storage or backup.
+A new key cannot unlock existing disks. For a different board, stop and
+[review registration and generation](../security/trust-bootstrap-kms.md#node-registration-and-records).
+
+### First enrollment only
+
+The installed Pi is already enrolled. The [enrollment helper](../../scripts/trust_kms_node_operator.py)
+still checks the original maintenance address `10.10.0.246`. The current
+[installer](02-trust.md#pi-installation-preflight) uses `10.10.0.10`.
+**Stop if the helper address or registered UUID differs from the intended
+Pi.** Reconcile the helper with the verified maintenance target before use.
+
+Only for a new registration with no dependent disks, prepare the [private
+checkout](../security/encrypted-record-storage.md#checkout-and-updates),
+install the pinned tools with `make -C clusters/trust tools` and use the
+trusted maintenance network.
+
+```zsh
 make -C clusters/trust kms-enroll
 ```
 
-Enrollment verifies the live UUID, creates the 32-byte key once, and wraps it
-in `secrets/wrapped/trust-cp1-kms-r1.json`. It then independently unwraps and
-compares the recovered key. If the operation is interrupted after publication,
-run `make -C clusters/trust kms-key-verify` to verify the existing record.
-Review and commit the ciphertext in the private submodule and update the
-parent pointer before installing any disk that depends on it. Keep the same
-record for future boots and coordinator replacement.
+Touch to wrap the new 32-byte key and again to verify independent recovery.
+Push the ciphertext to the private repository and pin its revision in the
+parent before installing disks. Stage any registration change on the
+coordinator and verify TLS before opening a window.
 
-Stage the updated coordinator service and reauthorize TLS after its restart.
-With the coordinator SSH key loaded, use these workstation commands:
+## Recovery drills
 
-```sh
-make -C clusters/trust kms-window-status
-make -C clusters/trust kms-window-open
-make -C clusters/trust kms-window-status
-sealed_probe=$(make -s --no-print-directory -C clusters/trust kms-probe-seal)
-make -C clusters/trust kms-window-lock
-make -C support/ups kms-tls-check HOST=ups-aux
-make -C clusters/trust kms-window-open
-printf '%s\n' "$sealed_probe" | make -C clusters/trust kms-probe-unseal
-make -C clusters/trust kms-window-lock
-unset sealed_probe
+### Check key reuse across two windows
+
+Reserve the coordinator for this test with no concurrent boots. Start
+with active TLS and locked KMS. The probe checks rejection of an unknown
+UUID, seals a public payload and recovers it after a lock and fresh
+YubiKey authorization.
+
+```zsh
+(
+  set -o pipefail
+  make -C support/ups kms-tls-check HOST=ups-aux || exit 1
+  trap 'make -C clusters/trust -j1 kms-window-lock kms-window-status || exit 1' EXIT
+  make -C clusters/trust -j1 kms-window-open kms-window-status || exit 1
+  sealed_probe=$(make -s --no-print-directory -C clusters/trust kms-probe-seal) || exit 1
+  make -C clusters/trust kms-window-lock || exit 1
+  make -C support/ups kms-tls-check HOST=ups-aux || exit 1
+  make -C clusters/trust kms-window-open || exit 1
+  printf '%s\n' "$sealed_probe" | make -C clusters/trust kms-probe-unseal || exit 1
+)
 ```
 
-The probe uses the gRPC dependencies from `make -C support/hsm kms-rehearsal-tools`.
-It first checks rejection of an unregistered UUID, then seals a public payload.
-Successful Unseal after reopening confirms that the same node key was recovered.
-The workstation must be on an allowed management network.
+Require the recovered-probe pass and final locked status with zero
+remaining time and no authorized nodes. After interruption or a cleanup
+failure, check `make -C clusters/trust kms-window-status` and close any
+remaining test window with `make -C clusters/trust -j1 kms-window-lock kms-window-status`.
 
-Open requires the YubiKey to recover the enrolled record and sends the key over
-host-verified SSH to the root helper. The request binds to the current daemon
-instance and admits only the registered UUID and generation. The worker expires
-after at most one hour. Explicit lock revokes the window and preserves TLS.
-If an acknowledgment is lost, check status before retrying. To open again after
-lock or expiry, recover the same record. The coordinator does not store it.
+### Restart or revoke TLS
+
+**This drops the listener and all boot authorization.** With no boot in
+progress, record the current instance and confirm KMS is locked first.
+
+```zsh
+make -C support/ups -j1 kms-restart kms-tls-status HOST=ups-aux
+```
+
+Expect a new instance, TLS disabled and KMS locked. For a restart test,
+confirm `make -C support/ups kms-tls-check HOST=ups-aux` fails, then [reauthorize and check TLS](#authorize-and-verify-the-locked-tls-listener).
+For rollback, keep TLS disabled, preserve ciphertext, restore the previous
+code and unit, and revert the KMS firewall rule before reapplying hardening.
+
+## Additional KMS setup — TODO
+
+Live authorization, explicit lock, one-hour expiry and encrypted Trust
+boot passed. The [KMS contract](../security/trust-bootstrap-kms.md) defines the remaining checks.
+
+- [ ] Review shared VLAN admission, independent DNS and time readiness.
+- [ ] Verify startup without Trust or OpenBao, SSH disconnect, restart
+  during an active window and independent coordinator replacement.
+- [ ] Integrate process-lifetime DNS/ACME authorization, scheduled renewal
+  and listener reload. Verify due production renewal and expired-state recovery.
 
 ## Final follow-up: coordinator memory review
 
-- [ ] Once the coordinator services are in place, review all homelab code that
-  runs on `ups-aux` for memory leaks and unbounded growth. With swap disabled,
-  soak-test the long-running services at idle and under repeated work. Include
-  KMS authorization and worker teardown, certificate renewal and reload, and
-  failure and retry paths. Track memory per service and for the whole host.
-  Verify that usage stabilizes after repeated cycles and leaves headroom for
-  concurrent services.
+- [ ] With swap disabled, check for leaks and unbounded growth at idle and
+  during repeated authorization, worker teardown, renewal, reload and
+  failure retries. Verify stable per-service and total memory use with
+  headroom for concurrent services.

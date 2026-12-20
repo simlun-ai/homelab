@@ -30,7 +30,7 @@ staging uses its own play and [coordinator runbook](../../docs/installation/01-m
 Dependency selection: [ansible-core release](https://pypi.org/project/ansible-core/2.21.5/),
 [Python compatibility](https://docs.ansible.com/projects/ansible/latest/reference_appendices/release_and_maintenance.html).
 Ubuntu 22.04 or newer is the workstation target, with Python 3.13–3.14 selected
-through pyenv as described in the runbook. Hardware installation remains unverified.
+through pyenv as described in the runbook. Base installation and hardening passed on `ups-aux`.
 
 ## Preview and apply configuration
 
@@ -69,22 +69,12 @@ selects `coordinator_ed25519.pub` and requires its private half in the local
 agent. Bootstrap replaces the administrator authorized keys with this one key;
 follow the migration procedure before bootstrapping existing hosts.
 
-Wrapped ACME staging state: `make -C support/ups kms-acme-state HOST=ups-aux ACME_EMAIL=...`
-defaults to recovery. Use `ACME_STATE_MODE=init` once or explicitly select
-`ACME_STATE_MODE=recreate` to issue replacement identity material and archive
-existing ciphertext. See the [staging state instructions](../../docs/installation/trust-kms-cloudflare.md#wrapped-staging-state-initialize-recover-and-recreate).
-ACME ciphertext and archives are stored only on the Pi. Use `ACME_STATE_MODE=import` with an absolute `ACME_IMPORT_RECORD` to move the previously tested record there without new issuance. The helper leaves local files untouched; no ACME Git commit is needed. Staging is the default; explicitly set `ACME_ENVIRONMENT=production` for production state. Production initialization and certificate-reuse recovery with system-trust verification passed on 2026-11-11; listener integration is verified and actual renewal/expiry remains pending. See the [production instructions](../../docs/installation/trust-kms-cloudflare.md#production-certificate-provisioning-and-recovery).
+## Trust KMS on ups-aux
 
-
-## Locked KMS TLS listener
-
-Reapply `kms-stage HOST=ups-aux` to install the TLS control helper, service
-runtime/network permissions and scoped host firewall rule. It starts locked
-with TLS disabled. `kms-tls-authorize HOST=ups-aux ACME_EMAIL=...` recovers only
-the existing production identity and explicitly activates TLS; `kms-tls-status`
-reports public state, `kms-tls-check` verifies trusted TLS and locked RPCs from
-the management workstation, and `kms-restart` discards in-memory authorization.
-Install the separate KMS probe environment with `make -C support/hsm kms-rehearsal-tools`.
-Follow the [complete validation sequence](../../docs/installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
-Deployment, workstation TLS checks, restart and reauthorization passed on
-`ups-aux` on 2026-11-11. For Pi key enrollment and authorization, see the [coordinator runbook](../../docs/installation/01-main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key). Automatic renewal/reload remains pending.
+- [Check status and authorize TLS](../../docs/installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
+  after a restart. Leave the node key locked until [Trust boots](../../docs/installation/02-trust.md#console-and-boot-verification).
+- [Install or update the service](../../docs/installation/01-main-coordinator.md#stage-the-locked-service)
+  separately from base configuration. Staging can restart the service.
+- [Manage Certbot state](../../docs/installation/trust-kms-cloudflare.md).
+  The coordinator retains ACME ciphertext and archives. The workstation
+  supplies the Cloudflare token and Trust key in separate operations.

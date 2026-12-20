@@ -62,7 +62,7 @@ Inspected Talos `v1.14.6`, which depends on `kms-client v0.2.0`:
 - The client configures server TLS trust through Talos's root store and supplies
   no client certificate. Endpoint parsing defaults a bare address to `grpc://`,
   which is insecure. Require an explicit `https://<certificate-name>:<port>`
-  endpoint for the planned gRPC-over-TLS service; do not use a bare address.
+  endpoint for the deployed gRPC-over-TLS service.
 
 Sources: [Talos dependency](https://github.com/siderolabs/talos/blob/v1.14.6/go.mod),
 [client and LUKS token handling](https://github.com/siderolabs/talos/blob/v1.14.6/internal/pkg/encryption/keys/kms.go),
@@ -213,20 +213,19 @@ recovery are verified. The deployed TLS listener and process-lifetime authorizat
 Use Debian-packaged Certbot with the stock Cloudflare plugin and a dedicated
 DNS Edit API token scoped to the `simlun.se` zone. See the
 [Cloudflare setup guide](../installation/trust-kms-cloudflare.md) for the
-separate future cert-manager token and challenge ownership. The coordinator
-rehearsal uses a verified `noswap` tmpfs and discards all Certbot state on exit.
+separate cert-manager token and challenge ownership. The Certbot job uses
+a verified `noswap` tmpfs and discards plaintext on exit.
 The checkout-based wrapped state lifecycle passed on 2026-11-11. The full coordinator-local lifecycle also passed that day: import, recovery/renewal, explicit recreation and recovery/renewal of the replacement, with reported local archival. Production initialization and certificate-reuse recovery passed on 2026-11-11 with the separate production profile and system-trust checks. Recovery reused the existing certificate without republishing unchanged state. Actual production renewal/expiry remains pending. ACME/TLS ciphertext is not backed up in Git; SD-card loss uses explicit recreation with the preserved DNS token. Initial and
 expired-certificate recovery must use SSH and independent DNS/ACME access;
 existing KMS TLS cannot be their only prerequisite. A renewed certificate may
 reuse an already protected private key if supported; persisting a new key needs
 fresh YubiKey wrapping. Do not add an unencrypted ACME client key cache.
 
-Bind only the selected coordinator address/port. Propose coordinator nftables
-admission from `trust-cp1`'s address, with inter-VLAN gateway restrictions as
-additional containment. Both hosts are on VLAN 10, so router rules alone cannot
-isolate same-VLAN peers. UUID and source IP checks do not prevent an attacker
-already inside the trusted network from impersonating a node. The TLS slice adds a host input allowlist for the configured Trust node and
-existing management networks, plus a dedicated service UID and bind capability.
+The [host firewall](../network.md#trust-kms-listener-admission) allows the
+listener from `trust-cp1` and the management networks. The service uses a
+dedicated UID and bind capability. Both hosts are on VLAN 10, so router
+rules alone cannot isolate them. UUID and source IP checks do not prevent
+impersonation from inside the trusted network.
 Workstation TLS and locked RPC checks passed. Additional switch and gateway
 restrictions remain open.
 

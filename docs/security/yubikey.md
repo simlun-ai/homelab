@@ -81,7 +81,7 @@ These identifiers cover the credential roles documented here. Entries are propos
 | `trust/kms/<node-id>/r1` | Random 32-byte node KMS key protecting Talos system-volume unlock payloads under the [two-layer design](helper-implementation.md#trust-kms-two-layers). The `trust-cp1` registration and wrapped record are defined in the [KMS contract](trust-bootstrap-kms.md#node-registration-and-records). Enrollment and independent recovery passed on 2026-11-12. | Coordinator bootstrap KMS. |
 | `support-aux/dns-api/cloudflare/r1` | Cloudflare API token for Trust KMS DNS-01 under `golden-1`. The manifest reserves `wrapped/ups-aux-cloudflare-dns-api.json`. | [Coordinator ACME workflow](../installation/trust-kms-cloudflare.md) lookup implemented. |
 | `support-aux/acme/staging/r1` | Combined disposable Certbot account, TLS key/certificate and renewal state. Coordinator-local `ups-aux-acme-staging.json`; archives stay on the Pi. No private-repository record is required. | Coordinator-local import, recovery/renewal, explicit recreation and recovery/renewal of the replacement verified 2026-11-11. |
-| `support-aux/acme/production/r1` | Combined production Certbot account, TLS key/certificate and renewal state under `golden-1`. Coordinator-local `acme-production/ups-aux-acme-production.json`; local archives, no Git copy. Supersedes the proposed separate `support-trust-backup/tls-private-key/kms/r1` and `support-trust-backup/acme-account/kms/r1` lookups. | Production initialization and certificate-reuse recovery verified 2026-11-11. Actual renewal/expiry and listener integration unverified. |
+| `support-aux/acme/production/r1` | Combined production Certbot account, TLS key/certificate and renewal state under `golden-1`. Coordinator-local `acme-production/ups-aux-acme-production.json`; local archives, no Git copy. Supersedes the proposed separate `support-trust-backup/tls-private-key/kms/r1` and `support-trust-backup/acme-account/kms/r1` lookups. | Production initialization and certificate-reuse recovery verified 2026-11-11. Listener authorization verified. Due renewal and expired-state recovery remain unverified. |
 | `recovery/r2/openbao-restore/r1` | Independently recoverable R2 download credentials. | Snapshot restore helper. |
 | `recovery/backup-decryption/openbao/r1` | Additional snapshot-decryption material, **if additional encryption is selected**. | Snapshot restore helper. |
 | `trust/talos/bootstrap/r1` | Trust Talos bootstrap bundle in `trust-talos-bootstrap.json`. | [Trust bootstrap and administration](../installation/02-trust.md#open-an-admin-shell), implemented and verified. |
@@ -99,7 +99,8 @@ reuses the client pair for one cluster. Standalone commands recover fresh
 credentials per invocation. OpenTofu state keys, ZFS keys and other
 wrapped secrets still require their own touches.
 
-KMS authority and coordinator credentials are supplied from the workstation over SSH under the [session policy](coordinator-sessions.md): KMS expires after one hour; DNS, TLS, and ACME plaintext lasts for the coordinator process lifetime.
+The [session policy](coordinator-sessions.md#separate-lifetimes) separates
+the one-hour KMS boot window, listener TLS lifetime and transient Certbot job.
 
 The selected Shamir seal uses an unseal share, not auto-unseal recovery keys. Recovery administration access is separate and remains TBD in the [unseal policy](openbao-unseal.md).
 

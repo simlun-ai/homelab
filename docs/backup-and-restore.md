@@ -66,10 +66,9 @@ This tested key recovery separately from the daily import and from
 
 Recover/verify the [coordinator bootstrap KMS](security/security.md#trust-bootstrap-kms) before Trust system-volume unlock. Router/network, DNS, and public NTP must work independently; Internet is an accepted cold-start dependency. Coordinator-loss recovery and expired-certificate renewal must be tested without OpenBao or workstation-disk plaintext secrets. The [draft KMS recovery gate](security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate) proposes rebuilding from preserved wrapped node-key generations and lists the still-unresolved recovery copies, locations, UUID-change and LUKS-header requirements; it does not establish a working restore procedure.
 
-Coordinate [Trust installation](installation/02-trust.md), the planned
-`/runbooks/operate-trust-bootstrap-kms.md`, and the
-[production OpenBao restore runbook](../runbooks/trust-openbao-restore.md),
-and the [Emergency Recovery Guide's restore outline](emergency-recovery-guide.md#restore-trust-and-openbao).
+For an intact coordinator, [check the locked listener](installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
+Before reinstalling Trust, start with [independent OpenBao recovery](../runbooks/trust-openbao-restore.md#prepare-independent-recovery).
+See the [Emergency Recovery Guide's restore outline](emergency-recovery-guide.md#restore-trust-and-openbao).
 
 After restoring OpenBao, verify Transit key versions and KMS adapter
 readiness before starting dependent nodes. Check snapshot coverage after

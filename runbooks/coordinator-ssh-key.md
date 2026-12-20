@@ -43,20 +43,19 @@ a local agent, start one in that shell:
 eval "$(ssh-agent -s)"
 ```
 
-Then:
+Load the key and verify the agent can use it.
 
 ```sh
 make -C support/ups ssh-key-load
-make -C support/ups bootstrap HOST=ups-aux
 ```
 
 Loading unwraps the private key in memory, checks it matches the committed
 public key, and pipes it directly to `ssh-add -t 1h -`. There is no decrypted
 private-key file. The helper verifies that the agent can sign with the key.
 The agent retains it for **one hour**; touch is needed to unwrap/load, not for
-each SSH connection. Reload after expiration. This lifetime is independent of
-any future KMS authorization window; unloading does not terminate existing SSH
-sessions or KMS authority.
+each SSH connection. Reload after expiration. Unloading leaves existing
+SSH sessions and the separate [KMS boot window](../docs/security/coordinator-sessions.md#separate-lifetimes)
+intact.
 
 Ansible's Make targets and password delivery check the loaded identity before
 connecting. Ansible selects the `.pub` file as its identity reference; OpenSSH

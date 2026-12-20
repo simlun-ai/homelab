@@ -463,21 +463,27 @@ Manual-pool declarations may drive non-destructive checks/integration. Import, u
 
 ## UPS shutdown coordinators
 
-Use one `/support/ups/` scope for Ansible provisioning and ongoing management of all UPS coordinators. Base bootstrap, hardening, and verification are implemented; KMS, NUT, and exporters remain pending. `ups-aux` serves both Trust and Backup. Hardware, power supplies, and UPS mappings belong in the inventory.
+Use `/support/ups/` for Ansible management of all three coordinators.
+The [base runbook](../runbooks/ups-coordinator-base-setup.md) covers
+Raspberry Pi OS Lite (64-bit) on microSD, bootstrap and hardening.
+`ups-aux` serves Trust and Backup and runs the [Trust bootstrap KMS](installation/01-main-coordinator.md).
+NUT, exporters and shutdown sequencing remain pending.
 
 | Path under `/support/ups/` | Contents |
 | --- | --- |
 | `README.md` | Operational entry points and links to mappings/recovery. |
-| `Makefile` | Implemented local tools/inventory/syntax targets and single-host bootstrap/hardening/verification. |
+| `Makefile` | Workstation tools, base configuration, verification and coordinator KMS operations. |
 | `requirements.txt` and `.venv/` | Pinned Ansible dependencies and ignored tools, run with their own interpreter. |
 | `install-system-dependencies.sh`, `check-tools.py` | Ubuntu 22.04+ workstation prerequisites and Python 3.13–3.14 runtime/dependency verification. |
 | `inventory.yaml`, `ansible.cfg` | Three approved hostnames, `administrator` SSH account, and strict SSH settings. See [first boot and trusted SSH access](../runbooks/ups-coordinator-base-setup.md#3-first-boot-and-trusted-ssh-access) for address and name resolution setup. |
-| `ansible/playbooks/`, `ansible/tasks/`, `ansible/files/` | Implemented single-host bootstrap, sudo policy, and verification. |
+| `ansible/playbooks/`, `ansible/tasks/`, `ansible/files/` | Single-host bootstrap, sudo policy, verification, Certbot helpers and KMS service. |
 | `ansible/roles/` | Implemented `coordinator_hardening`; shutdown-manager/service roles remain planned. |
 | `ansible/templates/` | Non-secret service templates. |
 | `ansible/requirements.yml` | Pinned external roles/collections if selected. |
 
-Raspberry Pi OS Lite (64-bit) on microSD is selected. The shared [base setup runbook](../runbooks/ups-coordinator-base-setup.md) covers image preparation from a Linux workstation and Ansible bootstrap for all three coordinators. [01 - Main coordinator](installation/01-main-coordinator.md) adds Trust's bootstrap KMS services. The Trust/Backup coordinator also hosts the planned [Trust bootstrap KMS](security/security.md#trust-bootstrap-kms); keep its non-secret configuration in this supporting-host scope. Deploy its [wrapped credentials](security/encrypted-record-storage.md#coordinator-deployment) to local persistent storage; Ansible copies ciphertext without decrypting it. OpenTofu has no assigned coordinator role. NUT and Prometheus exporter setup will be added to the shared runbook later; shutdown credentials, triggers, and sequencing remain TBD; apply the [secret-handling policy](security/security.md#secret-handling-boundary).
+Ansible installs service code. The [operator helpers](security/encrypted-record-storage.md#coordinator-deployment)
+manage credentials independently. OpenTofu has no coordinator role.
+Keep hardware and power mappings in the [inventory](inventory.md#shared-infrastructure).
 
 ### Power-loss shutdown and manual startup
 
@@ -500,7 +506,7 @@ Numbered installation procedures and their implementation progress belong in [do
 | Proposed path under `/runbooks/` | Procedure |
 | --- | --- |
 | `README.md` | Index/conventions. |
-| [`ups-coordinator-base-setup.md`](../runbooks/ups-coordinator-base-setup.md) | Shared OS installation and implemented Ansible base bootstrap; hardware verification pending. |
+| [`ups-coordinator-base-setup.md`](../runbooks/ups-coordinator-base-setup.md) | Shared OS installation, Ansible bootstrap and hardening verified on `ups-aux`. |
 | `bootstrap-node.md` | Add/rebuild without touching protected data. |
 | `upgrade-cluster.md` | Upgrade tools/components, verify health, record recovery options. |
 | `prepare-manual-zfs-pool.md` | Identify/prepare encrypted manual storage. |
@@ -510,7 +516,7 @@ Numbered installation procedures and their implementation progress belong in [do
 | `recover-encryption-access.md` | Recover/rotate unlock access under [security.md](security/security.md). |
 | `unseal-openbao.md` | Workstation/YubiKey unseal with memory-only secret handling. |
 | `operate-talos-kms.md` | Deploy/verify the adapter, rotate transit keys, and recover dependent-node unlock. |
-| `operate-trust-bootstrap-kms.md` | Operate/recover the coordinator KMS, touch-authorized sessions, DNS-01 renewal, time readiness, and network hardening; initial setup belongs in [01 - Main coordinator](installation/01-main-coordinator.md). |
+| `operate-trust-bootstrap-kms.md` | Planned coordinator-loss recovery and renewal procedures. [01 - Main coordinator](installation/01-main-coordinator.md) covers startup, installation and authorization. |
 | [Trust OpenBao backup operations](installation/trust-openbao-backup-operations.md) | Configure separate backup and restore schedules and inspect the rehearsal release. |
 | `ups-shutdown-and-startup.md` | Verify shutdown, stay-off behavior, manual dependency-ordered startup. |
 
