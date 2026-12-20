@@ -168,11 +168,10 @@ account and a dedicated audience. ESO can request tokens for that account.
 The role allows token self-lookup and read, create and update on only its
 own TLS data and metadata.
 
-After the reviewed Trust apply, wait for DNS-01 issuance. The
+After the [Trust workload apply](trust-openbao.md#plan-and-apply), wait for DNS-01 issuance. The
 [Trust workload checks](03-backup.md#publish-both-certificates-from-trust)
 require a ready production Certificate, SecretStore and PushSecret for each
 publisher and a successful sync to its OpenBao path. They read no Secret values.
-Require a clean repeat plan before [publishing Trust state](trust-openbao.md#publish-encrypted-workload-state).
 
 ESO checks every five minutes and writes both TLS fields together under
 `workload-kv/backup/garage/tls`. Removing the publisher leaves the KV entry

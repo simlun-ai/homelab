@@ -1,102 +1,68 @@
 # Initialize and unseal Trust OpenBao
 
-Use the Trust operator workstation and a connected YubiKey. This procedure
-starts with the [verified staged workload](trust-openbao.md) and the
-[published workload state key](trust-openbao.md#enroll-the-workload-state-key).
-The helper uses the existing in-memory Trust Kubernetes admin flow. It
-runs the OpenBao CLI inside `openbao-0` against its loopback listener
-with TLS verification for `bao.k8s-aux.simlun.se`.
+**Trust is already initialized.** For a normal restart, [unseal](#unseal-and-verify).
+If a replacement needs existing data, use [production recovery](../../runbooks/trust-openbao-restore.md)
+even when the pod reports uninitialized. The restore helper owns the
+temporary initialization and import.
+
+Run from the homelab root on the Trust operator workstation with a YubiKey.
+The [helper](../../scripts/trust_openbao.py) runs the CLI inside `openbao-0`
+via `127.0.0.1:8200`, verifying TLS for `bao.k8s-aux.simlun.se`.
 
 ## Before initialization
 
-From the reviewed homelab checkout root, inspect the private
-wrapped-records checkout.
+Only proceed for a [new installation](trust-openbao.md#first-setup) with
+a verified workload key, a new empty Raft claim and no prior bootstrap
+records. Check the private checkout for local changes first.
 
-```sh
+```zsh
 git -C secrets/wrapped status --short --branch
 ```
 
-On a clean private `main` checkout, pull its current revision.
+With a clean checkout, update the private branch and check the server.
 
-```sh
-git -C secrets/wrapped pull --ff-only
+```zsh
+git -C secrets/wrapped switch main &&
+  git -C secrets/wrapped pull --ff-only &&
+  make -C clusters/trust openbao-status
 ```
 
-Check the staged server.
-
-```sh
-make -C clusters/trust openbao-status
-```
-
-Expect `Initialized: False. Sealed: True.` for a fresh server. An initialized
-server requires its existing credentials.
+Expect `Initialized: False. Sealed: True.` Stop if either wrapped bootstrap
+record already exists or this server could have held data.
 
 ## Initialize once and publish the wrapped records
 
-```sh
+```zsh
 make -C clusters/trust openbao-initialize
 ```
 
-Touch the YubiKey as prompted. The helper first recovers the already enrolled
-workload state key to check YubiKey access. It then initializes Shamir with
-one share and threshold one. It captures the initialization response in memory,
-wraps the share and initial root token separately, and independently unwraps
-both to verify the saved ciphertext. The initial root token is held for
-[occasional manual bootstrap](../security/openbao-unseal.md#manual-root-token-use).
-Its revocation will be revisited after the first backup and restore rehearsal.
+Touch as prompted. The helper verifies access to the workload key,
+initializes Shamir with one share and threshold one, then separately
+wraps and verifies the share and [initial root token](../security/openbao-unseal.md#manual-root-token-use).
 
-Keep the command running until both records verify. If wrapping or verification
-fails, correct the problem and retry at the helper prompt, while the response
-remains in memory. If the process exits after sending the initialization request,
-run `make -C clusters/trust openbao-status` and inspect which wrapped records
-were created. If the server is initialized and the share is unavailable,
-preserve the claim and investigate the interrupted operation before proceeding.
+Keep the helper running until both records verify. Retry wrapping failures
+at its prompt while the response remains in memory. If interrupted after
+the request, check `openbao-status` and the private checkout. Preserve the
+claim and investigate a missing share before proceeding.
 
-After both records verify, check that only those two new records appear.
-
-```sh
+```zsh
 git -C secrets/wrapped status --short --branch
 ```
 
-Commit the ciphertext and pin its private revision.
-
-```sh
-git -C secrets/wrapped add -- trust-openbao-unseal-share-1-r1.json trust-openbao-initial-root-token-r1.json &&
-  git -C secrets/wrapped commit --only -m 'Record wrapped Trust OpenBao bootstrap credentials' \
-    -- trust-openbao-unseal-share-1-r1.json trust-openbao-initial-root-token-r1.json &&
-  git -C secrets/wrapped push origin main
-```
-
-```sh
-git add -- secrets/wrapped &&
-  git commit --only -m 'Pin Trust OpenBao bootstrap records' -- secrets/wrapped &&
-  git push origin HEAD
-```
-
-On 2026-11-21, the operator initialized the staged OpenBao server and
-independently verified both wrapped records with the YubiKey. The records
-were published to the private repository at `8932b41` and pinned on
-`feat/trust-bootstrap` at [`a05d3b1`](https://github.com/simlun-ai/homelab/commit/a05d3b1).
+Expect only `trust-openbao-unseal-share-1-r1.json` and
+`trust-openbao-initial-root-token-r1.json`. [Push both records and pin
+the private revision](../security/encrypted-record-storage.md#checkout-and-updates).
 
 ## Unseal and verify
 
-```sh
-make -C clusters/trust openbao-unseal
+Check `make -C clusters/trust openbao-status`. For `Initialized: True. Sealed: True.`
+submit the original share with the YubiKey. Skip unseal if already open.
+
+```zsh
+make -C clusters/trust openbao-unseal openbao-status
 ```
 
-Touch the YubiKey when prompted. The helper submits the share through stdin
-and checks the resulting seal status. Expect
-`PASS: OpenBao is initialized and unsealed.`
-
-```sh
-make -C clusters/trust openbao-status
-```
-
-Expect `Initialized: True. Sealed: False.` The [network rollout](trust-openbao-network.md) enables
-the listener on the already-initialized Raft claim. After a restart, use the
-same workstation unseal command.
-
-On 2026-11-21, the operator unsealed the live server using the YubiKey-wrapped
-share. The helper confirmed that OpenBao was initialized and unsealed.
-A separate `make -C clusters/trust openbao-status` check returned
-`Initialized: True. Sealed: False.`
+Expect `Initialized: True. Sealed: False.` Verify [HTTPS](trust-openbao-network.md#verify-https-and-publish-state).
+During production recovery, keep Services held and follow the
+[restore verification sequence](../../runbooks/trust-openbao-restore.md#import-and-unseal)
+before admitting traffic.

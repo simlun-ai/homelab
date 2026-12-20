@@ -5,8 +5,7 @@ The Trust workload root deploys a backup CronJob in `openbao` and a separate
 The production OpenBao release keeps its existing values, Service, and Raft
 claim. The rehearsal release uses the same chart and single-node Raft configuration
 with a separate disposable `trust-zfs-rehearsal` claim, a loopback-only API,
-and a namespace-local cert-manager CA. The Trust workload configuration
-enables both schedules.
+and a namespace-local cert-manager CA.
 
 The backup runs at 03:00 and the restore at 05:00 Europe/Stockholm. The backup
 takes a native Raft snapshot and writes it to a private R2 repository with
@@ -17,23 +16,14 @@ Job before the target is reset. After an accepted import, the restore Job
 confirms that the target is initialized and sealed, then logs the snapshot ID,
 source timestamp, age, and digest.
 
-## Deploy the releases
-
-Run from the homelab checkout root on the Trust operator workstation. Connect
-the YubiKey and review the OpenTofu plan. Expect the rehearsal namespace and
-two Helm releases to be added, with no changes to production OpenBao.
-
-```sh
-make -C clusters/trust tofu-workload-plan
-```
-
-```sh
-make -C clusters/trust tofu-workload-apply
-```
+The [workload apply](trust-openbao.md#plan-and-apply) enables both schedules.
+For a production rebuild, [suspend the jobs](../../runbooks/trust-openbao-restore.md#hold-the-schedules)
+immediately after apply. Keep them suspended through import and verification.
 
 ## Configure the backup repository
 
-For the existing Trust repository, use the locator, password, and R2 access
+For a new repository, [provision and pin the records](#provision-a-new-repository)
+first. For the existing Trust repository, use the locator, password and R2 access
 records from the pinned private submodule. The wrapped locator takes precedence
 over a legacy `R2_REPOSITORY` setting. This recreates both Kubernetes Secrets
 and leaves the existing restic repository in place.
@@ -45,6 +35,9 @@ git submodule update --init -- secrets/wrapped &&
 
 Expect `Configured openbao/openbao-backup-r2.` and
 `Configured openbao-restore/openbao-restore-r2.`
+For a new OpenBao instance, [configure snapshot access](#configure-snapshot-access)
+after unseal. For a restored instance, follow the
+[recovery sequence](../../runbooks/trust-openbao-restore.md#restore-service-and-scheduled-jobs).
 
 ### Provision a new repository
 
@@ -134,6 +127,8 @@ git -C secrets/wrapped add -- trust-openbao-r2-repository-r1.json &&
   git -C secrets/wrapped push origin main &&
   git add -- secrets/wrapped
 ```
+
+### Configure snapshot access
 
 After pinning the records for a new deployment, run the
 [credential setup above](#configure-the-backup-repository) and bootstrap

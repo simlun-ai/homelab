@@ -32,6 +32,10 @@ keeping the running systems unchanged.
   into one infrastructure apply. Preserve Cloudflare enrollment, DNS-01
   verification and storage recovery. Archive rollout history and check
   the root, commands, links and CI.
+- [x] Consolidate the Trust workload deployment guides. Distinguish normal
+  updates, first initialization and production recovery. Keep unseal, secret
+  provisioning, image dependencies and backup checks explicit. Archive
+  incremental rollout records and verify the root, commands, links and CI.
 - [ ] Trim the installation index and runbooks to the steps needed today.
   Correct stale status claims and keep prerequisites, verification,
   failure recovery and genuinely outstanding work easy to find.
@@ -211,8 +215,36 @@ match `f79956c` apart from link destinations.
 - Only Markdown changed. No live smoke tests, plans, issuance, storage
   drills, fresh installation or recovery were run for this edit.
 
+Both GitHub Actions runs passed for `d8777a3` in draft PR #98.
+
+## Trust workloads on 2026-12-20
+
+The [Trust workload runbook](../../docs/installation/trust-openbao.md)
+replaces seven incremental deployment sequences with one plan, apply and
+state publication. Backup uses the same procedure for its two Trust
+publishers. [Production recovery](../../runbooks/trust-openbao-restore.md)
+still registers Zot before apply and suspends the schedules immediately
+afterwards. The commands for suspension, import, original-share unseal,
+verification and resumption are unchanged.
+
+- Both workload roots validated offline with locked providers and the
+  backend disabled. Verified Trust's seven namespaces and nine releases,
+  listeners, storage, schedules, both publishers and three Backup readers.
+  Public inventory validation passed for 22 wrapped records and seven
+  OpenBao declarations.
+- Dry-ran 35 Make targets and checked 49 shell blocks. Zsh and Bash each
+  passed 31 simulated command sequences. Pinned kubectl passed all five
+  new verification examples against a simulated Kubernetes API in both shells.
+- The [archive](../../.archive/2026-12-20/docs/installation/) preserves 18
+  sections in eight files from `d8777a3` apart from link destinations.
+  `trust-headlamp-workloads.md` keeps the same-day Metrics Server archive
+  intact. Active and archived links passed. Two stale links in completed
+  worklogs remain unchanged.
+- Local `CI_MOCK_SWAP=1 make ci` passed all 490 tests. Only Markdown changed.
+  No live plans, smoke tests, first installation or restore were run.
+
 ## Next step
 
 After staged review and an approved push, check hosted CI. Next, trace
-Trust workload dependencies and identify which steps can share an apply.
-Separate OpenBao initialization and restore prerequisites from repeat runs.
+Trust Talos installation and ZFS recovery. Separate current rebuild steps
+from first commissioning and historical firmware or storage migrations.

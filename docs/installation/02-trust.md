@@ -14,7 +14,8 @@ See the [hardware inventory](../inventory.md#trust) and the
 - [Trust infrastructure](#deploy-trust-infrastructure) includes ZFS LocalPV,
   [cert-manager](trust-cert-manager.md), [MetalLB](trust-metallb.md) and
   [Metrics Server](trust-headlamp.md#cpu-and-memory-metrics).
-- Trust runs [OpenBao](trust-openbao-network.md), [External Secrets](trust-workload-secrets.md),
+- [Trust workloads](trust-openbao.md) include [OpenBao](trust-openbao-network.md),
+  [External Secrets](trust-workload-secrets.md),
   [Zot](trust-zot.md), [the Backup KMS adapter](trust-talos-kms.md), and
   [Headlamp](trust-headlamp.md). Headlamp node metrics were verified on
   2026-11-28. The [staging certificate publication check](trust-cert-manager.md#cross-cluster-certificate-delivery)
@@ -687,9 +688,14 @@ talosctl --endpoints 10.10.0.10 --nodes 10.10.0.10 debug --namespace cri \
 
 Once `trust-data` is online and unlocked, follow the [Trust infrastructure
 runbook](../../runbooks/trust-opentofu-bootstrap.md) for one OpenTofu apply,
-verification and encrypted state publication. Finish this before deploying
-workloads. During a rebuild, return to the [restore procedure](#clean-reinstall-and-openbao-recovery)
-before reattaching retained storage.
+verification and encrypted state publication.
+
+### Deploy Trust workloads
+
+For a rebuild, return to [production recovery](#clean-reinstall-and-openbao-recovery)
+before reattaching retained storage. For an update or a first deployment,
+follow the [Trust workload runbook](trust-openbao.md). It covers one apply
+for all releases, OpenBao setup, secret delivery and verification.
 
 ## Clean reinstall and OpenBao recovery
 

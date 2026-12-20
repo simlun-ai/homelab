@@ -6,31 +6,24 @@ Trust's own bootstrap KMS continues to run on `ups-aux`.
 
 ## Prepare the image and Backup registration
 
-From the homelab checkout root on the operator workstation, follow
-[Publish the first image](trust-zot.md#publish-the-first-image) to build
-and push the ARM64 adapter to Trust's Zot registry and record its digest.
+The [KMS registry](../../clusters/trust/tofu-workload/talos-kms.json)
+already pins the ARM64 adapter in [Zot](trust-zot.md) by digest. Reuse
+the pinned image. During a rebuild, recover the retained Zot claim and
+[verify the pull](../../runbooks/trust-openbao-restore.md#restore-service-and-scheduled-jobs).
+For an empty registry or an image change, [publish from the workstation](trust-zot.md#publish-the-first-image)
+and review the reported digest against `image` before applying a changed pin.
 
-In [the KMS registry](../../clusters/trust/tofu-workload/talos-kms.json), set `image` to
-`registry.k8s-aux.simlun.se/homelab/talos-kms@sha256:...` using that digest. In
-`clusters.backup.nodes`, add the first Backup node's actual Talos hardware
-UUID as the key and its static early-boot IP as the value. Point
-`clusters.backup.declaredIn` to the [Transit declaration](../../secrets/openbao/transit/talos-backup.yaml).
-An empty node map leaves that cluster undeployed.
+For each new cluster, map actual Talos hardware UUIDs to static early-boot
+IPs under `nodes`. An empty map skips deployment. Point `declaredIn` to its
+[Transit declaration](../../secrets/openbao/transit/talos-backup.yaml).
+Backup requires version 1 for existing disks. Reserve a
+[wrapped test record](../security/yubikey.md#transit-recovery-checks) per
+required version and run `make -C secrets validate` before committing.
 
-The [registry validator](../layout.md#public-secret-inventory) checks the
-link for every cluster, including those with no nodes yet. For Backup,
-`recovery.requiredVersions: [1]` records the version needed by existing
-disks. Reserve a [wrapped test record](../security/yubikey.md#transit-recovery-checks)
-in the public manifest for each required version. Verify the links and
-reservations with `make -C secrets validate` before committing the public settings.
-
-Create a UniFi internal DNS record for `kms-backup.k8s-aux.simlun.se`
-pointing to `10.10.0.202`. The chart requests that IP from Trust MetalLB
-and issues a public TLS certificate with the existing production
-cert-manager issuer. The Service preserves the client IP. The adapter
-checks the configured source-IP and UUID pair before each RPC. The
-allowlist limits which traffic the service accepts within the trusted
-network.
+The [Trust workload apply](trust-openbao.md#plan-and-apply) deploys the
+adapter at `kms-backup.k8s-aux.simlun.se` (`10.10.0.202`). The Service
+preserves the client IP. The adapter checks each source IP and UUID pair
+before requesting Transit operations.
 
 ## Configure OpenBao and deploy
 
@@ -125,28 +118,19 @@ Keep the versions and test records required by surviving disks. Verify
 
 ### Deploy the adapter
 
-```sh
-make -C clusters/trust tofu-workload-plan
+Once the [workload release](trust-openbao.md#plan-and-apply), pinned image
+and adapter grants are in place, check from a
+[Trust admin shell](02-trust.md#open-an-admin-shell).
+
+```zsh
+kubectl -n talos-kms wait --for=condition=Ready certificate/talos-backup --timeout=5m &&
+  kubectl -n talos-kms rollout status deployment/talos-backup --timeout=5m &&
+  kubectl -n talos-kms get service/talos-backup
 ```
 
-For the first registration, expect one new Helm release,
-`helm_release.talos_kms["backup"]`, and no other changes. Apply and wait for
-the certificate and the adapter.
-
-```sh
-make -C clusters/trust tofu-workload-apply
-make -C clusters/trust kubectl \
-  KUBECTL_ARGS='-n talos-kms wait --for=condition=Ready certificate/talos-backup --timeout=5m'
-make -C clusters/trust kubectl \
-  KUBECTL_ARGS='-n talos-kms rollout status deployment/talos-backup --timeout=5m'
-make -C clusters/trust kubectl \
-  KUBECTL_ARGS='-n talos-kms get service/talos-backup'
-```
-
-Expect the Service at `10.10.0.202`. The rollout confirms the TLS listener
-is ready. The first Backup boot verifies OpenBao login and actual unlock.
-Each RPC exchanges the current projected pod identity for a short-lived
-OpenBao batch token, then calls the cluster's scoped Transit endpoint.
+Expect `10.10.0.202`. Readiness checks the listener. Each RPC exchanges
+the projected pod identity for a short-lived batch token, then calls
+the scoped Transit endpoint. Verify actual unlock on Backup.
 
 ## Verify the first encrypted Backup boot
 
@@ -159,6 +143,3 @@ Verify the [boot assets](03-backup.md#prepare-the-boot-assets) supply the
 registered address before `STATE` opens. Check time sync, DNS resolution to
 `10.10.0.202`, the [registered UUID and source IP](#prepare-the-image-and-backup-registration),
 and [adapter readiness](#deploy-the-adapter). Confirm OpenBao is unsealed.
-
-After verifying a clean workload plan, follow the [encrypted workload state
-publication procedure](trust-openbao.md#publish-encrypted-workload-state).

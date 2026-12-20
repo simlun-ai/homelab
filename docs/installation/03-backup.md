@@ -536,9 +536,8 @@ and Trust's [operator policies](trust-workload-secrets.md#inventory-policies).
 The preview covers only the Backup readers.
 
 ```zsh
-git -C ../homelab-opentofu-state pull --ff-only &&
-  make -C secrets validate list VERBOSE=1 &&
-  make -C clusters/trust openbao-eso-preview tofu-workload-plan
+make -C secrets validate list VERBOSE=1 &&
+  make -C clusters/trust openbao-eso-preview
 ```
 
 | SecretStore and JWT role | Service account | Read access under `workload-kv/backup/` |
@@ -553,22 +552,19 @@ grants the ESO controller permission to request tokens for just that reader.
 Token automounting is disabled on all three reader accounts.
 The [Trust workload root](../../clusters/trust/tofu-workload/certificate-factory.tf)
 owns a namespace and release per publisher, `cert-backup-garage` and
-`cert-backup-headlamp`. Expect zero operations and an empty plan on a
-current installation. Stop on unrelated changes, replacements or deletions.
+`cert-backup-headlamp`. [Review the Trust workload plan](trust-openbao.md#plan-and-apply)
+before changing grants. Expect zero preview operations and an empty plan
+on a current installation. Stop on unrelated changes, replacements or deletions.
 
 ### Publish both certificates from Trust
 
-On first setup, after a restore or when grants change, [reconcile access](trust-workload-secrets.md#backup-eso-reader-access)
-and require zero operations on repeat preview. Bootstrap also reconciles
-the operator and publisher policies. Review these even with an empty reader preview.
+On first setup, after a restore or when grants change, [reconcile access](trust-workload-secrets.md#reconcile-reviewed-grants)
+and require zero operations on repeat preview. Review the operator and
+publisher policies even with an empty reader preview.
 
-```zsh
-make -C clusters/trust openbao-secrets-bootstrap &&
-  make -C clusters/trust openbao-eso-preview
-```
-
-Skip apply and state publication for an empty Trust plan. Otherwise run
-`make -C clusters/trust tofu-workload-apply` and confirm the fresh plan.
+[Apply once](trust-openbao.md#apply-the-reviewed-changes) if the publishers
+need deployment or changes. Skip apply and state publication for an empty
+plan. Return here for the Backup checks.
 Allow DNS-01 issuance and [ESO publication](trust-cert-manager.md#publish-the-garage-certificate)
 to finish. Expect [11/11 checks](02-trust.md#smoke-test-the-running-installation),
 including both publishers and the scheduled backup and restore Jobs.
@@ -599,9 +595,8 @@ check again before retrying.
 make -C secrets seed && make -C secrets check
 ```
 
-Require all entries `PRESENT`. If the Trust apply changed state, run
-`make -C clusters/trust tofu-workload-plan` again. Only after an empty plan,
-publish with `make -C clusters/trust tofu-workload-state-publish`.
+Require all entries `PRESENT`. If the Trust apply changed state, [check
+the repeat plan and publish Trust state](trust-openbao.md#publish-encrypted-workload-state).
 
 ## Deploy Backup workloads
 
@@ -766,7 +761,7 @@ make -C clusters/backup tofu-workload-state-publish
 **Partial apply.** Inspect the local encrypted state before retrying. If
 OpenTofu retained `errored.tfstate`, keep the workstation running and
 recover before another pull, plan or apply. Use the exact RAM path printed
-by the helper. For Trust follow [Trust workload state recovery](trust-openbao.md#publish-encrypted-workload-state).
+by the helper. For Trust follow [Trust workload state recovery](trust-openbao.md#recover-workload-state).
 For Backup run the following.
 
 ```zsh

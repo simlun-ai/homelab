@@ -8,20 +8,30 @@ to start OpenBao and ESO must be available independently of Zot.
 
 ## Deploy and bootstrap
 
-With Trust running and OpenBao unsealed, run from the homelab checkout:
+The [Trust workload apply](trust-openbao.md#plan-and-apply) installs ESO,
+Zot and both certificate publishers. On first setup, after restoration
+or when grants change, use the unsealed production OpenBao instance.
+Run from the homelab root on the operator workstation.
 
-```sh
-make -C clusters/trust tofu-workload-plan
-make -C clusters/trust tofu-workload-apply
-make -C secrets validate
-make -C clusters/trust openbao-eso-preview
-make -C clusters/trust openbao-secrets-bootstrap
+```zsh
+make -C secrets validate list VERBOSE=1 &&
+  make -C clusters/trust openbao-eso-preview
 ```
 
-Expect the `external-secrets` namespace and Helm release in the plan.
-Bootstrap uses the existing wrapped OpenBao root credential to create or
-reconcile the mount, policies, and ESO roles. It leaves existing KV
-entries intact.
+### Reconcile reviewed grants
+
+Review the [operator policies](#inventory-policies), Trust publisher roles
+and [Backup readers](#backup-eso-reader-access). The preview covers only the
+readers. Bootstrap uses the wrapped root credential to reconcile the KV
+mount, policies and roles. It preserves existing KV entries.
+
+```zsh
+make -C clusters/trust openbao-secrets-bootstrap &&
+  make -C clusters/trust openbao-eso-preview
+```
+
+Expect zero reader operations on repeat preview. [Check the inventory](#check-and-seed)
+before creating any missing entries.
 
 ## Inventory policies
 
@@ -50,45 +60,20 @@ their data paths. Neither operator policy can read the generated values.
 
 ## Backup ESO reader access
 
-Use the reviewed [public issuer record](../../clusters/backup/openbao/jwt-issuer.json)
-and [consumer inventory](../../clusters/backup/openbao/consumers.json).
-Pair each `read` path with its [declaration](../layout.md#openbao-consumer-inventory),
-list the inventory in `usedBy` and run `make -C secrets validate` before preview.
-From the operator workstation at the repository root, run
-`make -C clusters/trust openbao-eso-preview`. Touch the YubiKey for Trust
-and the OpenBao bootstrap credential. Preview reads the live auth and ACL
-configuration. It makes no writes and covers only the Backup reader changes.
+Check the [issuer](../../clusters/backup/openbao/jwt-issuer.json), RS256
+keys and [three reader grants](03-backup.md#review-backup-reader-access)
+against the [consumer inventory](../../clusters/backup/openbao/consumers.json).
+Each `read` path needs a [declaration](../layout.md#openbao-consumer-inventory)
+with the inventory listed in `usedBy`.
 
-On a new installation expect the dedicated `backup-eso` JWT mount,
-the Backup issuer and RS256 keys, and a policy and role for each reader.
-The Garage server rollout added the `backup-eso-garage-server`
-policy and the `garage-server` role. Verify the
-subject `system:serviceaccount:garage:garage-server-reader` and audience
-`backup-eso-garage-server`. The policy permits token self-lookup and
-reads of exactly the two Garage server data paths. The `garage-tls`
-role and policy should stay unchanged. Investigate unexpected changes
-or deletions before continuing.
+For a new installation expect the `backup-eso` JWT mount and one role and
+policy per reader. Check each `system:serviceaccount:<namespace>:<reader>`
+subject and `backup-eso-<role>` audience. Permit token self-lookup and reads
+of only the listed data paths. Stop on unrelated changes or deletions.
 
-After review, run `make -C clusters/trust openbao-secrets-bootstrap`.
-This recomputes the plan, runs the existing KV and Trust workload bootstrap,
-then applies the reader changes and compares the live settings with Git.
-A repeat preview should report zero changes. Readback verifies configuration.
-Verify login and effective permissions separately when Backup ESO is deployed.
-
-On 2026-12-18 Trust applied just those two Backup reader changes.
-The issuer, roles and policies matched the inventory on readback.
-The next preview reported zero operations. Backup later verified
-[delivery through both readers](03-backup.md#publisher-and-reader-verification).
-
-On 2026-12-19, the [Backup Headlamp rollout](03-backup.md#publisher-and-reader-verification)
-added only the `backup-eso-headlamp-tls` policy and `headlamp-tls` JWT
-role in the reader preview. Readback matched the inventory and the repeat
-preview reported zero operations. Check the subject
-`system:serviceaccount:headlamp:headlamp-tls-reader` and audience
-`backup-eso-headlamp-tls`. Allow token self-lookup and read access to
-`workload-kv/data/backup/headlamp/tls` only. Separately, bootstrap gives
-`trust-workload-check` metadata access to this entry and configures the
-Trust publisher. The seed policy stays unchanged.
+[Bootstrap](#deploy-and-bootstrap) recomputes the plan and verifies the
+result against Git. Verify [actual delivery](03-backup.md#publisher-and-reader-verification)
+separately on Backup.
 
 ### Rotation, recovery and removal
 
@@ -176,20 +161,9 @@ a missing verifier from the password stored in OpenBao. If a command fails,
 run `check` to see which entries were created before retrying.
 
 A repeat run leaves existing values and versions unchanged. `EXTERNAL`
-means seed skipped the certificate and Transit key. Only `check` inspects
+means seed skipped certificates and Transit keys. Only `check` inspects
 those entries. On a new installation they may remain `MISSING` until
 their dedicated workflows run.
-
-On 2026-12-18, before adding the Garage server declarations, both
-production operator policies matched the generated grants. All four
-entries reported `PRESENT`. A repeat seed reported
-`0 created, 2 unchanged, 2 externally managed`. Both Zot entries remained
-at version 1 with unchanged creation times.
-
-Later that day, only the new Garage RPC secret and administration token
-reported `MISSING`. Seeding created both, left both Zot entries unchanged
-and skipped Transit and Garage TLS. All six entries then reported `PRESENT`.
-A repeat seed reported `0 created, 4 unchanged, 2 externally managed`.
 
 ## Rotate workload credentials
 
