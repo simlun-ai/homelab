@@ -167,6 +167,14 @@ normal operations because it prints decrypted state.
 
 ## 4. Verify and recover
 
+Once the infrastructure releases are ready, run the [infrastructure
+checks](../docs/installation/02-trust.md#smoke-test-the-running-installation)
+from the workstation before deploying workloads.
+
+```zsh
+make -C clusters/trust smoke-test-infrastructure
+```
+
 Verify the CSI node plugin registered on `trust-cp1` and the controller
 is ready before provisioning a test claim. Use the existing Trust
 memory-only administration flow to create a disposable PVC with

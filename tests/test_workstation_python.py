@@ -12,6 +12,24 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class WorkstationPython(unittest.TestCase):
+    def test_smoke_targets_run_one_scoped_process(self) -> None:
+        for cluster, runner in (
+            ("trust", "run_smoke_tests.py"),
+            ("backup", "run_backup_smoke_tests.py"),
+        ):
+            for suite in ("all", "infrastructure", "workload"):
+                target = "smoke-test" if suite == "all" else f"smoke-test-{suite}"
+                with self.subTest(cluster=cluster, target=target):
+                    plan = subprocess.check_output(
+                        ["make", "-n", "-C", ROOT / "clusters" / cluster, target],
+                        text=True,
+                    )
+                    self.assertIn("check --tool talosctl", plan)
+                    self.assertIn("check --tool kubectl", plan)
+                    self.assertEqual(plan.count("/smoke-tests/"), 1)
+                    self.assertIn(f"/{cluster}/smoke-tests/{runner}", plan)
+                    self.assertIn(f'--suite "{suite}"', plan)
+
     def test_installers_only_accept_listed_hashed_wheels(self) -> None:
         for scope, target in (
             (".", "python-tools"),

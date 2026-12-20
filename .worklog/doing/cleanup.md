@@ -10,6 +10,14 @@ keeping the running systems unchanged.
 - [x] Record a live baseline for the coordinator and both clusters.
 - [x] Archive the Trust experiments, update links and tests, and check
   that installation and recovery are independent of the archive.
+- [ ] Split Trust and Backup smoke checks by installation phase.
+  - [x] Add `smoke-test-infrastructure` and `smoke-test-workload` to both
+    clusters. Keep `smoke-test` running both in one session with one result.
+  - [x] Verify offline that every existing check runs exactly once in the
+    full suite, each phase runs independently and failures propagate.
+  - [x] Update the runbooks, run CI and stage the change for review.
+  - [ ] Verify all three targets and both OpenTofu plans per cluster on
+    the operator workstation after the approved push.
 - [ ] Trim the installation index and runbooks to the steps needed today.
   Correct stale status claims and keep prerequisites, verification,
   failure recovery and genuinely outstanding work easy to find.
@@ -67,8 +75,30 @@ verified authorization and expiry separately from outstanding recovery tests.
 - No installation, recovery or runtime code references the archive.
   No live checks, plans or recovery drills were repeated for this move.
 
+Pushed `2a20737` in [draft PR #98](https://github.com/simlun-ai/homelab/pull/98).
+Both GitHub Actions runs passed.
+
+## Smoke suites on 2026-12-20
+
+The [shared targets](../../clusters/common/smoke.mk) run one suite or both
+in the same process. Infrastructure checks require the complete infrastructure
+root. Earlier Backup storage checks use `install-status` and `zfs-status`.
+
+| Cluster | Infrastructure | Workload | Combined |
+| --- | ---: | ---: | ---: |
+| [Trust](../../docs/installation/02-trust.md#smoke-test-the-running-installation) | 14 | 11 | 25 |
+| [Backup](../../docs/installation/03-backup.md#smoke-test-the-running-installation) | 17 | 17 | 34 |
+
+ESO follows its owning root. Backup's viewer metrics check needs Headlamp.
+Trust's workload suite requires recent scheduled backup and restore Jobs.
+
+Offline verification against `2a20737` confirmed unchanged check bodies
+and output labels. With simulated clients, each combined run used one session,
+ran every check once and printed one summary. Regression tests cover failures
+in both suites. Local `CI_MOCK_SWAP=1 make ci` passed all 490 tests.
+
 ## Next step
 
-Review the staged archive change. Then trace the repeated installation
-commands against the two OpenTofu roots per cluster and identify which
-steps can be combined safely on a fresh install.
+After review and an approved push, check hosted CI and verify all three
+targets and both plans on each live cluster. Then consolidate the Backup
+infrastructure runbook, preserving the MetalLB webhook retry procedure.

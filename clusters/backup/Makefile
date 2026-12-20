@@ -8,7 +8,7 @@ TALOSCTL := "$(SCOPE)/bin/talosctl"
 KUBERNETES_VERSION := $(shell awk '/^kubernetes:$$/ {getline; print $$2}' "$(SCOPE)/versions.yaml")
 
 .PHONY: help tools check-tools render check-rendered validate schematic-id installer-image iso iso-write
-.PHONY: secrets-init install-config-validate install-config-apply install-status smoke-test bootstrap reboot cluster-health storage-inventory storage-wipe
+.PHONY: secrets-init install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe
 .PHONY: eso-preflight eso-issuer-enroll zfs-pool-create config-preview config-apply
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
@@ -29,7 +29,9 @@ help:
 	  'install-status: verify the encrypted system volumes with an in-memory Talos client' \
 	  'eso-issuer-enroll: write the public service account signing keys for review' \
 	  'eso-preflight: check OpenBao from a temporary pod and inspect the service account issuer and public keys' \
-	  'smoke-test: run read-only checks against the live Backup installation' \
+	  'smoke-test: run both read-only suites in one session' \
+	  'smoke-test-infrastructure: check the node, storage and infrastructure services' \
+	  'smoke-test-workload: check deployed workloads and their integrations' \
 	  'bootstrap: initialize etcd on the fresh Backup installation' \
 	  'reboot: power-cycle backup-cp1 and wait for Talos to verify the new boot' \
 	  'cluster-health: check Backup Kubernetes readiness' \
@@ -59,10 +61,6 @@ zfs-key-install: check-kubectl
 eso-issuer-enroll: private ESO_OPTION := --enroll-issuer
 eso-preflight eso-issuer-enroll: check-tools check-kubectl
 	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/backup_eso_preflight.py" $(ESO_OPTION) --ram-root "$(RAM_ROOT)"
-
-smoke-test: check-talosctl check-kubectl
-	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/smoke-tests/run_backup_smoke_tests.py" \
-	  --ram-root "$(RAM_ROOT)"
 
 render:
 	@$(PYTHON) "$(SCOPE)/render.py" render
@@ -121,6 +119,8 @@ secrets-init install-config-validate install-config-apply install-status bootstr
 
 include $(SCOPE)/../common/upgrade.mk
 include $(SCOPE)/../common/kubectl.mk
+override SMOKE_RUNNER := run_backup_smoke_tests.py
+include $(SCOPE)/../common/smoke.mk
 include $(SCOPE)/../common/headlamp.mk
 include $(SCOPE)/../common/admin-session.mk
 include $(SCOPE)/../common/zfs.mk

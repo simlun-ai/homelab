@@ -9,6 +9,29 @@ from smoke_support import TIMEOUT, TrustCase, mapping
 
 
 class LanEndpoints(TrustCase):
+    report_group = "LanEndpoints"
+
+    def grpc_tls_ready(self, host: str) -> None:
+        context = ssl.create_default_context()
+        context.set_alpn_protocols(["h2"])
+        try:
+            with socket.create_connection((host, 443), timeout=TIMEOUT) as connection:
+                with context.wrap_socket(connection, server_hostname=host) as tls:
+                    self.assertTrue(
+                        tls.selected_alpn_protocol() == "h2",
+                        f"{host} did not negotiate HTTP/2",
+                    )
+        except OSError:
+            raise AssertionError(f"{host}:443 failed DNS, connection or TLS") from None
+
+
+class BootstrapKms(LanEndpoints):
+    def test_trust_bootstrap_kms_accepts_tls_with_http2(self) -> None:
+        # The coordinator's key window can stay locked during this TLS probe.
+        self.grpc_tls_ready("kms.k8s-aux.simlun.se")
+
+
+class WorkloadEndpoints(LanEndpoints):
     def https_get(self, host: str, path: str, *, read_body: bool = False) -> bytes:
         connection = http.client.HTTPSConnection(host, timeout=TIMEOUT)
         try:
@@ -26,19 +49,6 @@ class LanEndpoints(TrustCase):
             ) from None
         finally:
             connection.close()
-
-    def grpc_tls_ready(self, host: str) -> None:
-        context = ssl.create_default_context()
-        context.set_alpn_protocols(["h2"])
-        try:
-            with socket.create_connection((host, 443), timeout=TIMEOUT) as connection:
-                with context.wrap_socket(connection, server_hostname=host) as tls:
-                    self.assertTrue(
-                        tls.selected_alpn_protocol() == "h2",
-                        f"{host} did not negotiate HTTP/2",
-                    )
-        except OSError:
-            raise AssertionError(f"{host}:443 failed DNS, connection or TLS") from None
 
     def test_openbao_initialized_and_unsealed(self) -> None:
         health = mapping(
@@ -61,7 +71,3 @@ class LanEndpoints(TrustCase):
 
     def test_backup_kms_accepts_tls_with_http2(self) -> None:
         self.grpc_tls_ready("kms-backup.k8s-aux.simlun.se")
-
-    def test_trust_bootstrap_kms_accepts_tls_with_http2(self) -> None:
-        # The coordinator's key window can stay locked during this TLS probe.
-        self.grpc_tls_ready("kms.k8s-aux.simlun.se")

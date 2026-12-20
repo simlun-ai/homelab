@@ -1,6 +1,5 @@
 """Run read-only smoke checks for the running Backup installation."""
 
-import argparse
 import subprocess
 import sys
 from contextlib import ExitStack
@@ -12,7 +11,7 @@ sys.path[:0] = [
     str(HERE.parents[2] / "scripts"),
     str(HERE.parents[1] / "common"),
 ]
-from backup_kubernetes_checks import BackupKubernetes  # noqa: E402
+from backup_kubernetes_checks import BackupInfrastructure, BackupWorkloads  # noqa: E402
 from backup_session import BackupSession  # noqa: E402
 from backup_storage_checks import BackupStorage  # noqa: E402
 from backup_talos_checks import BackupTalosNode  # noqa: E402
@@ -22,10 +21,17 @@ from homelab import smoke  # noqa: E402
 from homelab.talos import bootstrap, config  # noqa: E402
 
 
+def run_checks(session: BackupSession, suite: str = "all") -> smoke.SmokeResult:
+    return smoke.run_checks(
+        session,
+        suite,
+        infrastructure=(BackupTalosNode, BackupStorage, BackupInfrastructure),
+        workload=(BackupWorkloads,),
+    )
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ram-root", type=Path, default=Path("/dev/shm"))
-    args = parser.parse_args()
+    args = smoke.parse_args(__doc__)
     try:
         bootstrap.harden()
         client = cluster_clients.get_talos_client("backup", args.ram_root)
@@ -33,9 +39,7 @@ def main() -> int:
             session = BackupSession(
                 cluster_clients.talos_command("backup", fd), fd, stack
             )
-            result = smoke.run_checks(
-                session, BackupTalosNode, BackupStorage, BackupKubernetes
-            )
+            result = run_checks(session, args.suite)
     except bootstrap.PreflightError as exc:
         print(f"Backup smoke-test preflight failed: {exc}", file=sys.stderr)
         return 1

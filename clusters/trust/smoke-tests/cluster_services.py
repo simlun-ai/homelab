@@ -7,6 +7,8 @@ from homelab.secret_inventory import Certificate, load_inventory
 
 
 class ClusterServices(TrustCase):
+    report_group = "ClusterServices"
+
     def workloads_ready(self, namespace: str, *resources: str) -> None:
         workloads = self.session.get("-n", namespace, *resources)
         items = (
@@ -35,22 +37,8 @@ class ClusterServices(TrustCase):
                 f"{namespace}/{meta.get('name', 'workload')} has unready replicas or a pending rollout",
             )
 
-    def retained_claim_bound(self, namespace: str, *resource: str) -> None:
-        response = self.session.get("-n", namespace, *(resource or ("pvc",)))
-        claims = (
-            objects(response.get("items"))
-            if response.get("kind") == "List"
-            else [response]
-        )
-        self.assertTrue(
-            any(
-                mapping(claim.get("spec")).get("storageClassName") == "trust-zfs-retain"
-                and mapping(claim.get("status")).get("phase") == "Bound"
-                for claim in claims
-            ),
-            f"No bound trust-zfs-retain claim in {namespace}",
-        )
 
+class InfrastructureServices(ClusterServices):
     def test_coredns_ready(self) -> None:
         self.workloads_ready("kube-system", "deployment/coredns")
 
@@ -78,6 +66,17 @@ class ClusterServices(TrustCase):
                 f"{issuer} is not Ready",
             )
 
+    def test_metrics_server_reports_node_usage(self) -> None:
+        self.assertTrue(
+            self.session.kubectl("top", "node", CLUSTER_NODE, "--no-headers").split()[
+                :1
+            ]
+            == [CLUSTER_NODE.encode()],
+            f"No metrics returned for {CLUSTER_NODE}",
+        )
+
+
+class WorkloadServices(ClusterServices):
     def test_certificates_published(self) -> None:
         for cert in trust_certificates.publishers(load_inventory()):
             self.check_publication(cert)
@@ -119,17 +118,24 @@ class ClusterServices(TrustCase):
             "zot/zot-publisher ExternalSecret is not Ready",
         )
 
+    def retained_claim_bound(self, namespace: str, *resource: str) -> None:
+        response = self.session.get("-n", namespace, *(resource or ("pvc",)))
+        claims = (
+            objects(response.get("items"))
+            if response.get("kind") == "List"
+            else [response]
+        )
+        self.assertTrue(
+            any(
+                mapping(claim.get("spec")).get("storageClassName") == "trust-zfs-retain"
+                and mapping(claim.get("status")).get("phase") == "Bound"
+                for claim in claims
+            ),
+            f"No bound trust-zfs-retain claim in {namespace}",
+        )
+
     def test_openbao_retained_claim_bound(self) -> None:
         self.retained_claim_bound("openbao", "pvc/data-openbao-0")
 
     def test_zot_retained_claim_bound(self) -> None:
         self.retained_claim_bound("zot")
-
-    def test_metrics_server_reports_node_usage(self) -> None:
-        self.assertTrue(
-            self.session.kubectl("top", "node", CLUSTER_NODE, "--no-headers").split()[
-                :1
-            ]
-            == [CLUSTER_NODE.encode()],
-            f"No metrics returned for {CLUSTER_NODE}",
-        )

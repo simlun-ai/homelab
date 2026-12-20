@@ -359,7 +359,7 @@ def create_data_pool(command: list[str], fd: int) -> None:
         subprocess.SubprocessError,
     ) as exc:
         raise bootstrap.PreflightError(
-            f"{exc}. Check the running pool with smoke-test and inspect storage-inventory before retrying"
+            f"{exc}. Check zfs-status and storage-inventory before retrying"
         ) from exc
     print(
         f"PASS: {data_pool.POOL} is online on both Seagates with its encryption key available."
@@ -449,7 +449,7 @@ def main() -> int:
             if args.action == "status":
                 return 0 if check_volumes(talosctl, client) else 1
             if args.action == "reboot":
-                stage += ". Check the console and run smoke-test before retrying"
+                stage += ". Check the console and run install-status before retrying"
             run_cluster_action(talosctl, client, args.action)
             return 0
 

@@ -188,12 +188,14 @@ client](#review-and-validate-the-config) and the [workstation Python environment
 Backup identity](#enroll-and-validate-the-backup-identity). The suite reuses
 an active Backup session. Otherwise, touch the YubiKey when prompted.
 
-```sh
-make -C clusters/backup smoke-test
-```
+| When to run | Command | Coverage |
+| --- | --- | --- |
+| After the infrastructure root is ready | `make -C clusters/backup smoke-test-infrastructure` | 17 checks covering Talos, Kubernetes, encrypted storage, LocalPV, MetalLB, Traefik, ESO, cert-manager and Metrics Server. |
+| After the workload root is ready | `make -C clusters/backup smoke-test-workload` | 17 checks covering OpenBao readers, secret delivery, Garage, Headlamp and viewer access to metrics. |
+| Routine verification | `make -C clusters/backup smoke-test` | All 34 checks in one session with one summary. |
 
-The read-only checks report pass or fail individually, including the health
-and encryption of `backup-data`.
+Each read-only check reports pass or fail. A failure returns a nonzero exit
+status. Both Garage and Headlamp must be deployed for the workload suite.
 
 **Result (2026-12-11):** All six checks passed on the post-recovery boot.
 The authenticated hardware UUID, running Talos version, and boot schematic
@@ -422,9 +424,9 @@ before running OpenZFS. It creates one `ashift=12` mirror with an
 The target verifies both members are online without errors and the key is
 available. [OpenZFS pool creation](https://openzfs.github.io/openzfs-docs/man/8/zpool-create.8.html)
 
-After creation, run `make -C clusters/backup smoke-test` for the live checks.
-If the creation command is interrupted, run the smoke test and inspect
-`storage-inventory` before retrying. Existing disks after an OS reinstall
+After creation, inspect [ZFS status](#inspect-zfs-storage). If creation
+was interrupted, also inspect `storage-inventory` before retrying.
+Existing disks after an OS reinstall
 need the original pool imported and unlocked with the original wrapped key.
 [Verify pool import and key availability after reboot](#verify-the-backup-data-mirror-after-reboot).
 
@@ -436,18 +438,19 @@ passed on the same boot.
 
 Keep the [Trust-hosted KMS adapter](trust-talos-kms.md) and its unsealed
 OpenBao backend available. Leave both Seagate enclosures connected and keep
-the Backup console visible. Run both targets from the operator workstation.
+the Backup console visible. Run these targets from the operator workstation.
 Outside a Backup admin session, each requests a YubiKey touch.
 
 ```zsh
 make -C clusters/backup reboot &&
-  make -C clusters/backup smoke-test
+  make -C clusters/backup install-status zfs-status
 ```
 
 The reboot target checks the enrolled node and asks Talos to power-cycle
-through firmware and wait for a fresh boot. The smoke test verifies both
-encrypted system volumes and checks that `backup-data` is online and its
-key is available. If the pool or key check fails, capture the result before
+through firmware and wait for a fresh boot. Check that `install-status`
+reports both encrypted system volumes ready. In the ZFS report, confirm
+`backup-data` and both mirror members are online and the pool key is
+available. If the pool or key check fails, capture the result before
 any manual import or unlock. A lost connection can leave the reboot in
 progress. Check the console before issuing another reboot request.
 [Talos reboot tracking](https://github.com/siderolabs/talos/blob/v1.14.8/cmd/talosctl/cmd/talos/reboot.go)
@@ -565,7 +568,7 @@ Stop if the plan includes an unexpected replacement or unrelated changes.
 If the plan shows intended changes, run `make -C clusters/backup tofu-apply`
 and review its confirmation prompt. Plan and apply each recover the
 OpenTofu state key and the Backup Talos identity. Run
-`make -C clusters/backup smoke-test` to verify driver registration,
+`make -C clusters/backup smoke-test-infrastructure` to verify driver registration,
 readiness, `Retain` and `allowVolumeExpansion: true`.
 
 If the apply changed state, review and publish the encrypted
@@ -610,7 +613,7 @@ advertisement after the controller and CRDs are ready.
 
 ```zsh
 make -C clusters/backup tofu-apply &&
-  make -C clusters/backup smoke-test
+  make -C clusters/backup smoke-test-infrastructure
 ```
 
 Confirm the fresh plan at the apply prompt. Verify the controller, speaker,
@@ -652,7 +655,7 @@ Review the fresh plan at apply.
 
 ```zsh
 make -C clusters/backup tofu-apply &&
-  make -C clusters/backup smoke-test &&
+  make -C clusters/backup smoke-test-infrastructure &&
   nc -vz -w 5 10.10.0.210 443
 ```
 
@@ -762,7 +765,7 @@ Review the fresh plan again at the apply prompt.
 
 ```zsh
 make -C clusters/backup tofu-apply &&
-  make -C clusters/backup smoke-test
+  make -C clusters/backup smoke-test-infrastructure
 ```
 
 The ESO check requires all three deployments to be available and the
@@ -864,18 +867,16 @@ kubectl describe apiservice/v1beta1.metrics.k8s.io
 kubectl -n kube-system get deployment,service -l app.kubernetes.io/instance=metrics-server
 ```
 
-With Garage and Headlamp installed, expect 34 smoke checks. The three
-Metrics Server checks require a ready local Issuer and Certificate, an
-available APIService with TLS verification and an injected CA bundle,
-and CPU and memory usage returned to the impersonated Headlamp viewer.
+The infrastructure checks require a ready local Issuer and Certificate
+and an available APIService with TLS verification and an injected CA bundle.
 
 ```zsh
-make -C clusters/backup smoke-test
+make -C clusters/backup smoke-test-infrastructure
 ```
 
-[Sign in to Backup Headlamp](#verify-the-backup-headlamp-certificate-and-login)
-and confirm that the Nodes page shows CPU and memory for `backup-cp1`.
-Repeat the infrastructure plan.
+After Headlamp is installed, the workload suite verifies CPU and memory
+access as the viewer. [Check the Nodes page](#verify-the-backup-headlamp-certificate-and-login)
+at that stage. Repeat the infrastructure plan now.
 
 ```zsh
 make -C clusters/backup tofu-plan
@@ -1058,7 +1059,7 @@ After reviewing the plan, run the following from the homelab root.
 
 ```zsh
 make -C clusters/backup tofu-workload-apply &&
-  make -C clusters/backup smoke-test
+  make -C clusters/backup smoke-test-workload
 ```
 
 Allow ESO and Traefik time to reconcile. Rerun the smoke test if sync is still pending.
@@ -1292,7 +1293,7 @@ Allow time for issuance and ESO publication, then verify both publishers
 and all seven OpenBao entries.
 
 ```zsh
-make -C clusters/trust smoke-test &&
+make -C clusters/trust smoke-test-workload &&
   make -C secrets check &&
   make -C clusters/trust tofu-workload-plan
 ```

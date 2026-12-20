@@ -71,19 +71,23 @@ after the concurrent Backup session closed.
 ## Smoke test the running installation
 
 From the operator workstation on the Trust LAN, use the [scoped tools and
-workstation Python environment](#prepare-the-operator-workstation) and the existing wrapped
-Trust identity. The suite reuses an active Trust session. Otherwise,
-touch the YubiKey when prompted.
+workstation Python environment](#prepare-the-operator-workstation) and the
+existing wrapped Trust identity. Each command reuses an active Trust
+session or prompts for a YubiKey touch.
 
-```sh
-make -C clusters/trust smoke-test
-```
+| When to run | Command | Coverage |
+| --- | --- | --- |
+| After the infrastructure root is ready | `make -C clusters/trust smoke-test-infrastructure` | 14 checks covering Talos, Kubernetes, ZFS, LocalPV, MetalLB, cert-manager, Metrics Server and coordinator KMS TLS. The boot window can stay locked. |
+| After the workload root is ready | `make -C clusters/trust smoke-test-workload` | 11 checks covering OpenBao, scheduled backup and restore, ESO, certificate publication, Zot, Headlamp and the Backup KMS adapter. |
+| Routine verification | `make -C clusters/trust smoke-test` | All 25 checks in one session with one summary. |
 
-The read-only checks report pass or fail individually. A nonzero exit status
-means at least one check failed.
+On a fresh install the workload checks require a successful scheduled
+backup and isolated restore. A manual Job does not count. See
+[verify a scheduled backup and restore](trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore).
 
-The suite checks the [eight-hour Kubernetes admin certificate policy](../security/security.md#kubernetes-admin-certificates)
-on a freshly issued certificate.
+Each read-only check reports pass or fail. A failure returns a nonzero exit
+status. The infrastructure suite checks the [eight-hour Kubernetes admin
+certificate policy](../security/security.md#kubernetes-admin-certificates).
 
 ## Reconcile the running Talos configuration
 
@@ -591,8 +595,9 @@ chroot /host zpool create -o ashift=12 -m none \
 
 ### Verify Trust data storage after a reboot
 
-Use the [smoke test](#smoke-test-the-running-installation) for routine checks
-of the data mirror and its encryption key on a running cluster.
+Once the infrastructure root is installed, use
+[`smoke-test-infrastructure`](#smoke-test-the-running-installation) for routine
+checks of the data mirror and its encryption key through the LocalPV plugin.
 
 Open the Trust KMS window and reboot into the ZFS-enabled EFI entry. Once
 `trust-cp1` returns, check `zpool status -P trust-data` and

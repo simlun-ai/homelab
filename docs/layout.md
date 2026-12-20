@@ -354,11 +354,17 @@ for expiry, independent prompts and cleanup.
 
 For a standalone command, `get_talos_client` recovers the
 selected identity with the YubiKey and issues a fresh client. Use
-`get_kubeconfig` for Kubernetes alone. Both smoke suites pass their existing
-Talos descriptor to `kubeconfig_from_talos_client` once per run. They check
-the fresh certificate and discard the kubeconfig on exit without changing
-the session files. OpenTofu state keys and the Trust
+`get_kubeconfig` for Kubernetes alone. OpenTofu state keys and the Trust
 cert-manager DNS token still require independent recovery.
+
+[Trust](installation/02-trust.md#smoke-test-the-running-installation) and
+[Backup](installation/03-backup.md#smoke-test-the-running-installation)
+share [smoke targets](../clusters/common/smoke.mk). Place checks that can
+run after the infrastructure root alone in `smoke-test-infrastructure`.
+Checks that require workload resources belong in `smoke-test-workload`.
+`smoke-test` runs both in order, even after a failed check, with one result.
+Each invocation shares one Talos client and one fresh Kubernetes client
+across the selected checks. It discards the kubeconfig on exit.
 
 Trust and Backup include the [shared kubectl target](../clusters/common/kubectl.mk).
 Run each example from the repository root in the matching cluster's

@@ -3,7 +3,7 @@ SCOPE := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 PYTHON ?= python3
 RAM_ROOT ?= /dev/shm
 include $(SCOPE)/../../python.mk
-.PHONY: help tools check-tools render check-rendered validate admin-inspect smoke-test
+.PHONY: help tools check-tools render check-rendered validate admin-inspect
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
 	@printf '%s\n' \
@@ -18,7 +18,9 @@ help:
 	  'render: regenerate committed public Talos YAML' \
 	  'check-rendered: verify committed YAML is current' \
 	  'validate: validate a disposable control-plane config with the public patches' \
-	  'smoke-test: run read-only checks against the live Trust installation' \
+	  'smoke-test: run both read-only suites in one session' \
+	  'smoke-test-infrastructure: check the node, storage and infrastructure services' \
+	  'smoke-test-workload: check deployed workloads and their integrations' \
 	  'install-config-apply: install Talos on the assigned trust-cp1 OS mirror' \
 	  'install-config-validate: recover the existing Trust identity and validate the full install config' \
 	  'bootstrap: initialize etcd on a fresh Trust installation' \
@@ -63,9 +65,6 @@ render:
 	@$(PYTHON) "$(SCOPE)/render.py" render
 check-rendered:
 	@$(PYTHON) "$(SCOPE)/render.py" check
-
-smoke-test: check-talosctl check-kubectl
-	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/smoke-tests/run_smoke_tests.py" --ram-root "$(RAM_ROOT)"
 
 admin-inspect: check-tools check-rendered
 	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_talos_admin.py" inspect \
@@ -127,6 +126,8 @@ iso-write:
 	  --arch arm64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/trust-cp1-early-network.schematic.yaml"
 
 include $(SCOPE)/../common/kubectl.mk
+override SMOKE_RUNNER := run_smoke_tests.py
+include $(SCOPE)/../common/smoke.mk
 include $(SCOPE)/../common/headlamp.mk
 include $(SCOPE)/../common/admin-session.mk
 include $(SCOPE)/../common/zfs.mk

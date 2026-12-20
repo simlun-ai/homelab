@@ -227,7 +227,7 @@ For a new publisher, follow the original Garage rollout procedure.
    then verify and publish encrypted `trust-workload.tfstate` following the
    [Trust workload procedure](trust-openbao.md).
 4. Allow time for DNS-01 issuance and ESO reconciliation, then run
-   `make -C clusters/trust smoke-test`. The Garage check requires a ready
+   `make -C clusters/trust smoke-test-workload`. The Garage check requires a ready
    production Certificate, SecretStore and PushSecret, with ESO reporting
    `backup/garage/tls` synced to the OpenBao store. It reads no Secret values.
 

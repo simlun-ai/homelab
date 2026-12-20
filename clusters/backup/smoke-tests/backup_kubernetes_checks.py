@@ -26,6 +26,8 @@ VIEWER_ARGS = (
 
 
 class BackupKubernetes(SmokeCase[BackupSession]):
+    report_group = "BackupKubernetes"
+
     def setUp(self) -> None:
         self.kubectl = bootstrap.executable(install.SCOPE / "bin/kubectl", "kubectl")
         self.fd = self.session.kube_fd
@@ -55,14 +57,6 @@ class BackupKubernetes(SmokeCase[BackupSession]):
             f"{workload} must have one ready instance",
         )
 
-    def test_kubernetes_admin_certificate_expires_in_eight_hours(self) -> None:
-        credentials.check_admin_kubeconfig_expiry(self.fd)
-
-    def check_crds(self, group: str, *kinds: str) -> None:
-        for kind in kinds:
-            crd = f"crd/{kind}.{group}"
-            self.check_condition(self.read(crd), crd, "Established")
-
     def check_condition(self, item: object, name: str, expected: str) -> None:
         conditions = authority.field(authority.field(item, "status"), "conditions")
         self.assertTrue(
@@ -74,6 +68,28 @@ class BackupKubernetes(SmokeCase[BackupSession]):
             ),
             f"{name} is not {expected}",
         )
+
+    def ready_resource(self, namespace: str, resource: str) -> object:
+        item = self.read("-n", namespace, resource)
+        self.check_condition(item, f"{namespace}/{resource}", "Ready")
+        return item
+
+    def single_entry(self, resource: object, field: str) -> object:
+        entries = authority.field(resource, field)
+        self.assertIsInstance(entries, list)
+        items = cast(list[object], entries)
+        self.assertEqual(len(items), 1, f"Expected one entry in {field}")
+        return items[0]
+
+
+class BackupInfrastructure(BackupKubernetes):
+    def test_kubernetes_admin_certificate_expires_in_eight_hours(self) -> None:
+        credentials.check_admin_kubeconfig_expiry(self.fd)
+
+    def check_crds(self, group: str, *kinds: str) -> None:
+        for kind in kinds:
+            crd = f"crd/{kind}.{group}"
+            self.check_condition(self.read(crd), crd, "Established")
 
     def test_cert_manager_ready(self) -> None:
         for deployment in (
@@ -116,11 +132,6 @@ class BackupKubernetes(SmokeCase[BackupSession]):
             )
         self.check_crds("external-secrets.io", "externalsecrets", "secretstores")
 
-    def ready_resource(self, namespace: str, resource: str) -> object:
-        item = self.read("-n", namespace, resource)
-        self.check_condition(item, f"{namespace}/{resource}", "Ready")
-        return item
-
     def test_metrics_server_local_certificate_ready(self) -> None:
         issuer = self.ready_resource(
             "kube-system", "issuer.cert-manager.io/metrics-server-issuer"
@@ -158,6 +169,95 @@ class BackupKubernetes(SmokeCase[BackupSession]):
         self.assertEqual(authority.field(service, "name"), "metrics-server")
         self.assertEqual(authority.field(service, "namespace"), "kube-system")
 
+    def test_metallb_ready_with_reserved_pool(self) -> None:
+        namespace = "metallb-system"
+        self.check_ready(
+            namespace, "deployment/metallb-controller", "availableReplicas"
+        )
+        self.check_ready(namespace, "daemonset/metallb-speaker", "numberReady")
+        pool = self.read("-n", namespace, "ipaddresspool/backup-services")
+        spec = authority.field(pool, "spec")
+        self.assertEqual(
+            authority.field(spec, "addresses"), ["10.10.0.210-10.10.0.219"]
+        )
+        self.assertIs(
+            authority.field(spec, "autoAssign"),
+            False,
+            "Automatic allocation must be disabled",
+        )
+        advert = self.read("-n", namespace, "l2advertisement/backup-services")
+        self.assertEqual(
+            authority.field(authority.field(advert, "spec"), "ipAddressPools"),
+            ["backup-services"],
+        )
+
+    def test_traefik_ready_on_reserved_https_address(self) -> None:
+        self.check_ready("traefik", "deployment/traefik", "availableReplicas")
+        service = self.read("-n", "traefik", "service/traefik")
+        spec = authority.field(service, "spec")
+        self.assertEqual(authority.field(spec, "type"), "LoadBalancer")
+        self.assertIs(authority.field(spec, "allocateLoadBalancerNodePorts"), False)
+        port = self.single_entry(spec, "ports")
+        self.assertEqual(authority.field(port, "port"), 443)
+        self.assertEqual(authority.field(port, "protocol"), "TCP")
+        status = authority.field(service, "status")
+        ingress = self.single_entry(authority.field(status, "loadBalancer"), "ingress")
+        self.assertEqual(authority.field(ingress, "ip"), "10.10.0.210")
+
+        ingress_class = self.read("ingressclass/traefik")
+        self.assertEqual(
+            authority.field(authority.field(ingress_class, "spec"), "controller"),
+            "traefik.io/ingress-controller",
+        )
+        annotations = authority.field(
+            authority.field(ingress_class, "metadata"), "annotations"
+        )
+        self.assertEqual(
+            authority.field(annotations, "ingressclass.kubernetes.io/is-default-class"),
+            "false",
+        )
+
+    def test_zfs_localpv_ready_with_retained_storage(self) -> None:
+        storage = self.read("storageclass", "backup-zfs-retain")
+        self.assertIsInstance(storage, dict)
+        self.assertIs(
+            cast(dict[str, object], storage).get("allowVolumeExpansion"),
+            True,
+            "backup-zfs-retain must allow volume expansion",
+        )
+        expected: dict[str, object] = {
+            "provisioner": DRIVER,
+            "reclaimPolicy": "Retain",
+            "volumeBindingMode": "WaitForFirstConsumer",
+            "parameters": {
+                "fstype": "zfs",
+                "poolname": "backup-data",
+                "compression": "lz4",
+            },
+        }
+        for field, value in expected.items():
+            self.assertEqual(
+                authority.field(storage, field),
+                value,
+                f"Unexpected {field} on backup-zfs-retain",
+            )
+        node = self.read("csinode", "backup-cp1")
+        drivers = authority.field(authority.field(node, "spec"), "drivers")
+        self.assertTrue(
+            isinstance(drivers, list)
+            and any(
+                authority.field(driver, "name") == DRIVER
+                for driver in cast(list[object], drivers)
+            ),
+            f"{DRIVER} must be registered on backup-cp1",
+        )
+        self.check_ready("openebs-zfs", "daemonset/zfs-localpv-node", "numberReady")
+        self.check_ready(
+            "openebs-zfs", "deployment/zfs-localpv-controller", "availableReplicas"
+        )
+
+
+class BackupWorkloads(BackupKubernetes):
     def test_metrics_server_reports_node_usage_to_viewer(self) -> None:
         metrics = self.read("nodes.metrics.k8s.io", *VIEWER_ARGS)
         node = self.single_entry(metrics, "items")
@@ -437,97 +537,3 @@ class BackupKubernetes(SmokeCase[BackupSession]):
                     "name": "external-secrets",
                 },
             )
-
-    def test_metallb_ready_with_reserved_pool(self) -> None:
-        namespace = "metallb-system"
-        self.check_ready(
-            namespace, "deployment/metallb-controller", "availableReplicas"
-        )
-        self.check_ready(namespace, "daemonset/metallb-speaker", "numberReady")
-        pool = self.read("-n", namespace, "ipaddresspool/backup-services")
-        spec = authority.field(pool, "spec")
-        self.assertEqual(
-            authority.field(spec, "addresses"), ["10.10.0.210-10.10.0.219"]
-        )
-        self.assertIs(
-            authority.field(spec, "autoAssign"),
-            False,
-            "Automatic allocation must be disabled",
-        )
-        advert = self.read("-n", namespace, "l2advertisement/backup-services")
-        self.assertEqual(
-            authority.field(authority.field(advert, "spec"), "ipAddressPools"),
-            ["backup-services"],
-        )
-
-    def test_traefik_ready_on_reserved_https_address(self) -> None:
-        self.check_ready("traefik", "deployment/traefik", "availableReplicas")
-        service = self.read("-n", "traefik", "service/traefik")
-        spec = authority.field(service, "spec")
-        self.assertEqual(authority.field(spec, "type"), "LoadBalancer")
-        self.assertIs(authority.field(spec, "allocateLoadBalancerNodePorts"), False)
-        port = self.single_entry(spec, "ports")
-        self.assertEqual(authority.field(port, "port"), 443)
-        self.assertEqual(authority.field(port, "protocol"), "TCP")
-        status = authority.field(service, "status")
-        ingress = self.single_entry(authority.field(status, "loadBalancer"), "ingress")
-        self.assertEqual(authority.field(ingress, "ip"), "10.10.0.210")
-
-        ingress_class = self.read("ingressclass/traefik")
-        self.assertEqual(
-            authority.field(authority.field(ingress_class, "spec"), "controller"),
-            "traefik.io/ingress-controller",
-        )
-        annotations = authority.field(
-            authority.field(ingress_class, "metadata"), "annotations"
-        )
-        self.assertEqual(
-            authority.field(annotations, "ingressclass.kubernetes.io/is-default-class"),
-            "false",
-        )
-
-    def single_entry(self, resource: object, field: str) -> object:
-        entries = authority.field(resource, field)
-        self.assertIsInstance(entries, list)
-        items = cast(list[object], entries)
-        self.assertEqual(len(items), 1, f"Expected one entry in {field}")
-        return items[0]
-
-    def test_zfs_localpv_ready_with_retained_storage(self) -> None:
-        storage = self.read("storageclass", "backup-zfs-retain")
-        self.assertIsInstance(storage, dict)
-        self.assertIs(
-            cast(dict[str, object], storage).get("allowVolumeExpansion"),
-            True,
-            "backup-zfs-retain must allow volume expansion",
-        )
-        expected: dict[str, object] = {
-            "provisioner": DRIVER,
-            "reclaimPolicy": "Retain",
-            "volumeBindingMode": "WaitForFirstConsumer",
-            "parameters": {
-                "fstype": "zfs",
-                "poolname": "backup-data",
-                "compression": "lz4",
-            },
-        }
-        for field, value in expected.items():
-            self.assertEqual(
-                authority.field(storage, field),
-                value,
-                f"Unexpected {field} on backup-zfs-retain",
-            )
-        node = self.read("csinode", "backup-cp1")
-        drivers = authority.field(authority.field(node, "spec"), "drivers")
-        self.assertTrue(
-            isinstance(drivers, list)
-            and any(
-                authority.field(driver, "name") == DRIVER
-                for driver in cast(list[object], drivers)
-            ),
-            f"{DRIVER} must be registered on backup-cp1",
-        )
-        self.check_ready("openebs-zfs", "daemonset/zfs-localpv-node", "numberReady")
-        self.check_ready(
-            "openebs-zfs", "deployment/zfs-localpv-controller", "availableReplicas"
-        )

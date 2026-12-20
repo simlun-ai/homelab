@@ -16,8 +16,7 @@ sys.path[:0] = [
     str(ROOT / "clusters/common"),
 ]
 import backup_kubernetes_checks  # noqa: E402
-import backup_storage_checks  # noqa: E402
-import backup_talos_checks  # noqa: E402
+import run_backup_smoke_tests  # noqa: E402
 import upgrade  # noqa: E402
 from backup_session import BackupSession  # noqa: E402
 
@@ -187,6 +186,7 @@ def run_with(
     headlamp_content: str = "text/html",
     headlamp_error: OSError | None = None,
     viewer_override: tuple[str, int, bytes] | None = None,
+    suite: str = "all",
 ) -> tuple[smoke.SmokeResult, str]:
     output = StringIO()
 
@@ -522,13 +522,12 @@ def run_with(
         response = connection.getresponse.return_value.__enter__.return_value
         response.status = https_status
         response.read.return_value = https_body
-        result = smoke.run_checks(
-            BackupSession([], -1, stack),
-            backup_talos_checks.BackupTalosNode,
-            backup_storage_checks.BackupStorage,
-            backup_kubernetes_checks.BackupKubernetes,
-        )
+        result = run_backup_smoke_tests.run_checks(BackupSession([], -1, stack), suite)
         fetch.assert_called_once()
+        if suite == "infrastructure":
+            auth.assert_not_called()
+            https.assert_not_called()
+            return result, output.getvalue()
         if viewer_override is None:
             assert auth.call_count == 5
         https.assert_has_calls(
@@ -551,6 +550,30 @@ class BackupSmokeTests(unittest.TestCase):
         self.assertTrue(result.wasSuccessful(), output)
         self.assertEqual(result.testsRun, 34)
         self.assertEqual(output.count("PASS"), 34)
+
+    def test_suites_are_independent_and_cover_each_check_once(self) -> None:
+        infra, first = run_with(
+            responses(), suite="infrastructure", garage_ready=0, headlamp_available=0
+        )
+        workload, second = run_with(responses(), suite="workload", eso_webhook=0)
+        _, combined = run_with(responses())
+        for result, output in ((infra, first), (workload, second)):
+            self.assertTrue(result.wasSuccessful(), output)
+            self.assertEqual(result.testsRun, 17)
+        self.assertIn("external secrets ready", first)
+        self.assertIn("metrics server api available", first)
+        self.assertIn("metrics server reports node usage to viewer", second)
+        self.assertIn("openbao stores ready", second)
+        self.assertEqual(combined, first + second)
+        self.assertEqual(len(set(combined.splitlines())), 34)
+
+    def test_combined_run_reports_both_failures_and_one_summary(self) -> None:
+        result, output = run_with(responses(), eso_webhook=0, garage_ready=0)
+        self.assertIn("FAIL  BackupKubernetes / external secrets ready", output)
+        self.assertIn("FAIL  BackupKubernetes / garage server ready", output)
+        with redirect_stdout(StringIO()) as summary:
+            self.assertEqual(smoke.exit_status(result), 1)
+        self.assertEqual(summary.getvalue(), "32/34 checks passed\n")
 
     def test_cert_manager_requires_all_deployments_and_internal_apis(self) -> None:
         for deployment in (

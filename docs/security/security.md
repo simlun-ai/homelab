@@ -203,7 +203,7 @@ The setting applies to every new admin kubeconfig
 retrieved from Talos, including those used by kubectl and OpenTofu.
 The [Talos generator](https://github.com/siderolabs/talos/blob/v1.14.8/pkg/kubeconfig/generate.go#L76-L95)
 sets expiry from the time of issuance and backdates the start for clock
-skew. Each smoke suite checks that a freshly fetched certificate has
+skew. Each cluster's infrastructure suite checks that a fresh certificate has
 eight hours remaining within one minute of tolerance.
 
 Existing [Kubernetes client certificates](https://kubernetes.io/docs/concepts/security/hardening-guide/authentication-mechanisms/#x509-client-certificates)
@@ -242,9 +242,10 @@ Shorthand aliases such as `k` remain available. Try `kubectl get nodes`,
 The matching cluster's Make targets reuse the session for kubectl, Talos
 upgrades, reboot, ZFS status and OpenTofu provider access. Trust shutdown
 and Backup install status, health and storage inventory also reuse it.
-Each smoke suite uses the Talos client to fetch one disposable kubeconfig
-so it can check the current issuance policy. The session files and their
-expiry stay unchanged.
+Each smoke command uses the Talos client to fetch one disposable kubeconfig.
+The infrastructure checks verify the issuance policy. The combined run
+shares that kubeconfig with the workload checks. The session files and
+their expiry stay unchanged.
 
 Each session uses its own operator-owned `0700` directory on verified
 tmpfs. The launcher writes only the two client configurations and
