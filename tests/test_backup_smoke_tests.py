@@ -92,6 +92,60 @@ def pool_report(key: str = "available") -> bytes:
     )
 
 
+METRICS_ISSUER = ("-n", "kube-system", "issuer.cert-manager.io/metrics-server-issuer")
+METRICS_CERT = ("-n", "kube-system", "certificate.cert-manager.io/metrics-server")
+METRICS_API = ("apiservice/v1beta1.metrics.k8s.io",)
+VIEWER_METRICS = (
+    "nodes.metrics.k8s.io",
+    "--as=system:serviceaccount:headlamp:headlamp-viewer",
+    "--as-group=system:authenticated",
+    "--as-group=system:serviceaccounts",
+    "--as-group=system:serviceaccounts:headlamp",
+)
+
+
+def metrics_responses() -> dict[tuple[str, ...], object]:
+    ready = {"conditions": [{"type": "Ready", "status": "True"}]}
+    return {
+        METRICS_ISSUER: {"spec": {"selfSigned": {}}, "status": ready},
+        METRICS_CERT: {
+            "spec": {
+                "secretName": "metrics-server",
+                "issuerRef": {
+                    "kind": "Issuer",
+                    "name": "metrics-server-issuer",
+                    "group": "cert-manager.io",
+                },
+            },
+            "status": ready,
+        },
+        METRICS_API: {
+            "metadata": {
+                "annotations": {
+                    "cert-manager.io/inject-ca-from": "kube-system/metrics-server"
+                }
+            },
+            "spec": {
+                "caBundle": "Y2E=",
+                "service": {
+                    "namespace": "kube-system",
+                    "name": "metrics-server",
+                    "port": 443,
+                },
+            },
+            "status": {"conditions": [{"type": "Available", "status": "True"}]},
+        },
+        VIEWER_METRICS: {
+            "items": [
+                {
+                    "metadata": {"name": "backup-cp1"},
+                    "usage": {"cpu": "115m", "memory": "820Mi"},
+                }
+            ]
+        },
+    }
+
+
 def run_with(
     replies: dict[tuple[str, ...], bytes],
     key: str = "available",
@@ -103,6 +157,7 @@ def run_with(
     cert_manager_unavailable: str | None = None,
     cert_crd_pending: str | None = None,
     acme_resource: str | None = None,
+    metrics_overrides: dict[tuple[str, ...], object] | None = None,
     eso_webhook: int = 1,
     store_established: str = "True",
     store_ready: str = "True",
@@ -224,6 +279,9 @@ def run_with(
         kube_responses[f"{kind}.cert-manager.io", "--all-namespaces"] = {
             "items": issuers
         }
+
+    kube_responses.update(metrics_responses())
+    kube_responses.update(metrics_overrides or {})
 
     garage = ("-n", "garage")
     kube_responses[*garage, "statefulset/garage"] = {
@@ -491,8 +549,8 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 31)
-        self.assertEqual(output.count("PASS"), 31)
+        self.assertEqual(result.testsRun, 34)
+        self.assertEqual(output.count("PASS"), 34)
 
     def test_cert_manager_requires_all_deployments_and_internal_apis(self) -> None:
         for deployment in (
@@ -513,7 +571,7 @@ class BackupSmokeTests(unittest.TestCase):
         ):
             result, output = run_with(responses(), cert_crd_pending=kind)
             self.assertEqual(len(result.failures), 1, output)
-            self.assertIn(f"crd/{kind}.cert-manager.io is not established", output)
+            self.assertIn(f"crd/{kind}.cert-manager.io is not Established", output)
 
     def test_backup_rejects_acme_issuers_at_both_scopes(self) -> None:
         for kind in ("issuers", "clusterissuers"):
@@ -521,6 +579,49 @@ class BackupSmokeTests(unittest.TestCase):
             self.assertEqual(len(result.failures), 1, output)
             self.assertIn(f"Unexpected ACME issuer in {kind}.cert-manager.io", output)
             self.assertNotIn("private", output)
+
+    def test_metrics_requires_ready_local_issuer_and_certificate(self) -> None:
+        for resource in (METRICS_ISSUER, METRICS_CERT):
+            pending = {"status": {"conditions": [{"type": "Ready", "status": "False"}]}}
+            result, output = run_with(
+                responses(), metrics_overrides={resource: pending}
+            )
+            self.assertEqual(len(result.failures), 1, output)
+            self.assertIn(f"{resource[-1]} is not Ready", output)
+
+    def test_metrics_requires_available_api_and_ca_verification(self) -> None:
+        for path, value in (
+            (("status", "conditions"), [{"type": "Available", "status": "False"}]),
+            (
+                ("metadata", "annotations"),
+                {"cert-manager.io/inject-ca-from": "other/ca"},
+            ),
+            (("spec", "caBundle"), ""),
+            (("spec", "insecureSkipTLSVerify"), True),
+            (("spec", "service"), {"name": "other", "namespace": "kube-system"}),
+        ):
+            with self.subTest(path=path):
+                api = metrics_responses()[METRICS_API]
+                assert isinstance(api, dict)
+                api[path[0]][path[1]] = value
+                result, output = run_with(
+                    responses(), metrics_overrides={METRICS_API: api}
+                )
+                self.assertEqual(len(result.failures), 1, output)
+                self.assertIn("FAIL  BackupKubernetes / metrics server api", output)
+
+    def test_metrics_requires_cpu_and_memory_for_backup_node_as_viewer(self) -> None:
+        for name, usage in (
+            ("other", {"cpu": "1m", "memory": "1Mi"}),
+            ("backup-cp1", {"cpu": "1m"}),
+            ("backup-cp1", {"memory": "1Mi"}),
+        ):
+            node = {"metadata": {"name": name}, "usage": usage}
+            result, output = run_with(
+                responses(), metrics_overrides={VIEWER_METRICS: {"items": [node]}}
+            )
+            self.assertEqual(len(result.failures), 1, output)
+            self.assertIn("FAIL  BackupKubernetes / metrics server reports", output)
 
     def test_garage_ingress_requires_expected_host_tls_and_s3_port(self) -> None:
         for result, output in (
@@ -624,7 +725,7 @@ class BackupSmokeTests(unittest.TestCase):
     def test_external_secrets_requires_established_store_api(self) -> None:
         result, output = run_with(responses(), store_established="False")
         self.assertFalse(result.wasSuccessful())
-        self.assertIn("secretstores.external-secrets.io is not established", output)
+        self.assertIn("secretstores.external-secrets.io is not Established", output)
 
     def test_reader_requires_exact_token_target_and_requester(self) -> None:
         for result, output in (

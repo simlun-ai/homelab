@@ -10,8 +10,9 @@ verified automatic pool import and key availability.
 [Signed S3 transfers over HTTPS](#garage-https-results) passed from the operator workstation.
 [Backup Headlamp](#backup-headlamp-results) serves HTTPS through Traefik.
 The operator verified the certificate and signed in with the viewer token.
-[Local cert-manager](#install-and-verify-backup-cert-manager) is configured
-for internal certificates. Deployment and verification are pending.
+[Local cert-manager](#install-and-verify-backup-cert-manager) is ready for
+internal certificates. [Metrics Server](#install-and-verify-backup-metrics-server)
+is configured and awaits deployment and verification.
 
 ## Open an admin shell
 
@@ -558,8 +559,8 @@ before applying. The scheduling change removes the
 
 With `backup-data` online and unlocked, run `make -C clusters/backup tofu-plan`.
 Review the full root before applying. A fresh install includes the three
-LocalPV resources plus MetalLB, Traefik, ESO and cert-manager. Stop if the
-plan includes an unexpected replacement or unrelated changes.
+LocalPV resources plus MetalLB, Traefik, ESO, cert-manager and Metrics Server.
+Stop if the plan includes an unexpected replacement or unrelated changes.
 
 If the plan shows intended changes, run `make -C clusters/backup tofu-apply`
 and review its confirmation prompt. Plan and apply each recover the
@@ -789,45 +790,18 @@ installs the Order and Challenge CRDs. Trust keeps the Cloudflare token
 and both Let's Encrypt issuers. ESO continues to deliver the Garage and
 Headlamp certificates from OpenBao.
 
-For the move to shared cert-manager and [Metrics Server pins](../../clusters/common/helm/pins/metrics-server.json),
-run the Trust checks from the workstation at the repository root, outside
-any Backup session. Expect an empty infrastructure plan. Stop and investigate
-any proposed Trust changes.
+At `ae8ec0e`, both infrastructure roots validated after the chart pins
+moved. The Trust plan was empty. Backup added only the `cert-manager`
+namespace and release. All 31 smoke checks passed, including readiness of
+the controller, webhook, CA injector and four `cert-manager.io` CRDs.
+Backup had no ACME Issuer or ClusterIssuer. The repeat plan was empty.
+The operator published encrypted `backup-infrastructure.tfstate`
+[serial 11 at `d500f6c`](https://github.com/simlun-ai/homelab-opentofu-state/commit/d500f6ce71be6fd6671a08d96a7a859f509773b1)
+on `main`.
 
-```zsh
-git -C ../homelab-opentofu-state pull --ff-only &&
-  make -C clusters/trust tofu-validate &&
-  make -C clusters/trust tofu-plan
-```
-
-Exit any Trust session before checking Backup.
-
-```zsh
-make -C clusters/backup tofu-validate &&
-  make -C clusters/backup tofu-plan
-```
-
-With the existing infrastructure through ESO installed, expect two
-additions, `kubernetes_namespace_v1.cert_manager` and
-`helm_release.cert_manager`. Stop on changes to existing resources, any
-deletion, or a request for Cloudflare credentials on Backup. This rollout
-installs no issuer or Metrics Server release. Review the fresh plan at
-the apply prompt.
-
-```zsh
-make -C clusters/backup tofu-apply
-```
-
-On the running cluster with Garage and Headlamp, expect 31 checks.
-The two cert-manager checks require the controller, webhook and CA injector
-to be available, the four `cert-manager.io` CRDs to be established, and
-no ACME Issuer or ClusterIssuer anywhere on Backup. Verify certificate
-issuance separately when installing Metrics Server.
-
-```zsh
-make -C clusters/backup smoke-test &&
-  make -C clusters/backup tofu-plan
-```
+On a rebuild, use the [full infrastructure root](#install-and-verify-backup-zfs-localpv).
+OpenTofu installs cert-manager before Metrics Server. Stop if Backup asks
+for Cloudflare credentials.
 
 If a check fails, inspect the rollout and issuer inventory in a
 [Backup admin shell](#open-an-admin-shell). Check events before retrying.
@@ -840,11 +814,76 @@ kubectl get issuers.cert-manager.io -A
 kubectl get clusterissuers.cert-manager.io
 ```
 
-After a successful apply, passing checks and an empty repeat plan, publish
-the encrypted infrastructure state.
+## Install and verify Backup Metrics Server
+
+The [Backup release](../../clusters/backup/tofu/metrics-server.tf) uses the
+[same chart 3.14.0 and image v0.9.1 digest](../../clusters/common/helm/pins/metrics-server.json)
+as Trust. The [values](../../clusters/backup/helm/values/infrastructure/metrics-server.yaml)
+select cert-manager. The chart creates a self-signed Issuer and Certificate
+in `kube-system`. The CA injector populates the APIService CA bundle so the
+Kubernetes API server can verify Metrics Server. As on Trust,
+`--kubelet-insecure-tls` disables certificate verification only when
+Metrics Server connects to the kubelet over HTTPS.
+
+From the workstation repository root, exit any Trust session, update the
+private state checkout and preview Backup infrastructure.
 
 ```zsh
-make -C clusters/backup tofu-state-publish MESSAGE='Record Backup cert-manager for internal certificates'
+git -C ../homelab-opentofu-state pull --ff-only &&
+  make -C clusters/backup tofu-validate &&
+  make -C clusters/backup tofu-plan
+```
+
+With cert-manager installed, expect only `helm_release.metrics_server`
+in `kube-system`. Stop on any other addition, change or deletion. Review
+the fresh plan at the apply prompt.
+
+```zsh
+make -C clusters/backup tofu-apply
+```
+
+In a [Backup admin shell](#open-an-admin-shell), wait for issuance and API
+registration. Expect CPU and memory values for `backup-cp1`.
+
+```zsh
+kubectl -n kube-system wait --for=condition=Ready --timeout=120s \
+  issuer.cert-manager.io/metrics-server-issuer certificate.cert-manager.io/metrics-server &&
+  kubectl wait --for=condition=Available --timeout=120s apiservice/v1beta1.metrics.k8s.io &&
+  kubectl top nodes
+```
+
+If issuance fails, inspect the Issuer and Certificate events. If the API
+is unavailable, check the CA injection annotation, CA bundle, Service
+and Deployment before retrying.
+
+```zsh
+kubectl -n kube-system describe issuer.cert-manager.io/metrics-server-issuer certificate.cert-manager.io/metrics-server
+kubectl describe apiservice/v1beta1.metrics.k8s.io
+kubectl -n kube-system get deployment,service -l app.kubernetes.io/instance=metrics-server
+```
+
+With Garage and Headlamp installed, expect 34 smoke checks. The three
+Metrics Server checks require a ready local Issuer and Certificate, an
+available APIService with TLS verification and an injected CA bundle,
+and CPU and memory usage returned to the impersonated Headlamp viewer.
+
+```zsh
+make -C clusters/backup smoke-test
+```
+
+[Sign in to Backup Headlamp](#verify-the-backup-headlamp-certificate-and-login)
+and confirm that the Nodes page shows CPU and memory for `backup-cp1`.
+Repeat the infrastructure plan.
+
+```zsh
+make -C clusters/backup tofu-plan
+```
+
+After successful verification and an empty repeat plan, publish the
+encrypted infrastructure state.
+
+```zsh
+make -C clusters/backup tofu-state-publish MESSAGE='Record Backup Metrics Server with local certificate issuance'
 ```
 
 ## Prepare the Backup workload root
@@ -1089,7 +1128,7 @@ serial 4 to `homelab-opentofu-state` on `main` at `2da816b`.
 
 After [DNS and certificate setup](#prepare-garage-https), run the Backup
 smoke suite from the operator workstation on the LAN. With Headlamp and
-[cert-manager](#install-and-verify-backup-cert-manager) deployed, expect 31 checks.
+[Metrics Server](#install-and-verify-backup-metrics-server) deployed, expect 34 checks.
 The HTTPS check uses the workstation trust store and requires an anonymous
 `GET /` to return HTTP 403 with S3 error `AccessDenied` and region `garage`.
 
@@ -1312,7 +1351,7 @@ kubectl -n headlamp wait --for=condition=Ready \
   make -C clusters/backup smoke-test
 ```
 
-With cert-manager installed, expect 31 checks. The six Headlamp checks cover
+With Metrics Server installed, expect 34 checks. The six Headlamp checks cover
 rollout, internal Service, TLS synchronization, Ingress, trusted HTTPS
 and viewer permissions. The
 suite impersonates the viewer to check that it can list nodes and pods,
@@ -1348,7 +1387,8 @@ make -s --no-print-directory -C clusters/backup headlamp-login-token | pbcopy
 ```
 
 Sign in, clear the clipboard and confirm the `backup` context shows
-`backup-cp1` and Garage workloads. Metrics Server is a separate follow-up.
+`backup-cp1` and Garage workloads. Once [Metrics Server](#install-and-verify-backup-metrics-server)
+is installed, check CPU and memory usage on the Nodes page.
 After verifying Garage and Headlamp, confirm an empty plan, then publish
 the encrypted state.
 

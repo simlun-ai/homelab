@@ -5,10 +5,10 @@ backup target before relying on it for persistent Pi workloads.
 
 ## Next step
 
-Verify that moving the cert-manager and Metrics Server pins leaves the
-Trust infrastructure plan empty. Review [Backup's infrastructure plan](../../docs/installation/03-backup.md#install-and-verify-backup-cert-manager)
-for just the cert-manager namespace and release before applying. Deploy
-Metrics Server separately after verifying cert-manager.
+Validate and preview the [Backup Metrics Server installation](../../docs/installation/03-backup.md#install-and-verify-backup-metrics-server).
+Expect only `helm_release.metrics_server` in the infrastructure plan.
+After review and apply, verify the metrics API and the Headlamp viewer
+before publishing encrypted state.
 
 ## Plan
 
@@ -169,8 +169,9 @@ with 479 tests. Both GitHub Actions runs passed at `c6c68a1`.
 
 - [x] Agree to use local cert-manager for internal service certificates in each cluster. Keep public DNS-01 issuance and Cloudflare credentials on Trust.
 - [x] Share both chart pins and configure Backup cert-manager without ACME issuance. Verify staged Trust inputs, rendered Backup resources and smoke coverage offline.
-- [ ] Confirm an empty Trust infrastructure plan and review the two Backup additions.
-- [ ] Apply Backup cert-manager, check its workloads and APIs, verify no ACME issuers, confirm a clean plan and publish encrypted infrastructure state.
+- [x] Confirm an empty Trust infrastructure plan and review the two Backup additions.
+- [x] Apply Backup cert-manager, check its workloads and APIs, verify no ACME issuers, confirm a clean plan and publish encrypted infrastructure state.
+- [x] Configure Backup Metrics Server with the shared pin and local certificate. Verify the rendered resources and smoke coverage offline.
 - [ ] Deploy Metrics Server separately. Verify local issuance, APIService trust, node usage and Headlamp metrics before publishing the next infrastructure state.
 
 Moving the cert-manager v1.21.2 and Metrics Server chart 3.14.0 pins
@@ -186,8 +187,24 @@ The local wrapper could not verify swap protection. Pinned OpenTofu
 v1.13.9 validated both sets of public infrastructure files separately
 with cached providers and the backend disabled. Local BuildKit CI passed
 all 482 tests, including simulated failures for unavailable deployments,
-unestablished APIs and unexpected ACME issuers. Live plans and the 31
-Backup smoke checks are pending.
+unestablished APIs and unexpected ACME issuers. Both GitHub Actions runs
+passed at `ae8ec0e`.
+
+Both infrastructure roots validated on the operator workstation. The
+Trust plan was empty. Backup added only the cert-manager namespace and
+release. All 31 checks passed, including readiness and absence of ACME
+issuers. The repeat plan was empty. The operator published encrypted
+`backup-infrastructure.tfstate` serial 11 at `d500f6ce71be6fd6671a08d96a7a859f509773b1`.
+
+Compared with `ae8ec0e`, all existing staged files for both clusters and
+both roots stayed byte-identical. Only Backup infrastructure gained the
+Metrics Server release definition, values and pin. Both infrastructure
+roots validated offline. Helm rendered the same 11 resources for Trust
+and Backup from the checksum-verified chart with the v0.9.1 image digest.
+All 34 Backup checks passed with simulated responses, including the
+rendered Issuer, Certificate and APIService with simulated status and CA
+injection. Local BuildKit CI passed all 486 tests. Live Metrics Server
+deployment and the Headlamp metrics check remain pending.
 
 ### Operations and handoff
 

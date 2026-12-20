@@ -132,7 +132,14 @@ PROFILES = {
         stage_extra=stage_openbao_readers,
     ),
     StateScope("backup", "infrastructure"): RootProfile(
-        ("zfs-localpv", "metallb", "traefik", "external-secrets", "cert-manager"),
+        (
+            "zfs-localpv",
+            "metallb",
+            "traefik",
+            "external-secrets",
+            "cert-manager",
+            "metrics-server",
+        ),
         ("backup-metallb-config",),
     ),
 }

@@ -250,7 +250,7 @@ class TofuTests(unittest.TestCase):
                 },
             )
 
-    def test_shared_cert_manager_and_metrics_pins_keep_acme_on_trust(self) -> None:
+    def test_shared_cert_manager_pin_keeps_acme_on_trust(self) -> None:
         with TemporaryDirectory() as directory:
             trust = Path(directory) / "trust"
             backup = Path(directory) / "backup"
@@ -277,11 +277,32 @@ class TofuTests(unittest.TestCase):
                     )
                 else:
                     self.assertNotIn("extraArgs", values)
-            self.assertEqual(
-                (trust / "metrics-server.json").read_bytes(),
-                (tofu_roots.SHARED_PINS / "metrics-server.json").read_bytes(),
-            )
-            self.assertFalse((backup / "metrics-server.json").exists())
+
+    def test_metrics_server_uses_shared_pin_and_local_certificate(self) -> None:
+        for cluster in ("trust", "backup"):
+            with self.subTest(cluster=cluster), TemporaryDirectory() as directory:
+                root = Path(directory)
+                tofu_roots.stage_inputs(StateScope(cluster, "infrastructure"), root)
+                self.assertEqual(
+                    (root / "metrics-server.json").read_bytes(),
+                    (tofu_roots.SHARED_PINS / "metrics-server.json").read_bytes(),
+                )
+                values = yaml.safe_load(
+                    (root / "metrics-server-values.yaml").read_text()
+                )
+                self.assertEqual(values["tls"]["type"], "cert-manager")
+                self.assertIs(values["apiService"]["insecureSkipTLSVerify"], False)
+                self.assertIsNone(values["resources"]["requests"])
+                self.assertEqual(values["args"], ["--kubelet-insecure-tls"])
+                config = (root / "metrics-server.tf").read_text()
+                self.assertIn("depends_on = [helm_release.cert_manager]", config)
+                self.assertIn(
+                    'file("${path.module}/metrics-server-values.yaml")', config
+                )
+                self.assertIn(
+                    "v${local.metrics_server.app_version}@${local.metrics_server.image_digest}",
+                    config,
+                )
 
     def test_only_trust_infrastructure_loads_cert_manager_credentials(self) -> None:
         for scope in tofu_roots.PROFILES:

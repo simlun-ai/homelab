@@ -17,6 +17,13 @@ DRIVER = "zfs.csi.openebs.io"
 GARAGE_HOST = "s3.k8s-aux.simlun.se"
 HEADLAMP_HOST = "headlamp-backup.k8s-aux.simlun.se"
 
+VIEWER_ARGS = (
+    "--as=system:serviceaccount:headlamp:headlamp-viewer",
+    "--as-group=system:authenticated",
+    "--as-group=system:serviceaccounts",
+    "--as-group=system:serviceaccounts:headlamp",
+)
+
 
 class BackupKubernetes(SmokeCase[BackupSession]):
     def setUp(self) -> None:
@@ -54,17 +61,19 @@ class BackupKubernetes(SmokeCase[BackupSession]):
     def check_crds(self, group: str, *kinds: str) -> None:
         for kind in kinds:
             crd = f"crd/{kind}.{group}"
-            status = authority.field(self.read(crd), "status")
-            conditions = authority.field(status, "conditions")
-            self.assertTrue(
-                isinstance(conditions, list)
-                and any(
-                    authority.field(item, "type") == "Established"
-                    and authority.field(item, "status") == "True"
-                    for item in cast(list[object], conditions)
-                ),
-                f"{crd} is not established",
-            )
+            self.check_condition(self.read(crd), crd, "Established")
+
+    def check_condition(self, item: object, name: str, expected: str) -> None:
+        conditions = authority.field(authority.field(item, "status"), "conditions")
+        self.assertTrue(
+            isinstance(conditions, list)
+            and any(
+                authority.field(condition, "type") == expected
+                and authority.field(condition, "status") == "True"
+                for condition in cast(list[object], conditions)
+            ),
+            f"{name} is not {expected}",
+        )
 
     def test_cert_manager_ready(self) -> None:
         for deployment in (
@@ -109,17 +118,57 @@ class BackupKubernetes(SmokeCase[BackupSession]):
 
     def ready_resource(self, namespace: str, resource: str) -> object:
         item = self.read("-n", namespace, resource)
-        conditions = authority.field(authority.field(item, "status"), "conditions")
-        self.assertTrue(
-            isinstance(conditions, list)
-            and any(
-                authority.field(condition, "type") == "Ready"
-                and authority.field(condition, "status") == "True"
-                for condition in cast(list[object], conditions)
-            ),
-            f"{namespace}/{resource} is not Ready",
-        )
+        self.check_condition(item, f"{namespace}/{resource}", "Ready")
         return item
+
+    def test_metrics_server_local_certificate_ready(self) -> None:
+        issuer = self.ready_resource(
+            "kube-system", "issuer.cert-manager.io/metrics-server-issuer"
+        )
+        self.assertIn(
+            "selfSigned", cast(dict[str, object], authority.field(issuer, "spec"))
+        )
+        cert = self.ready_resource(
+            "kube-system", "certificate.cert-manager.io/metrics-server"
+        )
+        spec = authority.field(cert, "spec")
+        self.assertEqual(authority.field(spec, "secretName"), "metrics-server")
+        self.assertEqual(
+            authority.field(spec, "issuerRef"),
+            {
+                "name": "metrics-server-issuer",
+                "kind": "Issuer",
+                "group": "cert-manager.io",
+            },
+        )
+
+    def test_metrics_server_api_available_with_verified_tls(self) -> None:
+        name = "apiservice/v1beta1.metrics.k8s.io"
+        api = self.read(name)
+        self.check_condition(api, name, "Available")
+        annotations = authority.field(authority.field(api, "metadata"), "annotations")
+        self.assertEqual(
+            authority.field(annotations, "cert-manager.io/inject-ca-from"),
+            "kube-system/metrics-server",
+        )
+        spec = cast(dict[str, object], authority.field(api, "spec"))
+        self.assertIs(spec.get("insecureSkipTLSVerify", False), False)
+        self.assertTrue(spec.get("caBundle"), "Missing Metrics Server CA bundle")
+        service = spec["service"]
+        self.assertEqual(authority.field(service, "name"), "metrics-server")
+        self.assertEqual(authority.field(service, "namespace"), "kube-system")
+
+    def test_metrics_server_reports_node_usage_to_viewer(self) -> None:
+        metrics = self.read("nodes.metrics.k8s.io", *VIEWER_ARGS)
+        node = self.single_entry(metrics, "items")
+        self.assertEqual(
+            authority.field(authority.field(node, "metadata"), "name"), "backup-cp1"
+        )
+        usage = cast(dict[str, object], authority.field(node, "usage"))
+        for resource in ("cpu", "memory"):
+            self.assertTrue(
+                usage.get(resource), f"Missing {resource} usage for backup-cp1"
+            )
 
     def test_openbao_stores_ready(self) -> None:
         for reader in load_consumers(install.SCOPE).values():
@@ -339,10 +388,7 @@ class BackupKubernetes(SmokeCase[BackupSession]):
                 verb,
                 resource,
                 scope,
-                "--as=system:serviceaccount:headlamp:headlamp-viewer",
-                "--as-group=system:authenticated",
-                "--as-group=system:serviceaccounts",
-                "--as-group=system:serviceaccounts:headlamp",
+                *VIEWER_ARGS,
             ]
             result = subprocess.run(
                 command, pass_fds=(self.fd,), timeout=15, capture_output=True

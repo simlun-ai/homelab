@@ -94,9 +94,10 @@ ESO uses a dedicated reader in the `headlamp` namespace to synchronize the
 The operator verified viewer access to the node and workloads.
 
 [Backup cert-manager](installation/03-backup.md#install-and-verify-backup-cert-manager)
-is configured for internal certificates and awaits deployment. Garage and
-Headlamp continue to receive their HTTPS certificates from Trust through
-OpenBao. Metrics Server is planned separately.
+is running without ACME issuers. Garage and Headlamp receive their HTTPS
+certificates from Trust through OpenBao. [Metrics Server](installation/03-backup.md#install-and-verify-backup-metrics-server)
+is configured to use a local serving certificate. Deployment and verification
+in Headlamp are pending.
 
 ## Shared infrastructure
 
