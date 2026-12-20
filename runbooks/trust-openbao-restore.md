@@ -1,8 +1,7 @@
 # Restore production OpenBao on Trust
 
 Run these commands from the homelab repository root on the Trust operator
-workstation. The [December 2026 recovery record](../docs/experiments/trust/openbao-restore.md)
-contains the restore receipt and results. Use the
+workstation. Use the
 [Trust Pi checklist](../docs/installation/02-trust.md#trust-pi-rebuild-checklist)
 for the Talos install.
 

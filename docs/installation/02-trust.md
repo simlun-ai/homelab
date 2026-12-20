@@ -10,7 +10,7 @@ See the [hardware inventory](../inventory.md#trust) and the
 
 - Encrypted boot from both OS mirror members, locked and same-boot KMS
   recovery, and single-member boot were verified. Kubernetes and workload
-  networking were verified. See the [bootstrap results](../experiments/trust/bootstrap-notes.md).
+  networking were verified.
 - Trust runs [cert-manager](trust-cert-manager.md), [MetalLB](trust-metallb.md),
   [OpenBao](trust-openbao-network.md), [External Secrets](trust-workload-secrets.md),
   [Zot](trust-zot.md), [the Backup KMS adapter](trust-talos-kms.md), and
@@ -22,7 +22,7 @@ See the [hardware inventory](../inventory.md#trust) and the
 - The manual R2 backup and isolated Raft restore passed on 2026-11-22.
   The [clean reinstall](#clean-reinstall-and-openbao-recovery) restored
   production OpenBao from a scheduled backup on 2026-12-08. Both CronJobs
-  were re-enabled. A [one-off backup and isolated restore](../experiments/trust/openbao-restore.md#6-verify-backups-after-the-rebuild)
+  were re-enabled. A one-off backup and isolated restore
   passed on 2026-12-11 after the job tools volume limit was raised, completing
   the Trust recovery exercise.
 - [Backup's first encrypted cold boot](03-backup.md#first-encrypted-boot)
@@ -390,7 +390,7 @@ make -C clusters/trust kms-window-lock
 ```
 
 Check that the KMS window has zero remaining time and an empty
-authorization list. See the [original boot and bootstrap results](../experiments/trust/bootstrap-notes.md#installed-pi-cold-boot-and-encrypted-unlock-2026-11-15).
+authorization list.
 
 ### Replace an OS RAID1 member
 
@@ -691,10 +691,10 @@ alongside the [Trust Pi rebuild checklist](#trust-pi-rebuild-checklist).
 It covers independent recovery prerequisites, the retained ZFS pool and Zot
 claim, a fresh Raft claim, and the order for restoring traffic and schedules.
 
-The production restore passed on 2026-12-08. The
-[experiment record](../experiments/trust/openbao-restore.md) identifies the
-scheduled R2 snapshot and records the seal transitions, restored workload
-data, Zot image pull, Backup Transit v1 check, and KMS endpoint verification.
+On 2026-12-08 the operator restored production from a scheduled R2 snapshot
+and verified unseal, restored workload data, a Zot image pull, Backup
+Transit v1 and the KMS endpoint. A [Backup cold boot](03-backup.md#verify-backup-kms-after-trust-recovery)
+confirmed both encrypted volumes unlocked through the recovered adapter.
 
 ## Follow-up work
 
@@ -704,6 +704,3 @@ data, Zot image pull, Backup Transit v1 check, and KMS endpoint verification.
   own instances.
 - [ ] Install [lightweight monitoring collectors](../clusters.md#central-monitoring)
   after Pi's central monitoring stack is available.
-
-The [Trust experiment archive](../experiments/trust/README.md) preserves the
-discovery notes, acceptance checks and tool rehearsal results.

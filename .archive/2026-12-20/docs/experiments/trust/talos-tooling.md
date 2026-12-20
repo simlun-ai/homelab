@@ -1,6 +1,6 @@
 # Trust Talos tooling rehearsals
 
-Historical record from [the Trust bootstrap revision](https://github.com/simlun-ai/homelab/tree/b887aa32e3b9a9da3a60187ad79bcbd6e620a9ed). The commands, paths and open questions below reflect the state at the time of the experiments. Use the [current installation runbook](../../installation/02-trust.md) to operate or rebuild Trust.
+Historical record from [the Trust bootstrap revision](https://github.com/simlun-ai/homelab/tree/b887aa32e3b9a9da3a60187ad79bcbd6e620a9ed). The commands, paths and open questions below reflect the state at the time of the experiments. Use the [current installation runbook](../../../../../docs/installation/02-trust.md) to operate or rebuild Trust.
 
 ## Experimental bootstrap-secret CLI (Point 3)
 
@@ -14,7 +14,7 @@ the helper does not check the CLI version (the scoped toolchain owns that). No a
 
 The private `secrets/wrapped/` path must be a tracked, initialized Git submodule
 (symlinked paths are rejected). Every active swap area must satisfy the
-[workstation swap policy](../../security/security.md#secret-handling-boundary).
+[workstation swap policy](../../../../../docs/security/security.md#secret-handling-boundary).
 The helper disables core dumps, makes its own process non-dumpable, and
 suppresses subprocess error output.
 Initialize **once**, on a workstation with a YubiKey and already verified
@@ -49,7 +49,7 @@ disposable secrets before the first real credential is created.
 
 ## Disposable secret rehearsal
 
-After installing the [HSM helper environment](../../../support/hsm/Makefile) and
+After installing the [HSM helper environment](../../../../../support/hsm/Makefile) and
 scoped clients, run on a Linux workstation with approved swap protection and a YubiKey:
 
 ```sh
@@ -74,7 +74,7 @@ of a missing record. Output contains public preflight/progress diagnostics,
 touch instructions and pass/fail results,
 never the secret bundle or a digest of it. Unit tests exercise orchestration
 with disposable fixtures. The operator verified the pinned-tool/YubiKey rehearsal
-on `simlun-x1` on 2026-11-07; see the [recorded results](../../installation/02-trust.md#talos-secrets-lifecycle-point-3).
+on `simlun-x1` on 2026-11-07; see the [recorded results](../../../../../docs/installation/02-trust.md#talos-secrets-lifecycle-point-3).
 
 After updating the code submodule, reinstall the offline HSM environment with
 `make -C support/hsm tools` before retrying a rehearsal. Both parent and HSM
@@ -95,7 +95,7 @@ It then issues and reissues `os:admin` talosconfigs
 from that same bundle and checks their context, roles and expiry through native
 `talosctl config info` JSON output. This tests local credential preparation,
 not authentication to a running node. Native generation currently issues
-one-year client certificates. The agreed [routine policy](../../security/security.md#trust-administration-credentials)
+one-year client certificates. The agreed [routine policy](../../../../../docs/security/security.md#trust-administration-credentials)
 targets 24 hours; the separate credential rehearsal below implements that signer. Offline reissuance does not revoke earlier credentials. Kubernetes admin
 access needs a bootstrapped API and is not tested here.
 
@@ -119,9 +119,9 @@ The operator verified this target on `simlun-x1` (Linux amd64) on 2026-11-08.
 See the [recorded results](bootstrap-notes.md#full-configuration-and-administration-credential-rehearsal)
 for the verification scope and remaining production decisions.
 
-The DNS record for the [production API endpoint](../../network.md#kubernetes-api-endpoint)
+The DNS record for the [production API endpoint](../../../../../docs/network.md#kubernetes-api-endpoint)
 is configured; resolution was verified on 2026-11-08. See the
-[required DNS entries](../../network.md#required-dns-entries). The rehearsal retains test-only
+[required DNS entries](../../../../../docs/network.md#required-dns-entries). The rehearsal retains test-only
 placeholders. Talos clients will be reissued from the wrapped bootstrap authority;
 no separate wrapped administration record is planned.
 

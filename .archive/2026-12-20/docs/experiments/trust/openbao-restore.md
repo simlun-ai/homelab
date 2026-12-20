@@ -2,7 +2,7 @@
 
 **Status:** Production Raft restore verified on 2026-12-08. The manual R2
 backup and isolated Raft import passed on 2026-11-22. See the
-[production restore runbook](../../../runbooks/trust-openbao-restore.md)
+[production restore runbook](../../../../../runbooks/trust-openbao-restore.md)
 for the repeatable procedure.
 
 Work through one checkpoint at a time. Record the exact commands that worked,
@@ -23,7 +23,7 @@ make -C clusters/trust trust-kubectl \
 
 Expect the enabled `openbao-backup` CronJob and a completed Job from the
 03:00 Europe/Stockholm schedule. Use the actual Job name with the
-[scheduled backup log checks](../../installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore).
+[scheduled backup log checks](../../../../../docs/installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore).
 Record its name, the full restic ID, Raft SHA-256, and the snapshot timestamp
 from `BACKUP COMPLETE`. Record the matching scheduled isolated restore receipt
 if available. The selected backup must contain the Backup Transit key versions
@@ -163,7 +163,7 @@ make -C clusters/trust trust-kubectl \
   datasets. Prepare a fresh production Raft claim and a rollback plan that
   preserves the old dataset. Decide whether to reattach Zot storage or
   preserve and republish the Backup KMS image. Record its pinned digest.
-- Review the [Trust rebuild checklist](../../installation/02-trust.md#trust-pi-rebuild-checklist).
+- Review the [Trust rebuild checklist](../../../../../docs/installation/02-trust.md#trust-pi-rebuild-checklist).
   Confirm the exact OS mirror members, the reset procedure, and the plan to
   keep Backup running while its KMS endpoint is down.
 
@@ -345,7 +345,7 @@ wrapped recovery material and encrypted state files.
 ## 3. Reinstall Trust and prepare the restore target
 
 Rebuild from the recorded `main` commit. For this install, use the spare
-128 GB SSD pair recorded in the [Trust inventory](../../inventory.md#mirror-assignments).
+128 GB SSD pair recorded in the [Trust inventory](../../../../../docs/inventory.md#mirror-assignments).
 The workstation showed no partition entries or filesystem types for either
 selected SSD. Keep the previous OS mirror intact for rollback and keep the
 ZFS pair disconnected during the install. Reconnect it to import and unlock the
@@ -357,7 +357,7 @@ Kubernetes API before the workload state. Record the reviewed OpenTofu plans.
 After importing and unlocking `trust-data` and applying the infrastructure
 root, confirm the Zot dataset is present and the OpenEBS node label matches
 its PV affinity. Before applying the workload root, create the
-[Zot reattachment manifest](../../../clusters/trust/recovery/zot-retained.yaml) on the rebuilt API.
+[Zot reattachment manifest](../../../../../clusters/trust/recovery/zot-retained.yaml) on the rebuilt API.
 It reconstructs the `ZFSVolume` and creates a `Retain` PV reserved for Zot's
 StatefulSet claim. Its CSI handle points at the existing dataset. The volume
 record starts in the captured `Ready` state. Kubernetes assigns the new
@@ -372,7 +372,7 @@ After workload apply, expect `zot/zot-pvc-zot-0` to bind to the retained
 PV `pvc-b0e2387c-8c9e-4056-869e-7180ed1980c6`. Stop if it binds to a
 different PV. After OpenBao is restored and ESO has supplied the publisher
 Secret, pull the Backup KMS adapter using the exact image reference in
-[`talos-kms.json`](../../../clusters/trust/tofu-workload/talos-kms.json).
+[`talos-kms.json`](../../../../../clusters/trust/tofu-workload/talos-kms.json).
 
 ### Prepare the fresh OpenBao target
 
@@ -381,7 +381,7 @@ Bring up OpenBao 2.7.3 on a newly provisioned Raft claim. Verify
 `pvc-587ad968-6542-4a8c-92ae-70dd09902cb6` before initializing it. Keep
 the old dataset on `trust-data` and record the new handle.
 
-Keep the [old OpenBao volume manifest](../../../clusters/trust/recovery/openbao-rollback.yaml)
+Keep the [old OpenBao volume manifest](../../../../../clusters/trust/recovery/openbao-rollback.yaml)
 for rollback. Use it only if deliberately switching the StatefulSet back
 to its old claim after quiescing OpenBao and preserving the fresh dataset.
 Keep both datasets and the captured volume metadata during recovery.
@@ -407,7 +407,7 @@ infrastructure state was published at serial 13 in state commit `23a3574`.
 
 For the first production restore, the operator supplied the scheduled
 snapshot receipt and the newly bound PV from step 3. The operational
-[import command](../../../runbooks/trust-openbao-restore.md#import-and-unseal)
+[import command](../../../../../runbooks/trust-openbao-restore.md#import-and-unseal)
 now derives those inputs from restic and the live claim.
 
 The helper revalidates the receipt and digest and reads the snapshot in memory.
@@ -437,7 +437,7 @@ make -C clusters/trust trust-kubectl \
 
 Verify ESO can sync a production secret, pull the pinned Backup KMS image
 from Zot by digest, exercise an existing Backup Transit key, and verify the
-adapter endpoint. Recreate the [backup job credentials](../../installation/trust-openbao-backup-operations.md#configure-the-backup-repository)
+adapter endpoint. Recreate the [backup job credentials](../../../../../docs/installation/trust-openbao-backup-operations.md#configure-the-backup-repository)
 and resume the two CronJobs. Record the snapshot ID, Raft digest, seal
 transitions, and downstream checks.
 
@@ -455,7 +455,7 @@ pulled the pinned Zot image by digest. Restored `talos-backup` Transit v1
 encrypted and decrypted a test fixture. The `talos-backup` deployment was
 `1/1`, its certificate was `Ready`, and the Backup KMS hostname reached
 `10.10.0.202:443` with verified TLS and HTTP/2. On 2026-12-11, a
-[separate Backup cold boot](../../installation/03-backup.md#verify-backup-kms-after-trust-recovery)
+[separate Backup cold boot](../../../../../docs/installation/03-backup.md#verify-backup-kms-after-trust-recovery)
 verified that both encrypted system volumes unlocked through the recovered adapter.
 
 The wrapped R2 credentials recreated both Secrets. At the time, the operator
@@ -466,7 +466,7 @@ published at serial 19 in state commit `0d566c5`.
 
 ## 5. Publish the proven restore runbook
 
-The [production restore runbook](../../../runbooks/trust-openbao-restore.md)
+The [production restore runbook](../../../../../runbooks/trust-openbao-restore.md)
 records the prerequisites, commands, expected outputs, and rollback steps.
 Keep troubleshooting history and test receipts in this experiment record.
 

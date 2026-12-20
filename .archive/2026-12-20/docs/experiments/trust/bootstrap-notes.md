@@ -1,6 +1,6 @@
 # Trust bootstrap and recovery experiments
 
-Historical record from [the Trust bootstrap revision](https://github.com/simlun-ai/homelab/tree/b887aa32e3b9a9da3a60187ad79bcbd6e620a9ed). The commands, paths and open questions below reflect the state at the time of the experiments. Use the [current installation runbook](../../installation/02-trust.md) to operate or rebuild Trust.
+Historical record from [the Trust bootstrap revision](https://github.com/simlun-ai/homelab/tree/b887aa32e3b9a9da3a60187ad79bcbd6e620a9ed). The commands, paths and open questions below reflect the state at the time of the experiments. Use the [current installation runbook](../../../../../docs/installation/02-trust.md) to operate or rebuild Trust.
 
 ## Coordinator ACME verification (2026-11-10)
 
@@ -14,7 +14,7 @@ issuance and renewal with the same TLS key, followed by removal of the disposabl
 ACME workspace. A subsequent query to `1.1.1.1` for
 `_acme-challenge.kms.k8s-aux.simlun.se` TXT returned no records.
 **Full staging rehearsal acceptance passed.** Durable wrapped ACME state,
-production certificates, scheduled renewal and the TCP/TLS listener were pending at that point. See [step 01](../../installation/01-main-coordinator.md#prepare-cloudflare-and-acme)
+production certificates, scheduled renewal and the TCP/TLS listener were pending at that point. See [step 01](../../../../../docs/installation/01-main-coordinator.md#prepare-cloudflare-and-acme)
 and the [disposable staging walkthrough](acme-staging.md#run-the-staging-rehearsal).
 
 ## Wrapped state lifecycle verification (2026-11-11)
@@ -27,7 +27,7 @@ YubiKey wrapping and independent recovery of both identities.
 
 The subsequent custody decision removes the requirement to commit these ACME
 records: current state and archives belong only on the coordinator. The
-[revised instructions](../../installation/trust-kms-cloudflare.md#move-the-existing-staging-record-to-the-pi)
+[revised instructions](../../../../../docs/installation/trust-kms-cloudflare.md#move-the-existing-staging-record-to-the-pi)
 import the existing record without new issuance or deleting local files. The
 coordinator-local import and default recovery/renewal subsequently passed as recorded below. Losing its SD card
 uses explicit ACME/TLS recreation; the Cloudflare token remains independently
@@ -53,7 +53,7 @@ before wrapping/publication. Native Certbot 4.0.0 reproduction identified a
 renewal-file parsing defect: top-level lineage metadata was not accepted by
 the original INI check. The fix accepts the native layout and adds safe
 stage-specific failure diagnostics. Reinstall the corrected helper and retry
-according to the [production guide](../../installation/trust-kms-cloudflare.md#production-certificate-provisioning-and-recovery).
+according to the [production guide](../../../../../docs/installation/trust-kms-cloudflare.md#production-certificate-provisioning-and-recovery).
 Production acceptance was pending after this failed attempt; the successful
 corrected-helper follow-up is recorded below. Issuance may have completed before
 the failed check; avoid repeated production retries.
@@ -372,14 +372,14 @@ responses from both Seal and Unseal.
 
 | Topic | Current direction / unresolved question |
 | --- | --- |
-| Cluster and node identity | `trust` / `trust-cp1` agreed; stable API endpoint agreed in [network.md](../../network.md#kubernetes-api-endpoint), DNS resolution verified 2026-11-08 |
-| Networking | VLAN 10, `10.10.0.10/24`, gateway `10.10.0.1`; current proposed pod/service CIDRs and Flannel are in [network.md](../../network.md). Pre-`STATE` DNS and NTP details TBD |
+| Cluster and node identity | `trust` / `trust-cp1` agreed; stable API endpoint agreed in [network.md](../../../../../docs/network.md#kubernetes-api-endpoint), DNS resolution verified 2026-11-08 |
+| Networking | VLAN 10, `10.10.0.10/24`, gateway `10.10.0.1`; current proposed pod/service CIDRs and Flannel are in [network.md](../../../../../docs/network.md). Pre-`STATE` DNS and NTP details TBD |
 | Provisioning | **Decided:** native single-document Talos patches organized by cluster/role/node are authoritative; commit a deterministic public multi-document per-node render and enforce regeneration through CI. No custom node schema. Full Talos generation + secret handling TBD |
 | Versioning and upgrades | Agreed: explicit Talos, Kubernetes and kubectl version pins, with Kubernetes selected from the target Talos release's recommended/default Kubernetes version and kubectl chosen to match. `talosctl` matches Talos. Upgrade Talos first, verify health, then upgrade Kubernetes separately; check compatibility and supported upgrade paths before either action. Selected: Talos `v1.14.5`, Kubernetes `v1.37.1`, kubectl `v1.37.1`; talosctl follows Talos. Scoped Linux CLI acquisition, checksums and public-bundle validation implemented; hardware deployment unverified |
 | Boot | First experiment is SD-first EDK2/UEFI plus generic ARM64 Talos installer; supported behavior and firmware boot dependency must be verified |
 | Storage | Two explicitly assigned OS disks are intended for MD RAID1; confirm stable identities, Talos compatibility, metadata format, degraded boot and replacement before any destructive installation. Separate encrypted ZFS data disks are **out of scope and protected** |
 | Encryption | KMS-backed `STATE` and `EPHEMERAL` on the **initial** installation. Talos bootloader/kernel still require readable boot components; no claim of fully encrypted boot media |
-| KMS | Dedicated coordinator service on `ups-aux`, independent of Trust and OpenBao; YubiKey-authorized one-hour key window, TLS and encrypted wrapped records per [security policy](../../security/security.md#trust-bootstrap-kms). See the [draft service contract](../../security/trust-bootstrap-kms.md); review and independent recovery details pending |
+| KMS | Dedicated coordinator service on `ups-aux`, independent of Trust and OpenBao; YubiKey-authorized one-hour key window, TLS and encrypted wrapped records per [security policy](../../../../../docs/security/security.md#trust-bootstrap-kms). See the [draft service contract](../../../../../docs/security/trust-bootstrap-kms.md); review and independent recovery details pending |
 | Secret handling | Never write plaintext Talos machine secrets, talosconfig, kubeconfig, KMS keys or unsealed material to workstation disk. Final generation/transport/bootstrap workflow TBD |
 
 ## Version-selection and upgrade policy (agreed)
@@ -398,7 +398,7 @@ responses from both Seal and Unseal.
 
 `clusters/trust/talos/rendered/trust-cp1.yaml` is committed for inspection and historical review. It is generated, never hand-edited. `make -C clusters/trust render` updates it; `make -C clusters/trust check-rendered` verifies exact content in CI. The current output is a **partial non-secret patch bundle**, not a deployable MachineConfig: defaults, cluster PKI, KMS, disk configuration and other security-sensitive material will only be included when a complete config is produced in memory during the later secret-handling work. The two pipelines must use the **same source patches and order**. CI freshness/heuristic secret checks are not an attestation that an arbitrary YAML file contains no sensitive values.
 
-Current authored documents specify pod/service CIDRs, hostname, and provisional static networking. Network interface identity and validity against pinned Talos still require live hardware and Talos-specific validation. See [Trust cluster README](../../../clusters/trust/README.md).
+Current authored documents specify pod/service CIDRs, hostname, and provisional static networking. Network interface identity and validity against pinned Talos still require live hardware and Talos-specific validation. See [Trust cluster README](../../../../../clusters/trust/README.md).
 
 ## Talos secrets lifecycle (Point 3)
 
@@ -415,9 +415,9 @@ are fatal: never silently generate replacement cluster credentials.
 Talos authority; reissue client credentials from that material rather than
 maintaining a separate wrapped `talosconfig`. No production bootstrap bundle
 has been created yet. Routine client lifetime is a 24-hour target under the
-[administration policy](../../security/security.md#trust-administration-credentials).
+[administration policy](../../../../../docs/security/security.md#trust-administration-credentials).
 Kubernetes credential recovery/lifetimes remain undecided; see the
-[YubiKey catalogue](../../security/yubikey.md). Add only actually generated records
+[YubiKey catalogue](../../../../../docs/security/yubikey.md). Add only actually generated records
 to the manifest. The independent coordinator KMS key is a separate secret.
 
 **Configuration and delivery:**
@@ -450,9 +450,9 @@ fail closed. The later provisioning helper must verify no plaintext survives
 outside process memory/RAM-backed storage on success or failure.
 
 **Implemented initial helper:** `scripts/trust_talos_secrets.py` provides explicit `init` and pipe-only `recover` actions. It uses native `talosctl gen secrets --output-file -` and existing `homelab-wrap`/`homelab-unwrap` CLIs, requires exact absolute executable paths, rejects existing records and unprotected/unverified swap, hardens the process, and never writes plaintext files. It has mocked orchestration tests and disposable subprocess/Git regression tests; the disposable pinned-tool/YubiKey rehearsal passed on `simlun-x1` on 2026-11-07. Recovery bounds output and subprocess time and emits only after successful, nonempty unwrapping. The private-record path must be a tracked, initialized Git submodule. No admin credential generation, full machine configuration, Talos installation, or apply command is implemented. The direct-to-pipe flow means no memory-backed filesystem is required for *this helper*, but future native `gen config` consumption must still satisfy the memory-only workspace constraints. See
-[security policy](../../security/security.md#secret-handling-boundary),
-[helper implementation](../../security/helper-implementation.md), and
-[wrapped-record storage](../../security/encrypted-record-storage.md).
+[security policy](../../../../../docs/security/security.md#secret-handling-boundary),
+[helper implementation](../../../../../docs/security/helper-implementation.md), and
+[wrapped-record storage](../../../../../docs/security/encrypted-record-storage.md).
 
 The disposable rehearsal is now implemented as
 `make -C clusters/trust secrets-rehearse`; see the
@@ -475,7 +475,7 @@ was merged through [HSM PR #10](https://github.com/simlun-ai/homelab-hsm/pull/10
 the parent code pin now uses the merged upstream main revision.
 The operator's output supports random-key encrypted swap under normal boot
 activation. Agreed to allow this under the shared
-[workstation policy](../../security/security.md#secret-handling-boundary), replacing
+[workstation policy](../../../../../docs/security/security.md#secret-handling-boundary), replacing
 the blanket no-swap guard in Trust. No swap configuration was changed. The
 updated runtime swap check passed during the successful workstation rehearsal.
 
@@ -485,7 +485,7 @@ Implemented `tools`, `check-tools`, and `validate` alongside the existing render
 commands. Release pins remain centralized; downloaded clients are cluster-local
 and verified against reviewed upstream SHA-256 values. CI runs native strict
 validation of the public bundle offline after tool acquisition. See the
-[Trust operating instructions](../../../clusters/trust/README.md#scoped-tools-and-validation).
+[Trust operating instructions](../../../../../clusters/trust/README.md#scoped-tools-and-validation).
 
 On 2026-11-07, the operator verified `make -C clusters/trust tools` and
 `make -C clusters/trust validate` on `simlun-x1` (Linux amd64), using the
@@ -520,12 +520,12 @@ been created; native client reissuance from bootstrap material is demonstrated.
 
 ## Endpoint and administration decisions (2026-11-08)
 
-The [network overview](../../network.md#kubernetes-api-endpoint) owns the agreed
+The [network overview](../../../../../docs/network.md#kubernetes-api-endpoint) owns the agreed
 production API URL and direct-node DNS mapping. The operator configured and
 verified DNS on 2026-11-08 via the gateway and workstation resolver;
 the configuration rehearsal deliberately retains its `.invalid` endpoint.
 
-The [security policy](../../security/security.md#trust-administration-credentials)
+The [security policy](../../../../../docs/security/security.md#trust-administration-credentials)
 owns the bootstrap-authority and 24-hour routine client decision. Pinned-source
 inspection confirms offline native signing supports the target lifetime, while
 `config new` needs a live node. The offline signing tools require named paths,
@@ -595,7 +595,7 @@ an existing production record and performs local inspection only. Its disposable
 without creating a production identity. Native CI uses the public fake responder;
 the operator also verified the disposable path as recorded below. The wrapper uses context `trust` and derives
 the direct Talos node/endpoint from the committed node address; it prints only
-public metadata. See the [command contract](../../../clusters/trust/README.md#administration-client-inspection).
+public metadata. See the [command contract](../../../../../clusters/trust/README.md#administration-client-inspection).
 Live Talos command delivery and authentication remain pending.
 
 **Operator verification passed on 2026-11-08:** `simlun-x1` (Linux amd64),
@@ -608,7 +608,7 @@ production record was created or used, and no node was contacted.
 
 ## Coordinator KMS contract draft
 
-The [draft contract](../../security/trust-bootstrap-kms.md) distinguishes existing
+The [draft contract](../../../../../docs/security/trust-bootstrap-kms.md) distinguishes existing
 approved decisions from proposed wire formats, authorization/session behavior,
 TLS/admission rules and independent recovery gates. Source inspection against
 Talos `v1.14.5` and `kms-client v0.2.0` confirms the RPC shape, 32-byte unlock
@@ -621,13 +621,13 @@ created. Acceptance criteria are recorded; all service/hardware checks were pend
 
 ## KMS walkthrough agreement (2026-11-08)
 
-Approved the five-point [implementation sequence](../../security/trust-bootstrap-kms.md#walkthrough-decisions-2026-11-08):
+Approved the five-point [implementation sequence](../../../../../docs/security/trust-bootstrap-kms.md#walkthrough-decisions-2026-11-08):
 payload/session behavior, dedicated TLS endpoint, software-only tests,
 non-destructive Pi discovery/connectivity, then staged coordinator deployment
 and replacement recovery. In particular, a replacement authorization window
 requires explicit lock and fresh touch; traffic never extends the hour, and
 late results are discarded. The endpoint selection is recorded in
-[network.md](../../network.md#required-dns-entries) as pending configuration.
+[network.md](../../../../../docs/network.md#required-dns-entries) as pending configuration.
 No live test, deployment or production key generation is established by this
 agreement. Independent recovery copies/locations must be agreed before
 production KMS key creation.
@@ -640,9 +640,9 @@ helper tests cover round trips, tampering/malformed input, explicit generation
 selection, atomic activation, acknowledgment recovery, expiry/lock/restart,
 bounded admission and stale in-flight results. Existing helper CI discovery runs
 these software tests without hardware or network calls. See the
-[implementation limits](../../security/trust-bootstrap-kms.md#implemented-software-core-and-its-limits):
+[implementation limits](../../../../../docs/security/trust-bootstrap-kms.md#implemented-software-core-and-its-limits):
 this record covers the original in-process core. See the
-[daemon rehearsal](../../security/trust-bootstrap-kms.md#disposable-loopback-transport)
+[daemon rehearsal](../../../../../docs/security/trust-bootstrap-kms.md#disposable-loopback-transport)
 for the subsequent worker, local authorization and TLS implementation.
 
 **Operator verification passed on 2026-11-08:** `simlun-x1`,
@@ -675,7 +675,7 @@ YubiKey session authorization, Pi boot or disk-unlock verification.
 | 2026-11-07 | Point 4 — operator verification | `simlun-x1`, Linux amd64: `make tools` verified talosctl `v1.14.5` and kubectl `v1.37.1`; `make validate` passed render freshness, client verification and native metal-mode validation. Point 4 complete; no node installation performed | Test the secret workflow with disposable material |
 | 2026-11-07 | Point 3 — operator rehearsal | `simlun-x1`: `make secrets-rehearse` passed all checks with the physical YubiKey and approved encrypted swap; disposable repository removed, no production identity created | Complete protected machine configuration generation and admin credential recovery |
 | 2026-11-08 | Configuration — operator rehearsal | `simlun-x1`, commit `d12de94`: `make config-rehearse` passed all checks; disposable material only, no node operations | Decide production API endpoint and client lifetime/renewal, then integrate secret recovery |
-| 2026-11-08 | Trust API DNS — operator verification | Cloud Gateway Ultra DNS entry configured; `simlun-x1` resolved the required name through `dig @10.10.0.1` and `getent ahostsv4`; details in [network.md](../../network.md#required-dns-entries) | Implement protected 24-hour Talos client issuance |
+| 2026-11-08 | Trust API DNS — operator verification | Cloud Gateway Ultra DNS entry configured; `simlun-x1` resolved the required name through `dig @10.10.0.1` and `getent ahostsv4`; details in [network.md](../../../../../docs/network.md#required-dns-entries) | Implement protected 24-hour Talos client issuance |
 | 2026-11-08 | Credentials — operator rehearsal | `simlun-x1`, commit `bd1e759`: `make credentials-rehearse` passed native 24-hour issuance, certificate policy, talosconfig assembly/inspection and cleanup on `/dev/shm`; disposable CA only, no node operations | Integrate wrapped bootstrap recovery with protected generation and client issuance |
 | 2026-11-08 | Wrapped recovery — operator rehearsal | `simlun-x1`: `make recovery-rehearse` passed with the physical YubiKey and `/dev/shm`; both recovered bundles produced validated machine configurations and fresh 24-hour clients under the same authority; temporary ciphertext and RAM workspaces removed | Settle initial-installation versus ongoing-operation entry points (Point 5) |
 | 2026-11-08 | Administration — operator rehearsal | `simlun-x1`: `make admin-rehearse` passed with the physical YubiKey and `/dev/shm`; native 24-hour client issuance, context/target/role inspection and cleanup verified; disposable identity only | Review remaining installation prerequisites and select the next slice |
@@ -688,12 +688,12 @@ YubiKey session authorization, Pi boot or disk-unlock verification.
 | 2026-11-09 | Pi live baseline — operator verification | Scoped read-only queries confirmed Talos v1.14.5 ARM64, observed UUID, Ethernet/MAC at 1 Gbit/s, limited RAM and synchronized time; provisional `eth0` mismatch identified | Disable RAM limit and cold boot; repeat UUID/link/memory/time queries; correct network patch before any apply |
 | 2026-11-09 | Pi full-memory cold boot — operator verification | Disabled UEFI RAM cap; TOTAL increased to `7748`; UUID, physical interface/MAC, 1 Gbit/s link and synchronized time retained at DHCP `10.10.0.246` | Inventory disks/adapters read-only; resolve `eth0` mismatch before any apply |
 | 2026-11-09 | Trust disks — workstation inspection | Four candidate SATA SSDs inventoried with ATA serials and device links. Intenso showed a DOS/MBR signature. No partitions or mountpoints were listed | Identify adapters, verify Pi detection and finalize disk assignments |
-| 2026-11-09 | Trust disks — Pi discovery | Maintenance-mode Talos detected all four 128 GB SSDs simultaneously through the powered hub. Each ATA link matched the workstation, and all four shared WWID `naa.5000000000000001`. The UEFI card and installer were identified separately in the [live disk inventory](../../inventory.md#live-talos-disk-inventory) | Recheck ATA links after a cold boot and choose the OS/data pairs |
+| 2026-11-09 | Trust disks — Pi discovery | Maintenance-mode Talos detected all four 128 GB SSDs simultaneously through the powered hub. Each ATA link matched the workstation, and all four shared WWID `naa.5000000000000001`. The UEFI card and installer were identified separately in the [live disk inventory](../../../../../docs/inventory.md#live-talos-disk-inventory) | Recheck ATA links after a cold boot and choose the OS/data pairs |
 | 2026-11-09 | Trust disks — cold-boot recheck | All four ATA links matched the initial Pi discovery and each SSD again reported 128,035,676,160 bytes. The Patriot moved from `/dev/sdd` to `/dev/sdc` and the USB installer from `/dev/sdc` to `/dev/sdd` | Choose and record the OS and data mirror members by ATA link |
 | 2026-11-09 | Trust disks — Talos volume probe | Read-only `get discoveredvolumes` reported both assigned OS SSDs as whole disks with 128,035,676,160 bytes each. No named filesystem or partition entries were reported for either. The USB installer was identified separately as ISO9660 with label `TALOS_V1_14_5` | Draft the exact ATA member selector and validate the RAID configuration offline |
 | 2026-11-09 | Trust OS RAID1 — operator offline validation | On `simlun-x1`, pinned `talosctl` v1.14.5 accepted the standalone RAID1 draft from `4b44036` with `validate --mode metal --strict`. The draft selects the two assigned OS SSDs by exact ATA link and targets the resulting MD array. | Correct and validate the Pi network patch. Array creation, boot and replacement still require live tests. |
 | 2026-11-09 | Trust networking — operator offline validation | On `simlun-x1` at `1bd3ad9`, `make -C clusters/trust validate` confirmed the public render matched its source patches, verified the pinned clients and passed native strict metal-mode validation. LinkConfig targets `enabcm6e4ei0`. | Check the KMS DNS record and prepare a live network-only rehearsal. |
-| 2026-11-09 | Trust KMS DNS — operator verification | From `simlun-x1`, `dig @10.10.0.1 kms.k8s-aux.simlun.se A +short` returned `10.10.0.5`. See [required DNS entries](../../network.md#required-dns-entries). | Rehearse static networking on the Pi and check DNS from the node. |
+| 2026-11-09 | Trust KMS DNS — operator verification | From `simlun-x1`, `dig @10.10.0.1 kms.k8s-aux.simlun.se A +short` returned `10.10.0.5`. See [required DNS entries](../../../../../docs/network.md#required-dns-entries). | Rehearse static networking on the Pi and check DNS from the node. |
 | 2026-11-09 | Trust networking — live rehearsal | Talos accepted the network-only config in five-minute try mode. The Pi answered at `10.10.0.10/24` on `enabcm6e4ei0`, with the default route and DNS resolver at `10.10.0.1`. The KMS hostname resolved to `10.10.0.5` on the Pi, but TCP 443 timed out. The operator confirmed DHCP returned after rollback. | Implement and exercise the coordinator listener and transport, then repeat the Pi probe. |
 | 2026-11-09 | Trust KMS — operator loopback TLS rehearsal | On `simlun-x1` at `b2ca4e6`, `make -C support/hsm kms-tls-rehearse` passed on Python 3.13.18 (`Ran 1 test`, `OK`). The untrusted client produced the expected self-signed certificate verification error. | Implement the local authorization socket, expiry scheduler and isolated key worker before coordinator deployment. |
 | 2026-11-09 | Trust KMS — operator daemon rehearsal | On `simlun-x1`, `make -C support/hsm kms-tls-rehearse` passed all three tests (`Ran 3 tests`, `OK`). The run covered Unix socket authorization, worker lock, expiry and exit, rejection of a late response, and the TLS Seal/Unseal round trip. The untrusted-certificate rejection was expected. | Prepare coordinator service packaging and locked startup. |
@@ -706,9 +706,9 @@ Review fixes (2026-11-07): enforce Trust render checks in `make ci`, include clu
 
 **Installation in progress; hardware steps and KMS remain unverified until explicitly recorded below.**
 
-Install the independent Trust cluster after the [main coordinator](../../installation/01-main-coordinator.md) is ready. Firmware-card preparation can be tried separately while the coordinator/KMS work is pending.
+Install the independent Trust cluster after the [main coordinator](../../../../../docs/installation/01-main-coordinator.md) is ready. Firmware-card preparation can be tried separately while the coordinator/KMS work is pending.
 
-Use `10.10.0.10/24` with gateway `10.10.0.1` on `k8s-aux` (VLAN 10) for the installed `trust-cp1` node (`trust-cp1.k8s-aux.lundmark.internal`). Plan for this address to be available before Talos loads encrypted `STATE`, so the node can reach the coordinator's KMS on `10.10.0.5`. The KMS endpoint is selected as `https://kms.k8s-aux.simlun.se`; workstation verification passed, and the Pi's maintenance-mode TCP probe passed, and native TLS and actual pre-`STATE` boot remain to be verified. See the [network overview](../../network.md) for the Trust load balancer pool and proposed Kubernetes CIDRs.
+Use `10.10.0.10/24` with gateway `10.10.0.1` on `k8s-aux` (VLAN 10) for the installed `trust-cp1` node (`trust-cp1.k8s-aux.lundmark.internal`). Plan for this address to be available before Talos loads encrypted `STATE`, so the node can reach the coordinator's KMS on `10.10.0.5`. The KMS endpoint is selected as `https://kms.k8s-aux.simlun.se`; workstation verification passed, and the Pi's maintenance-mode TCP probe passed, and native TLS and actual pre-`STATE` boot remain to be verified. See the [network overview](../../../../../docs/network.md) for the Trust load balancer pool and proposed Kubernetes CIDRs.
 
 ## ZFS extension and module verification (2026-11-17)
 
@@ -795,7 +795,7 @@ container exposes the host under `/host`, so the check needs only the Talos
 admin identity and a pinned debug image.
 
 The following command uses the current Trust Talos credentials and the
-pinned maintenance image in Trust's [versions file](../../../clusters/trust/versions.yaml) as
+pinned maintenance image in Trust's [versions file](../../../../../clusters/trust/versions.yaml) as
 `debug_image`. Keep the input stream open through command completion when
 calling it from a non-interactive wrapper.
 
@@ -812,7 +812,7 @@ set the compression algorithm.
 
 ## Install ZFS LocalPV
 
-Use the [Trust OpenTofu bootstrap runbook](../../../runbooks/trust-opentofu-bootstrap.md)
+Use the [Trust OpenTofu bootstrap runbook](../../../../../runbooks/trust-opentofu-bootstrap.md)
 to enroll and verify the wrapped state key, prepare the private sibling
 state checkout, review the infrastructure plan, and install ZFS LocalPV
 v2.11.2.
@@ -867,7 +867,7 @@ The Trust infrastructure root defines `trust-zfs-retain` as a
 non-default LocalPV StorageClass for persistent data. It uses ZFS
 filesystems on `trust-data`, inherits its encryption, explicitly sets
 `compression=lz4`, and retains the backing volume when the claim is
-deleted. Follow the [production retention rehearsal](../../../runbooks/trust-opentofu-bootstrap.md#5-verify-the-production-retention-policy)
+deleted. Follow the [production retention rehearsal](../../../../../runbooks/trust-opentofu-bootstrap.md#5-verify-the-production-retention-policy)
 before pointing OpenBao at the class.
 
 On 2026-11-19, the operator reviewed the OpenTofu plan for
@@ -890,13 +890,13 @@ namespace was deleted.
 
 ## Next milestone: first Backup KMS boot
 
-- [x] **Verified (2026-11-22):** [Trust workload secret delivery](../../installation/trust-workload-secrets.md) synced the allowed OpenBao KV entry, received HTTP 403 on the neighboring entry, and recreated the allowed Kubernetes Secret after deletion.
-- [x] **Verified (2026-11-22):** [Zot on Trust](../../installation/trust-zot.md) serves the published ARM64 KMS adapter. Trust pulled the image anonymously by digest and imported the adapter before and after a Zot pod replacement.
+- [x] **Verified (2026-11-22):** [Trust workload secret delivery](../../../../../docs/installation/trust-workload-secrets.md) synced the allowed OpenBao KV entry, received HTTP 403 on the neighboring entry, and recreated the allowed Kubernetes Secret after deletion.
+- [x] **Verified (2026-11-22):** [Zot on Trust](../../../../../docs/installation/trust-zot.md) serves the published ARM64 KMS adapter. Trust pulled the image anonymously by digest and imported the adapter before and after a Zot pod replacement.
 - The adapter core passed a local TLS gRPC round trip with disposable OpenBao 2.7.3, including node binding, key rotation, and backend failure.
-- [x] **Deployed:** The [Trust-hosted Talos KMS adapter for Backup](../../installation/trust-talos-kms.md) applied as one new Helm release. The `talos-backup` Deployment rolled out and MetalLB assigned `10.10.0.202:443`. The follow-up plan showed no changes and [encrypted workload state serial 10 was published](https://github.com/simlun-ai/homelab-opentofu-state/commit/66c6160). See the encrypted cold-boot result below.
-- [x] **Verified (2026-11-28):** [Backup’s first encrypted cold boot](../../installation/03-backup.md#first-encrypted-boot) reached `10.10.0.15` from the installed OS mirror. Both `STATE` and `EPHEMERAL` were ready with LUKS2 using the configured Trust KMS endpoint.
-- [x] **Verified (2026-11-28):** [Trust certificate publication](../../installation/trust-cert-manager.md#cross-cluster-certificate-delivery) advanced the OpenBao KV entry from version 1 to 2 after cert-manager reissued a staging certificate. Garage delivery remains part of the Backup rollout.
-- [x] **Verified (2026-12-11):** After the Trust recovery exercise, [Backup cold-booted and unlocked both encrypted system volumes](../../installation/03-backup.md#verify-backup-kms-after-trust-recovery) through the recovered adapter. Backup Kubernetes bootstrap follows.
+- [x] **Deployed:** The [Trust-hosted Talos KMS adapter for Backup](../../../../../docs/installation/trust-talos-kms.md) applied as one new Helm release. The `talos-backup` Deployment rolled out and MetalLB assigned `10.10.0.202:443`. The follow-up plan showed no changes and [encrypted workload state serial 10 was published](https://github.com/simlun-ai/homelab-opentofu-state/commit/66c6160). See the encrypted cold-boot result below.
+- [x] **Verified (2026-11-28):** [Backup’s first encrypted cold boot](../../../../../docs/installation/03-backup.md#first-encrypted-boot) reached `10.10.0.15` from the installed OS mirror. Both `STATE` and `EPHEMERAL` were ready with LUKS2 using the configured Trust KMS endpoint.
+- [x] **Verified (2026-11-28):** [Trust certificate publication](../../../../../docs/installation/trust-cert-manager.md#cross-cluster-certificate-delivery) advanced the OpenBao KV entry from version 1 to 2 after cert-manager reissued a staging certificate. Garage delivery remains part of the Backup rollout.
+- [x] **Verified (2026-12-11):** After the Trust recovery exercise, [Backup cold-booted and unlocked both encrypted system volumes](../../../../../docs/installation/03-backup.md#verify-backup-kms-after-trust-recovery) through the recovered adapter. Backup Kubernetes bootstrap follows.
 
 - [ ] Evaluate Talos [`RegistryMirrorConfig`](https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/images-container-runtime/pull-through-cache), including upstream selection, pre-seeding, fallback and Trust bootstrap recovery. Decide whether Backup, Pi, and Metal share Trust's Zot or run cluster-local instances based on storage and outage requirements.
 

@@ -3,7 +3,7 @@
 The commands below record the original disposable test. The launcher and tools
 are available in the [historical checkout](https://github.com/simlun-ai/homelab/tree/e56fa741dee44b267690b8ff82c646317442bac4).
 For coordinator-local issuance and renewal, use the
-[Trust KMS ACME runbook](../../installation/trust-kms-cloudflare.md).
+[Trust KMS ACME runbook](../../../../../docs/installation/trust-kms-cloudflare.md).
 
 ## Verify public DNS
 
@@ -27,7 +27,7 @@ This stage uses Let's Encrypt **staging** and discards the account and certifica
 after the test. The systemd job creates a private, non-swappable tmpfs, checks
 the effective mount and coordinator hardening before reading the token, and
 routes Certbot's config, work and logs into the workspace. The job reports only
-public progress and results. See the [approved coordinator exception](../../security/coordinator-sessions.md#workstation-authorization).
+public progress and results. See the [approved coordinator exception](../../../../../docs/security/coordinator-sessions.md#workstation-authorization).
 
 1. Complete coordinator hardening and load the shared SSH key. Install the
    APT-packaged Certbot and Cloudflare plugin and the staging launcher:

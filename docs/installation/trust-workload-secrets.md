@@ -227,5 +227,3 @@ separate [rotation and rollback policy](../security/rotation-and-rollback.md).
 ## Verify secret delivery
 
 Verify a live consumer with the [Zot publisher checks](trust-zot.md#enroll-the-publisher).
-See the [experiment archive](../experiments/trust/eso-smoke.md) for the
-original allow, deny and refresh results.

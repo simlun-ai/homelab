@@ -7,7 +7,7 @@
 - [ESO access check](eso-smoke.md) records the allow, deny and refresh checks against OpenBao.
 - [Trust reinstall and OpenBao restore](openbao-restore.md) records the verified production recovery and links to the permanent restore runbook.
 
-Use the [current Trust install and rebuild runbook](../../installation/02-trust.md)
-for supported commands. Offline native coverage remains in [CI](../../../ci/README.md).
-The separate [scheduled OpenBao restore check](../../installation/trust-openbao-backup-operations.md)
+Use the [current Trust install and rebuild runbook](../../../../../docs/installation/02-trust.md)
+for supported commands. Offline native coverage remains in [CI](../../../../../ci/README.md).
+The separate [scheduled OpenBao restore check](../../../../../docs/installation/trust-openbao-backup-operations.md)
 continues to verify snapshots in the deployed cluster.

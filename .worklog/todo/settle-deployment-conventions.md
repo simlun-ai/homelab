@@ -23,5 +23,5 @@ charts are published as immutable artifacts.
 - [Open layout decisions](../../docs/layout.md#open-decisions)
 - [Shared implementation and chart publishing](../../docs/layout.md#shared-implementation)
 - [Trust OpenTofu workflow](../../runbooks/trust-opentofu-bootstrap.md)
-- [Talos tool rehearsal](../../docs/experiments/trust/bootstrap-notes.md#scoped-tooling-and-native-validation-point-4)
+- [Trust tooling and validation](../../clusters/trust/README.md#scoped-tools-and-validation)
 - [Unresolved state credential coverage](../../docs/security/yubikey.md#bootstrap-coverage-still-to-resolve)

@@ -150,12 +150,12 @@ config in memory. Expect native strict metal validation to pass.
    From the workstation, run `make -C clusters/backup install-status` with the
    YubiKey. It issues a fresh in-memory Talos client and verifies that
    `STATE` and `EPHEMERAL` are both `ready` with LUKS2 reported.
-   Record the outcome here and in the Trust roadmap.
+   Record the outcome here.
 
 | Check | Status |
 | --- | --- |
 | Hardware discovery | [Verified in maintenance mode](../inventory.md#backup). |
-| Trust KMS deployment | [Rolled out with workload state published](../experiments/trust/bootstrap-notes.md#next-milestone-first-backup-kms-boot). |
+| Trust KMS deployment | [Adapter](trust-talos-kms.md#deploy-the-adapter) deployed and encrypted workload state published. |
 | Public Talos config | Strict metal-mode validation passed and Talos accepted the configuration. |
 | Factory ISO and installer | ISO downloaded and checksum recorded. Installer pinned by amd64 manifest digest. |
 | Wrapped Talos identity and production config | Identity wrapped and recovered with the YubiKey. Strict validation passed. Ciphertext published at private commit `ccaa18e` and [pinned in homelab](https://github.com/simlun-ai/homelab/commit/4a52fe8). |
@@ -163,7 +163,7 @@ config in memory. Expect native strict metal validation to pass.
 
 ## Verify Backup KMS after Trust recovery
 
-The [Trust recovery exercise](../experiments/trust/openbao-restore.md#4-restore-and-validate-production-openbao)
+The [Trust recovery exercise](02-trust.md#clean-reinstall-and-openbao-recovery)
 verified Transit v1 and the live adapter endpoint. At the next controlled
 cold boot of `backup-cp1`, boot from the installed mirror with the installer
 USB removed. Check the console for KMS unlock, then run:

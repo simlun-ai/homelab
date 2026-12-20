@@ -5,7 +5,7 @@ Cluster entries are **planned** placements at the catalog version, not deployed 
 ## Infrastructure
 
 Trust ran ZFS extension `2.4.4-v1.14.5` and loaded the kernel module on
-2026-11-17. See the [verification record](experiments/trust/bootstrap-notes.md#zfs-extension-and-module-verification-2026-11-17).
+2026-11-17.
 Backup verified the extension in its [v1.14.8 boot](installation/03-backup.md#boot-the-zfs-enabled-image).
 
 | Component | Latest version | Trust | Backup | Pi | Metal |
@@ -22,7 +22,7 @@ Backup verified the extension in its [v1.14.8 boot](installation/03-backup.md#bo
 | ZFS LocalPV | v2.11.2 | v2.11.2 | [v2.11.2](installation/03-backup.md#install-and-verify-backup-zfs-localpv) |  |  |
 | [OpenBao](installation/trust-openbao.md) | v2.7.3 | v2.7.3 (Helm chart 0.30.8) |  |  |  |
 | [Zot](installation/trust-zot.md) | v2.1.23 | Verified (Helm chart 0.1.134) |  |  |  |
-| [Talos KMS adapter](security/security.md#talos-kms-adapter) (repository-owned Python service) | TBD | Planned deployments for Backup, Pi, and Metal |  |  |  |
+| [Talos KMS adapter](security/security.md#talos-kms-adapter) (repository-owned Python service) | TBD | [Deployed for Backup](installation/trust-talos-kms.md), planned for Pi and Metal |  |  |  |
 | OpenTofu | v1.13.9 | v1.13.9 (infrastructure and workload roots) | v1.13.9 (infrastructure and workload roots) |  |  |
 | External Secrets Operator | v2.11.0 | [v2.11.0, OpenBao sync verified](installation/trust-workload-secrets.md) | [v2.11.0, Garage secret sync verified](installation/03-backup.md#configure-the-garage-reader-identity) | v2.11.0 | v2.11.0 |
 | [cert-manager](installation/trust-cert-manager.md) | v1.21.2 | v1.21.2 | [v1.21.2, readiness verified](installation/03-backup.md#install-and-verify-backup-cert-manager) | v1.21.2 planned | v1.21.2 planned |

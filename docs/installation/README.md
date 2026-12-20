@@ -7,7 +7,7 @@ Main TODO list for installing the homelab and implementing its helpers and repos
 | Step | Runbook | Implementation | Real-install verification |
 | --- | --- | --- | --- |
 | [00 - YubiKey setup](00-yubikey-setup.md) | Verified procedure | Offline setup helpers, shared wrapping library/CLI and external virtualenv | PASS 2026-11-04: all four tokens, cross-token/software unwrap and independent replica retrieval |
-| [01 - Main coordinator](01-main-coordinator.md) | Shared base setup linked; additional KMS TODO | Base inventory, scoped tools, bootstrap/hardening/verification, wrapped administrator password and shared SSH key workflows; KMS TODO | `ups-aux` base setup verified on 2026-11-06. Locked production TLS verified on 2026-11-11; live-node authorization pending. |
+| [01 - Main coordinator](01-main-coordinator.md) | Shared base setup and Trust KMS | Base setup, hardening, wrapped administrator password, shared SSH key and Trust bootstrap KMS. Scheduled certificate renewal and reload remain open. | Verified `ups-aux` base setup, production TLS and live Trust node authorization. |
 | [02 - Trust](02-trust.md) | Encrypted Talos/Kubernetes install and rebuild runbook | Encrypted Talos, Kubernetes, ZFS LocalPV, [cert-manager](trust-cert-manager.md), and [MetalLB](trust-metallb.md) installed. [OpenBao workload](trust-openbao.md) initialized and unsealed. The [HTTPS listener](trust-openbao-network.md) is active. | Encrypted boot, Kubernetes, retained LocalPV, and staging DNS-01 issuance verified. OpenBao local DNS and HTTPS verified from the operator workstation. Pi and Metal client checks are deferred. Encrypted state published for both roots. |
 | [03 - Backup](03-backup.md) | Backup and Garage installation complete | Encrypted Talos, Kubernetes, ZFS LocalPV, Garage, Headlamp, cert-manager and Metrics Server installed. | All 34 smoke checks passed. Verified Garage persistence and signed HTTPS transfers with disposable data, Headlamp viewer access and node metrics. Encrypted state published for both roots. |
 
@@ -17,7 +17,7 @@ Later milestones; split and number their runbooks when the next step is concrete
 
 - [x] [Boot the first Backup Talos node](03-backup.md#first-encrypted-boot) through the Trust-hosted KMS adapter. Verified 2026-11-28.
 - [x] Verify [Trust certificate publication to OpenBao](trust-cert-manager.md#cross-cluster-certificate-delivery) through External Secrets Operator, including an update after reissuance.
-- [x] [Reinstall Trust and restore production OpenBao](02-trust.md#clean-reinstall-and-openbao-recovery) from a scheduled R2 backup. Production restore verified 2026-12-08. The [one-off backup and isolated restore](../experiments/trust/openbao-restore.md#6-verify-backups-after-the-rebuild) completed verification on 2026-12-11.
+- [x] [Reinstall Trust and restore production OpenBao](02-trust.md#clean-reinstall-and-openbao-recovery) from a scheduled R2 backup. Production restore verified 2026-12-08. A one-off backup and isolated restore passed on 2026-12-11.
 - [x] Verify [Backup KMS unlock after Trust recovery](03-backup.md#verify-backup-kms-after-trust-recovery). Verified 2026-12-11.
 - [x] [Bootstrap Backup Kubernetes](03-backup.md#bootstrap-kubernetes). Cluster health verified 2026-12-11.
 - [x] [Commission Backup storage](03-backup.md#create-the-encrypted-backup-data-mirror) and [verify internal Garage S3 persistence](03-backup.md#garage-deployment-and-persistence-results) across pod replacement. Verified 2026-12-19.

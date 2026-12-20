@@ -1,6 +1,8 @@
 # Coordinator sessions
 
-**Decision approved; implementation and verification pending.**
+The [main coordinator](../installation/01-main-coordinator.md) supports TLS
+authorization and one-hour Trust KMS windows. Scheduled renewal and reload
+remain open.
 
 ## Workstation authorization
 
@@ -74,23 +76,17 @@ clients; the trusted-network boundary remains in effect.
 
 ## Remaining implementation work
 
-Review the [proposed authorization protocol and process boundary](trust-bootstrap-kms.md#proposed-local-authorization-protocol-and-process-boundary),
-including framing, atomic activation, acknowledgments, deadline races and worker
-termination. Command/socket paths, service identities, TLS-secret delivery and
-daemon/transport implementation remain pending. The [software session model](trust-bootstrap-kms.md#implemented-software-core-and-its-limits)
-now tests atomic activation, acknowledgment lookup, expiry/lock and restart
-semantics with controlled clocks; it is not a scheduler or isolated worker.
-Verify actual disconnect, expiry, lock,
-restart, and certificate-renewal behavior.
+The operator verified [node authorization and explicit lock](../installation/01-main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key)
+and observed a live window expire on 2026-11-16. Verify SSH disconnect,
+restart during an active window, independent startup and certificate renewal.
+Review the [authorization protocol and process boundary](trust-bootstrap-kms.md#proposed-local-authorization-protocol-and-process-boundary)
+against the deployed helpers, including acknowledgment handling, deadline
+races and worker termination.
 
 The [two-layer KMS design](helper-implementation.md#trust-kms-two-layers)
 uses YubiKey-wrapped node KMS keys to support fresh Seal payloads and
-existing Unseal payloads. Exact envelope and delivery specifications
-are separated in the [contract](trust-bootstrap-kms.md): envelope encoding is
-implemented and tested; local delivery framing remains proposed;
-do not give the coordinator raw HMAC responses or
+existing Unseal payloads. Never give the coordinator raw HMAC responses or
 indefinite KMS authority.
-
 
 ## TLS-only listener authorization
 

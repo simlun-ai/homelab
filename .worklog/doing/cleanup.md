@@ -7,12 +7,9 @@ keeping the running systems unchanged.
 ## Plan
 
 - [x] Start this worklog on `codex/cleanup` from `main` at `995b61d`.
-- [ ] Record a live baseline for the coordinator and both clusters.
-- [ ] Move useful history, starting with `docs/experiments/trust/`, into
-  `.archive/YYYY-MM-DD/` at the repository root. Use the move date and
-  preserve the original paths beneath it. Update archive guidance, active
-  links and tests. Leave completed worklogs untouched. Installation and
-  recovery must work without the archive.
+- [x] Record a live baseline for the coordinator and both clusters.
+- [x] Archive the Trust experiments, update links and tests, and check
+  that installation and recovery are independent of the archive.
 - [ ] Trim the installation index and runbooks to the steps needed today.
   Correct stale status claims and keep prerequisites, verification,
   failure recovery and genuinely outstanding work easy to find.
@@ -39,12 +36,39 @@ results here. Repeat the full set at handoff.
 - Check affected links, tests, rendered configuration and smoke coverage.
   Run `make ci` before review. Record any untested install or recovery paths.
 
-## Baseline
+## Baseline on 2026-12-20
 
-On 2026-12-20, local `CI_MOCK_SWAP=1 make ci` passed at `995b61d`.
+Local `CI_MOCK_SWAP=1 make ci` passed at `995b61d`.
 The builder sees host swap, so the disposable tests used the swap mock.
+
+The operator verified the running systems before cleanup. The workstation
+revision was not reported.
+
+- `ups-aux` passed all seven Ansible checks with zero changes after the
+  operator loaded the SSH key. KMS was locked and TLS active on
+  `10.10.0.5:443`. The certificate expires on 2027-02-08.
+- Trust passed 25/25 smoke checks. Backup passed 34/34. Both clusters
+  reported no changes in both infrastructure and workload OpenTofu plans.
+
+## Trust archive on 2026-12-20
+
+Moved all seven [Trust experiment files](../../.archive/2026-12-20/docs/experiments/trust/README.md)
+under the move date. Comparing them with `e44bb47` confirmed that only
+69 relative link destinations changed. The active runbooks now own the
+Backup boot checks and troubleshooting. The coordinator checklist records
+verified authorization and expiry separately from outstanding recovery tests.
+
+- Local `CI_MOCK_SWAP=1 make ci` passed all 486 tests, including the
+  archive exclusion check. No runtime inputs or smoke checks changed.
+- Local Markdown links and anchors passed in active and archived files.
+  Completed worklogs remain unchanged. The old restore link in `0006`
+  now points to a moved file. See the [archived restore results](../../.archive/2026-12-20/docs/experiments/trust/openbao-restore.md#4-restore-and-validate-production-openbao).
+  The link from `0003` to the former active Backup worklog was already stale.
+- No installation, recovery or runtime code references the archive.
+  No live checks, plans or recovery drills were repeated for this move.
 
 ## Next step
 
-Collect the live baseline from the operator workstation. No live checks
-or OpenTofu plans have been run for this task yet.
+Review the staged archive change. Then trace the repeated installation
+commands against the two OpenTofu roots per cluster and identify which
+steps can be combined safely on a fresh install.

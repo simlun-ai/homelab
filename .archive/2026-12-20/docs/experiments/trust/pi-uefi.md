@@ -1,12 +1,12 @@
 # Trust Pi 4 UEFI discovery
 
-Historical record from [the Trust bootstrap revision](https://github.com/simlun-ai/homelab/tree/b887aa32e3b9a9da3a60187ad79bcbd6e620a9ed). The commands, paths and open questions below reflect the state at the time of the experiments. Use the [current installation runbook](../../installation/02-trust.md) to operate or rebuild Trust.
+Historical record from [the Trust bootstrap revision](https://github.com/simlun-ai/homelab/tree/b887aa32e3b9a9da3a60187ad79bcbd6e620a9ed). The commands, paths and open questions below reflect the state at the time of the experiments. Use the [current installation runbook](../../../../../docs/installation/02-trust.md) to operate or rebuild Trust.
 
 ## First installation experiment: Pi 4 UEFI
 
 The first method to try is [pftf/RPi4](https://github.com/pftf/RPi4) firmware on a dedicated microSD card, booting a generic Talos ARM64 installer from USB and installing onto the assigned OS disk mirror. This is a candidate installation method, not a settled design or a verified supported combination.
 
-The SD card remains inserted for normal operation and is a boot dependency outside the disk mirror. Keep all disk operations below confined to the firmware card; the [Trust data disks](../../inventory.md#trust) are not installation targets.
+The SD card remains inserted for normal operation and is a boot dependency outside the disk mirror. Keep all disk operations below confined to the firmware card; the [Trust data disks](../../../../../docs/inventory.md#trust) are not installation targets.
 
 This experiment aims to avoid the modified raw-image/META deletion and manual firmware-copy workaround described in [Talos issue #14555](https://github.com/siderolabs/talos/issues/14555#issuecomment-6464577848). Successful UEFI boot reports exist, but do not establish that our ISO installation, RAID1 failover, upgrades, or KMS unlock work.
 
@@ -36,7 +36,7 @@ Do not apply configuration during discovery. Before later attaching candidate
 disks, inventory existing partition/filesystem signatures read-only on the
 workstation; an existing Talos system must be reviewed before allowing the Pi
 to boot with it attached. Do not erase it merely to obtain maintenance mode.
-See the [mirror assignments](../../inventory.md#mirror-assignments) for the selected OS and data disks.
+See the [mirror assignments](../../../../../docs/inventory.md#mirror-assignments) for the selected OS and data disks.
 
 First gate: reach UEFI setup with disks disconnected. Second gate: prepare the
 separate ISO USB medium, then boot it into maintenance mode with candidate disks
@@ -197,7 +197,7 @@ effect. Pi-side TLS, KMS authentication and encrypted STATE unlock remain pendin
 - [x] Inspect candidate SSDs and existing signatures read-only on the workstation (2026-11-09).
 - [x] Record the sampled USB-to-SATA adapter model and verify that Talos detects all four SSDs together with matching ATA links (2026-11-09).
 - [x] Recheck all four ATA links and capacities after a cold boot (2026-11-09).
-- [x] Record the selected OS and data mirror members by ATA link in [inventory.md](../../inventory.md#mirror-assignments).
+- [x] Record the selected OS and data mirror members by ATA link in [inventory.md](../../../../../docs/inventory.md#mirror-assignments).
 - [x] Verify that Talos maintenance mode reports both OS candidates as whole disks (2026-11-09).
 - [x] Generic Talos ARM64 live environment uses the increased RAM after removing the limit: TOTAL `7748` (2026-11-09).
 - [ ] Generic Talos ARM64 live environment sees and operates with the selected disks/adapters.
@@ -287,10 +287,10 @@ The operator inspected four candidate SATA SSDs individually on `simlun-x1`.
 Each appeared as `/dev/sda` with `119.2G` displayed by `lsblk`, and the output
 listed no partitions or mountpoints. `wipefs --no-act` reported a DOS/MBR
 signature at `0x1fe` on the Intenso and no signatures on the other three.
-The [candidate disk inventory](../../inventory.md#candidate-disk-inventory) records
+The [candidate disk inventory](../../../../../docs/inventory.md#candidate-disk-inventory) records
 the exact ATA models, serials and workstation device links.
 
-Use the [mirror assignments](../../inventory.md#mirror-assignments) to identify
+Use the [mirror assignments](../../../../../docs/inventory.md#mirror-assignments) to identify
 the intended OS targets. Verify the physical interface and planned address
 before applying a machine configuration.
 

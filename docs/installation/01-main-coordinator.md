@@ -8,30 +8,28 @@ This step adds only Trust's independent Talos bootstrap KMS and its supporting T
 
 ## Additional KMS setup — TODO
 
-The [draft Trust KMS contract](../security/trust-bootstrap-kms.md) records the
-pinned Talos interface, proposed envelope/session protocol, open choices and
-acceptance criteria. It is documentation, not a deployed or verified service.
+The [Trust KMS contract](../security/trust-bootstrap-kms.md) records the
+pinned Talos interface, session protocol and acceptance criteria.
 
 - [x] Implement disposable software-only envelope/session tests for the approved behavior, with a fixed public vector. This verifies the envelope and session core.
 - [x] Verify the [loopback gRPC-over-TLS rehearsal](../../support/hsm/README.md#trust-kms-loopback-rehearsal) on the operator workstation (Python 3.13.18, 2026-11-09).
 - [x] Verify the [local authorization and worker rehearsal](../../support/hsm/README.md#trust-kms-loopback-rehearsal) on the operator workstation (three tests passed, 2026-11-09).
-- [ ] Settle UUID mapping, early-boot NTP/networking, admission rules and independent recovery inputs. The public TLS endpoint is selected as `https://kms.k8s-aux.simlun.se`. The [UniFi DNS record](../network.md#required-dns-entries) resolved to `10.10.0.5` from the workstation and the Pi. The initial Pi TCP probe timed out. After listener deployment, the repeat probe from `10.10.0.10` and DHCP rollback passed on 2026-11-11. Native Talos TLS and KMS verification remain pending.
-- [ ] Configure independent DNS/time readiness for the coordinator and Trust under the [bootstrap KMS design](../security/security.md#trust-bootstrap-kms).
+- [x] Verify the registered Pi can unlock both encrypted system volumes through the [coordinator endpoint](../network.md#trust-kms-endpoint-readiness) on cold boot (2026-11-15).
+- [ ] Review shared VLAN admission rules, independent DNS and time readiness, and [coordinator recovery inputs](../security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate).
 - [x] Stage the locked service on `ups-aux` and verify it reports an empty authorization window (2026-11-09).
-- [x] Verify the [Certbot staging rehearsal](../experiments/trust/acme-staging.md#verified-staging-result-2026-11-10) on `ups-aux`: issuance, renewal with the same TLS key, RAM workspace cleanup and the post-run public DNS check passed (2026-11-10).
+- [x] Verify Certbot staging issuance, same-key renewal, RAM cleanup and public DNS on `ups-aux` (2026-11-10).
 - [x] Validate the [wrapped staging state lifecycle](trust-kms-cloudflare.md#wrapped-staging-state-initialize-recover-and-recreate): coordinator-local import/initialization, default recovery, explicit recreation and archival. Coordinator-local import, default recovery/renewal, explicit recreation and recovery/renewal of the replacement passed on 2026-11-11. The helper reported coordinator-local archival on publication.
 - [x] Validate [production certificate initialization and recovery](trust-kms-cloudflare.md#production-certificate-provisioning-and-recovery). Production initialization and recovery with system-trust verification passed on 2026-11-11; recovery reused the existing certificate and published no unchanged state. Actual due renewal remains unverified.
 - [x] Validate [process-lifetime TLS authorization and the locked listener](#authorize-and-verify-the-locked-tls-listener). Verified on `ups-aux` on 2026-11-11.
 - [ ] Implement scheduled renewal/reload and integration of process-lifetime DNS/ACME authorization.
-- [ ] Implement workstation/YubiKey authorization over SSH under the [session policy](../security/coordinator-sessions.md).
-- [ ] Verify startup without Trust/OpenBao, the one-hour KMS window, expiry/lock/restart behaviour, and certificate renewal.
+- [x] Verify [YubiKey authorization over SSH](#enroll-and-authorize-the-trust-pi-kms-key), explicit lock and one-hour window expiry. On 2026-11-16 the expired window had no authorized nodes and both RPCs reported KMS locked.
+- [ ] Verify independent coordinator startup without Trust or OpenBao, SSH disconnect, restart during an active window and due production renewal under the [session policy](../security/coordinator-sessions.md).
 
 ## Prepare Cloudflare and ACME
 
 Follow the [Cloudflare configuration guide](trust-kms-cloudflare.md) to
 wrap the scoped DNS token and recover or provision the coordinator's
-certificate. The [experiment archive](../experiments/trust/acme-staging.md)
-records the original disposable staging check.
+certificate.
 
 ## Stage the locked service
 
@@ -53,17 +51,11 @@ sudo /usr/bin/python3 -I -B /usr/local/lib/trust-kms/trust_kms_service.py status
 ```
 
 Expect `state: locked`, a daemon instance ID, and `listener: disabled`.
-On 2026-11-09 the operator ran the staging play successfully on `ups-aux`.
-See the [Trust experiment record](../experiments/trust/pi-uefi.md#experiment-record-and-acceptance-checks). The
-original staging run verified the locked local socket. The later TLS
-verification is recorded below.
-
 
 ## Authorize and verify the locked TLS listener
 
 Verified on `ups-aux` on 2026-11-11, including restart, the expected failed
-network check while TLS was disabled, and successful reauthorization. See the
-[validation record](../experiments/trust/bootstrap-notes.md#locked-production-tls-verification-2026-11-11).
+network check while TLS was disabled, and successful reauthorization.
 The TLS authorization leaves the node-key window locked.
 A service restart starts locked with TLS disabled and requires fresh workstation
 YubiKey authorization before accepting TCP connections.
@@ -160,7 +152,7 @@ The public registration binds the observed `trust-cp1` UUID
 `00d03115-0000-0000-1000-000089261f6e` to generation
 `homelab/v1/trust/kms/trust-cp1/r1`. Pi enrollment, independent key recovery, coordinator staging, and the locked
 TLS check passed on 2026-11-12. Authorization, explicit lock, and key reuse across two windows passed on
-2026-11-14. See the [Trust validation record](../experiments/trust/bootstrap-notes.md#persistent-node-key-enrollment-2026-11-12).
+2026-11-14.
 
 With the Pi in maintenance mode at `10.10.0.246`, the private wrapped-record
 submodule initialized, and the YubiKey connected, run from the workstation:

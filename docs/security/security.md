@@ -178,25 +178,15 @@ does not implement this named-file workflow or verify client expiry.
 
 ### Trust administration credentials
 
-The native CSR/signing path was smoke-tested with fixed public dummy CA/client
-keys on 2026-11-08: issuer signature, client key match, `os:admin`, client-auth
-usage and approximately 24-hour expiry all passed. These CLI properties were
-also checked against the pinned upstream implementation. The protected named-file rehearsal is implemented with a disposable native
-Talos CA and included in offline tmpfs CI. The operator verified the disposable
-rehearsal on 2026-11-08; see the
-[verification record](../experiments/trust/bootstrap-notes.md#protected-24-hour-client-issuer).
-The [wrapped recovery rehearsal](../experiments/trust/talos-tooling.md#wrapped-recovery-rehearsal)
-checks disposable bundle recovery, native machine validation and reissuance
-of eight-hour clients from the same authority. CI uses real record cryptography
-and a public fake responder. The operator also verified the complete disposable
-flow with the physical YubiKey on 2026-11-08; see the
-[verification record](../experiments/trust/bootstrap-notes.md#wrapped-recovery-and-reissuance-rehearsal).
+[Offline CI](../../ci/README.md) exercises the protected signing path with
+a disposable Talos CA, real wrapping code and a public fake responder. It
+checks bundle recovery, native machine validation and reissuance of eight-hour
+clients from the same authority. The operator tested the earlier 24-hour
+workflow with a physical YubiKey on 2026-11-08.
+
 The [administration inspection wrapper](../../clusters/trust/README.md#administration-client-inspection)
-recovers the existing production record. The disposable path remains covered in offline CI.
-It prints only public metadata, requires the initialized private repository for
-production recovery, and never initializes a missing identity. The operator
-verified the disposable wrapper with the physical YubiKey on 2026-11-08; see the
-[verification record](../experiments/trust/bootstrap-notes.md#operating-entry-points-point-5).
+requires the initialized private repository, recovers the existing production
+record and prints only public metadata. It never creates a missing identity.
 Production bundle recovery and live-node authentication were verified on Trust. See [native signing](https://github.com/siderolabs/talos/blob/v1.14.6/cmd/talosctl/cmd/mgmt/gen/crt.go)
 and [online client issuance](https://github.com/siderolabs/talos/blob/v1.14.6/cmd/talosctl/cmd/talos/config.go).
 
@@ -330,11 +320,11 @@ and expiry does not guarantee that established connections close.
 
 **Decision:** Run a dedicated Python gRPC Talos KMS service on the [Trust/Backup UPS coordinator](../inventory.md#shared-infrastructure), serving Trust only. It must work without OpenBao or a Kubernetes cluster and operate independently of the workstation after [SSH authorization](coordinator-sessions.md). UPS shutdown management remains operational while KMS is locked.
 
-- Wrap a random 32-byte KMS key per Trust node using the [v1 wrapping format](#challenges-derivation-and-wrapped-credentials). The [two-layer KMS design](helper-implementation.md#trust-kms-two-layers) uses that key to protect Talos unlock material in a separate `homelab-kms-v1` envelope retained in LUKS metadata. The [service contract](trust-bootstrap-kms.md#walkthrough-decisions-2026-11-08) records approved payload/session behavior and the test/deployment sequence; the envelope and in-process session core are implemented with public software tests. The coordinator's locked TLS transport is deployed and verified. Live node mapping and key authorization remain pending.
+- Wrap a random 32-byte KMS key per Trust node using the [v1 wrapping format](#challenges-derivation-and-wrapped-credentials). The [two-layer KMS design](helper-implementation.md#trust-kms-two-layers) uses that key to protect Talos unlock material in a separate `homelab-kms-v1` envelope retained in LUKS metadata. The [service contract](trust-bootstrap-kms.md#walkthrough-decisions-2026-11-08) records approved payload/session behavior and the test/deployment sequence; the envelope and in-process session core are implemented with public software tests. The coordinator's TLS listener, [node registration and authorization](../installation/01-main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key) and encrypted Trust boot are verified.
 - Authorize a one-hour KMS boot window from the workstation over SSH using the repository-owned shared SSH key loaded into the workstation agent and the `administrator` account. The YubiKey stays in the laptop; delivery, expiry, and operator controls belong in [coordinator sessions](coordinator-sessions.md).
 - Serve gRPC over TLS at the selected `https://kms.k8s-aux.simlun.se`, resolving internally to `10.10.0.5`. Internal DNS and production TLS are deployed; workstation TLS and locked RPC checks passed on 2026-11-11. Use a publicly trusted certificate, renewed through Cloudflare DNS-01 on the coordinator independently of Trust's cert-manager/OpenBao. No private CA or custom Talos build is planned for KMS trust.
 - Persist DNS API secrets separately from combined ACME account/TLS state, only as authenticated encrypted payloads under distinct YubiKey-derived contexts. ACME staging and production also have separate contexts, formats and storage paths. The workstation unwraps them after touch and supplies plaintext over SSH under the [session policy](coordinator-sessions.md). The Certbot job on `ups-aux` has an approved exception for named files on verified non-swappable RAM. Coordinator-local persistent storage holds ACME/TLS ciphertext and archives, without a required private-repository copy. If that state is lost, explicitly recreate it using the separately retained Cloudflare token. The workstation retrieves, unwraps, and returns state through SSH; new ciphertext is verified there before publication back to the Pi. Production initialization and certificate-reuse recovery passed on 2026-11-11; actual production renewal/expiry remains unverified. TLS-only process-lifetime authorization/listener code is implemented with memory-only key handling and instance-bound local delivery; workstation validation passed on 2026-11-11, including restart and reauthorization.
-- Coordinator and Trust use the same public NTP service. Working Internet/time service is an accepted cold-start dependency; no RTC is required. Configure Trust's networking, DNS, and NTP before encrypted `STATE` loads, using boot-level settings. Establish usable time before TLS-dependent operations; endpoints and cold-boot synchronization/KMS retry tests are TBD.
+- Coordinator and Trust use the same public NTP service. Working Internet/time service is an accepted cold-start dependency; no RTC is required. Configure Trust's networking, DNS, and NTP before encrypted `STATE` loads, using boot-level settings. The [Trust installer](../../clusters/trust/talos/trust-cp1-zfs.schematic.yaml) supplies these settings. Verify time before TLS-dependent operations.
 - **Trusted-network boundary:** TLS authenticates the coordinator to Trust. The stock Talos KMS client does not present client credentials; request UUIDs are identifiers, not authentication. The trusted network is accepted as the client admission boundary. Make an effort to secure communication between these hosts; additional network restrictions/hardening are **TBD exactly how**. Fail closed on locked state, expiry, or unwrap errors.
 
 Startup is **coordinator/time readiness → YubiKey-authorized KMS session → Trust system-volume unlock → ZFS unlock from the protected local key file → workstation/YubiKey OpenBao unseal → transit/KMS readiness → dependent clusters**. Starting hosts remains operator-controlled.
@@ -387,7 +377,7 @@ across multiple versions remain untested.
 
 Networking, DNS, time, and TLS trust must work before encrypted `STATE`
 loads. A custom CA stored in `STATE` is unavailable at that point. Verify
-these prerequisites during [Backup's first encrypted boot](../experiments/trust/bootstrap-notes.md#next-milestone-first-backup-kms-boot).
+these prerequisites during [Backup's first encrypted boot](../installation/03-backup.md#first-encrypted-boot).
 
 ## YubiKey configuration runbook
 
@@ -401,10 +391,10 @@ Approved topic decisions and remaining implementation work:
 - [YubiKey setup](yubikey-setup.md) — configured and physically verified on all four tokens.
 - [Yubico CLI fallback](yubico-fallback.md) — manually verify, debug, and sanity-check our Python implementation with Ubuntu-packaged Yubico tools; reference only, not selected or hardware-tested.
 - [Golden-key custody](golden-key-custody.md) — initial generation custody, replication and independent replica retrieval verified.
-- [OpenBao unseal](openbao-unseal.md) — workstation initialization and YubiKey-backed unseal verified, including after the [production Raft restore](../experiments/trust/openbao-restore.md). A separate recovery administration credential remains open.
+- [OpenBao unseal](openbao-unseal.md) — workstation initialization and YubiKey-backed unseal verified, including after the [production Raft restore](../installation/02-trust.md#clean-reinstall-and-openbao-recovery). A separate recovery administration credential remains open.
 - [Credential catalogue](yubikey.md#record-and-maintenance-requirements) — catalogue rules approved; production entries and consumer integrations pending.
-- [Coordinator sessions](coordinator-sessions.md) — decision approved; implementation and verification pending.
-- [Trust bootstrap KMS contract](trust-bootstrap-kms.md) — payload/session behavior, endpoint and five-step sequence approved; envelope/session software core tested; local wire/process integration and hardware verification pending.
+- [Coordinator sessions](coordinator-sessions.md) — Trust node authorization and expiry verified. Scheduled certificate renewal and reload remain open.
+- [Trust bootstrap KMS contract](trust-bootstrap-kms.md) — encrypted boot verified. Independent coordinator replacement still needs a recovery drill.
 - [Helper implementation](helper-implementation.md) — initial token/wrapping helpers physically verified; service helpers pending.
 - [Rotation and rollback](rotation-and-rollback.md) — decision approved; procedures and verification pending. Strong rollback enforcement deferred.
 - [Recovery procedures](recovery-procedures.md) — recovery requirements approved; commands and drills pending.
@@ -431,7 +421,7 @@ Existing decisions remain in this document and the [YubiKey catalogue](yubikey.m
 
 ## Coordinator host hardening
 
-All three UPS coordinators use the [shared hardening policy](coordinator-hardening.md): restricted SSH/nftables access, automatic security updates without automatic reboots, and memory/service protections. The role is implemented; deployment and hardware verification remain pending. KMS-specific service and network restrictions remain part of its setup.
+All three UPS coordinators use the [shared hardening policy](coordinator-hardening.md): restricted SSH/nftables access, automatic security updates without automatic reboots, and memory/service protections. The operator verified hardening on `ups-aux`. The Pi and Metal coordinators are planned. KMS-specific service and network restrictions remain part of its setup.
 
 ## Coordinator local account passwords
 

@@ -3,16 +3,14 @@
 ## Next step
 
 Review the deployed `ups-aux` workflow against the remaining workstation
-authorization requirements. Start from the verified TLS listener and Trust
-node authorization. Identify what the current helpers already cover and what
-still needs work to deliver the one-hour KMS window over verified SSH.
+authorization requirements. TLS, live node authorization, explicit lock,
+same-boot recovery and one-hour window expiry have passed.
 
 ## Expected follow-ups
 
-- Verify authorized startup without Trust or OpenBao, along with
-  disconnect, expiry, lock, and restart behavior. Reconcile stale UUID and
-  pre-boot DNS/NTP notes with the live boot evidence, and settle any remaining
-  admission restrictions on the shared VLAN.
+- Verify startup without Trust or OpenBao, SSH disconnect and restart
+  during an active window. Check independent DNS and time readiness and
+  settle any remaining admission restrictions on the shared VLAN.
 - Integrate process-lifetime DNS/ACME authorization with scheduled
   certificate renewal and listener reload. Verify a due production renewal.
 - Once the services are in place, review memory use and soak-test

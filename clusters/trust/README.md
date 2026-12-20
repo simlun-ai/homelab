@@ -99,9 +99,8 @@ to [reconcile the running Talos configuration](../../docs/installation/02-trust.
 ## Install and recover Trust
 
 Use the [Trust install runbook](../../docs/installation/02-trust.md#trust-pi-rebuild-checklist)
-for boot media, validation, installation, and verification. Use the
-[experiment archive](../../docs/experiments/trust/README.md) for dated
-discovery and rehearsal results.
+for boot media, validation, installation, and verification. Follow the
+[OpenBao restore runbook](../../runbooks/trust-openbao-restore.md) for production recovery.
 
 ## OpenTofu infrastructure
 

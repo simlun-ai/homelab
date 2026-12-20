@@ -33,5 +33,5 @@ make -C clusters/trust trust-kubectl KUBECTL_ARGS='delete namespace eso-smoke'
 
 Deleting the smoke namespace removes the Kubernetes fixtures. The two
 disposable OpenBao values remain available for a repeat verification.
-Record the live verification in the [Trust runbook](../../installation/02-trust.md), then
-[publish the encrypted workload state](../../installation/trust-openbao.md#publish-encrypted-workload-state).
+Record the live verification in the [Trust runbook](../../../../../docs/installation/02-trust.md), then
+[publish the encrypted workload state](../../../../../docs/installation/trust-openbao.md#publish-encrypted-workload-state).

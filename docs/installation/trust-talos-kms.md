@@ -151,12 +151,14 @@ OpenBao batch token, then calls the cluster's scoped Transit endpoint.
 ## Verify the first encrypted Backup boot
 
 Use `https://kms-backup.k8s-aux.simlun.se:443` for both Talos KMS volume
-keys. Configure the registered static address and early-boot DNS and time
-as part of the Backup install. After the first encrypted start, verify
-`STATE` and `EPHEMERAL` unlock through the adapter and record the result in
-the [Trust roadmap](../experiments/trust/bootstrap-notes.md#next-milestone-first-backup-kms-boot).
-If boot fails, inspect the Backup console and the `talos-backup` pod logs,
-then use the Trust early-boot rehearsal in the roadmap to isolate the issue.
+keys. Follow [Backup's first encrypted boot](03-backup.md#first-encrypted-boot)
+to verify and record that `STATE` and `EPHEMERAL` unlock.
+
+If unlock fails, check the Backup console and the `talos-backup` pod logs.
+Verify the [boot assets](03-backup.md#prepare-the-boot-assets) supply the
+registered address before `STATE` opens. Check time sync, DNS resolution to
+`10.10.0.202`, the [registered UUID and source IP](#prepare-the-image-and-backup-registration),
+and [adapter readiness](#deploy-the-adapter). Confirm OpenBao is unsealed.
 
 After verifying a clean workload plan, follow the [encrypted workload state
 publication procedure](trust-openbao.md#publish-encrypted-workload-state).
