@@ -128,16 +128,15 @@ If the served certificate is stale, repeat the [endpoint check](03-backup.md#ver
 
 Use the [Garage declaration](../../secrets/openbao/workload-kv/backup/garage/tls.yaml)
 as a template for each cross-cluster certificate. Place the file at
-`secrets/openbao/workload-kv/<cluster>/<service>/tls.yaml`. Set
-`provision.method` to `certificate`, `provision.issuer` to `letsencrypt-production`
-and `recovery.method` to `reissue`. All names in `provision.dnsNames`
-share one certificate.
+`secrets/openbao/workload-kv/<cluster>/<service>/tls.yaml`. Use the
+[certificate fields](../../secrets/README.md#write-an-openbao-declaration).
+All names in `provision.dnsNames` share one certificate.
 
 List [`scripts/trust_certificates.py`](../../scripts/trust_certificates.py)
-in `usedBy` and add a [declaration comment](../layout.md#link-consumers-to-declarations)
+in `usedBy` and add a [declaration comment](../../secrets/README.md#link-consumers-to-declarations)
 above its publisher loop. The helper supplies the Helm values, OpenBao
 bootstrap arguments and Trust smoke checks. Configure the consuming
-cluster's [reader grant](../layout.md#openbao-consumer-inventory) separately.
+cluster's [reader grant](../../secrets/README.md#openbao-consumer-inventory) separately.
 
 Run `make -C secrets validate` from the repository root. The factory uses
 the production ClusterIssuer. Validation rejects other issuers, invalid

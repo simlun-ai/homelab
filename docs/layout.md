@@ -12,6 +12,7 @@
 | [Components](components.md) | Software catalog and versions; operational pins remain scope-owned. |
 | This document | Directory ownership, tool scopes, provisioning boundaries, operating entry points. |
 | [Installation](installation/README.md) | Main implementation TODO list, numbered installation runbooks, and verification progress. |
+| [Public secret inventory](../secrets/README.md) | Wrapped record ownership, OpenBao declarations, consumer links and validation. |
 | [Security](security/security.md) | Core secrets, YubiKeys, custody, workstation handling, encryption. |
 | [YubiKey catalogue](security/yubikey.md) | Credential/use-case catalogue, lookup identifiers, challenge construction, unresolved bootstrap coverage. |
 | [Security work areas](security/security.md#remaining-decisions) | Topic documents under `docs/security/`, recording approved decisions and remaining TBD work. |
@@ -35,9 +36,9 @@ Keep details in their owning document and link from other documents. The recover
 | `/ci/`, `/docker-bake.hcl`, `/.github/workflows/ci.yml` | Container-based validation; [CI instructions](../ci/README.md). |
 | `/docs/` | Documents listed above. |
 | `/docs/installation/` | Installation plan and `NN-<headline>.md` runbooks; grow implementation as each step is tried. |
-| [`/secrets/Makefile`](../secrets/Makefile) | Browse and validate the [public secret inventory](#public-secret-inventory) offline, check live OpenBao metadata and seed missing entries. |
+| [`/secrets/Makefile`](../secrets/Makefile) | Validate the public inventory offline, check live OpenBao metadata and seed missing entries. |
 | `/secrets/manifest.json` | Public catalogue of directly wrapped records. Contains only key identifiers, wrapping root names and relative filenames. |
-| [`/secrets/openbao/`](../secrets/openbao/) | Public OpenBao declarations. Each `<mount>/<path>.yaml` describes provisioning, recovery and consumer files without storing secret values. |
+| [`/secrets/openbao/`](../secrets/openbao/) | <a name="write-an-openbao-declaration"></a>One [public declaration](../secrets/README.md#write-an-openbao-declaration) per secret at `<mount>/<path>.yaml`. |
 | `/tools/homelab-hsm/` | `homelab-hsm` code submodule: shared Python library/CLI, dependency pins, bundles, and tests. |
 | `/secrets/wrapped/` | Private `homelab-secrets` Git submodule containing authenticated encrypted records only; [storage policy](security/encrypted-record-storage.md). |
 | `/clusters/{trust,backup,pi,metal}/` | Independent cluster configuration and operational pins. |
@@ -71,6 +72,7 @@ Every cluster follows this contract; optional directories appear only where need
 | `helm/releases.yaml` | Chart sources, exact versions, namespaces, values paths. |
 | `helm/values/{infrastructure,workloads}/` | Cluster-owned release values. |
 | `manifests/` | Resources outside Helm releases; secret references only. |
+| `openbao/consumers.json` | [Reader grants](../secrets/README.md#openbao-consumer-inventory) owned by the consuming cluster. |
 | `tofu/` | Independent OpenTofu root/state boundary; split further only for distinct lifecycles. |
 | `tofu/backend.tf` | Local state backend and encryption settings. The OpenTofu wrapper supplies the state file path. |
 | `tofu/.terraform.lock.hcl` | Committed provider lock. |
@@ -129,7 +131,8 @@ MetalLB, Traefik, ESO, internal cert-manager and Metrics Server. It writes
 `backup-infrastructure.tfstate` in the same private checkout using a separate
 wrapped key.
 
-Backup's [workload root](../clusters/backup/tofu-workload/) uses
+[Backup workload setup](installation/03-backup.md#prepare-the-backup-workload-root)
+uses the [workload root](../clusters/backup/tofu-workload/) and
 `backup-workload.tfstate` in the same checkout with its own wrapped key.
 Trust and Backup share the [OpenTofu Make targets](../clusters/common/tofu.mk).
 Use `tofu-*` for infrastructure and `tofu-workload-*` for workloads.
@@ -145,163 +148,6 @@ Make derives the cluster from its directory and passes an explicit
 inputs. OpenTofu and `kubectl` use the same [cluster client registry](../scripts/cluster_clients.py).
 Register each cluster once, independently of its OpenTofu roots. No cluster
 is selected by default.
-[Backup workload setup](installation/03-backup.md#prepare-the-backup-workload-root)
-
-### Public secret inventory
-
-[Workstation setup](../README.md#workstation-setup) includes `make -C secrets tools`.
-For inventory work alone, that target installs the shared Python environment
-and `htpasswd` from `apache2-utils` if missing. Only `seed` needs `htpasswd`.
-
-Use `make -C secrets list` to see which store owns each entry and how to provision and
-recover it. Add `VERBOSE=1` to see each OpenBao description and the
-repository files listed in `usedBy`. The [wrapped manifest](../secrets/manifest.json)
-has no descriptions or consumer lists, so its rows stay compact.
-
-Both views validate the whole inventory before printing any rows. Use
-`make -C secrets validate` after edits when you only need a pass count or a diagnostic.
-The [loader](../scripts/homelab/secret_inventory.py) checks wrapped record
-identifiers and filenames, declaration paths, provisioning and recovery
-methods, derivation dependencies, ownership, reader grants and both
-directions of the links described below.
-It runs offline without a YubiKey or the private records checkout.
-It cannot establish whether a secret exists in either store.
-
-The [OpenBao declarations](../secrets/openbao/) mirror the `workload-kv`
-and `transit` mounts. For example, [Garage TLS](../secrets/openbao/workload-kv/backup/garage/tls.yaml)
-describes `workload-kv/backup/garage/tls`. Its `usedBy` list points to
-the [publisher helper](../scripts/trust_certificates.py), reader grant,
-delivery template and [Ingress](../clusters/backup/helm/charts/garage/templates/ingress.yaml)
-that consumes the synced Secret. For each [certificate declaration](installation/trust-cert-manager.md#publish-the-garage-certificate),
-the loader derives the publisher name and KV key from the path. The OpenTofu
-runner stages `certificate-publishers.generated.json` in the temporary Trust
-workload directory with just the DNS names and mount-relative keys.
-
-Each cluster in [Trust's Talos KMS registry](../clusters/trust/tofu-workload/talos-kms.json)
-must set `declaredIn` to `secrets/openbao/transit/talos-<cluster>.yaml`.
-Each such declaration must list the registry in `usedBy`. The registry
-keeps deployment details such as the adapter image, hostname and nodes.
-The [Backup key declaration](../secrets/openbao/transit/talos-backup.yaml)
-records the key type and the versions needed to unlock existing disks.
-For Transit, `recovery.requiredVersions` must be a nonempty list of
-distinct positive integers. The loader requires a [manifest reservation](security/yubikey.md#transit-recovery-checks)
-for each registered key and required version. The [restore helper](../scripts/trust_openbao_restore.py)
-uses the saved test ciphertexts to verify the restored keys.
-The [Trust KMS helper](../scripts/trust_openbao_kms.py) uses the validated
-declaration for [first enrollment](installation/trust-talos-kms.md#first-enrollment-only),
-[adapter access](installation/trust-talos-kms.md#configure-adapter-access)
-and [recovery checks](installation/trust-talos-kms.md#preserve-transit-recovery-checks).
-Only `openbao-kms-create` can create the key. Neither `openbao-kms-auth`
-nor inventory seeding writes to Transit.
-
-Trust's workload bootstrap uses the same inventory to build publisher
-grants and the [check and seed policies](installation/trust-workload-secrets.md#inventory-policies).
-The [central commands](../scripts/openbao_secrets.py) use those declarations
-to [check live metadata and seed missing entries](installation/trust-workload-secrets.md#check-and-seed).
-The [shared inventory helper](../scripts/homelab/openbao_inventory.py)
-renders policies, checks KV and Transit metadata and creates generated
-and derived KV entries through the [HTTPS client](../scripts/homelab/openbao.py).
-The [Trust credential commands](../scripts/trust_openbao_credentials.py)
-stream the [Zot publisher password](installation/trust-zot.md#publish-the-first-image)
-or an [OpenBao UI token](installation/trust-openbao-network.md#sign-in-to-the-web-ui)
-to a pipe. They share [YubiKey authorization](../scripts/trust_openbao.py)
-with the central commands. The publisher uses the password declaration
-to validate the value. UI access remains independent of the inventory.
-
-Give each secret one owner. For a [wrapped identifier](security/yubikey.md#identifier-and-challenge-format),
-the validator checks for a verbatim match in KV, then removes
-`homelab/v1/` and the final `/rN` generation. It rejects the same path
-in OpenBao, with or without the `workload-kv/` prefix.
-A wrapped `<scope>/transit/<key>` also conflicts with the
-mount-wide `transit/<key>`. This compares names only. It cannot detect
-identical values stored under unrelated names.
-
-#### Write an OpenBao declaration
-
-Put one public YAML file under `secrets/openbao/` per logical secret.
-Removing that prefix and the `.yaml` suffix gives the OpenBao path.
-For KV, use `workload-kv/<cluster>/<path>.yaml`. The client adds the
-KV v2 API segments `data` and `metadata`. Keep values, verifiers and
-tokens out of these files.
-
-Use exactly four top-level fields. Give the entry a nonempty `description`,
-choose the matching `provision` and `recovery` mappings below and [link
-its consumers](#link-consumers-to-declarations) in a nonempty `usedBy`
-list. The loader rejects duplicate keys, explicit YAML tags and extra fields.
-
-| `provision.method` | Other fields in `provision` | `recovery.method` | Example |
-| --- | --- | --- | --- |
-| `generate` | `bytes` (positive count of random bytes) and `format` (unpadded `base64url` or lowercase `hex`) | `snapshot` | [Zot password](../secrets/openbao/workload-kv/trust/zot/publisher-password.yaml) |
-| `derive` | `algorithm: htpasswd-bcrypt`, `source`, `username` and integer `cost` from 4 to 17 | `rederive` | [Zot verifier](../secrets/openbao/workload-kv/trust/zot/publisher-verifier.yaml) |
-| `certificate` | `issuer: letsencrypt-production` and a list of distinct `dnsNames` | `reissue` | [Garage TLS](../secrets/openbao/workload-kv/backup/garage/tls.yaml) |
-| `transit` | `type: aes256-gcm96` | `snapshot` with `recovery.requiredVersions` | [Backup KMS](../secrets/openbao/transit/talos-backup.yaml) |
-
-For a derived verifier, set `source` to the generated password's path
-relative to the mount, for example `trust/zot/publisher-password`.
-The source declaration must list the verifier file in `usedBy`. Put
-the reverse comment immediately above `source`. The encoded password
-must fit bcrypt's 72-byte limit, so use at most 54 random bytes for
-`base64url` or 36 for `hex`. Consumers select the KV property `value`
-for a generated password and `htpasswd` for the verifier.
-
-Run `make -C secrets validate` and `make -C secrets list VERBOSE=1`.
-Review the [inventory policies](installation/trust-workload-secrets.md#inventory-policies)
-and the workload's reader grants before provisioning. Changing a
-declaration alone cannot [rotate an existing password](installation/trust-workload-secrets.md#rotate-workload-credentials).
-
-#### Link consumers to declarations
-
-List each file that uses the secret once in `usedBy`, relative to the
-repository root. Include the current producer configuration and any
-declaration that derives a value from the secret. In the consumer, put
-a standalone comment immediately above each use, as in the
-[Garage ExternalSecret](../clusters/backup/helm/charts/garage/templates/tls.yaml).
-
-```yaml
-# OpenBao declaration: secrets/openbao/workload-kv/backup/garage/tls.yaml
-key: backup/garage/tls
-```
-
-In JSON, add `declaredIn` alongside the reference. The [validator](../scripts/homelab/secret_references.py)
-scans public Python, shell, Terraform, Helm, YAML and JSON sources under
-`clusters/`, `scripts/` and `support/`, plus the declarations themselves.
-It checks file-level links, including references missing from `usedBy`.
-It cannot infer an unmarked use in arbitrary code. OpenTofu staging
-removes the reserved comment lines from Helm YAML and templates and
-omits `declaredIn` from KMS values so the links leave release inputs unchanged.
-Trust also removes these lines before sending bootstrap policies to OpenBao.
-
-### OpenBao consumer inventory
-
-Each consuming cluster owns `clusters/<cluster>/openbao/consumers.json`.
-[Backup's inventory](../clusters/backup/openbao/consumers.json) sits beside
-its public JWT issuer record. The [shared loader](../scripts/homelab/openbao_consumers.py)
-takes the cluster name from the directory. Each entry supplies a namespace,
-a cluster-unique name and a nonempty `read` list. Pair each literal KV
-path under the cluster's prefix with its exact declaration.
-
-```json
-{
-  "path": "backup/garage/tls",
-  "declaredIn": "secrets/openbao/workload-kv/backup/garage/tls.yaml"
-}
-```
-
-Only `path` determines the read grant. The loader rejects mismatched
-links. Neither `declaredIn` nor `usedBy` grants access. Keep secret
-values out of the inventory.
-
-The name identifies both the OpenBao role and namespaced SecretStore.
-The service account adds `-reader` to that name. The JWT mount is
-`<cluster>-eso`, and the policy and audience are `<cluster>-eso-<name>`.
-The [shared reader chart](../clusters/common/helm/charts/openbao-readers/)
-groups readers in one release per namespace. Each reader gets a service
-account, scoped token request permissions and a JWT-backed SecretStore.
-The workload root declares
-[namespaces separately](../clusters/backup/tofu-workload/namespaces.tf)
-so removing the last grant leaves the workload namespace in place.
-The workload owns its ExternalSecret and how it maps fields into the
-destination Secret. Certificate publication grants no implicit read access.
 
 ## Shared implementation
 

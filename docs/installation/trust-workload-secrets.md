@@ -63,8 +63,8 @@ their data paths. Neither operator policy can read the generated values.
 Check the [issuer](../../clusters/backup/openbao/jwt-issuer.json), RS256
 keys and [three reader grants](03-backup.md#review-backup-reader-access)
 against the [consumer inventory](../../clusters/backup/openbao/consumers.json).
-Each `read` path needs a [declaration](../layout.md#openbao-consumer-inventory)
-with the inventory listed in `usedBy`.
+Check the [declaration links](../../secrets/README.md#openbao-consumer-inventory)
+for each `read` path.
 
 For a new installation expect the `backup-eso` JWT mount and one role and
 policy per reader. Check each `system:serviceaccount:<namespace>:<reader>`
@@ -97,10 +97,8 @@ separately on Backup.
 
 ## Check and seed
 
-The [central commands](../../scripts/openbao_secrets.py) use the
-[public YAML inventory](../../secrets/openbao/) across clusters.
-Follow the [declaration guide](../layout.md#write-an-openbao-declaration)
-to add an entry and link its consumers.
+To add an entry, [write a declaration](../../secrets/README.md#write-an-openbao-declaration)
+and link its consumers.
 Review and apply the [inventory policies](#inventory-policies) on Trust
 before the first live check and after changing the grants. For HTTP 403,
 compare the live policies with the generated grants.

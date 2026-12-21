@@ -28,7 +28,7 @@ before requesting Transit operations.
 ## Configure OpenBao and deploy
 
 Run these commands from the repository root on the operator workstation
-with the [shared tools](../layout.md#public-secret-inventory) installed,
+with the [shared tools](../../secrets/README.md) installed,
 `secrets/wrapped` initialized and Trust OpenBao reachable and unsealed.
 The KMS targets validate the public inventory and require a registered
 `KMS_CLUSTER`. Each uses one YubiKey touch to recover the
