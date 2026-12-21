@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import os
 import re
 import subprocess
 import sys
@@ -359,7 +358,7 @@ def create_data_pool(command: list[str], fd: int) -> None:
         subprocess.SubprocessError,
     ) as exc:
         raise bootstrap.PreflightError(
-            f"{exc}. Check the running pool with smoke-test and inspect storage-inventory before retrying"
+            f"{exc}. Check zfs-status and storage-inventory before retrying"
         ) from exc
     print(
         f"PASS: {data_pool.POOL} is online on both Seagates with its encryption key available."
@@ -432,7 +431,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=("enroll", "validate", "apply", *ADMIN_ACTIONS, *BOOTSTRAP_ACTIONS),
+        choices=("validate", "apply", *ADMIN_ACTIONS, *BOOTSTRAP_ACTIONS),
     )
     parser.add_argument("--talosctl", type=Path, required=True)
     parser.add_argument("--hsm-tool", type=Path, required=True)
@@ -449,32 +448,12 @@ def main() -> int:
             if args.action == "status":
                 return 0 if check_volumes(talosctl, client) else 1
             if args.action == "reboot":
-                stage += ". Check the console and run smoke-test before retrying"
+                stage += ". Check the console and run install-status before retrying"
             run_cluster_action(talosctl, client, args.action)
             return 0
 
         bootstrap.require_private_repository(root=ROOT, record=RECORD)
-        hsm_tool = bootstrap.executable(args.hsm_tool, "homelab-wrap/unwrap")
-        if args.action == "enroll":
-            if os.path.lexists(RECORD):
-                raise bootstrap.PreflightError("Backup bootstrap record already exists")
-            stage = "Backup identity generation and wrapping"
-            print(
-                "Touch the YubiKey when prompted to enroll the Backup identity.",
-                flush=True,
-            )
-            with bootstrap.hsm_progress_terminal() as terminal:
-                bootstrap.wrap_bundle(
-                    bootstrap.generate_secrets(
-                        talosctl, bootstrap.cluster_version("talos", SCOPE)
-                    ),
-                    hsm_tool,
-                    record=RECORD,
-                    key_id=KEY_ID,
-                    stderr=terminal,
-                )
-            print("Verified encrypted Backup bootstrap record created.")
-            return 0
+        hsm_tool = bootstrap.executable(args.hsm_tool, "homelab-unwrap")
         stage = "Backup identity recovery"
         if args.action in BOOTSTRAP_ACTIONS:
             with credentials.ram_directory(args.ram_root):

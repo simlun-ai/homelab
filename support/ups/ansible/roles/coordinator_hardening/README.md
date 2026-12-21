@@ -3,7 +3,7 @@
 Apply after base bootstrap with `make -C support/ups harden HOST=ups-aux`.
 Use the [base runbook](../../../../../runbooks/ups-coordinator-base-setup.md) for the
 manual reboot and verification. [Security policy](../../../../../docs/security/coordinator-hardening.md)
-owns the intended behaviour. Hardware verification is pending.
+owns the intended behaviour. Hardening is verified on `ups-aux`.
 
 | Variable | Purpose |
 | --- | --- |
@@ -13,9 +13,9 @@ owns the intended behaviour. Hardware verification is pending.
 | `coordinator_hardening_disable_mdns` | Default false; preserve mDNS until DNS/SSH aliases work independently. |
 
 This role manages the entire SSH server configuration and nftables ruleset.
-No KMS, NUT, or exporter ports are opened automatically. OS packages follow
-the configured distribution repositories; exact installed versions are recorded
-during hardware verification.
+Only `ups-aux` has a [KMS rule](../../../../../docs/network.md#trust-kms-listener-admission)
+for TCP 443 in the [inventory](../../../inventory.yaml). NUT and exporter rules
+remain pending. OS packages follow the configured distribution repositories.
 
 On current Raspberry Pi OS, RAM-only zram is selected through `rpi-swap`.
 On older images using dphys-swapfile, swap startup is disabled instead.

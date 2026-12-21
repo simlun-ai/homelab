@@ -1,8 +1,8 @@
 # Helper implementation
 
-**Initial token setup and wrapping helpers implemented and verified on all four tokens; service helpers remain pending.**
+**Token setup and wrapping verified on all four tokens.**
 
-[Step 00](../installation/00-yubikey-setup.md) owns the executable setup and verification procedure. Application consumers live under `scripts/homelab/`. Key generation, token programming/verification, shared wrapping and the `homelab-hsm`/`homelab-wrap`/`homelab-unwrap` commands live in homelab-hsm, pinned for application use at `tools/homelab-hsm/homelab_secrets/`. Standalone step 00 uses the separately imported HSM repository. Its `pyproject.toml` owns crypto/token dependency pins. [Workstation setup](../../README.md#workstation-python) installs those wheels from the offline bundle and uses pip online for the parent requirements. The coordinator password and SSH key workflows use `secrets/wrapped/`; real records require local token-backed generation. Coordinator KMS services and OpenBao integration remain pending.
+[Step 00](../installation/00-yubikey-setup.md) owns the executable setup and verification procedure. Application consumers live under `scripts/homelab/`. Key generation, token programming/verification, shared wrapping and the `homelab-hsm`/`homelab-wrap`/`homelab-unwrap` commands live in homelab-hsm, pinned for application use at `tools/homelab-hsm/homelab_secrets/`. Standalone step 00 uses the separately imported HSM repository. Its `pyproject.toml` owns crypto/token dependency pins. [Workstation setup](../../README.md#workstation-python) installs those wheels from the offline bundle and uses pip online for the parent requirements. The coordinator password and SSH key workflows use `secrets/wrapped/`; real records require local token-backed generation. [Coordinator KMS](../installation/01-main-coordinator.md) and [Trust OpenBao](../../runbooks/trust-workloads.md) are deployed.
 
 ## Workstation helper
 
@@ -72,8 +72,8 @@ The KMS key protects Talos disk unlock secrets. The coordinator receives
 neither the golden key nor raw YubiKey responses.
 
 The Talos KMS protocol supplies a node UUID and payload, without a volume
-identifier. Use one KMS key per node for its system-volume payloads;
-final lookup identifiers belong in the [catalogue](yubikey.md).
+identifier. Use one KMS key per node for its system-volume payloads.
+Register the lookup in the [manifest](../../secrets/manifest.json).
 
 ### Why Seal and Unseal exist
 
@@ -100,7 +100,7 @@ envelope and request context before deriving the same key and decrypting.
 This envelope is distinct from `homelab-wrap-v1`, which protects the
 node's KMS key. Exact envelope fields, encodings, HKDF context, and
 validation limits are implemented in the [KMS software core](trust-bootstrap-kms.md#implemented-software-core-and-its-limits)
-with a fixed public vector. Daemon/transport integration remains pending.
+with a fixed public vector. The deployed service supports encrypted Trust boot.
 
 ## Keys: where and when
 
@@ -108,17 +108,18 @@ with a fixed public vector. Daemon/transport integration remains pending.
 | --- | --- | --- |
 | Golden key | Four YubiKeys; backup in Level 1 | Used inside the token normally; workstation memory during programming or software recovery. |
 | YubiKey response and wrapping key | None | Briefly in workstation memory while wrapping or unwrapping. |
-| Node KMS key | Wrapped record in Git and coordinator local storage | Briefly on the workstation; coordinator memory for the authorized hour. |
+| Node KMS key | Wrapped record in the private repository | Briefly on the workstation and in coordinator memory for the authorized window. |
 | Talos disk unlock secret | KMS-encrypted payload in disk LUKS metadata | Talos memory during setup/unlock; coordinator memory only while processing the request. |
 | Derived KMS payload key | None | Coordinator memory only while processing Seal or Unseal. |
 | LUKS volume encryption key | Protected by LUKS keyslots on the node | Node memory while the volume is unlocked; never sent to the coordinator. |
-| DNS/TLS/ACME credentials | Wrapped records under the storage policy | Briefly on the workstation during delivery; coordinator process lifetime. |
+| Cloudflare token | Wrapped record in the private repository | Workstation delivery and transient Certbot job. |
+| ACME account and TLS identity | [Coordinator-local ciphertext](encrypted-record-storage.md#acme-state-replacement) | Workstation delivery and transient Certbot job. Only the TLS key and chain remain in the listener. |
 
 ### Lifecycle
 
 1. **KMS setup:** Generate the node KMS key in workstation memory,
    wrap and verify it using the YubiKey, and persist only the encrypted
-   record. Deploy that record to the coordinator.
+   record in the private repository. Preserve an independent recovery copy.
 2. **Authorization:** Unwrap the key on the workstation and send it
    over SSH. Discard workstation secrets after successful delivery.
 3. **Initial disk setup:** Talos calls Seal and stores the returned

@@ -13,7 +13,7 @@ local shutdown access needed when the gateway is unavailable.
   coordinator setup. Roll them out to the other coordinators after their
   base systems are verified.
 - Verify shutdown on power loss and return, device-specific stay-off
-  behavior, and the manual Trust-first startup sequence. Record hardware
+  behavior, and the [manual Trust-first startup sequence](../../runbooks/startup.md). Record hardware
   limitations and power settings in the inventory.
 - Connect exporter metrics once Pi's monitoring stack is available.
 
@@ -22,4 +22,4 @@ local shutdown access needed when the gateway is unavailable.
 - [UPS coordinator layout and power policy](../../docs/layout.md#ups-shutdown-coordinators)
 - [Coordinator base setup](../../runbooks/ups-coordinator-base-setup.md)
 - [Gateway and UPS outages](../../docs/network.md#gateway-and-ups-outages)
-- [UPS service credential coverage](../../docs/security/yubikey.md#bootstrap-coverage-still-to-resolve)
+- [UPS service credential coverage](../../secrets/yubikey.md#bootstrap-coverage-still-to-resolve)

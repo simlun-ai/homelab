@@ -3,12 +3,11 @@ SCOPE := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 PYTHON ?= python3
 include $(SCOPE)/../../python.mk
 RAM_ROOT ?= /dev/shm
-TOOLING := "$(SCOPE)/../common/tooling.py"
 TALOSCTL := "$(SCOPE)/bin/talosctl"
 KUBERNETES_VERSION := $(shell awk '/^kubernetes:$$/ {getline; print $$2}' "$(SCOPE)/versions.yaml")
 
-.PHONY: help tools check-tools render check-rendered validate schematic-id installer-image iso iso-write
-.PHONY: secrets-init install-config-validate install-config-apply install-status smoke-test bootstrap reboot cluster-health storage-inventory storage-wipe
+.PHONY: help check-tools render check-rendered validate
+.PHONY: install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe
 .PHONY: eso-preflight eso-issuer-enroll zfs-pool-create config-preview config-apply
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
@@ -29,7 +28,9 @@ help:
 	  'install-status: verify the encrypted system volumes with an in-memory Talos client' \
 	  'eso-issuer-enroll: write the public service account signing keys for review' \
 	  'eso-preflight: check OpenBao from a temporary pod and inspect the service account issuer and public keys' \
-	  'smoke-test: run read-only checks against the live Backup installation' \
+	  'smoke-test: run both read-only suites in one session' \
+	  'smoke-test-infrastructure: check the node, storage and infrastructure services' \
+	  'smoke-test-workload: check deployed workloads and their integrations' \
 	  'bootstrap: initialize etcd on the fresh Backup installation' \
 	  'reboot: power-cycle backup-cp1 and wait for Talos to verify the new boot' \
 	  'cluster-health: check Backup Kubernetes readiness' \
@@ -49,20 +50,16 @@ help:
 	  'tofu-workload-state-publish [MESSAGE=...]: verify, commit and push encrypted workload state' \
 	  'tofu-workload-state-recover TOFU_RECOVERY_FILE=path: recover retained workload RAM state' \
 	  'zfs-pool-create: manually commission the encrypted data mirror on the two blank Seagates'
-tools:
-	@$(PYTHON) -I -B $(TOOLING) install --tool talosctl --scope "$(SCOPE)"
-	@$(PYTHON) -I -B $(TOOLING) install --tool kubectl --scope "$(SCOPE)"
-check-tools: check-talosctl
+
+include $(SCOPE)/../common/tools.mk
+include $(SCOPE)/../common/talos-secrets.mk
+check-tools: check-talosctl check-admin-shell
 
 zfs-key-install: check-kubectl
 
 eso-issuer-enroll: private ESO_OPTION := --enroll-issuer
 eso-preflight eso-issuer-enroll: check-tools check-kubectl
 	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/backup_eso_preflight.py" $(ESO_OPTION) --ram-root "$(RAM_ROOT)"
-
-smoke-test: check-talosctl check-kubectl
-	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/smoke-tests/run_backup_smoke_tests.py" \
-	  --ram-root "$(RAM_ROOT)"
 
 render:
 	@$(PYTHON) "$(SCOPE)/render.py" render
@@ -80,28 +77,12 @@ validate: check-tools check-rendered
 	  "$$1" validate --mode metal --strict --config /dev/stdin' \
 	  bash $(TALOSCTL) "$(KUBERNETES_VERSION)" "$(SCOPE)" "$(PYTHON)" "$(SCOPE)/../../scripts/homelab/talos/install_release.py"
 
-export SCHEMATIC DEVICE
-schematic-id:
-	@test -n "$$SCHEMATIC" || { echo 'Set SCHEMATIC to a public YAML file (relative to clusters/backup or absolute).' >&2; exit 2; }
-	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" -- "$$SCHEMATIC"
-
-installer-image: schematic-id
-	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --installer-image \
-	  --arch amd64 --scope "$(SCOPE)" -- "$$SCHEMATIC"
-
-iso:
-	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --iso \
-	  --arch amd64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/backup-cp1.schematic.yaml"
-
-iso-write:
-	@test -n "$$DEVICE" || { echo 'Set DEVICE to the whole USB disk to overwrite.' >&2; exit 2; }
-	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --write-iso="$$DEVICE" \
-	  --arch amd64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/backup-cp1.schematic.yaml"
+override BOOT_ARCH := amd64
+override ISO_SCHEMATIC := $(SCOPE)/talos/backup-cp1.schematic.yaml
+include $(SCOPE)/../common/boot-media.mk
 
 install-config-validate install-config-apply config-preview config-apply: check-rendered
 
-secrets-init: INSTALL_ACTION := enroll
-secrets-init: HSM_TOOL := homelab-wrap
 install-config-validate: INSTALL_ACTION := validate
 install-config-apply: INSTALL_ACTION := apply
 install-status: INSTALL_ACTION := status
@@ -113,14 +94,15 @@ storage-wipe: INSTALL_ACTION := storage-wipe
 zfs-pool-create: INSTALL_ACTION := zfs-pool-create
 config-preview: INSTALL_ACTION := config-preview
 config-apply: INSTALL_ACTION := config-apply
-install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe zfs-pool-create config-preview config-apply: HSM_TOOL := homelab-unwrap
-secrets-init install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe zfs-pool-create config-preview config-apply: check-tools
+install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe zfs-pool-create config-preview config-apply: check-tools
 	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/backup_talos_install.py" \
-	  $(INSTALL_ACTION) --talosctl $(TALOSCTL) --hsm-tool "$(HOMELAB_VENV)/bin/$(HSM_TOOL)" \
+	  $(INSTALL_ACTION) --talosctl $(TALOSCTL) --hsm-tool "$(HOMELAB_VENV)/bin/homelab-unwrap" \
 	  --ram-root "$(RAM_ROOT)"
 
 include $(SCOPE)/../common/upgrade.mk
 include $(SCOPE)/../common/kubectl.mk
+override SMOKE_RUNNER := run_backup_smoke_tests.py
+include $(SCOPE)/../common/smoke.mk
 include $(SCOPE)/../common/headlamp.mk
 include $(SCOPE)/../common/admin-session.mk
 include $(SCOPE)/../common/zfs.mk

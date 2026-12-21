@@ -15,7 +15,6 @@ from homelab_secrets import wrapping
 from homelab_secrets.cli import FAKE_ROOT, fake_responder
 
 import cluster_clients
-import trust_zfs_key
 import zfs_key
 from homelab import coordinator_password as passwords
 from homelab import coordinator_ssh as ssh
@@ -93,23 +92,23 @@ class WrappedSecretsIntegrationTests(unittest.TestCase):
                     self.manifest,
                 )
 
-    def test_zfs_key_contexts_match_manifest_and_preserve_trust(self) -> None:
-        trust = zfs_key.key_for("trust")
-        backup = zfs_key.key_for("backup")
-        for key in (trust, backup):
-            with self.subTest(key_id=key.key_id):
+    def test_zfs_key_contexts_match_manifest_by_cluster(self) -> None:
+        for scope, record in (
+            ("trust", "wrapped/trust-data-zfs-r1.json"),
+            ("backup", "wrapped/backup-data-zfs-r1.json"),
+        ):
+            with self.subTest(scope=scope):
+                key = zfs_key.key_for(scope)
+                self.assertEqual(key.record, zfs_key.ROOT / "secrets" / record)
+                self.assertTrue(key.key_id.startswith(f"homelab/v1/{scope}/zfs/"))
                 self.assertIn(
                     {
                         "key_id": key.key_id,
                         "root_key": "golden-1",
-                        "file": str(key.record.relative_to(zfs_key.ROOT / "secrets")),
+                        "file": record,
                     },
                     self.manifest,
                 )
-        self.assertNotEqual(trust.record, backup.record)
-        self.assertNotEqual(trust.key_id, backup.key_id)
-        self.assertEqual(trust_zfs_key.RECORD, trust.record)
-        self.assertEqual(trust_zfs_key.KEY_ID, trust.key_id)
 
     def test_wrong_context_and_malformed_record_fail_before_response(self) -> None:
         key_id = self.manifest[0]["key_id"]

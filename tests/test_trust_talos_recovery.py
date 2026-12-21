@@ -20,7 +20,7 @@ def client(ca: bytes, crt: bytes, key: bytes) -> bytes:
     return yaml.safe_dump(
         {
             "contexts": {
-                module.config.CLUSTER: {
+                "trust-rehearsal": {
                     "ca": encoded(ca),
                     "crt": encoded(crt),
                     "key": encoded(key),

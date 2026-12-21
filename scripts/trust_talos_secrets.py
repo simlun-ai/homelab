@@ -1,10 +1,9 @@
-"""Generate-once and pipe-only recovery for the Trust Talos secrets bundle.
+"""Trust Talos bootstrap settings and pipe-only recovery.
 
 No secret-bearing machine configuration or apply functionality is provided here.
 """
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
@@ -48,15 +47,6 @@ def generate(talosctl: str) -> bytes:
     return bootstrap.generate_secrets(talosctl, talos_version())
 
 
-def initialize(talosctl: str, wrap_cli: str) -> None:
-    if os.path.lexists(RECORD):
-        raise FileExistsError("Talos bootstrap record already exists")
-    plaintext = generate(talosctl)
-    with hsm_progress_terminal() as terminal:
-        wrap_bundle(plaintext, wrap_cli, record=RECORD, key_id=KEY_ID, stderr=terminal)
-    print("Verified encrypted Trust bootstrap record created.", file=sys.stderr)
-
-
 def recover(unwrap_cli: str) -> None:
     require_pipe()
     with hsm_progress_terminal() as terminal:
@@ -69,10 +59,8 @@ def recover(unwrap_cli: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("init", "recover"))
-    parser.add_argument("--talosctl", type=Path)
-    parser.add_argument("--wrap", type=Path)
-    parser.add_argument("--unwrap", type=Path)
+    parser.add_argument("action", choices=("recover",))
+    parser.add_argument("--unwrap", required=True, type=Path)
     args = parser.parse_args()
     stage = "workstation safety checks"
     try:
@@ -80,23 +68,9 @@ def main() -> int:
         stage = "private repository checks"
         require_private_repository()
         stage = "executable selection"
-        if args.action == "init":
-            if args.talosctl is None or args.wrap is None or args.unwrap is not None:
-                raise ValueError("init requires --talosctl and --wrap only")
-            talosctl = executable(args.talosctl, "talosctl")
-            wrap_cli = executable(args.wrap, "homelab-wrap")
-            stage = "initialization"
-            initialize(talosctl, wrap_cli)
-        else:
-            if (
-                args.unwrap is None
-                or args.talosctl is not None
-                or args.wrap is not None
-            ):
-                raise ValueError("recover requires --unwrap only")
-            unwrap_cli = executable(args.unwrap, "homelab-unwrap")
-            stage = "recovery"
-            recover(unwrap_cli)
+        unwrap_cli = executable(args.unwrap, "homelab-unwrap")
+        stage = "recovery"
+        recover(unwrap_cli)
     except PreflightError as exc:
         print(f"Talos bootstrap preflight failed: {exc}", file=sys.stderr)
         return 1

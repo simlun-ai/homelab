@@ -24,8 +24,9 @@ These instructions apply to the entire homelab repository.
 - Before planning tasks, fetch the upstream branches and review `.worklog/` on `main` and every active branch. Include upstream branches with unmerged work, open GitHub PR heads including drafts, and local branches with unpublished work. Compare worklogs and PR status to find branch-only tasks and reuse existing logs.
 - Keep queued tasks in `.worklog/todo/<short-task-description>.md` in the repository root. When work starts, move the log to `.worklog/doing/` on the current feature branch, keeping the same filename. For tasks that start immediately, create the log there. No separate commit or PR to `main` is required to start a task.
 - When starting a worklog item, first draft an overall plan in the worklog before implementing it. Use a Markdown checkbox list of anticipated work for the whole task, including verification and handoff, at a level the operator can use to review direction and estimate what remains. Check off completed work and revise the plan as decisions and results change it.
+- When a task adds, changes or retires a user-facing service, include a separate checkbox in its worklog to update [the user guide](docs/user-guide.md) and verify the service link and access instructions.
 - Pause between concrete steps in an active worklog task. When the operator returns a result, summarize what passed, failed, or remains unverified, and give a brief plan for the next step. Wait for the operator's go-ahead before editing, coding, committing, or giving them commands for that next step.
-- Open a draft PR after the first approved push for an active worklog task. Use the same PR for subsequent approved checkpoints. Check GitHub Actions results for each pushed checkpoint. Continue independent work while hosted CI runs.
+- Open a draft PR after the first approved push for an active worklog task. Use the same PR for subsequent approved checkpoints. Check GitHub Actions after each push except documentation-only pushes. Continue independent work while hosted CI runs.
 - Keep the goal, current plan, and next step in the active log. Update it as steps finish, plans change, or results affect what comes next. Write enough for someone to resume without the original session, and keep secrets out of the log.
 - Use one worklog per task across branches and PRs. Commit the active log on the task branch for handoffs. When a task spans several PRs, keep the same unnumbered file in `.worklog/doing/` through intermediate PRs and link related PRs in it. For successive PRs, continue from the log on updated `main` after the previous PR merges. For overlapping PRs, coordinate log edits in one PR at a time.
 - Record the outcome, verification, and any follow-ups in the active log. In the final commit before merging the task's last PR, move the log to `.worklog/done/NNNN-<short-task-description>.md`. Use the next four-digit number after the highest completed log in `.worklog/done/` on the latest `main`, starting at `0001`. Recheck the number before merging if other worklogs are closing in parallel.
@@ -62,21 +63,43 @@ These instructions apply to the entire homelab repository.
 
 ## Documentation responsibilities
 
+- `docs/user-guide.md` lists user-facing services by cluster. Include each service's purpose, link and authentication instructions. Mark planned clusters clearly.
 - `docs/inventory.md`: Physical machines, cluster membership, hardware, network interfaces, disks, OS and storage layout, spares, shared equipment, and aggregate inventory counts.
 - `docs/clusters.md`: Kubernetes cluster topology, dependencies, platform services, storage integration, backup and secrets architecture.
 - `docs/network.md`: VLANs, IP allocations, Kubernetes networking, and gateway outage behavior.
 - `docs/components.md`: Software/component catalog and versions, separated into **Infrastructure** and **Workloads**.
 - `docs/layout.md`: Draft repository structure, configuration ownership, tooling scopes, automation boundaries, and links to detailed policies.
-- `docs/installation/README.md`: Main installation and implementation TODO list, step order, and progress. Numbered `docs/installation/NN-<headline>.md` runbooks own prerequisites, executable steps, verification results, and recovery actions. Shared UPS coordinator base setup lives in `runbooks/ups-coordinator-base-setup.md`; step 01 links to it and owns only the additional Trust Talos KMS setup. Develop helpers and repository structure as each step is tried; distinguish written instructions, implemented code, and verified installation. Link to architecture and policy rather than duplicating them.
+- `docs/installation/README.md` lists the installation order. Keep only the index and numbered first-install guides here. Each guide takes the operator from prerequisites through verification. Link shared procedures such as `runbooks/ups-coordinator-base-setup.md` at the point of use.
+- `runbooks/README.md` indexes operation, maintenance, troubleshooting and recovery. Keep design in `docs/`, historical results in the dated archive and pending work in `.worklog/`. Distinguish documented procedures from verified installations.
 - `docs/security/security.md`: Authoritative core-secret/YubiKey foundation, golden-key custody, workstation secret handling, encryption intent, and security implementation decisions.
-- `docs/security/yubikey.md`: Credential/use-case catalogue and finalization/maintenance rules, lookup identifiers and challenge construction, direct versus OpenBao-mediated access, and unresolved bootstrap coverage. Keep proposed identifiers distinct from implemented lookups.
+- `docs/security/yubikey.md` defines the security model, identifier and challenge format and record maintenance rules.
+- `secrets/README.md` explains the public inventory. Keep wrapped record mappings in `secrets/manifest.json` and OpenBao declarations in `secrets/openbao/`. Use `make -C secrets list` to view the inventory. Do not duplicate it in Markdown.
+- `secrets/yubikey.md` explains direct and OpenBao-mediated access, recovery dependencies and unresolved bootstrap decisions. Distinguish plans from configured and verified uses.
 - Other `docs/security/*.md` topic files: Approved topic decisions and remaining TBD work, indexed in `docs/security/security.md`. `encrypted-record-storage.md` owns ciphertext storage and coordinator deployment. Preserve established policy and catalogue ownership while developing them.
 - `docs/backup-and-restore.md`: Authoritative backup architecture, independent recovery dependencies, and restore planning.
 - `docs/emergency-recovery-guide.md`: Single-file non-secret recovery guide; keep it usable independently of other local documents once completed.
-- `docs/experiments/`: Historical archive. Leave experiment records unchanged, including commands and names that have since been replaced. Exclude this directory from refactors and documentation updates. Keep executable helpers, operational manifests, and required inputs outside this directory. Runbooks may link here for history and context. Normal operation and recovery must work if this directory is removed.
-- Give operators copy/paste commands at each runbook checkpoint. Derive routine inputs from the configuration or live system, and identify any input or confirmation the operator must supply.
+- `.archive/YYYY-MM-DD/`: Move useful historical documents here under the date of the move, preserving their repository-relative paths. Adjust relative links during the move and preserve the original text, commands and results. Exclude archived files from subsequent refactors and documentation updates. Keep all required procedures, helpers, manifests and inputs in the active tree. Installation, operation, testing and recovery must work without the archive.
 
 Use a consistent vocabulary and capitalization for cluster names and components. Preserve precise ZFS pool names, disk models, capacities, redundancy schemes, and node assignments.
+
+## Writing installation guides and runbooks
+
+- Write the shortest supported procedure for someone starting today.
+  Combine steps that can safely run together. Omit checks the next command
+  already performs. Preserve independent verification and operator review.
+- Keep one shared procedure for equivalent tasks across clusters. Give it
+  a cluster-neutral filename and explain differences where they matter.
+- Derive routine inputs from configuration or the live system. When every
+  example repeats a safe value, consider an overridable default. Keep
+  consequential choices, destructive actions and confirmations explicit.
+- State the working directory, target host or cluster and required admin
+  session. At each checkpoint, give copy/paste commands, identify operator
+  inputs and explain what to expect and when to stop. Where practical,
+  provide a readiness check with a timeout.
+- For a fresh install, prefer one reviewed [OpenTofu](runbooks/opentofu.md)
+  apply per state root. Explain any dependency that requires multiple applies.
+  Run the appropriate smoke suite and require a repeat plan with zero
+  changes before publishing state.
 
 ## Inventory and capacity rules
 
@@ -93,10 +116,15 @@ Use a consistent vocabulary and capitalization for cluster names and components.
 - Describe backups, security-sensitive configuration, and external dependencies accurately without committing actual credentials or secrets.
 - Trust's OpenBao backup plan uses integrated Raft storage and scheduled online Raft snapshots uploaded to Cloudflare R2 by a job inside Trust. Preserve independently accessible unseal/recovery material and keep decrypted secrets and snapshots off workstation disk.
 - Helpers must never commit plaintext secrets, golden-key material, HMAC responses, or derived keys, or explicitly write them to workstation disk, including temporary files, caches, and logs. Step 00 runs inside the offline level1vault live OS; level1vault owns environment and encrypted pass custody, while homelab-hsm owns generation and token setup. Authenticated `homelab-wrap-v1` credential records may be committed and persisted under `docs/security/encrypted-record-storage.md`; decrypted secret handling stays in process memory/streams, with verified OS encrypted paging allowed under the workstation swap policy in `docs/security/security.md`. Applications must still never explicitly write plaintext to disk. OpenBao snapshots remain excluded from workstation disk; encrypted persistence in cluster services and backups is allowed.
-- All homelab secrets are rooted in the 20-byte golden key through direct derivation, HMAC-based wrapping, or OpenBao protected by wrapped unseal material. Four interchangeable HMAC-SHA1 challenge-response YubiKeys share that key/settings with touch required. Keep the tokens at separate locations. The golden key is held separately offline for replacement tokens and software recovery. Keep security implementation and custody decisions in `docs/security/security.md`, and lookup identifiers/challenge construction in `docs/security/yubikey.md`; never place actual key material or responses in documentation.
+- All homelab secrets are rooted in the 20-byte golden key through direct derivation, HMAC-based wrapping, or OpenBao protected by wrapped unseal material. Four interchangeable HMAC-SHA1 challenge-response YubiKeys share that key/settings with touch required. Keep the tokens at separate locations. The golden key is held separately offline for replacement tokens and software recovery. Keep security implementation and custody decisions in `docs/security/security.md` and the identifier format and challenge construction in `docs/security/yubikey.md`. Never place actual key material or responses in documentation.
 - All four Kubernetes clusters target Talos Linux. Each cluster owns its tool-version pins and `bin/` directory, selected through Makefiles; do not silently fall back to global tools.
 - Manage Talos configuration through native cluster, role, and node patches. Use `make render` to commit one public bundle per node under `talos/rendered/` and `make check-rendered` to verify it. Use that bundle as the sole public patch input for generating, previewing, and applying the full machine configuration. Recover credentials and generate the complete configuration in memory. Reconcile live changes through the full configuration.
-- All ZFS storage must be encrypted. Backup, Pi, and Metal plan Talos KMS-backed system-volume encryption through a Python gRPC adapter using OpenBao transit. Trust plans independent system-volume unlock through a YubiKey-backed KMS service on its UPS coordinator; preserve its bootstrap and trusted-network decisions in `docs/security/security.md`. Preserve the startup/recovery dependencies in `docs/security/security.md`, and do not describe planned encryption as verified deployment state.
+- All ZFS storage must be encrypted. For Talos system volumes, Trust uses
+  the independent YubiKey-backed [bootstrap KMS](docs/security/security.md#trust-bootstrap-kms)
+  on `ups-aux`. Backup uses OpenBao Transit through a Python gRPC
+  [KMS adapter](docs/security/security.md#talos-kms-adapter) on Trust.
+  Separate adapters for Pi and Metal are planned. Preserve the documented
+  bootstrap, trusted-network, startup and recovery requirements.
 - Non-Piraeus ZFS data disks and pools are prepared and repaired manually. Automatic provisioning must not wipe, format, recreate, or destroy them; OS and Piraeus preparation must stay within explicit disk assignments.
 - After a UPS-triggered shutdown, recovery is manual: the operator starts systems one at a time. Preserve stay-off behavior after power restoration and disable Wake-on-LAN and other automatic wake sources where supported. Document hardware limitations rather than assuming support; do not introduce unattended power-on as a requirement. Trust services precede dependent clusters during startup.
 
@@ -115,6 +143,10 @@ Use a consistent vocabulary and capitalization for cluster names and components.
 
 1. Re-read the changed sections and the corresponding sections of related files.
 2. Verify headings, names, quantities, storage topology, and references agree across documents.
+   Check affected links, anchors, shell syntax and Make targets offline.
 3. Recalculate affected inventory totals and check the assumptions stated alongside them.
 4. Ensure no unrelated information was removed and no planned item was incorrectly labeled deployed.
-5. Summarize the changes and any remaining uncertainties.
+5. For refactors intended to leave deployed systems unchanged, verify the
+   affected smoke suites and OpenTofu plans with the operator. Expect zero
+   changes. Investigate drift and never apply just to clear it.
+6. Summarize the changes and any remaining uncertainties.

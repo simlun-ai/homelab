@@ -54,10 +54,9 @@ and cross-token/software dummy-record unwrap passed on all four devices,
 including both older Standard models. Workspace replication and saved-entry
 retrieval from independent read-only replicas were also confirmed.
 [Step 00](../installation/00-yubikey-setup.md#5-record-results-replicate-and-finish)
-owns the public acceptance results; [inventory](../inventory.md#security-keys)
+describes the acceptance checks. The [inventory](../inventory.md#security-keys)
 records the serial-to-label mapping.
 
 Golden-key custody and recovery procedures are covered separately in
 [golden-key-custody.md](golden-key-custody.md) and
 [recovery-procedures.md](recovery-procedures.md).
-

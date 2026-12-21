@@ -30,7 +30,7 @@ an active USB mirror alone is not an independent backup.
 
 Verify the retrieved entry against the tokens before relying on it, comparing
 HMAC responses only in memory. [Step 00](../installation/00-yubikey-setup.md) owns
-the four-token ceremony and public results. The saved `golden-1` entry was
+the four-token ceremony and verification steps. The saved `golden-1` entry was
 verified against all four tokens and the software fallback. The operator also
 confirmed workspace replication and saved-entry retrieval/verification from
 independent read-only replicas. This establishes custody acceptance for the

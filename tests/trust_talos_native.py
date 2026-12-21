@@ -18,16 +18,12 @@ from homelab_secrets.cli import FAKE_ROOT, fake_responder
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import trust_talos_admin as admin
-import trust_talos_recovery as recovery
-from homelab.talos.authority import decode, load
-from homelab.talos.credentials import read_file, run_native
+import trust_talos_config as config
+import trust_talos_secrets as secrets
+from homelab.talos import credentials
+from homelab.talos.authority import decode, field, load, talos_ca
 from rehearsal_swap import mock_swap_if_active
 
-credentials = recovery.credentials
-config = recovery.config
-secrets = recovery.secrets
-field = recovery.field
-talos_ca = recovery.talos_ca
 TEST_KEY_ID = "homelab/v1/trust/talos/rehearsal/r1"
 
 
@@ -109,13 +105,16 @@ def validate_configuration(talosctl: str) -> None:
 def validate_credentials(talosctl: str, root: Path) -> None:
     print("Generating a disposable CA with native Talos tooling on tmpfs.", flush=True)
     with credentials.ram_directory(root) as (path, fd):
-        run_native(talosctl, ["gen", "ca", "--organization", "ca"], path, fd)
-        ca_crt, ca_key = read_file(path / "ca.crt"), read_file(path / "ca.key")
+        credentials.run_native(
+            talosctl, ["gen", "ca", "--organization", "ca"], path, fd
+        )
+        ca_crt = credentials.read_file(path / "ca.crt")
+        ca_key = credentials.read_file(path / "ca.key")
     print(
         "Issuing an eight-hour administration credential from the supplied CA.",
         flush=True,
     )
-    credentials.issue(talosctl, ca_crt, ca_key, root)
+    credentials.issue(talosctl, ca_crt, ca_key, root, context=config.CLUSTER)
     print(
         "PASS: issuer signature, client key, os:admin role, client-auth usage and eight-hour expiry."
     )
@@ -151,7 +150,7 @@ def prepare(talosctl: str, bundle: bytes, root: Path) -> bytes:
     if not hmac.compare_digest(decode(field(machine_ca, "crt")), ca_crt):
         raise ValueError("Generated machine has a different Talos authority")
     print("PASS: native strict metal validation and recovered machine authority.")
-    client = credentials.issue(talosctl, ca_crt, ca_key, root)
+    client = credentials.issue(talosctl, ca_crt, ca_key, root, context=config.CLUSTER)
     if not hmac.compare_digest(client_material(client)[0], ca_crt):
         raise ValueError("Client configuration has a different Talos authority")
     return client

@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trust_talos_secrets as secrets  # noqa: E402
 from homelab.trust_kms import registration  # noqa: E402
 from trust_kms_acme_state_operator import exchange, tls_status  # noqa: E402
+from trust_talos_config import check_install_node  # noqa: E402
 
 RECORD = secrets.ROOT / "secrets/wrapped" / registration.RECORD_NAME
 REMOTE = [
@@ -39,21 +40,7 @@ def recover(unwrap: str) -> bytes:
 def enroll(talosctl: str, wrap: str, unwrap: str) -> None:
     if os.path.lexists(RECORD):
         raise FileExistsError("Node record already exists")
-    report = secrets.capture_bundle(
-        [
-            talosctl,
-            "get",
-            "systeminformation",
-            "--insecure",
-            "--nodes",
-            "10.10.0.246",
-            "-o",
-            "yaml",
-        ],
-        timeout=20,
-    )
-    if yaml.safe_load(report)["spec"]["uuid"].lower() != registration.NODE:
-        raise ValueError("Pi UUID mismatch")
+    check_install_node(talosctl)
     key = os.urandom(32)
     print("Touch the YubiKey to wrap and verify the new node key.", flush=True)
     with secrets.hsm_progress_terminal() as terminal:

@@ -1,14 +1,15 @@
 # Restore production OpenBao on Trust
 
 Run these commands from the homelab repository root on the Trust operator
-workstation. The [December 2026 recovery record](../docs/experiments/trust/openbao-restore.md)
-contains the restore receipt and results. Use the
-[Trust Pi checklist](../docs/installation/02-trust.md#trust-pi-rebuild-checklist)
+workstation. Use the
+[Trust Pi checklist](trust-recovery.md#trust-pi-rebuild-checklist)
 for the Talos install.
 
 ## Prepare independent recovery
 
-Initialize the pinned submodules and install tools while online.
+[Prepare the workstation](../docs/installation/02-trust.md#prepare-the-operator-workstation)
+while online. [Check the locked coordinator](trust.md#prepare-the-coordinator)
+and [verify the original keys](trust-recovery.md#verify-keys-before-a-rebuild).
 Use `make python-check` to verify an existing environment offline. The pinned `secrets/wrapped`
 revision supplies `trust-openbao-r2-repository-r1.json`. The recovery and
 job credential commands unwrap that record with the YubiKey. Use the
@@ -16,17 +17,15 @@ designated sibling `../homelab-opentofu-state` checkout with both encrypted
 Trust state files.
 
 ```sh
-git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
-  make python-tools &&
-  make -C clusters/trust tools tofu-tools &&
-  git rev-parse HEAD &&
+git rev-parse HEAD &&
   git -C ../homelab-opentofu-state status --short --branch &&
   docker pull "$(python3 -c 'import json; print(json.load(open("clusters/trust/tofu-workload/openbao-jobs-tools.json"))["restic"]["image"])')"
 ```
 
-Ensure the wrapped Talos, coordinator KMS, ZFS, OpenBao and R2 records are
-available independently of the running cluster. Include the original
-[wrapped Transit test ciphertexts](../docs/security/yubikey.md#transit-recovery-checks)
+Ensure the wrapped Talos, coordinator KMS, ZFS, OpenTofu state keys,
+Cloudflare DNS token, OpenBao and R2 records are available independently
+of the running cluster. Include the original
+[wrapped Transit test ciphertexts](../secrets/yubikey.md#transit-recovery-checks)
 for every registered key and required version. Backup requires
 `trust-openbao-transit-check-talos-backup-v1-r1.json`. If a record is
 missing, recover it from the private repository or an independent backup.
@@ -77,81 +76,21 @@ make -C clusters/trust shutdown
 
 ## Rebuild Trust and prepare storage
 
-Install Talos and bootstrap the replacement Kubernetes API using the
-[Trust Pi checklist](../docs/installation/02-trust.md#trust-pi-rebuild-checklist).
-With the new API ready, install the original pool key on encrypted
-`EPHEMERAL` and shut down:
+Keep the data pair disconnected. Follow the [Trust installer procedure](../docs/installation/02-trust.md#prepare-boot-media)
+using the original credentials. **Skip first enrollment.** Continue through
+Kubernetes bootstrap and node verification, then [restore the original ZFS key and reconnect
+the mirror](trust-recovery.md#reuse-the-encrypted-trust-data-mirror).
+Confirm automatic import, both members online without errors, and the
+[original key location and availability](trust.md#inspect-trust-zfs-properties-with-talos-debug)
+before proceeding. Keep the coordinator window locked.
 
-```sh
-make -C clusters/trust zfs-key-install &&
-  make -C clusters/trust shutdown
-```
+### Restore infrastructure and register Zot
 
-Reconnect both retained data drives while the Pi is off. Open the window,
-power on the Pi, and wait for the Talos dashboard.
-
-```sh
-make -C clusters/trust kms-window-open
-```
-
-Wait for Kubernetes readiness, then close the coordinator KMS window.
-
-```sh
-make -C clusters/trust kubectl KUBECTL_ARGS='wait --for=condition=Ready node/trust-cp1 --timeout=5m' &&
-  make -C clusters/trust kms-window-lock &&
-  make -C clusters/trust kms-window-status
-```
-
-Check automatic pool import and key loading before any manual intervention.
-Expect `trust-data` and both mirror members `ONLINE` with zero errors, and
-`keystatus=available`.
-
-```sh
-"${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}/bin/python" -I -B -c '
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path("scripts").resolve()))
-import trust_talos_admin as admin
-from homelab.talos.maintenance import python_image
-
-scope = Path("clusters/trust").resolve()
-admin.secrets.harden()
-admin.run_on_node(
-    str(scope / "bin/talosctl"),
-    str(Path(sys.executable).with_name("homelab-unwrap")),
-    Path("/dev/shm"),
-    [
-        "debug", "--namespace", "cri",
-        "--args", "/bin/sh,-ec,"
-        "/usr/sbin/chroot /host /usr/local/sbin/zpool status -P trust-data && "
-        "/usr/sbin/chroot /host /usr/local/sbin/zfs get keystatus trust-data && "
-        "/usr/sbin/chroot /host /usr/local/sbin/zfs get keylocation trust-data",
-        python_image(scope),
-    ],
-)
-'
-```
-
-If the pool or key is unavailable, inspect the
-[existing pool and key](../docs/installation/02-trust.md#verify-trust-data-storage-after-a-reboot)
-before continuing. With the pool online, review the infrastructure plan
-against the rebuilt API. Review any proposed replacement or destroy before
-confirming apply.
-
-```sh
-make -C clusters/trust tofu-plan
-```
-
-```sh
-make -C clusters/trust tofu-apply
-```
-
-Verify the encrypted state envelope and publish the infrastructure checkpoint.
-
-```sh
-make -C clusters/trust tofu-state-publish MESSAGE='Update Trust infrastructure state after rebuild'
-```
+With the pool online, [plan, apply, verify and publish
+Trust infrastructure](opentofu.md#trust-infrastructure)
+using the existing encrypted state and wrapped records. Review the plan
+against the rebuilt API. Stop on any unexpected replacement or destroy.
+Return here before applying workloads.
 
 Verify the node label and the retained datasets using the handles in the
 reviewed manifests.
@@ -168,15 +107,16 @@ make -C clusters/trust kubectl \
   KUBECTL_ARGS="create -f '$PWD/clusters/trust/recovery/zot-retained.yaml'"
 ```
 
-```sh
-make -C clusters/trust tofu-workload-plan
-```
+[Plan and apply the Trust workload root](trust-workloads.md#plan-and-apply)
+using the original encrypted workload state. Both schedules start enabled.
+Return here immediately after apply, including after a partial rollout
+that created the jobs. Skip first-time initialization and seeding.
 
-```sh
-make -C clusters/trust tofu-workload-apply
-```
+### Hold the schedules
 
-Suspend both CronJobs and check that they have zero active runs. Verify Zot
+Suspend both CronJobs and check that they have zero active runs. If only
+one was created, suspend it individually and [resolve any partial state](opentofu.md#recover-state)
+before retrying the apply. Check both schedules again after a retry. Verify Zot
 binds to its retained PV and `openbao/data-openbao-0` binds to a fresh
 `trust-zfs-retain` PV. Keep production OpenBao uninitialized and preserve
 the old Raft dataset.
@@ -254,32 +194,16 @@ make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n zot get events --field-selector involvedObject.kind=ExternalSecret,involvedObject.name=zot-publisher --sort-by=.lastTimestamp'
 ```
 
-Pull the pinned Backup KMS image into Talos on Trust.
+Once Zot is ready, use a [Trust admin shell](trust.md#open-an-admin-shell)
+to pull the pinned Backup KMS image on `trust-cp1`. Stop if the pull fails.
 
-```sh
-make python <<'PY'
-import json
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path("scripts").resolve()))
-import trust_talos_admin as admin
-
-scope = Path("clusters/trust").resolve()
-image = json.loads((scope / "tofu-workload/talos-kms.json").read_text())["image"]
-admin.secrets.harden()
-admin.run_on_node(
-    str(scope / "bin/talosctl"),
-    str(Path(sys.executable).with_name("homelab-unwrap")),
-    Path("/dev/shm"),
-    ["image", "pull", "--namespace", "cri", image],
-)
-print(f"PASS: Trust pulled {image}")
-PY
+```zsh
+image=$(python3 -c 'import json; print(json.load(open("clusters/trust/tofu-workload/talos-kms.json"))["image"])') &&
+  talosctl image pull --namespace cri "$image"
 ```
 
 Verify the Backup KMS deployment, certificate and live TLS endpoint.
-Use the [Backup KMS check](../docs/installation/03-backup.md#verify-backup-kms-after-trust-recovery)
+Use the [Backup KMS check](backup-recovery.md#verify-backup-kms-after-trust-recovery)
 to verify encrypted volume unlock when resuming Backup.
 
 ```sh
@@ -320,19 +244,17 @@ make -C clusters/trust kubectl \
 make -C clusters/trust kubectl KUBECTL_ARGS='get cronjobs,jobs -A'
 ```
 
-Review a clean workload plan before publishing the workload state.
+After resuming both schedules, [check the plan and publish changed workload
+state](trust-workloads.md#publish-encrypted-workload-state).
+Reconcile [secret grants](workload-secrets.md#deploy-and-bootstrap)
+against the current inventory. Investigate missing credentials against
+the snapshot before making any changes.
 
-```sh
-make -C clusters/trust tofu-workload-plan
-```
-
-```sh
-make -C clusters/trust tofu-workload-state-publish MESSAGE='Update Trust workload state after OpenBao recovery'
-```
-
-Use the [backup and restore checks](../docs/installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
+Use the [backup and restore checks](trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
 to compare post-recovery snapshot and digest receipts. Use scheduled Jobs or
 run a one-off backup and isolated restore from the current CronJob templates.
+[Verify workloads](trust-workloads.md#verify-and-publish)
+after both scheduled Jobs succeed.
 
 ## Stop or roll back
 

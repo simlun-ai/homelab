@@ -658,7 +658,7 @@ class SecretInventoryTests(unittest.TestCase):
     def test_exclude_archives_private_and_generated_files(self) -> None:
         for name in (
             ".worklog/done/archive.py",
-            "docs/experiments/example.sh",
+            ".archive/2026-12-20/docs/experiments/trust/example.sh",
             "secrets/wrapped/record.json",
             "clusters/pi/talos/rendered/node.yaml",
             "clusters/pi/tofu/.terraform/provider.json",

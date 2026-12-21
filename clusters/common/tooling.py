@@ -220,19 +220,19 @@ def tools(action: str, selected: tuple[str, ...], *, scope: Path) -> None:
         )
 
 
-def main(default_scope: Path | None = None, default_tools: tuple[str, ...] = ()) -> int:
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("install", "check"))
-    parser.add_argument("--tool", choices=(*PINS, "htpasswd", "admin-shell"))
-    parser.add_argument("--scope", type=Path, default=default_scope)
+    parser.add_argument(
+        "--tool",
+        choices=(*PINS, "htpasswd", "admin-shell"),
+        action="append",
+        required=True,
+    )
+    parser.add_argument("--scope", type=Path, required=True)
     args = parser.parse_args()
-    if args.scope is None:
-        parser.error("--scope is required")
-    selected = (args.tool,) if args.tool else default_tools
-    if not selected:
-        parser.error("select a tool with --tool")
     try:
-        tools(args.action, selected, scope=args.scope)
+        tools(args.action, tuple(args.tool), scope=args.scope)
     except (
         OSError,
         ValueError,

@@ -22,7 +22,7 @@ downloads during preparation.
 | `typecheck` | Pinned strict Pyright across all parent Python, targeting Python 3.13 on Linux and resolving the pinned HSM library source. |
 | `ansible-lint` | Pinned Ansible lint with the `safety` profile across UPS playbooks, tasks, role, and inventory. |
 | `helpers` | Installs the offline HSM bundle and online workstation pins in `/opt/homelab`. Checks both sets of pins and runs `pip check` offline. Runs parent unit/integration tests (including interactive Bash and Zsh sessions with disposable clients, native OpenSSL production-certificate trust checks with public test fixtures, Trust KMS envelope vectors, controlled-clock sessions and in-flight race cases) and component unit tests through `make python-test`. Runs Transit tests and both KMS rehearsals in `/opt/kms-rehearsal`. |
-| `secrets-validate` | Runs [`make -C secrets validate`](../docs/layout.md#public-secret-inventory) offline. Checks the public inventory, ownership, dependencies, links in both directions, cluster read grants, KMS registrations and declared Transit version lists. |
+| `secrets-validate` | Runs `make -C secrets validate` to check the [public secret inventory](../secrets/README.md) offline. |
 | `ups` | Pinned Ansible environment, exact tool-version checks, inventory parsing, and all playbook syntax checks through the UPS Makefile. |
 | `trust-render` | Verifies the committed Trust node bundle against its native patches. |
 | `backup-render` | Verifies the committed Backup node bundle against its native patches. |

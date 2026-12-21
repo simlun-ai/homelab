@@ -13,13 +13,10 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cluster_clients
-import trust_talos_recovery as recovery
-from homelab.talos import reconcile
-from homelab.talos.credentials import CLIENT_HOURS
+import trust_talos_config as config
+import trust_talos_secrets as secrets
+from homelab.talos import authority, credentials, reconcile
 
-credentials = recovery.credentials
-config = recovery.config
-secrets = recovery.secrets
 CONTEXT = "trust"
 
 
@@ -41,7 +38,7 @@ def node_address() -> str:
         if not isinstance(entries, list):
             raise ValueError("Expected public node addresses")
         for entry in cast(list[object], entries):
-            address = recovery.field(entry, "address")
+            address = authority.field(entry, "address")
             if not isinstance(address, str):
                 raise ValueError("Expected a node address")
             interface = ipaddress.ip_interface(address)
@@ -77,7 +74,7 @@ def inspect(
         bundle = secrets.recover_bundle(
             unwrap_cli, record=record, key_id=key_id, stderr=terminal
         )
-    ca, key = recovery.talos_ca(bundle)
+    ca, key = authority.talos_ca(bundle)
     client = credentials.issue(talosctl, ca, key, root, context=CONTEXT, node=node)
     info = config.validate_client(talosctl, client, CONTEXT)
     if info.get("endpoints") != [node] or info.get("nodes") != [node]:
@@ -97,7 +94,8 @@ def inspect(
     }
     print(json.dumps(public, indent=2), flush=True)
     print(
-        f"PASS: {CLIENT_HOURS}-hour client inspected locally; protected workspaces removed."
+        f"PASS: {credentials.CLIENT_HOURS}-hour client inspected locally; "
+        "protected workspaces removed."
     )
     return public
 
@@ -119,7 +117,7 @@ def run_on_node(talosctl: str, unwrap_cli: str, root: Path, action: str) -> None
                 key_id=secrets.KEY_ID,
                 stderr=terminal,
             )
-        ca, key = recovery.talos_ca(bundle)
+        ca, key = authority.talos_ca(bundle)
         client = credentials.issue(talosctl, ca, key, root, context=CONTEXT, node=node)
     with config.memory_file(client) as fd:
         target = [

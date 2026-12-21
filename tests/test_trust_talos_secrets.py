@@ -5,7 +5,6 @@ import io
 import subprocess
 import sys
 import unittest
-from contextlib import nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
 from unittest.mock import Mock, patch
@@ -40,26 +39,6 @@ class TrustSecretsTests(unittest.TestCase):
             self.assertEqual(
                 argv[argv.index("--talos-version") + 1], module.talos_version()
             )
-
-    def test_init_refuses_existing_record_before_tool_calls(self) -> None:
-        with patch.object(module.os.path, "lexists", return_value=True):
-            with patch.object(module, "generate") as generate:
-                with self.assertRaises(FileExistsError):
-                    module.initialize("/abs/talosctl", "/abs/homelab-wrap")
-                generate.assert_not_called()
-
-    def test_init_only_passes_plaintext_over_stdin(self) -> None:
-        with (
-            patch.object(module.os.path, "lexists", return_value=False),
-            patch.object(module, "generate", return_value=b"disposable"),
-            patch.object(module, "hsm_progress_terminal", return_value=nullcontext(19)),
-            patch.object(module.bootstrap.subprocess, "run") as run,
-        ):
-            module.initialize("/abs/talosctl", "/abs/homelab-wrap")
-            self.assertEqual(run.call_args.kwargs["input"], b"disposable")
-            self.assertEqual(run.call_args.kwargs["stderr"], 19)
-            self.assertIn("--stdin", run.call_args.args[0])
-            self.assertNotIn("disposable", " ".join(run.call_args.args[0]))
 
     def test_recover_refuses_non_pipe(self) -> None:
         with patch.object(module, "require_pipe", side_effect=ValueError):
@@ -188,57 +167,6 @@ class TrustSecretsTests(unittest.TestCase):
             libc.return_value.prctl.return_value = 0
             with self.assertRaisesRegex(module.PreflightError, "Unverified swap"):
                 module.harden()
-
-    def test_main_reports_missing_executable_without_initializing(self) -> None:
-        output = io.StringIO()
-        with (
-            patch.object(module, "harden"),
-            patch.object(module, "require_private_repository"),
-            patch.object(
-                module.sys,
-                "argv",
-                [
-                    "trust_talos_secrets.py",
-                    "init",
-                    "--talosctl",
-                    "/definitely-missing/talosctl",
-                    "--wrap",
-                    "/definitely-missing/wrap",
-                ],
-            ),
-            patch.object(module.sys, "stderr", output),
-            patch.object(module, "initialize") as initialize,
-        ):
-            self.assertEqual(module.main(), 1)
-            initialize.assert_not_called()
-        self.assertIn("talosctl: an existing absolute executable", output.getvalue())
-
-    def test_main_reports_stage_without_exception_details(self) -> None:
-        output = io.StringIO()
-        with (
-            patch.object(module, "harden"),
-            patch.object(module, "require_private_repository"),
-            patch.object(module, "executable", return_value="/abs/tool"),
-            patch.object(
-                module, "initialize", side_effect=RuntimeError("sensitive-marker")
-            ),
-            patch.object(
-                module.sys,
-                "argv",
-                [
-                    "trust_talos_secrets.py",
-                    "init",
-                    "--talosctl",
-                    "/abs/tool",
-                    "--wrap",
-                    "/abs/tool",
-                ],
-            ),
-            patch.object(module.sys, "stderr", output),
-        ):
-            self.assertEqual(module.main(), 1)
-        self.assertIn("during initialization", output.getvalue())
-        self.assertNotIn("sensitive-marker", output.getvalue())
 
 
 if __name__ == "__main__":

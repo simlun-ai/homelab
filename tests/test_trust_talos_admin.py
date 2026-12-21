@@ -56,7 +56,7 @@ class AdminTests(unittest.TestCase):
                     module.secrets, "recover_bundle", return_value=b"PUBLIC bundle"
                 ),
                 patch.object(
-                    module.recovery,
+                    module.authority,
                     "talos_ca",
                     return_value=(b"PUBLIC CA", b"PUBLIC key"),
                 ),
@@ -108,9 +108,11 @@ class AdminTests(unittest.TestCase):
                 module.secrets, "recover_bundle", return_value=b"PUBLIC bundle"
             ),
             patch.object(
-                module.recovery, "talos_ca", return_value=(b"PUBLIC CA", b"PUBLIC key")
+                module.authority, "talos_ca", return_value=(b"PUBLIC CA", b"PUBLIC key")
             ),
-            patch.object(module.credentials, "issue", return_value=b"PUBLIC client"),
+            patch.object(
+                module.credentials, "issue", return_value=b"PUBLIC client"
+            ) as issue,
             patch.object(
                 module.cluster_clients,
                 "get_talos_client",
@@ -124,8 +126,17 @@ class AdminTests(unittest.TestCase):
             self.assertEqual(module.main(), 0)
         if action == "bootstrap":
             get_client.assert_not_called()
+            issue.assert_called_once_with(
+                "/talosctl",
+                b"PUBLIC CA",
+                b"PUBLIC key",
+                Path("/ram"),
+                context="trust",
+                node="10.10.0.10",
+            )
         else:
             get_client.assert_called_once_with("trust", Path("/ram"))
+            issue.assert_not_called()
         memory_file.assert_called_once_with(b"PUBLIC client")
         run.assert_called_once_with(
             [
@@ -153,7 +164,9 @@ class AdminTests(unittest.TestCase):
                 patch.object(
                     module.secrets, "recover_bundle", return_value=b"identity"
                 ),
-                patch.object(module.recovery, "talos_ca", return_value=(b"CA", b"key")),
+                patch.object(
+                    module.authority, "talos_ca", return_value=(b"CA", b"key")
+                ),
                 patch.object(module.credentials, "issue", return_value=b"client"),
                 patch.object(
                     module.config, "generate", return_value=b"machine"

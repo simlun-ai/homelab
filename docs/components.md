@@ -5,8 +5,9 @@ Cluster entries are **planned** placements at the catalog version, not deployed 
 ## Infrastructure
 
 Trust ran ZFS extension `2.4.4-v1.14.5` and loaded the kernel module on
-2026-11-17. See the [verification record](experiments/trust/bootstrap-notes.md#zfs-extension-and-module-verification-2026-11-17).
-Backup verified the extension in its [v1.14.8 boot](installation/03-backup.md#boot-the-zfs-enabled-image).
+2026-11-17.
+Backup verified the extension on [v1.14.8](installation/03-backup.md#first-encrypted-boot).
+The [pinned installer](installation/03-backup.md#prepare-the-boot-assets) includes ZFS.
 
 | Component | Latest version | Trust | Backup | Pi | Metal |
 | --- | --- | --- | --- | --- | --- |
@@ -15,21 +16,21 @@ Backup verified the extension in its [v1.14.8 boot](installation/03-backup.md#bo
 | ZFS (Talos system extension) | v2.4.4 | v2.4.4 | v2.4.4 | v2.4.4 | v2.4.4 |
 | Cilium | v1.20.2 |  |  | v1.20.2 | v1.20.2 |
 | Flannel | v0.28.10 | v0.28.10 | v0.28.9 |  |  |
-| [MetalLB](installation/trust-metallb.md) | v0.16.2 | v0.16.2 | [v0.16.2](installation/03-backup.md#install-and-verify-backup-metallb) |  |  |
-| Traefik | [v3.8.1](https://github.com/traefik/traefik/releases/tag/v3.8.1) | v3.7.14 | [v3.8.1, chart 43.2.0](installation/03-backup.md#install-and-verify-backup-traefik) |  |  |
+| [MetalLB](../runbooks/trust-openbao-network.md#metallb-and-dns) | v0.16.2 | v0.16.2 | [v0.16.2](installation/03-backup.md#plan-and-apply-backup-infrastructure) |  |  |
+| Traefik | [v3.8.1](https://github.com/traefik/traefik/releases/tag/v3.8.1) | v3.7.14 | [v3.8.1, chart 43.2.0](installation/03-backup.md#plan-and-apply-backup-infrastructure) |  |  |
 | kube-prometheus-stack (Helm chart) | v92.3.0 |  |  | v92.3.0 |  |
 | Loki | v3.7.8 |  |  | TBD (if deployed) |  |
-| ZFS LocalPV | v2.11.2 | v2.11.2 | [v2.11.2](installation/03-backup.md#install-and-verify-backup-zfs-localpv) |  |  |
-| [OpenBao](installation/trust-openbao.md) | v2.7.3 | v2.7.3 (Helm chart 0.30.8) |  |  |  |
-| [Zot](installation/trust-zot.md) | v2.1.23 | Verified (Helm chart 0.1.134) |  |  |  |
-| [Talos KMS adapter](security/security.md#talos-kms-adapter) (repository-owned Python service) | TBD | Planned deployments for Backup, Pi, and Metal |  |  |  |
+| ZFS LocalPV | v2.11.2 | v2.11.2 | [v2.11.2](installation/03-backup.md#plan-and-apply-backup-infrastructure) |  |  |
+| [OpenBao](../runbooks/trust-workloads.md) | v2.7.3 | v2.7.3 (Helm chart 0.30.8) |  |  |  |
+| [Zot](../runbooks/trust-zot.md) | v2.1.23 | Verified (Helm chart 0.1.134) |  |  |  |
+| [Talos KMS adapter](security/security.md#talos-kms-adapter) (repository-owned Python service) | TBD | [Deployed for Backup](../runbooks/talos-kms-adapter.md), planned for Pi and Metal |  |  |  |
 | OpenTofu | v1.13.9 | v1.13.9 (infrastructure and workload roots) | v1.13.9 (infrastructure and workload roots) |  |  |
-| External Secrets Operator | v2.11.0 | [v2.11.0, OpenBao sync verified](installation/trust-workload-secrets.md) | [v2.11.0, Garage secret sync verified](installation/03-backup.md#configure-the-garage-reader-identity) | v2.11.0 | v2.11.0 |
-| [cert-manager](installation/trust-cert-manager.md) | v1.21.2 | v1.21.2 | [v1.21.2, readiness verified](installation/03-backup.md#install-and-verify-backup-cert-manager) | v1.21.2 planned | v1.21.2 planned |
-| Garage | v2.4.1 |  | v2.4.1, chart 0.4.0. [Persistence](installation/03-backup.md#garage-deployment-and-persistence-results) and [S3 over HTTPS](installation/03-backup.md#garage-https-results) verified |  |  |
+| External Secrets Operator | v2.11.0 | [v2.11.0, OpenBao sync verified](../runbooks/workload-secrets.md) | [v2.11.0, Garage secret sync verified](../runbooks/workload-secrets.md#backup-eso-reader-access) | v2.11.0 | v2.11.0 |
+| [cert-manager](../runbooks/trust-cert-manager.md) | v1.21.2 | v1.21.2 | [v1.21.2, readiness verified](installation/03-backup.md#plan-and-apply-backup-infrastructure) | v1.21.2 planned | v1.21.2 planned |
+| Garage | v2.4.1 |  | v2.4.1, chart 0.4.0. [Persistence](../runbooks/backup-recovery.md#original-garage-bindings) and [S3 over HTTPS](../runbooks/backup.md#verify-garage-https) verified |  |  |
 | PostgreSQL | v18.6 |  |  |  |  |
-| Headlamp | v0.45.0 | [v0.45.0, viewer login verified](installation/trust-headlamp.md) | [v0.45.0, viewer login verified](installation/03-backup.md#backup-headlamp-results) | v0.45.0 | v0.45.0 |
-| Metrics Server | v0.9.1 | v0.9.1 | [v0.9.1, Headlamp metrics verified](installation/03-backup.md#backup-metrics-server-results) | — | — |
+| Headlamp | v0.45.0 | [v0.45.0, viewer login verified](../runbooks/headlamp.md#trust) | [v0.45.0, viewer login verified](../runbooks/headlamp.md#backup) | v0.45.0 | v0.45.0 |
+| Metrics Server | v0.9.1 | v0.9.1 | [v0.9.1, Headlamp metrics verified](installation/03-backup.md#verify-and-publish-backup-infrastructure) | — | — |
 
 ## Workloads
 
@@ -58,7 +59,7 @@ Backup verified the extension in its [v1.14.8 boot](installation/03-backup.md#bo
 | OpenTofu CLI (`tofu`) | [Trust](../clusters/trust/versions.yaml) and [Backup](../clusters/backup/versions.yaml) both pin v1.13.9. |
 | [pftf/RPi4 EDK2 UEFI firmware](https://github.com/pftf/RPi4) | v1.53 verified on the [Trust Pi 4](installation/02-trust.md#prepare-boot-media). |
 | Raspberry Pi OS Lite | 64-bit; exact image release TBD. Selected for all UPS coordinators on microSD; [base setup](../runbooks/ups-coordinator-base-setup.md). |
-| Ansible | ansible-core and dependencies pinned in [requirements.txt](../support/ups/requirements.txt); base bootstrap implemented, hardware verification pending. |
-| nftables, unattended-upgrades | Raspberry Pi OS repository versions; [shared hardening](security/coordinator-hardening.md) implemented, hardware verification pending. |
+| Ansible | ansible-core and dependencies pinned in [requirements.txt](../support/ups/requirements.txt). Base bootstrap verified on `ups-aux`. |
+| nftables, unattended-upgrades | Raspberry Pi OS repository versions. [Shared hardening](security/coordinator-hardening.md) verified on `ups-aux`. |
 | [Trust bootstrap KMS](security/security.md#trust-bootstrap-kms) (repository-owned Python gRPC service) | Deployed on the Trust/Backup coordinator. Production TLS authorization, locked RPCs, restart and reauthorization verified from the workstation. Debian APT supplies runtime grpcio/protobuf, cryptography and OpenSSL. |
 | Certbot, Cloudflare DNS plugin, OpenSSL, ca-certificates | Raspberry Pi OS/Debian APT versions, installed by the [ACME tools play](../support/ups/ansible/playbooks/kms-acme-tools.yaml). Staging lifecycle and production initialization/certificate-reuse recovery verified; TLS listener integration verified; actual production renewal/expiry pending. |

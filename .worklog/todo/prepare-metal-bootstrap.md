@@ -21,7 +21,7 @@ management path.
 
 ## Sources
 
-- [Installation roadmap](../../docs/installation/README.md#main-todo-list)
+- [Installation order](../../docs/installation/README.md)
 - [Metal inventory](../../docs/inventory.md#metal)
 - [Metal storage network](../../docs/clusters.md#dedicated-storage-network)
 - [Network assignments](../../docs/network.md)

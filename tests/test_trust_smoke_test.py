@@ -107,7 +107,7 @@ class RuntimeSmokeTests(unittest.TestCase):
 
     def test_certificates_require_publication_to_their_own_keys(self) -> None:
         ready = {"conditions": [{"type": "Ready", "status": "True"}]}
-        check = cluster_services.ClusterServices(
+        check = cluster_services.WorkloadServices(
             "test_certificates_published", TrustSession()
         )
         entries = load_inventory().openbao
@@ -180,17 +180,46 @@ class RuntimeSmokeTests(unittest.TestCase):
             },
         }
         with patch.object(TrustSession, "get", return_value=response):
-            check = cluster_services.ClusterServices(
+            check = cluster_services.InfrastructureServices(
                 "test_coredns_ready", TrustSession()
             )
             with self.assertRaisesRegex(AssertionError, "pending rollout"):
                 check.test_coredns_ready()
 
+    def test_suites_separate_bootstrap_kms_from_trust_workloads(self) -> None:
+        # Without clients the protected checks fail, but each LAN probe still runs.
+        with (
+            patch.object(
+                lan_endpoints.WorkloadEndpoints,
+                "https_get",
+                return_value=b'{"initialized":true,"sealed":false}',
+            ) as https,
+            patch.object(lan_endpoints.LanEndpoints, "grpc_tls_ready") as grpc,
+            redirect_stdout(StringIO()) as first,
+        ):
+            infra = run_checks(TrustSession(), "infrastructure")
+            self.assertEqual(infra.testsRun, 14)
+            https.assert_not_called()
+            grpc.assert_called_once_with("kms.k8s-aux.simlun.se")
+            grpc.reset_mock()
+            with redirect_stdout(StringIO()) as second:
+                workload = run_checks(TrustSession(), "workload")
+            self.assertEqual(workload.testsRun, 11)
+            grpc.assert_called_once_with("kms-backup.k8s-aux.simlun.se")
+            with redirect_stdout(StringIO()) as combined:
+                full = run_checks(TrustSession())
+        self.assertEqual(full.testsRun, 25)
+        self.assertIn("metrics server reports node usage", first.getvalue())
+        self.assertIn("external secrets ready", second.getvalue())
+        self.assertIn("latest scheduled backup", second.getvalue())
+        self.assertEqual(combined.getvalue(), first.getvalue() + second.getvalue())
+        self.assertEqual(len(set(combined.getvalue().splitlines())), 25)
+
     def test_lan_checks_still_run_without_operational_credentials(self) -> None:
         output = StringIO()
         with (
             patch.object(
-                lan_endpoints.LanEndpoints,
+                lan_endpoints.WorkloadEndpoints,
                 "https_get",
                 return_value=b'{"initialized":true,"sealed":false}',
             ),

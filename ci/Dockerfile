@@ -143,7 +143,8 @@ FROM trust-tools AS trust-validate
 RUN --network=none make -C clusters/trust validate
 
 FROM helper-tools AS trust-native
-COPY --link scripts/backup_identity.py scripts/cluster_clients.py scripts/rehearsal_swap.py scripts/trust_talos_secrets.py scripts/trust_talos_config.py scripts/trust_talos_credentials.py scripts/trust_talos_recovery.py scripts/trust_talos_admin.py ./scripts/
+COPY --link scripts/backup_identity.py scripts/cluster_clients.py scripts/rehearsal_swap.py \
+    scripts/trust_talos_secrets.py scripts/trust_talos_config.py scripts/trust_talos_admin.py ./scripts/
 COPY --link scripts/homelab/talos/ ./scripts/homelab/talos/
 COPY --link scripts/homelab/trust_kms/registration.py ./scripts/homelab/trust_kms/
 COPY --link clusters/ ./clusters/

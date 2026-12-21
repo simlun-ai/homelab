@@ -23,8 +23,8 @@ using the existing Backup adapter deployment as the reference.
 
 ## Sources
 
-- [Installation roadmap](../../docs/installation/README.md#main-todo-list)
+- [Installation order](../../docs/installation/README.md)
 - [Pi inventory](../../docs/inventory.md#pi)
 - [Network assignments](../../docs/network.md)
-- [Trust-hosted KMS adapter rollout](../../docs/installation/trust-talos-kms.md)
+- [Trust-hosted KMS adapter rollout](../../runbooks/talos-kms-adapter.md)
 - [Central monitoring](../../docs/clusters.md#central-monitoring)

@@ -15,7 +15,7 @@ Capacity uses decimal units (1 TB = 1,000 GB). Each mirror contributes the capac
 
 See [clusters.md](clusters.md) for architecture, [network.md](network.md) for VLANs and addressing, [security.md](security/security.md#disk-encryption-and-opentofu) for encryption, and [layout.md](layout.md) for provisioning and power-return policy.
 
-All UPS shutdown coordinators will use Raspberry Pi 3 Model B computers with 1 GB RAM. Each will boot Raspberry Pi OS Lite (64-bit) from a microSD card; card models/capacities are TBD and remain excluded from disk totals as unlisted boot media. Each will use a suitably rated 230 V AC to 5 V DC power adapter connected to a battery-backed outlet of the UPS it monitors.
+Each UPS coordinator uses a Raspberry Pi 3 Model B with 1 GB RAM. `ups-aux` boots Raspberry Pi OS Lite (64-bit) from microSD. The same setup is planned for `ups-pi` and `ups-metal`. Card models and capacities remain TBD and are excluded from disk totals as unlisted boot media. Each coordinator requires a suitably rated 230 V AC to 5 V DC adapter on a battery-backed outlet of its UPS.
 
 Per-device power-return support, settings, and verification remain TBD, including Pis, coordinators, and UPS outlets.
 
@@ -27,11 +27,11 @@ Per-device power-return support, settings, and verification remain TBD, includin
 - **USB:** One official Raspberry Pi powered, four-port USB 3 hub.
 - **Disks:** Four 128 GB SATA SSDs are assigned to Trust. The original candidates were inspected individually on the workstation and detected together on the Pi. See [candidate disk inventory](#candidate-disk-inventory) for the observed identities and signatures. See the [mirror assignments](#mirror-assignments) for the selected pairs.
 - **OS drives:** MD RAID1 with an Intenso and a Silicon Power SSD (128 GB nominal usable). The [mirror assignments](#mirror-assignments) record the pair selected for the clean reinstall.
-- **Storage:** Planned encrypted ZFS mirror using Patriot P220 and Fanxiang S101 (128 GB nominal usable).
-- **Capacity accounting:** Summary totals use 512 GB raw and 256 GB nominal usable across the two planned mirrors.
+- **Storage:** Encrypted [`trust-data` mirror](../runbooks/trust.md#verify-trust-data-storage-after-a-reboot) using Patriot P220 and Fanxiang S101 (128 GB nominal usable).
+- **Capacity accounting:** Summary totals use 512 GB raw and 256 GB nominal usable across the two mirrors.
 - **Power:** Official USB-C power adapters for the Pi and hub, supplied from 230 V mains.
-- **Network:** 1 Gbit Ethernet on `k8s-aux` (VLAN 10); planned static `10.10.0.10` and node hostname `trust-cp1.k8s-aux.lundmark.internal`. Live Talos discovery uses DHCP. Observed physical interface `enabcm6e4ei0`, alternative name `enxd83add37d639`, permanent MAC `d8:3a:dd:37:d6:39`, driver `bcmgenet`, link up at 1000 Mbit/s/full duplex (2026-11-09). The public LinkConfig targets `enabcm6e4ei0`. See the [experiment record](experiments/trust/pi-uefi.md#experiment-record-and-acceptance-checks).
-- **Boot configuration:** Operator completed SD-first EEPROM configuration and reached pftf/EDK2 UEFI setup from the dedicated firmware microSD card on 2026-11-08. UEFI Firmware v1.53 was confirmed on 2026-11-09, with setup reached again after a full power cycle and no settings changes. On the same date the operator manually selected the USB installer in UEFI Boot Manager and reached Talos maintenance mode. The UEFI 3 GB RAM cap was then disabled and the change remained effective after a full cold boot, with memory and Ethernet verified. Exact EEPROM version and BOOT_ORDER, other modified settings and automatic USB selection remain unverified. See the [UEFI experiment results](experiments/trust/pi-uefi.md#experiment-record-and-acceptance-checks). See the [live Talos disk inventory](#live-talos-disk-inventory) for the observed boot media. Boot media are excluded from disk totals.
+- **Network** — `trust-cp1` uses 1 Gbit Ethernet on `k8s-aux` (VLAN 10) with DNS name `trust-cp1.k8s-aux.lundmark.internal`. The pinned maintenance ISO and installed OS set `10.10.0.10` during early boot. The original discovery ISO used DHCP. Observed physical interface `enabcm6e4ei0`, alternative name `enxd83add37d639`, permanent MAC `d8:3a:dd:37:d6:39`, driver `bcmgenet`, link up at 1000 Mbit/s/full duplex (2026-11-09). The public LinkConfig targets `enabcm6e4ei0`.
+- **Boot configuration:** Operator completed SD-first EEPROM configuration and reached pftf/EDK2 UEFI setup from the dedicated firmware microSD card on 2026-11-08. UEFI Firmware v1.53 was confirmed on 2026-11-09, with setup reached again after a full power cycle and no settings changes. On the same date the operator manually selected the USB installer in UEFI Boot Manager and reached Talos maintenance mode. The UEFI 3 GB RAM cap was then disabled and the change remained effective after a full cold boot, with memory and Ethernet verified. Exact EEPROM version and BOOT_ORDER, other modified settings and automatic USB selection remain unverified. See the [live Talos disk inventory](#live-talos-disk-inventory) for the observed boot media. Boot media are excluded from disk totals.
 
 ### Candidate disk inventory
 
@@ -120,15 +120,15 @@ assignment when booting the new pair.
 - **RAM:** 8 GB.
 - **Boot mode:** UEFI Only in firmware. Confirmed by the Talos installer kernel on 2026-11-28.
 - **OS drives:** RAID1 using the 180 GB Intel SSD and the 128 GB Intenso Premium Portable USB SSD (128 GB nominal usable).
-- **Data drives:** Encrypted `backup-data` ZFS mirror using the two 8 TB 3.5-inch Seagate Expansion USB HDDs identified below. [Verified online and unlocked on 2026-12-13](installation/03-backup.md#create-the-encrypted-backup-data-mirror).
-- **Network:** `k8s-aux` (VLAN 10), planned static `10.10.0.15`.
+- **Data drives:** Encrypted `backup-data` ZFS mirror using the two 8 TB 3.5-inch Seagate Expansion USB HDDs identified below. [Verified online and unlocked on 2026-12-13](installation/03-backup.md#verify-the-backup-data-mirror-after-reboot).
+- **Network:** `k8s-aux` (VLAN 10), static `10.10.0.15`.
 - **Talos maintenance discovery (2026-11-24, v1.14.5 amd64):** Hardware UUID `038e1b94-a0f6-11e4-9c0a-9d5496c01100`, BIOS `FBKTA5AUS`. Wired Intel I217-LM (`e1000e`) on `eno1` (alternate name `enp0s25`), permanent MAC `44:8a:5b:e7:d7:04`, link up at 1 Gbit/s full duplex. Observed DHCP address `10.10.0.242/24` and default gateway `10.10.0.1`. The ISO console also reported DNS `10.10.0.1` and time synchronization via `time.cloudflare.com`.
 
 ### Disk identities
 
 Observed in Talos maintenance mode on 2026-11-28 at `10.10.0.15`.
 
-| Planned role | Model and transport | Observed device | Bytes | Observed `/dev/disk/by-id/` link |
+| Role | Model and transport | Observed device | Bytes | Observed `/dev/disk/by-id/` link |
 | --- | --- | --- | ---: | --- |
 | Talos OS (RAID1) | Intel SSDSC2BF180A4L (SATA) | `/dev/sda` | 180,045,766,656 | `ata-INTEL_SSDSC2BF180A4L_CVDA431008U01802GN` |
 | Talos OS (RAID1) | Intenso Portable SSD (USB) | `/dev/sde` | 128,035,676,160 | `usb-Intenso_Portable_SSD_20230210306DC-0:0` |
@@ -140,13 +140,10 @@ Talos also reported `wwn-0x55cd2e404bd49897` for the Intel SSD and
 links identify the attached enclosures. The SanDisk installer was
 `/dev/sdc` during this boot. The `/dev/sd*` names can change between boots.
 
-The [live inventory on 2026-12-11](installation/03-backup.md#inventory-the-data-disks)
-confirmed both Seagate links and capacities. They appeared as `/dev/sdb`
-and `/dev/sdc`, and both first partitions reported the ZFS label
-`aa02abdcc641df36`. The Intel and Intenso OS disks appeared as `/dev/sda`
-and `/dev/sdd` in the `talos:boot` mirror.
-The [post-wipe inventory on 2026-12-12](installation/03-backup.md#clear-the-old-data-disk-signatures)
-showed both Seagates with no detected signatures or partitions.
+The [live inventory](installation/03-backup.md#inventory-the-data-disks)
+on 2026-12-11 confirmed both Seagate links and capacities despite changed
+device names. On an OS rebuild, [preserve both members and restore the
+original key](../runbooks/backup-recovery.md#reuse-the-existing-backup-data-mirror).
 
 The Intenso USB bridge (`152d:0579`) bound to `usb-storage` with the one-time
 installer argument `usb-storage.quirks=152d:0579:u`. The disk remained visible
@@ -159,7 +156,7 @@ passed on 2026-11-28.
 Shared exclusively by the **Trust and Backup clusters**:
 
 - **UPS:** 1 × Eaton 3S700 supplying power to both clusters.
-- **Shutdown coordinator:** `ups-aux`, 1 × Raspberry Pi 3 Model B with 1 GB RAM and static `10.10.0.5` on `k8s-aux` (VLAN 10). **Wired Ethernet MAC address:** `b8:27:eb:58:e9:8f`. It connects to the UPS via USB for monitoring and safe shutdown of both clusters and is the planned host for [Trust's bootstrap KMS](security/security.md#trust-bootstrap-kms).
+- **Shutdown coordinator:** `ups-aux`, 1 × Raspberry Pi 3 Model B with 1 GB RAM and static `10.10.0.5` on `k8s-aux` (VLAN 10). **Wired Ethernet MAC address:** `b8:27:eb:58:e9:8f`. It runs [Trust's bootstrap KMS](installation/01-main-coordinator.md). The UPS connects over USB. Monitoring and automated shutdown of both clusters remain pending.
 
 ## Pi
 
@@ -302,7 +299,8 @@ Three Eaton UPS units protect Metal:
 
 ## Security keys
 
-Four YubiKeys available; use cases and proposed lookups belong in [yubikey.md](security/yubikey.md), and configuration/custody policy in [security.md](security/security.md#core-secret-foundation).
+All four YubiKeys share the same [configuration and custody policy](security/security.md#core-secret-foundation).
+See [YubiKey use and recovery](../secrets/yubikey.md) for operational dependencies.
 
 | Label | Model | Firmware | Serial | Enabled interfaces |
 | --- | --- | --- | --- | --- |
@@ -313,7 +311,7 @@ Four YubiKeys available; use cases and proposed lookups belong in [yubikey.md](s
 
 **Total: 4 tokens.** All four were programmed in OTP slot 2 with the same
 `golden-1` key and passed physical touch/HMAC and cross-token/software checks
-on 2026-11-04. Slot 1 was preserved. Detailed acceptance results belong in
+on 2026-11-04. Slot 1 was preserved. Repeat the acceptance checks in
 [step 00](installation/00-yubikey-setup.md#5-record-results-replicate-and-finish).
 
 ## Spare drives

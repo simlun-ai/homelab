@@ -38,8 +38,8 @@ Verify unlock and recovery before retiring the previous key.
 ## Retention and exposure
 
 Retain older generations while surviving disks or retained backups
-require them. Track these dependencies in the catalogue and keep required
-golden-key generations in Level 1.
+require them. Record recovery dependencies in the relevant runbook and
+keep required golden-key generations in Level 1.
 
 Git history and existing clones retain old ciphertext. Rewrapping does
 not erase exposure through those copies, and rotation cannot make an
