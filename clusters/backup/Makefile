@@ -6,7 +6,7 @@ RAM_ROOT ?= /dev/shm
 TALOSCTL := "$(SCOPE)/bin/talosctl"
 KUBERNETES_VERSION := $(shell awk '/^kubernetes:$$/ {getline; print $$2}' "$(SCOPE)/versions.yaml")
 
-.PHONY: help check-tools render check-rendered validate schematic-id installer-image iso iso-write
+.PHONY: help check-tools render check-rendered validate
 .PHONY: secrets-init install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe
 .PHONY: eso-preflight eso-issuer-enroll zfs-pool-create config-preview config-apply
 help:
@@ -76,23 +76,9 @@ validate: check-tools check-rendered
 	  "$$1" validate --mode metal --strict --config /dev/stdin' \
 	  bash $(TALOSCTL) "$(KUBERNETES_VERSION)" "$(SCOPE)" "$(PYTHON)" "$(SCOPE)/../../scripts/homelab/talos/install_release.py"
 
-export SCHEMATIC DEVICE
-schematic-id:
-	@test -n "$$SCHEMATIC" || { echo 'Set SCHEMATIC to a public YAML file (relative to clusters/backup or absolute).' >&2; exit 2; }
-	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" -- "$$SCHEMATIC"
-
-installer-image: schematic-id
-	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --installer-image \
-	  --arch amd64 --scope "$(SCOPE)" -- "$$SCHEMATIC"
-
-iso:
-	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --iso \
-	  --arch amd64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/backup-cp1.schematic.yaml"
-
-iso-write:
-	@test -n "$$DEVICE" || { echo 'Set DEVICE to the whole USB disk to overwrite.' >&2; exit 2; }
-	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --write-iso="$$DEVICE" \
-	  --arch amd64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/backup-cp1.schematic.yaml"
+override BOOT_ARCH := amd64
+override ISO_SCHEMATIC := $(SCOPE)/talos/backup-cp1.schematic.yaml
+include $(SCOPE)/../common/boot-media.mk
 
 install-config-validate install-config-apply config-preview config-apply: check-rendered
 

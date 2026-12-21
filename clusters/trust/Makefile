@@ -105,25 +105,9 @@ install-config-apply: check-tools check-rendered
 	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_talos_config.py" \
 	  --talosctl "$(SCOPE)/bin/talosctl" --apply-install --unwrap "$(HOMELAB_VENV)/bin/homelab-unwrap"
 
-export SCHEMATIC DEVICE
-.PHONY: schematic-id
-schematic-id:
-	@test -n "$$SCHEMATIC" || { echo 'Set SCHEMATIC to a public YAML file (relative to clusters/trust or absolute).' >&2; exit 2; }
-	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" -- "$$SCHEMATIC"
-
-.PHONY: installer-image
-installer-image: schematic-id
-	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --installer-image --arch arm64 --scope "$(SCOPE)" -- "$$SCHEMATIC"
-
-.PHONY: iso iso-write
-iso:
-	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --iso \
-	  --arch arm64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/trust-cp1-early-network.schematic.yaml"
-
-iso-write:
-	@test -n "$$DEVICE" || { echo 'Set DEVICE to the whole USB disk to overwrite.' >&2; exit 2; }
-	@$(PYTHON) -I -B "$(SCOPE)/../common/schematic.py" --write-iso="$$DEVICE" \
-	  --arch arm64 --scope "$(SCOPE)" -- "$(SCOPE)/talos/trust-cp1-early-network.schematic.yaml"
+override BOOT_ARCH := arm64
+override ISO_SCHEMATIC := $(SCOPE)/talos/trust-cp1-early-network.schematic.yaml
+include $(SCOPE)/../common/boot-media.mk
 
 include $(SCOPE)/../common/kubectl.mk
 override SMOKE_RUNNER := run_smoke_tests.py

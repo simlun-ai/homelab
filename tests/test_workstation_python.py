@@ -57,6 +57,58 @@ class WorkstationPython(unittest.TestCase):
                         check = f'check --tool {tool} --scope "{scope}"'
                         self.assertEqual(plan.count(check), 1)
 
+    def test_boot_media_keeps_cluster_architecture_and_maintenance_iso(self) -> None:
+        for cluster, arch, schematic in (
+            ("trust", "arm64", "trust-cp1-early-network.schematic.yaml"),
+            ("backup", "amd64", "backup-cp1.schematic.yaml"),
+        ):
+            with self.subTest(cluster=cluster):
+                scope = ROOT / "clusters" / cluster
+                # Print each argument separately without downloading or writing media.
+                args = subprocess.check_output(
+                    [
+                        "make",
+                        "-s",
+                        "-j1",
+                        "-C",
+                        scope,
+                        r"PYTHON=printf '%s\n'",
+                        "BOOT_ARCH=wrong",
+                        "ISO_SCHEMATIC=wrong",
+                        "SCHEMATIC=custom path.yaml",
+                        "DEVICE=/fixture disk",
+                        "installer-image",
+                        "iso",
+                        "iso-write",
+                    ],
+                    text=True,
+                ).splitlines()
+                tool = ["-I", "-B", f"{scope}/../common/schematic.py"]
+                target = ["--arch", arch, "--scope", str(scope), "--"]
+                iso = str(scope / "talos" / schematic)
+                register = tool + ["--", "custom path.yaml"]
+                installer = tool + ["--installer-image", *target, "custom path.yaml"]
+                download = tool + ["--iso", *target, iso]
+                write = tool + ["--write-iso=/fixture disk", *target, iso]
+                self.assertEqual(args, register + installer + download + write)
+
+    def test_boot_media_rejects_missing_inputs_before_running_the_helper(self) -> None:
+        for cluster in ("trust", "backup"):
+            for goal, var in (
+                ("installer-image", "SCHEMATIC"),
+                ("iso-write", "DEVICE"),
+            ):
+                with self.subTest(cluster=cluster, goal=goal):
+                    result = subprocess.run(
+                        ["make", "-s", "PYTHON=echo", goal, f"{var}="],
+                        cwd=ROOT / "clusters" / cluster,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn(f"Set {var} ", result.stderr)
+                    self.assertEqual(result.stdout, "")
+
     def test_smoke_targets_run_one_scoped_process(self) -> None:
         for cluster, runner in (
             ("trust", "run_smoke_tests.py"),

@@ -61,7 +61,7 @@ keeping the running systems unchanged.
   and Backup. Reuse admin sessions and remove redundant OpenBao checks
   and standalone validation before routine OpenTofu plans. Keep smoke
   checks, human review and post-apply checks. Test the shorter workflows.
-- [ ] Consolidate duplicate helpers and remove unused tooling as each
+- [x] Consolidate duplicate helpers and remove unused tooling as each
   workflow is reviewed. Keep equivalent commands consistent across clusters.
   - [x] Remove the unused Trust ZFS wrappers. Check the shared entry points
     and records for both clusters, then run local CI.
@@ -69,7 +69,7 @@ keeping the running systems unchanged.
     admin context and the native test's `trust-rehearsal` context.
   - [x] Share tool installation targets between Trust and Backup. Keep
     each cluster's version pins, binary directory and offline checks.
-  - [ ] Share boot media targets between Trust and Backup. Preserve the
+  - [x] Share boot media targets between Trust and Backup. Preserve the
     ARM64 and AMD64 schematics, ISO verification and disk write safeguards.
 - [ ] Repeat the full verification, record results and unresolved issues,
   and stage the final changes for review.
@@ -471,8 +471,22 @@ separate. Combined checks verify each binary once.
   source receipts in isolated tests. Local `CI_MOCK_SWAP=1 make ci` passed
   all 495 tests. No live smoke tests or OpenTofu plans ran.
 
+## Shared boot media on 2026-12-21
+
+The operator confirmed the hosted build passed on rerun for `2da15c7`.
+Trust and Backup now share [four boot media targets](../../clusters/common/boot-media.mk).
+Trust keeps its ARM64 early-network ISO and Backup its AMD64 maintenance ISO.
+
+- Compared all 134 Make targets with `2da15c7`. Command arguments and
+  missing-input checks matched. Local `CI_MOCK_SWAP=1 make ci` passed
+  all 497 tests.
+- Simulated downloads and USB writes for both clusters. Checksum failures,
+  non-USB disks, partitions, mounted filesystems and failed read-back all
+  stopped the operation. No physical writes, live smoke tests or OpenTofu
+  plans ran.
+
 ## Next step
 
-Review the staged tool changes. After approval and CI, consolidate boot
-media targets while preserving each cluster's architecture, schematic,
-ISO checks and device safeguards.
+Review the staged boot media changes. After approval, push and CI, repeat
+the coordinator hardening and TLS checks, both clusters' smoke suites and
+all four OpenTofu plans. Record the results before closing this worklog.

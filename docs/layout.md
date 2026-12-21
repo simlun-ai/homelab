@@ -332,8 +332,11 @@ To verify all three offline, run `make -C clusters/trust check-tools` or
 `make -C clusters/backup check-tools check-kubectl`. Backup checks `kubectl`
 separately. Both clusters use `tofu-tools` and `tofu-check` for OpenTofu.
 
-Each cluster's Makefile selects the installer architecture for the shared
-[Image Factory helper](../clusters/common/schematic.py).
+The [boot media targets](../clusters/common/boot-media.mk) run the
+[Image Factory helper](../clusters/common/schematic.py). Each cluster fixes
+its architecture and maintenance ISO schematic. `schematic-id` and
+`installer-image` use the operator's `SCHEMATIC`.
+
 Shared [Talos helpers](../scripts/homelab/talos/)
 handle wrapping, in-memory configuration, and credential issuance. Each
 cluster owns its identity, node configuration, and install commands.
