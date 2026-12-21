@@ -24,16 +24,17 @@ restore release use the same archive under different local names.
       symlinks and deletion. With chart requests blocked, Helm opened all
       16 links across four roots. All nine archives survived workspace cleanup.
 - [x] Local CI passed with `CI_MOCK_SWAP=1 make ci` after the default run
-      stopped at the Trust native swap preflight. See the latest hosted
-      checks on [draft PR #99](https://github.com/simlun-ai/homelab/pull/99).
+      stopped at the Trust native swap preflight. Both hosted jobs passed on
+      [PR #99](https://github.com/simlun-ai/homelab/pull/99).
 - [x] On the operator laptop, `make -C clusters/trust tofu-workload-validate`
       passed twice. The first run installed both providers. The second reused
       Helm 3.3.0 and Kubernetes 3.5.0 from the Trust provider cache.
-- [ ] Verify the Trust and Backup smoke suites and zero changes in all four
-      live OpenTofu plans from the operator workstation.
+- [x] The operator reported 25/25 Trust and 34/34 Backup smoke checks
+      passed. Both infrastructure and workload plans on each cluster
+      reported zero changes.
 
-## Next step
+## Outcome
 
-Run the smoke suite and both plans in each cluster admin shell. The local
-runner's swap preflight requires a workstation with verifiable paging
-protection. Record the results before closing this log.
+Trust and Backup reuse verified archives across OpenTofu runs. The operator
+observed a faster second Trust workload validation. All four live plans
+confirmed that the cache change required no infrastructure updates.
