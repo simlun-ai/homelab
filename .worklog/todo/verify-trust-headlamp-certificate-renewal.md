@@ -9,10 +9,10 @@ check covers initial HTTPS access.
 
 ## Expected follow-ups
 
-- Record the first renewal result in the Headlamp runbook. Carry that
+- Record the first renewal result here and update the runbook. Carry that
   behavior into the Headlamp rollouts for the other clusters when they
   come online.
 
 ## Source
 
-- [Headlamp certificate renewal](../../docs/installation/trust-headlamp.md#certificate-renewal)
+- [Headlamp certificate renewal](../../runbooks/trust-headlamp.md#certificate-renewal)

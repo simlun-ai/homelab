@@ -55,8 +55,8 @@ Individual Pi and Metal node addresses and the addresses for `ups-pi` and `ups-m
 | A | `bao.k8s-aux.simlun.se` | `10.10.0.200` | Trust OpenBao HTTPS endpoint using Let's Encrypt DNS-01 | Configured in UniFi. Resolver `10.10.0.1` and workstation `simlun-x1` returned `10.10.0.200`, and HTTPS returned HTTP 200 on 2026-11-21. |
 | A | `headlamp-trust.k8s-aux.simlun.se` | `10.10.0.203` | Trust Headlamp HTTPS endpoint using Let's Encrypt DNS-01 | Local UniFi record resolved to `10.10.0.203` and HTTPS returned HTTP 200 from `simlun-x1` on 2026-11-28. |
 | A | `registry.k8s-aux.simlun.se` | `10.10.0.201` | Trust Zot HTTPS endpoint using Let's Encrypt DNS-01 | Verified from the operator workstation on 2026-11-22. |
-| A | `s3.k8s-aux.simlun.se` | `10.10.0.210` | Garage S3 HTTPS via Traefik on Backup | UniFi resolver `10.10.0.1` and the operator workstation returned `10.10.0.210`. The workstation [verified TLS and signed S3 transfers](installation/03-backup.md#garage-https-results) on 2026-12-19. |
-| A | `headlamp-backup.k8s-aux.simlun.se` | `10.10.0.210` | Backup Headlamp HTTPS via Traefik | UniFi and workstation DNS resolved to `10.10.0.210` on 2026-12-19. [HTTPS returned HTTP 200 and the served certificate matched the synchronized Secret](installation/03-backup.md#backup-headlamp-results). |
+| A | `s3.k8s-aux.simlun.se` | `10.10.0.210` | Garage S3 HTTPS via Traefik on Backup | UniFi resolver `10.10.0.1` and the operator workstation returned `10.10.0.210`. The workstation [verified TLS and signed S3 transfers](../runbooks/backup.md#verify-garage-https) on 2026-12-19. |
+| A | `headlamp-backup.k8s-aux.simlun.se` | `10.10.0.210` | Backup Headlamp HTTPS via Traefik | UniFi and workstation DNS resolved to `10.10.0.210` on 2026-12-19. [HTTPS returned HTTP 200 and the served certificate matched the synchronized Secret](../runbooks/backup.md#verify-the-backup-headlamp-certificate-and-login). |
 
 ### Configure on the UniFi gateway
 
@@ -117,7 +117,7 @@ All four clusters are independent, including Trust and Backup on VLAN 10. The CN
 | Pi | 11 | Multiple nodes | Cilium | Cilium | `10.130.0.0/16` | `10.242.0.0/16` |
 | Metal | 12 | Multiple nodes | Cilium | Cilium | `10.131.0.0/16` | `10.243.0.0/16` |
 
-On the shared VLAN, reserve `10.10.0.200`–`10.10.0.209` for Trust and `10.10.0.210`–`10.10.0.219` for Backup. [Trust](installation/trust-metallb.md) uses `trust-services` and [Backup](installation/03-backup.md#plan-and-apply-backup-infrastructure) uses `backup-services`. Both pools cover their respective reserved ranges with automatic allocation disabled. OpenBao uses `10.10.0.200`. Zot and the Backup KMS adapter are configured to request `10.10.0.201` and `10.10.0.202`, respectively. The separate [Metal storage network](clusters.md#dedicated-storage-network) has its own addressing TBD.
+On the shared VLAN, reserve `10.10.0.200`–`10.10.0.209` for Trust and `10.10.0.210`–`10.10.0.219` for Backup. [Trust](../runbooks/trust-metallb.md) uses `trust-services` and [Backup](installation/03-backup.md#plan-and-apply-backup-infrastructure) uses `backup-services`. Both pools cover their respective reserved ranges with automatic allocation disabled. OpenBao uses `10.10.0.200`. Zot and the Backup KMS adapter are configured to request `10.10.0.201` and `10.10.0.202`, respectively. The separate [Metal storage network](clusters.md#dedicated-storage-network) has its own addressing TBD.
 
 ## Gateway and UPS outages
 
@@ -129,14 +129,14 @@ Temporary OpenBao and Garage outages are acceptable. Running clusters can contin
 
 The [coordinator KMS](installation/01-main-coordinator.md) serves gRPC over
 TLS at `https://kms.k8s-aux.simlun.se` (`10.10.0.5:443`). It uses
-[Cloudflare DNS-01](installation/trust-kms-cloudflare.md) for a public
+[Cloudflare DNS-01](../runbooks/trust-kms-cloudflare.md) for a public
 certificate without exposing the listener to the Internet. The
 [Trust installer](../clusters/trust/talos/trust-cp1-zfs.schematic.yaml)
 supplies the static address, DNS and NTP before Talos opens `STATE`.
 The Pi verified this path on an encrypted cold boot. Gateway rules alone
 cannot isolate VLAN 10 peers. See [KMS admission](security/trust-bootstrap-kms.md#proposed-readiness-tls-and-admission-behavior).
 
-Trust Kubernetes hosts [Backup's KMS adapter](installation/trust-talos-kms.md)
+Trust Kubernetes hosts [Backup's KMS adapter](../runbooks/trust-talos-kms.md)
 at `kms-backup.k8s-aux.simlun.se` (`10.10.0.202:443`). The adapter admits configured pairs
 of Talos node UUIDs and boot source IPs. Pi and Metal endpoint names and
 addresses remain pending. See the
@@ -152,4 +152,4 @@ address is excluded. Other coordinators do not receive this rule. The operator v
 listener from the workstation on 2026-11-11. The Pi also reached TCP 443 from `10.10.0.10` in maintenance try mode and
 returned to DHCP after rollback. Source-IP admission is containment within
 the approved trusted-network model, not node authentication. See the
-[listener validation steps](installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
+[listener validation steps](../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener).

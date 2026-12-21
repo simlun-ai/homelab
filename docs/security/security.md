@@ -1,6 +1,6 @@
 # Security
 
-**YubiKey foundation verified; service integrations remain in progress.** Initial token programming, cross-token/software checks and independent replica retrieval passed on 2026-11-04; [step 00](../installation/00-yubikey-setup.md) records the scope.
+**YubiKey foundation verified; service integrations remain in progress.** Initial token programming, cross-token/software checks and independent replica retrieval passed on 2026-11-04; [step 00](../installation/00-yubikey-setup.md) describes the checks.
 
 ## Secret-handling boundary
 
@@ -51,7 +51,7 @@ We treat the YubiKeys as **mini hardware security modules (HSMs)** for the homel
 - Require physical touch for every hardware challenge-response operation.
 - Keep the tokens at four separate locations.
 - Keep the golden key separately offline for replacement-token programming and software recovery.
-- Use OTP slot 2 under the [approved setup](yubikey-setup.md). Inspect before programming; overwriting occupied slot 2 requires the explicit replacement confirmation in [step 00](../installation/00-yubikey-setup.md). Preserve slot 1.
+- Use OTP slot 2 under the [approved setup](yubikey-setup.md). Inspect before programming. Overwriting occupied slot 2 requires [explicit replacement confirmation](../../runbooks/yubikey-setup.md#verify-or-replace-an-occupied-slot). Preserve slot 1.
 
 These are interchangeable copies of one HMAC secret, providing location redundancy rather than a multi-token threshold. OpenBao uses the [approved one-share, threshold-one Shamir design](openbao-unseal.md).
 
@@ -132,16 +132,16 @@ Challenge-response needs helper logic; it is not native ZFS unlock integration o
 [Trust's independent bootstrap](../clusters.md#trust) requires manual secret supply. Manual disk unlock and OpenBao unseal are acceptable during operator-controlled startup.
 
 Trust workloads that start after unseal can receive [OpenBao-managed
-credentials](../installation/trust-workload-secrets.md) from External
+credentials](../../runbooks/trust-workload-secrets.md) from External
 Secrets Operator. Keep the bootstrap and recovery inputs for OpenBao and
 its supporting services independently available.
 
-Trust's [inventory policies](../installation/trust-workload-secrets.md#inventory-policies)
+Trust's [inventory policies](../../runbooks/trust-workload-secrets.md#inventory-policies)
 use exact paths from the public declarations. Issue a five-minute batch
 token without the default policy for each check or seed. Keep checks
 read-only and limit seed value reads to declared derivation sources.
 
-The [Backup reader bootstrap](../installation/trust-workload-secrets.md#backup-eso-reader-access)
+The [Backup reader bootstrap](../../runbooks/trust-workload-secrets.md#backup-eso-reader-access)
 uses a dedicated [JWT mount](https://openbao.org/docs/auth/jwt/) with reviewed
 public keys and issuer `https://10.10.0.15:6443`. Bind each role to the
 service account subject and its own audience. Grant token self-lookup and
@@ -150,7 +150,7 @@ tokens with the default policy disabled. Local JWT validation can accept
 previously issued tokens until expiry even after service account removal.
 Reconcile the role and policy when revoking access.
 
-Application/service secrets are fetched from OpenBao; dependent clusters use External Secrets Operator where applicable. A helper on the workstation queries a YubiKey with touch, derives the wrapping key, unwraps the required unseal material, and unseals OpenBao entirely in memory. This is operator-driven unseal, not native YubiKey auto-unseal. The wrapping format is defined above; see the active installation runbooks for application-specific integrations. Wrapped credential records are stored under the [encrypted-record storage policy](encrypted-record-storage.md).
+Application/service secrets are fetched from OpenBao; dependent clusters use External Secrets Operator where applicable. A helper on the workstation queries a YubiKey with touch, derives the wrapping key, unwraps the required unseal material, and unseals OpenBao entirely in memory. This is operator-driven unseal, not native YubiKey auto-unseal. The wrapping format is defined above; see the [operator runbooks](../../runbooks/README.md) for application-specific integrations. Wrapped credential records are stored under the [encrypted-record storage policy](encrypted-record-storage.md).
 
 Touch is required when querying a token, not for each scheduled backup. Runtime credentials may be provisioned at setup and held securely server-side; backup-job authentication and lifecycle belong in [backup-and-restore.md](../backup-and-restore.md#openbao-online-backups).
 
@@ -204,8 +204,8 @@ and [online client issuance](https://github.com/siderolabs/talos/blob/v1.14.6/cm
 The [Trust](../../clusters/trust/talos/patches/cluster/admin-kubeconfig.yaml)
 and [Backup](../../clusters/backup/talos/patches/cluster/admin-kubeconfig.yaml)
 patches set `cluster.adminKubeconfig.certLifetime` to **eight hours**.
-On 2026-12-16 the [Trust](../installation/02-trust.md#reconcile-the-running-talos-configuration)
-and [Backup](../installation/03-backup.md#reconcile-the-running-talos-configuration)
+On 2026-12-16 the [Trust](../../runbooks/trust.md#reconcile-the-running-talos-configuration)
+and [Backup](../../runbooks/backup.md#reconcile-the-running-talos-configuration)
 smoke suites verified the eight-hour lifetime on newly issued certificates.
 
 The setting applies to every new admin kubeconfig
@@ -319,7 +319,7 @@ and expiry does not guarantee that established connections close.
 ## Disk encryption and OpenTofu
 
 - **All ZFS storage:** require encryption, including Piraeus backing storage and manual pools. Native ZFS encryption needs dataset/zvol coverage and inheritance checks; it does not encrypt all pool metadata. Layer and provisioning sequence are TBD.
-- **Trust ZFS key custody** — After OS unlock, `trust-data` loads its key from the root-only `/var/lib/trust-zfs/keys/data.key` on encrypted `EPHEMERAL`. Keep the same key wrapped in the private repository, recoverable independently of Trust and OpenBao. Verify the wrapped copy before relying on the local file. A replacement board needs its own node KMS registration. [Restore the original ZFS key](../installation/02-trust.md#reuse-the-encrypted-trust-data-mirror) before reconnecting the data disks.
+- **Trust ZFS key custody** — After OS unlock, `trust-data` loads its key from the root-only `/var/lib/trust-zfs/keys/data.key` on encrypted `EPHEMERAL`. Keep the same key wrapped in the private repository, recoverable independently of Trust and OpenBao. Verify the wrapped copy before relying on the local file. A replacement board needs its own node KMS registration. [Restore the original ZFS key](../../runbooks/trust-recovery.md#reuse-the-encrypted-trust-data-mirror) before reconnecting the data disks.
 - **Backup ZFS key custody:** The separately wrapped `backup-data` key is recoverable with the YubiKey. Deliver the node copy to a root-owned file on encrypted `EPHEMERAL` before commissioning the mirror. After an OS reinstall, restore the original key from the wrapped record before unlocking the pool. [Backup key delivery](../installation/03-backup.md#install-the-backup-zfs-key)
 - **OS disks:** All clusters target Talos KMS-backed LUKS2 encryption for sensitive system volumes, including `STATE` and `EPHEMERAL`. Trust uses the independent [coordinator KMS](#trust-bootstrap-kms); Backup, Pi, and Metal use the [OpenBao-backed adapter](#talos-kms-adapter). This does not encrypt every boot partition. Validate volume coverage and compatibility with the assigned OS disks/MD RAID1 on each platform.
 - **Manual pools:** preparation and migration must preserve the [manual-storage boundary](../layout.md#provisioning-and-storage-ownership).
@@ -330,7 +330,7 @@ and expiry does not guarantee that established connections close.
 
 **Decision:** Run a dedicated Python gRPC Talos KMS service on the [Trust/Backup UPS coordinator](../inventory.md#shared-infrastructure), serving Trust only. It must work without OpenBao or a Kubernetes cluster and operate independently of the workstation after [SSH authorization](coordinator-sessions.md). UPS shutdown management remains operational while KMS is locked.
 
-- Wrap a random 32-byte KMS key per Trust node using the [v1 wrapping format](#challenges-derivation-and-wrapped-credentials). The [two-layer KMS design](helper-implementation.md#trust-kms-two-layers) uses that key to protect Talos unlock material in a separate `homelab-kms-v1` envelope retained in LUKS metadata. The [service contract](trust-bootstrap-kms.md#walkthrough-decisions-2026-11-08) records approved payload/session behavior and the test/deployment sequence; the envelope and in-process session core are implemented with public software tests. The coordinator's TLS listener, [node registration and authorization](../installation/01-main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key) and encrypted Trust boot are verified.
+- Wrap a random 32-byte KMS key per Trust node using the [v1 wrapping format](#challenges-derivation-and-wrapped-credentials). The [two-layer KMS design](helper-implementation.md#trust-kms-two-layers) uses that key to protect Talos unlock material in a separate `homelab-kms-v1` envelope retained in LUKS metadata. The [service contract](trust-bootstrap-kms.md#walkthrough-decisions-2026-11-08) records approved payload/session behavior and the test/deployment sequence; the envelope and in-process session core are implemented with public software tests. The coordinator's TLS listener, [node registration and authorization](../../runbooks/main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key) and encrypted Trust boot are verified.
 - Authorize a one-hour KMS boot window from the workstation over SSH using the repository-owned shared SSH key loaded into the workstation agent and the `administrator` account. The YubiKey stays in the laptop; delivery, expiry, and operator controls belong in [coordinator sessions](coordinator-sessions.md).
 - Serve gRPC over TLS at the selected `https://kms.k8s-aux.simlun.se`, resolving internally to `10.10.0.5`. Internal DNS and production TLS are deployed; workstation TLS and locked RPC checks passed on 2026-11-11. Use a publicly trusted certificate, renewed through Cloudflare DNS-01 on the coordinator independently of Trust's cert-manager/OpenBao. No private CA or custom Talos build is planned for KMS trust.
 - Persist DNS API secrets separately from combined ACME account/TLS state, only as authenticated encrypted payloads under distinct YubiKey-derived contexts. ACME staging and production also have separate contexts, formats and storage paths. The workstation unwraps them after touch and supplies plaintext over SSH under the [session policy](coordinator-sessions.md). The Certbot job on `ups-aux` has an approved exception for named files on verified non-swappable RAM. Coordinator-local persistent storage holds ACME/TLS ciphertext and archives, without a required private-repository copy. If that state is lost, explicitly recreate it using the separately retained Cloudflare token. The workstation retrieves, unwraps, and returns state through SSH; new ciphertext is verified there before publication back to the Pi. Production initialization and certificate-reuse recovery passed on 2026-11-11; actual production renewal/expiry remains unverified. TLS-only process-lifetime authorization/listener code is implemented with memory-only key handling and instance-bound local delivery; workstation validation passed on 2026-11-11, including restart and reauthorization.
@@ -360,7 +360,7 @@ and Helm chart with a separate deployment for each cluster. Give each
 deployment its own HTTPS endpoint, Trust Kubernetes service account, and
 OpenBao Kubernetes auth role scoped to Transit operations on its cluster's
 keys. Keep OpenBao tokens in memory and Transit key material in OpenBao.
-The [KMS bootstrap helper](../installation/trust-talos-kms.md#configure-openbao-and-deploy)
+The [KMS bootstrap helper](../../runbooks/trust-talos-kms.md#configure-openbao-and-deploy)
 uses the wrapped OpenBao bootstrap credential over verified HTTPS. First
 enrollment requires explicit confirmation. Routine access setup checks
 the key and all required versions before changing the adapter's grants.
@@ -368,7 +368,7 @@ For Backup, the `talos-backup` service account in `talos-kms` requests
 audience `talos-backup`. Its role issues five-minute batch tokens with
 only the matching encrypt and decrypt policy.
 
-[Recovery check enrollment](../installation/trust-talos-kms.md#preserve-transit-recovery-checks)
+[Recovery check enrollment](../../runbooks/trust-talos-kms.md#preserve-transit-recovery-checks)
 uses a separate five-minute batch token with that same policy. Retain
 test ciphertexts as [independent wrapped records](../../secrets/yubikey.md#transit-recovery-checks).
 During recovery the operator supplies them and the bootstrap token through
@@ -379,7 +379,7 @@ and starts before Trust Kubernetes.
 
 Dependent-node unlock requires the Trust-hosted adapter and an available,
 unsealed OpenBao. Startup follows **Trust → OpenBao unseal → adapter
-readiness → dependent nodes**. The [deployment runbook](../installation/trust-talos-kms.md)
+readiness → dependent nodes**. The [deployment runbook](../../runbooks/trust-talos-kms.md)
 covers Backup's endpoint, TLS issuance, node admission, and Transit setup.
 The [isolated restore](../backup-and-restore.md#openbao-disaster-recovery-rehearsal)
 verified Backup Transit v1 decryption. Live key rotation and recovery
@@ -401,7 +401,7 @@ Approved topic decisions and remaining implementation work:
 - [YubiKey setup](yubikey-setup.md) — configured and physically verified on all four tokens.
 - [Yubico CLI fallback](yubico-fallback.md) — manually verify, debug, and sanity-check our Python implementation with Ubuntu-packaged Yubico tools; reference only, not selected or hardware-tested.
 - [Golden-key custody](golden-key-custody.md) — initial generation custody, replication and independent replica retrieval verified.
-- [OpenBao unseal](openbao-unseal.md) — workstation initialization and YubiKey-backed unseal verified, including after the [production Raft restore](../installation/02-trust.md#clean-reinstall-and-openbao-recovery). A separate recovery administration credential remains open.
+- [OpenBao unseal](openbao-unseal.md) — workstation initialization and YubiKey-backed unseal verified, including after the [production Raft restore](../../runbooks/trust-recovery.md#clean-reinstall-and-openbao-recovery). A separate recovery administration credential remains open.
 - [Record maintenance](yubikey.md#record-and-maintenance-requirements) and [remaining bootstrap decisions](../../secrets/yubikey.md#bootstrap-coverage-still-to-resolve).
 - [Coordinator sessions](coordinator-sessions.md) — Trust node authorization and expiry verified. Scheduled certificate renewal and reload remain open.
 - [Trust bootstrap KMS contract](trust-bootstrap-kms.md) — encrypted boot verified. Independent coordinator replacement still needs a recovery drill.

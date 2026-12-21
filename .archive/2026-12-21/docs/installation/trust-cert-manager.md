@@ -7,7 +7,7 @@ names in the public `simlun.se` zone. The operator verified deployment and
 staging issuance. Trust also issued production certificates for
 [OpenBao](trust-openbao.md) and [Garage](#first-production-publication).
 
-The [shared chart pin](../../clusters/common/helm/pins/cert-manager.json) records the
+The [shared chart pin](../../../../clusters/common/helm/pins/cert-manager.json) records the
 upstream cert-manager version and its OCI manifest digest at
 `oci://quay.io/jetstack/charts/cert-manager`. The runner fetches the manifest
 by digest and verifies both the manifest and chart layer before handing
@@ -40,7 +40,7 @@ git -C secrets/wrapped fetch origin &&
 ```
 
 Commit and push the wrapped record in the private submodule, then update the
-parent pointer using the [submodule workflow](../security/encrypted-record-storage.md#checkout-and-updates).
+parent pointer using the [submodule workflow](../../../../docs/security/encrypted-record-storage.md#checkout-and-updates).
 
 ```zsh
 git -C secrets/wrapped add -- trust-cert-manager-cloudflare.json &&
@@ -103,7 +103,7 @@ have both passed.
 
 ## Cross-cluster certificate delivery
 
-The [certificate factory](../clusters.md#certificate-factory) publishes
+The [certificate factory](../../../../docs/clusters.md#certificate-factory) publishes
 selected cert-manager TLS Secrets to OpenBao through namespaced ESO
 `PushSecret` resources. With ESO 2.11.0, use a `SecretStore` with
 `provider.vault` pointed at OpenBao. The native `openBao` provider in that
@@ -126,17 +126,17 @@ If the served certificate is stale, repeat the [endpoint check](03-backup.md#ver
 
 ## Publish the Garage certificate
 
-Use the [Garage declaration](../../secrets/openbao/workload-kv/backup/garage/tls.yaml)
+Use the [Garage declaration](../../../../secrets/openbao/workload-kv/backup/garage/tls.yaml)
 as a template for each cross-cluster certificate. Place the file at
 `secrets/openbao/workload-kv/<cluster>/<service>/tls.yaml`. Use the
-[certificate fields](../../secrets/README.md#write-an-openbao-declaration).
+[certificate fields](../../../../secrets/README.md#write-an-openbao-declaration).
 All names in `provision.dnsNames` share one certificate.
 
-List [`scripts/trust_certificates.py`](../../scripts/trust_certificates.py)
-in `usedBy` and add a [declaration comment](../../secrets/README.md#link-consumers-to-declarations)
+List [`scripts/trust_certificates.py`](../../../../scripts/trust_certificates.py)
+in `usedBy` and add a [declaration comment](../../../../secrets/README.md#link-consumers-to-declarations)
 above its publisher loop. The helper supplies the Helm values, OpenBao
 bootstrap arguments and Trust smoke checks. Configure the consuming
-cluster's [reader grant](../../secrets/README.md#openbao-consumer-inventory) separately.
+cluster's [reader grant](../../../../secrets/README.md#openbao-consumer-inventory) separately.
 
 Run `make -C secrets validate` from the repository root. The factory uses
 the production ClusterIssuer. Validation rejects other issuers, invalid
@@ -147,14 +147,14 @@ namespace, release and role is named `cert-<cluster>-<service>` (at most
 Renaming or removing an entry requires explicit cleanup of the previous role,
 policy and retained KV entry.
 
-The [Trust workload root](../../clusters/trust/tofu-workload/certificate-factory.tf)
+The [Trust workload root](../../../../clusters/trust/tofu-workload/certificate-factory.tf)
 creates a namespace and a local Helm release for each publisher. For Garage,
 both are named `cert-backup-garage`. The production issuer requests
 `s3.k8s-aux.simlun.se`. Only cert-manager and ESO handle the TLS contents
 during publication. OpenTofu manages the resource definitions.
 
 The inventory migration left the Garage publisher unchanged. The
-[Backup Headlamp declaration](../../secrets/openbao/workload-kv/backup/headlamp/tls.yaml)
+[Backup Headlamp declaration](../../../../secrets/openbao/workload-kv/backup/headlamp/tls.yaml)
 uses a separate namespace and release named `cert-backup-headlamp`.
 On 2026-12-19, [Trust verified both publishers](03-backup.md#publisher-and-reader-verification)
 and the Headlamp certificate was present in OpenBao.
@@ -190,5 +190,5 @@ All 24 Trust checks then passed without a reapply.
 
 The OpenBao workload owns its `Certificate` for `bao.k8s-aux.simlun.se`
 and uses `letsencrypt-production`. See the
-[MetalLB runbook](trust-metallb.md#use-the-address-when-deploying-openbao)
+[MetalLB runbook](../../../../runbooks/trust-metallb.md#use-the-address-when-deploying-openbao)
 for the UniFi A record and client access checks.

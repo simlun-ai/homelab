@@ -17,7 +17,7 @@ without the service or host being recovered.
   Configure a scoped key with access to the intended bucket.
 - Back up and restore representative workload data with each client's own
   software. Include multipart objects and compare restored content with the
-  original. Check the [single-GET checksum issue](../../docs/installation/03-backup.md#verify-garage-https)
+  original. Check the [single-GET checksum issue](../../runbooks/backup.md#verify-garage-https)
   before relying on a client. Record verified recovery steps in the
   [independent recovery guide work](prepare-independent-recovery.md).
 

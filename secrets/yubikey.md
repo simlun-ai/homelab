@@ -20,13 +20,13 @@ the local agent to manage the coordinator. Each host has a separate
 [console password](../runbooks/coordinator-passwords.md). Access has been
 verified on `ups-aux`.
 
-[Authorize TLS](../docs/installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
-before [opening the boot window](../docs/installation/01-main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key)
+[Authorize TLS](../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
+before [opening the boot window](../runbooks/trust.md#console-and-boot-verification)
 with the existing node key. Only the coordinator stores its
 [wrapped ACME state and archives](../docs/security/encrypted-record-storage.md#acme-state-replacement).
 The [ACME profile](../scripts/trust_kms_acme_profile.py) defines the local
 identifier and path for each environment. If the state is lost,
-[recreate the TLS identity](../docs/installation/trust-kms-cloudflare.md#replace-a-lost-production-identity)
+[recreate the TLS identity](../runbooks/trust-kms-cloudflare.md#replace-a-lost-production-identity)
 with the independently preserved Cloudflare token. Preserve the original
 node key to unlock existing disks.
 
@@ -52,7 +52,7 @@ Trust and Backup each use separate wrapped keys for their infrastructure
 and workload roots. Restore the encrypted state together with its matching
 key generation. Never enroll a replacement key to open existing state.
 Follow the [Trust infrastructure](../runbooks/trust-opentofu-bootstrap.md),
-[Trust workload](../docs/installation/trust-openbao.md#enroll-the-workload-state-key),
+[Trust workload](../runbooks/trust-openbao.md#check-the-workload-state-key),
 [Backup infrastructure](../docs/installation/03-backup.md#prepare-the-infrastructure-state)
 or [Backup workload](../docs/installation/03-backup.md#prepare-the-backup-workload-root)
 procedure for the affected root.
@@ -60,27 +60,27 @@ procedure for the affected root.
 ## OpenBao recovery
 
 Keep the snapshot repository locator, read-only R2 credential and restic
-password available without OpenBao. The [backup job](../docs/installation/trust-openbao-backup-operations.md)
+password available without OpenBao. The [backup job](../runbooks/trust-openbao-backup-operations.md)
 uses a separate writer. After a [Raft restore](../runbooks/trust-openbao-restore.md),
-[unseal](../docs/installation/trust-openbao-initialize.md#unseal-and-verify)
+[unseal](../runbooks/trust-openbao-initialize.md#unseal-and-verify)
 with the original Shamir share. Unsealing grants no administrative access.
 The [bootstrap token](../docs/security/openbao-unseal.md#manual-root-token-use)
 is wrapped separately.
 
-Once OpenBao is unsealed, workloads use [scoped access](../docs/installation/trust-workload-secrets.md).
+Once OpenBao is unsealed, workloads use [scoped access](../runbooks/trust-workload-secrets.md).
 The [certificate factory](../docs/clusters.md#certificate-factory) publishes
 selected certificates through OpenBao. Trust cert-manager uses its own
-[DNS credential](../docs/installation/trust-cert-manager.md), separate from
+[DNS credential](../runbooks/trust-cert-manager.md), separate from
 the coordinator's.
 
 ## Transit recovery checks
 
-Backup depends on the [Trust-hosted KMS adapter](../docs/installation/trust-talos-kms.md).
+Backup depends on the [Trust-hosted KMS adapter](../runbooks/trust-talos-kms.md).
 The adapter authenticates to OpenBao with its service account during boot.
 The YubiKey authorizes manual setup and recovery.
 
 For each [required Transit version](README.md#transit-keys),
-[enroll a test ciphertext](../docs/installation/trust-talos-kms.md#preserve-transit-recovery-checks)
+[enroll a test ciphertext](../runbooks/trust-talos-kms.md#preserve-transit-recovery-checks)
 and keep its wrapped record independent of the snapshot. The original key
 versions must survive in the Raft backup. Use the ciphertext to verify
 decryption after restore, then check adapter readiness before booting

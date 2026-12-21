@@ -1,7 +1,7 @@
 # Backup and Restore
 
 Trust runs scheduled OpenBao backups and isolated restores. The
-[production restore](installation/02-trust.md#clean-reinstall-and-openbao-recovery)
+[production restore](../runbooks/trust-recovery.md#clean-reinstall-and-openbao-recovery)
 from a scheduled backup passed on 2026-12-08. After the tools volume limit
 increased, a one-off backup and isolated restore passed on 2026-12-11.
 
@@ -13,20 +13,45 @@ Recovery follows the [secret-handling boundary](security/security.md#secret-hand
 
 ## OpenBao online backups
 
-**Decision:** Trust's OpenBao uses integrated Raft storage. A scheduled job inside Trust exports application-consistent online Raft snapshots through the snapshot API while OpenBao runs, then backs them up with restic directly to **Cloudflare R2**. The [Trust snapshot milestone](installation/trust-openbao-backups.md) covers scheduled backups in the production namespace and a morning restore into a separate OpenBao Helm release on Trust.
+**Decision:** Trust's OpenBao uses integrated Raft storage. A scheduled job inside Trust exports application-consistent online Raft snapshots through the snapshot API while OpenBao runs, then backs them up with restic directly to **Cloudflare R2**. The [backup and restore runbook](../runbooks/trust-openbao-backup-operations.md) covers scheduled backups in the production namespace and a morning restore into a separate OpenBao Helm release on Trust.
 
 | Item | Requirement / open decision |
 | --- | --- |
 | Destination | Private R2 bucket with a dedicated restic repository. The account, endpoint, bucket, and repository path are wrapped together in `secrets/wrapped/trust-openbao-r2-repository-r1.json` at the pinned private submodule revision. |
 | Encryption | Restic encrypts the repository. Keep its password independently recoverable. |
 | Transfer | Stage the Raft snapshot on Trust in bounded memory-backed storage and back it up directly to R2. |
-| Authentication | Scoped snapshot access and R2 upload credentials; provisioning and lifecycle TBD. |
-| Schedule / retention | Backup at 03:00 and restore at 05:00 Europe/Stockholm. The backup Job applies the [Trust retention policy](installation/trust-openbao-backups.md#restic-repository-maintenance) after successful uploads. |
+| Authentication | [Scoped snapshot access and separate R2 writer and reader credentials](../runbooks/trust-openbao-backup-operations.md#configure-the-backup-repository). |
+| Schedule / retention | Backup at 03:00 and restore at 05:00 Europe/Stockholm. The backup Job applies the [Trust retention policy](#restic-repository-maintenance) after successful uploads. |
 | Verification | Mark completed snapshots after a successful upload, check restic repository structure after backup, and verify the selected snapshot by restoring it to the rehearsal release. |
 
 Provision job credentials without circular recovery dependencies. R2 restore credentials may differ from upload credentials. Keep public destination/object metadata in the recovery guide; protect actual credentials under the [HMAC wrapping protocol](security/security.md#challenges-derivation-and-wrapped-credentials).
 
-The operator will regularly copy all R2 data to a drive kept offline between runs. Preserve a previous usable copy when refreshing the encrypted repository so deletions in R2 do not erase the offline recovery point.
+### Restic repository maintenance
+
+After publishing a completed snapshot, the backup Job applies retention with
+[`restic forget --prune`](https://restic.readthedocs.io/en/v0.18.1/060_forget.html), then verifies repository structure with `restic check`.
+Retention applies to snapshots from host `trust-openbao` tagged
+`trust-openbao-complete`. Restic applies all four rules and keeps snapshots that
+match any rule. Each window is measured back from the latest completed snapshot.
+
+| Snapshot frequency | Retention window |
+| --- | --- |
+| Daily | 7 days |
+| Weekly | 30 days |
+| Monthly | 1 year |
+| Yearly | 5 years |
+
+The windows overlap and can span partial calendar periods. For sizing, allow
+up to 34 completed snapshots per backup set. That counts up to 8 daily,
+6 weekly, 13 monthly and 6 yearly periods plus one oldest-snapshot fallback.
+
+### Offline copy of R2
+
+Use a bucket-scoped credential to copy all R2 data, including the complete
+encrypted restic repository and its metadata. Keep the drive offline between
+copies and retain a previous usable copy so deletions cannot propagate to
+every recovery point. [Tooling, schedule and restore verification](../.worklog/todo/verify-openbao-scheduled-backups.md)
+remain open.
 
 ## Independent recovery material
 
@@ -55,7 +80,7 @@ artifact locations remain TBD.
 
 ## OpenBao disaster recovery rehearsal
 
-The [daily rehearsal](installation/trust-openbao-backups.md#disaster-recovery-rehearsal-on-trust)
+The [daily rehearsal](../runbooks/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
 requires a running Trust cluster. It imports a completed R2 snapshot less
 than 24 hours old into a second OpenBao release and leaves it sealed.
 Keep the release installed. Each restore replaces its disposable Raft
@@ -64,22 +89,22 @@ claim. Production has a separate claim and remains online.
 On 2026-12-18 the operator matched a fresh rehearsal import to an
 independently verified production snapshot. After unsealing with the
 original share, the restored `talos-backup` v1 key decrypted the saved
-test ciphertext. The operator [resealed the instance and resumed the schedule](installation/trust-openbao-backup-operations.md#reseal-and-resume-the-restore-schedule).
+test ciphertext. The operator [resealed the instance and resumed the schedule](../runbooks/trust-openbao-backup-operations.md#reseal-and-resume-the-restore-schedule).
 This tested key recovery separately from the daily import and from
-[booting Backup through its KMS adapter](installation/03-backup.md#verify-backup-kms-after-trust-recovery).
+[booting Backup through its KMS adapter](../runbooks/backup-recovery.md#verify-backup-kms-after-trust-recovery).
 
 ## Trust restore outline
 
 Recover/verify the [coordinator bootstrap KMS](security/security.md#trust-bootstrap-kms) before Trust system-volume unlock. Router/network, DNS, and public NTP must work independently; Internet is an accepted cold-start dependency. Coordinator-loss recovery and expired-certificate renewal must be tested without OpenBao or workstation-disk plaintext secrets. The [draft KMS recovery gate](security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate) proposes rebuilding from preserved wrapped node-key generations and lists the still-unresolved recovery copies, locations, UUID-change and LUKS-header requirements; it does not establish a working restore procedure.
 
-For an intact coordinator, [check the locked listener](installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
+For an intact coordinator, [check the locked listener](../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
 Before reinstalling Trust, start with [independent OpenBao recovery](../runbooks/trust-openbao-restore.md#prepare-independent-recovery).
 See the [Emergency Recovery Guide's restore outline](emergency-recovery-guide.md#restore-trust-and-openbao).
 
 After restoring OpenBao, verify Transit key versions and KMS adapter
 readiness before starting dependent nodes. Check snapshot coverage after
 key creation or rotation against `recovery.requiredVersions` in each
-[Transit declaration](../secrets/openbao/transit/). [Enroll test ciphertexts](installation/trust-talos-kms.md#preserve-transit-recovery-checks)
+[Transit declaration](../secrets/openbao/transit/). [Enroll test ciphertexts](../runbooks/trust-talos-kms.md#preserve-transit-recovery-checks)
 on the original instance. During a production restore, decrypt those
 records before releasing the Services. The backup receipt alone cannot
 establish that the original keys survived. An older snapshot may
@@ -92,15 +117,15 @@ Backup storage and procedures for wrapped credential records are deferred until 
 
 ## Other backup coverage
 
-Garage runs on Backup. An [internal S3 check](installation/03-backup.md#garage-deployment-and-persistence-results)
+Garage runs on Backup. An [internal S3 check](../runbooks/backup.md#verify-the-garage-server)
 verified that an object survived pod replacement on the original encrypted
 volumes. The operator workstation [verified signed uploads and downloads
-over HTTPS](installation/03-backup.md#garage-https-results) with disposable
+over HTTPS](../runbooks/backup.md#verify-garage-https) with disposable
 data. Before relying on Garage, verify each backup client's network path
 and restore representative data, including multipart objects. Check for
-the [multipart checksum issue](installation/03-backup.md#verify-garage-https)
+the [multipart checksum issue](../runbooks/backup.md#verify-garage-https)
 when using a single GET. Coverage, schedules and retention remain open.
-[Rebinding the original Garage volumes](installation/03-backup.md#recover-garage-bindings)
+[Rebinding the original Garage volumes](../runbooks/backup-recovery.md#recover-garage-bindings)
 after an OS reinstall requires an intact mirror. Both that procedure and
 recovery after losing the mirror remain untested.
 

@@ -1,9 +1,9 @@
 # Trust OpenBao snapshot and restore milestone
 
-The [operator runbook](trust-openbao-backup-operations.md) covers the
+The [operator runbook](../../../../runbooks/trust-openbao-backup-operations.md) covers the
 two active schedules. The manual backup and restore passed on 2026-11-22.
 See the [Trust recovery record](02-trust.md#clean-reinstall-and-openbao-recovery)
-for the production rebuild and the [isolated rehearsal](../backup-and-restore.md#openbao-disaster-recovery-rehearsal)
+for the production rebuild and the [isolated rehearsal](../../../../docs/backup-and-restore.md#openbao-disaster-recovery-rehearsal)
 for the December 18 Transit decryption check.
 
 The backup CronJob in `openbao` takes an online native Raft snapshot and
@@ -63,11 +63,11 @@ successful import into the rehearsal OpenBao release. Its success receipt
 includes the restic ID, Raft digest, original snapshot timestamp, and sealed
 status. Production remains online throughout the rehearsal. The operator can
 pause the restore schedule, unseal the instance using the wrapped share, and
-inspect the restored data with the OpenBao CLI. [Capture the receipt](trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
+inspect the restored data with the OpenBao CLI. [Capture the receipt](../../../../runbooks/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
 while the Job pod exists. After inspection, [reseal the isolated instance
-and resume the schedule](trust-openbao-backup-operations.md#reseal-and-resume-the-restore-schedule).
+and resume the schedule](../../../../runbooks/trust-openbao-backup-operations.md#reseal-and-resume-the-restore-schedule).
 The next restore replaces the claim. The
-[production restore runbook](../../runbooks/trust-openbao-restore.md)
+[production restore runbook](../../../../runbooks/trust-openbao-restore.md)
 covers recovery after a Trust rebuild.
 
 The restore release uses a separate Raft claim, a loopback TLS listener,

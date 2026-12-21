@@ -79,7 +79,7 @@ Include → Specific zone → simlun.se**. This grants zone-wide DNS writes.
 
 Reserve the public TXT owner `_acme-challenge.kms.k8s-aux.simlun.se` for
 [Certbot](https://github.com/certbot/certbot/blob/v4.0.0/certbot-dns-cloudflare/certbot_dns_cloudflare/__init__.py).
-The [internal A record](../network.md#required-dns-entries) points to
+The [internal A record](../../../../docs/network.md#required-dns-entries) points to
 `10.10.0.5`. No public inbound listener is required. [Trust cert-manager](trust-cert-manager.md#prepare-the-wrapped-token)
 uses a separate token and ACME accounts. Registered-domain limits are shared.
 
@@ -94,7 +94,7 @@ and a clean, current private `main`. Enter the token only at the hidden prompt.
   --root-key golden-1 --output secrets/wrapped/ups-aux-cloudflare-dns-api.json
 ```
 
-[Review and push the private record, then pin the revision](../security/encrypted-record-storage.md#checkout-and-updates).
+[Review and push the private record, then pin the revision](../../../../docs/security/encrypted-record-storage.md#checkout-and-updates).
 Keep plaintext out of shell history, transcripts, plans and state files.
 
 ## Wrapped staging state: initialize, recover and recreate
@@ -143,7 +143,7 @@ ciphertext and archives out of Git.
 
 ### Storage and failure handling
 
-The [profiles](../../scripts/trust_kms_acme_profile.py) use root `golden-1`.
+The [profiles](../../../../scripts/trust_kms_acme_profile.py) use root `golden-1`.
 Only the coordinator stores these records, under `/var/lib/trust-kms/`.
 
 | Directory | Current file | Wrapping key ID under `homelab/v1/` |
@@ -156,10 +156,10 @@ automatic pruning. The workstation verifies replacements before sending
 them over SSH. The Pi rejects stale updates and archives the previous
 record before atomic replacement. Archive failure blocks replacement.
 After lost acknowledgment, inspect the current record and archive before
-retrying. See the [storage policy](../security/encrypted-record-storage.md#acme-state-replacement).
+retrying. See the [storage policy](../../../../docs/security/encrypted-record-storage.md#acme-state-replacement).
 
 Only the Certbot configuration tree is wrapped. The DNS credential, logs
-and work files stay in the transient [protected RAM workspace](../security/coordinator-sessions.md#workstation-authorization).
+and work files stay in the transient [protected RAM workspace](../../../../docs/security/coordinator-sessions.md#workstation-authorization).
 It disappears even on failure. Issuance may have succeeded before a
 verification or publication failure. Check the last completed stage and
 recover existing state before considering another issuance.

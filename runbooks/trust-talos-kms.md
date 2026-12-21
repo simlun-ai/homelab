@@ -1,23 +1,23 @@
 # Deploy the Trust-hosted Talos KMS for Backup
 
-Backup is the first deployment of the [shared adapter](../security/security.md#talos-kms-adapter).
+Backup is the first deployment of the [shared adapter](../docs/security/security.md#talos-kms-adapter).
 Use the same image and chart for Pi and Metal when those clusters are ready.
 Trust's own bootstrap KMS continues to run on `ups-aux`.
 
 ## Prepare the image and Backup registration
 
-The [KMS registry](../../clusters/trust/tofu-workload/talos-kms.json)
+The [KMS registry](../clusters/trust/tofu-workload/talos-kms.json)
 already pins the ARM64 adapter in [Zot](trust-zot.md) by digest. Reuse
 the pinned image. During a rebuild, recover the retained Zot claim and
-[verify the pull](../../runbooks/trust-openbao-restore.md#restore-service-and-scheduled-jobs).
+[verify the pull](trust-openbao-restore.md#restore-service-and-scheduled-jobs).
 For an empty registry or an image change, [publish from the workstation](trust-zot.md#publish-the-first-image)
 and review the reported digest against `image` before applying a changed pin.
 
 For each new cluster, map actual Talos hardware UUIDs to static early-boot
 IPs under `nodes`. An empty map skips deployment. Point `declaredIn` to its
-[Transit declaration](../../secrets/openbao/transit/talos-backup.yaml).
+[Transit declaration](../secrets/openbao/transit/talos-backup.yaml).
 Backup requires version 1 for existing disks. Reserve a
-[wrapped test record](../../secrets/yubikey.md#transit-recovery-checks) per
+[wrapped test record](../secrets/yubikey.md#transit-recovery-checks) per
 required version and run `make -C secrets validate` before committing.
 
 The [Trust workload apply](trust-openbao.md#plan-and-apply) deploys the
@@ -28,17 +28,17 @@ before requesting Transit operations.
 ## Configure OpenBao and deploy
 
 Run these commands from the repository root on the operator workstation
-with the [shared tools](../../secrets/README.md) installed,
+with the [shared tools](../secrets/README.md) installed,
 `secrets/wrapped` initialized and Trust OpenBao reachable and unsealed.
 The KMS targets validate the public inventory and require a registered
 `KMS_CLUSTER`. Each uses one YubiKey touch to recover the
-[bootstrap credential](../security/openbao-unseal.md#manual-root-token-use)
+[bootstrap credential](../docs/security/openbao-unseal.md#manual-root-token-use)
 in memory and contacts OpenBao directly over HTTPS. None requires a
 Kubernetes admin session.
 
 **Backup already has its Transit key.** Skip to [configure adapter access](#configure-adapter-access).
 If a previously used key or required version is missing, stop and
-[restore OpenBao](../../runbooks/trust-openbao-restore.md). Creating a
+[restore OpenBao](trust-openbao-restore.md). Creating a
 key with the same name cannot recover existing disks.
 
 ### First enrollment only
@@ -57,7 +57,7 @@ needed, checks the key is still absent, [creates it](https://openbao.org/docs/ap
 metadata. First enrollment requires `requiredVersions: [1]`. An existing
 healthy key gives `UNCHANGED` without a prompt or write. Investigate
 errors with the [inventory check](trust-workload-secrets.md#check-and-seed)
-before retrying. Verify [snapshot coverage](../backup-and-restore.md#trust-restore-outline)
+before retrying. Verify [snapshot coverage](../docs/backup-and-restore.md#trust-restore-outline)
 for the new key before relying on it for recovery.
 
 ### Configure adapter access
@@ -85,7 +85,7 @@ configured. Backup's v1 test ciphertext is enrolled and pinned in
 prompt. **Never enroll during recovery.** If a previously enrolled record
 is missing, recover it from the private repository.
 
-Update the [private checkout](../security/encrypted-record-storage.md#checkout-and-updates)
+Update the [private checkout](../docs/security/encrypted-record-storage.md#checkout-and-updates)
 to its current `main` first. Review any local changes before continuing.
 
 ```sh
@@ -114,13 +114,13 @@ private record before updating the parent submodule pin.
 After rotation, add the new version to `recovery.requiredVersions`, reserve
 its record and repeat enrollment while that version can still encrypt.
 Keep the versions and test records required by surviving disks. Verify
-[snapshot coverage](../backup-and-restore.md#trust-restore-outline) separately.
+[snapshot coverage](../docs/backup-and-restore.md#trust-restore-outline) separately.
 
 ### Deploy the adapter
 
 Once the [workload release](trust-openbao.md#plan-and-apply), pinned image
 and adapter grants are in place, check from a
-[Trust admin shell](02-trust.md#open-an-admin-shell).
+[Trust admin shell](trust.md#open-an-admin-shell).
 
 ```zsh
 kubectl -n talos-kms wait --for=condition=Ready certificate/talos-backup --timeout=5m &&
@@ -135,11 +135,11 @@ the scoped Transit endpoint. Verify actual unlock on Backup.
 ## Verify the first encrypted Backup boot
 
 Use `https://kms-backup.k8s-aux.simlun.se:443` for both Talos KMS volume
-keys. Follow [Backup's first encrypted boot](03-backup.md#first-encrypted-boot)
+keys. Follow [Backup's first encrypted boot](../docs/installation/03-backup.md#first-encrypted-boot)
 to verify and record that `STATE` and `EPHEMERAL` unlock.
 
 If unlock fails, check the Backup console and the `talos-backup` pod logs.
-Verify the [boot assets](03-backup.md#prepare-the-boot-assets) supply the
+Verify the [boot assets](../docs/installation/03-backup.md#prepare-the-boot-assets) supply the
 registered address before `STATE` opens. Check time sync, DNS resolution to
 `10.10.0.202`, the [registered UUID and source IP](#prepare-the-image-and-backup-registration),
 and [adapter readiness](#deploy-the-adapter). Confirm OpenBao is unsealed.

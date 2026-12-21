@@ -2,7 +2,7 @@
 
 Independent foundational Kubernetes cluster, initially a single control-plane
 node (`trust-cp1`, `10.10.0.10`). See the
-[installation roadmap](../../docs/installation/02-trust.md).
+[installation guide](../../docs/installation/02-trust.md).
 
 ## Scoped tools and validation
 
@@ -66,23 +66,11 @@ Keep the resulting configuration off workstation disk.
 
 ## Talos bootstrap identity
 
-This repository already has a wrapped Trust identity. Recover it for
-ordinary installs, repairs and administration. If deliberately enrolling
-a new identity, complete [workstation setup](../../README.md#workstation-setup)
-including the private records checkout first. From the checkout root, run
-the following command.
-
-```sh
-venv="${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}"
-"$venv/bin/python" -I -B scripts/trust_talos_secrets.py init \
-  --talosctl "$PWD/clusters/trust/bin/talosctl" --wrap "$venv/bin/homelab-wrap"
-```
-
-The helper creates `secrets/wrapped/trust-talos-bootstrap.json` exclusively.
-Record its public identifier in the manifest when adding a new record,
-publish only the ciphertext in the private submodule, then pin its commit
-in the parent. The `recover` action takes `--unwrap` and requires a
-protected downstream pipe. Use the Make targets for routine recovery.
+Recover the existing wrapped Trust identity for repairs and administration.
+Only [enroll a new identity](../../docs/installation/02-trust.md#first-enrollment-only)
+for an installation with no previous one. The `recover` action takes `--unwrap`
+and requires a protected downstream pipe. Use the Make targets for routine
+recovery.
 
 ## Administration client inspection
 
@@ -96,16 +84,16 @@ the committed node LinkConfig as both endpoint and target node. Output
 contains only the context, endpoint, node, roles, and certificate dates.
 The signed client stays in protected memory. Use `kubectl` for
 authenticated Kubernetes operations. Use `config-preview` and `config-apply`
-to [reconcile the running Talos configuration](../../docs/installation/02-trust.md#reconcile-the-running-talos-configuration).
+to [reconcile the running Talos configuration](../../runbooks/trust.md#reconcile-the-running-talos-configuration).
 
 ## Install and recover Trust
 
-Use the [Trust install runbook](../../docs/installation/02-trust.md#trust-pi-rebuild-checklist)
-for boot media, validation, installation, and verification. Follow the
-[OpenBao restore runbook](../../runbooks/trust-openbao-restore.md) for production recovery.
+Follow [02 · Trust](../../docs/installation/02-trust.md) for a new installation.
+For an existing system, start with the [Pi rebuild checklist](../../runbooks/trust-recovery.md#trust-pi-rebuild-checklist)
+and [prepare production recovery](../../runbooks/trust-openbao-restore.md#prepare-independent-recovery)
+before shutdown.
 
 ## OpenTofu infrastructure
 
-Use the [Trust infrastructure runbook](../../runbooks/trust-opentofu-bootstrap.md)
-to prepare keys and encrypted state, deploy LocalPV, cert-manager, MetalLB
-and Metrics Server together, then verify and publish state.
+The [infrastructure runbook](../../runbooks/trust-opentofu-bootstrap.md)
+covers plan review, storage policy checks and encrypted state recovery.

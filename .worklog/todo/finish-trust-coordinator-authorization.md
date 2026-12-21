@@ -12,14 +12,15 @@ same-boot recovery and one-hour window expiry have passed.
   during an active window. Check independent DNS and time readiness and
   settle any remaining admission restrictions on the shared VLAN.
 - Integrate process-lifetime DNS/ACME authorization with scheduled
-  certificate renewal and listener reload. Verify a due production renewal.
-- Once the services are in place, review memory use and soak-test
-  authorization, worker teardown, renewal, and retry paths. Use the resulting
+  certificate renewal and listener reload. Verify a due production
+  renewal and recovery with an expired certificate.
+- With swap disabled, check memory use at idle and under load. Soak-test
+  authorization, worker teardown, renewal, reload and retry paths. Check
+  for leaks and headroom for concurrent services. Use the resulting
   procedure in the [independent recovery drills](prepare-independent-recovery.md).
 
 ## Sources
 
-- [Main coordinator checklist](../../docs/installation/01-main-coordinator.md#additional-kms-setup--todo)
+- [Main coordinator operations](../../runbooks/main-coordinator.md)
 - [Coordinator sessions](../../docs/security/coordinator-sessions.md#remaining-implementation-work)
-- [Production Certbot lifecycle](../../docs/installation/trust-kms-cloudflare.md#production-certificate-provisioning-and-recovery)
-- [Coordinator memory review](../../docs/installation/01-main-coordinator.md#final-follow-up-coordinator-memory-review)
+- [Production Certbot lifecycle](../../runbooks/trust-kms-cloudflare.md#production-certificate-provisioning-and-recovery)

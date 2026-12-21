@@ -1,10 +1,13 @@
-# Deploy Trust infrastructure with OpenTofu
+# Maintain Trust infrastructure with OpenTofu
 
 One [infrastructure root](../clusters/trust/tofu/) installs ZFS LocalPV,
 cert-manager, MetalLB and Metrics Server. Verify it before deploying
-[workloads](../docs/installation/trust-openbao.md) in their separate state.
+[workloads](trust-openbao.md) in their separate state.
 For a rebuild, follow the [OpenBao restore order](trust-openbao-restore.md)
 to protect retained volumes.
+
+For a new cluster, [install the infrastructure](../docs/installation/02-trust.md#deploy-trust-infrastructure)
+after preparing the state checkout below.
 
 ## 1. Prepare tools and the state checkout
 
@@ -29,39 +32,19 @@ Reuse `secrets/wrapped/trust-opentofu-state-r1.json`. If either is missing,
 [recover state](#recover-state). To check the key or resume an interrupted
 enrollment after the record was written, run `make -C clusters/trust tofu-key-verify`.
 
-**First enrollment only.** For a new root with no previous key or state,
-run `make -C clusters/trust tofu-key-enroll`. Touch once to wrap the 32-byte
-key and again for independent recovery. Push the record to the private
-submodule, then [update and push the parent pin](../docs/security/encrypted-record-storage.md#checkout-and-updates).
-
-Plan and apply also need `secrets/wrapped/trust-cert-manager-cloudflare.json`.
-Reuse the existing record or [prepare the dedicated DNS token](../docs/installation/trust-cert-manager.md#prepare-the-wrapped-token)
-before the first plan.
+[Prepare the DNS token](trust-cert-manager.md#prepare-the-wrapped-token)
+if needed. Plan and apply both recover it.
 
 <a name="3-validate-plan-and-install"></a>
 
 ## 3. Plan and install
 
-Use the [Trust admin shell](../docs/installation/02-trust.md#open-an-admin-shell).
-Defer the full smoke suite until workloads are ready.
-Confirm `trust-cp1` is Ready and schedulable and
-[`trust-data`](../docs/installation/02-trust.md#verify-trust-data-storage-after-a-reboot)
-is online and unlocked. If the control-plane `NoSchedule` taint remains,
-[reconcile Talos](../docs/installation/02-trust.md#reconcile-the-running-talos-configuration)
-first. Check the preview for unrelated changes.
+Use the [Trust admin shell](trust.md#open-an-admin-shell). The infrastructure
+suite runs independently of the workload releases.
 
-```zsh
-git -C ../homelab-opentofu-state pull --ff-only &&
-  make -C clusters/trust tofu-plan
-```
-
-Each plan and apply needs separate YubiKey touches for the state
-key and DNS token. Outside an admin session, the Talos identity also needs
-a touch. Keep your finger off during each no-touch check, tap when prompted
-and lift after confirmation.
-
-On an empty cluster with new state, expect **12 additions** across three
-namespaces, six Helm releases, two StorageClasses and one Secret.
+Confirm `trust-cp1` is schedulable and the [data mirror](trust.md#verify-trust-data-storage-after-a-reboot)
+is healthy. Run the [infrastructure plan](../docs/installation/02-trust.md#plan-and-apply-infrastructure)
+with the existing key and state. Review the resources below before applying.
 
 | Component | Expected configuration |
 | --- | --- |
@@ -74,37 +57,13 @@ Expect zero changes on an unchanged installation. Stop on unexpected
 changes, replacements or deletions. For an empty plan, skip apply and
 publication. Otherwise review the fresh plan at the prompt before confirming.
 
-```zsh
-make -C clusters/trust tofu-apply
-```
-
 <a name="4-verify-and-recover"></a>
 
 ## 4. Verify and publish
 
-Allow time for issuer registration and the first metrics sample. In the
-Trust admin shell, expect [14/14 checks](../docs/installation/02-trust.md#smoke-test-the-running-installation),
-including both issuers, MetalLB controller and speaker readiness, and node
-metrics. The coordinator KMS window can stay locked.
-
-```zsh
-make -C clusters/trust smoke-test-infrastructure &&
-  kubectl -n metallb-system get ipaddresspool/trust-services l2advertisement/trust-services -o yaml
-```
-
-Confirm `10.10.0.200-10.10.0.209`, `autoAssign: false` and an advertisement
-for `trust-services`. On first install or after relevant changes, verify
-[staging DNS-01 issuance](../docs/installation/trust-cert-manager.md#verify-staging-dns-01)
-and [both storage policies](#5-verify-the-storage-policies) separately.
-
-If apply or verification fails, [inspect state](#recover-state) before
-retrying. After successful verification **with changed state**, run
-`make -C clusters/trust tofu-plan` again and require zero changes. Publish
-the encrypted infrastructure state once.
-
-```zsh
-make -C clusters/trust tofu-state-publish
-```
+Follow the [infrastructure checks and state publication](../docs/installation/02-trust.md#verify-and-publish-infrastructure).
+For a rebuild, return to [retained Zot registration](trust-openbao-restore.md#restore-infrastructure-and-register-zot)
+before proceeding with workloads.
 
 The [publisher](../scripts/tofu_publish.py) verifies the private origin,
 current `main` tip, encrypted envelope and key ID. For existing state it
@@ -112,10 +71,6 @@ requires matching lineage and an increased serial. It commits and pushes
 only this root's state. Use `MESSAGE='Update Trust infrastructure state after rebuild'`
 to override the default message. If the push fails, inspect the local
 commit and remote history before retrying the push.
-
-**Verified 2026-12-20.** All 14 infrastructure checks passed and the plan
-was empty. The initial rollout was incremental. A fresh install with new
-state in one apply remains untested.
 
 <a name="5-verify-the-production-retention-policy"></a>
 
@@ -127,7 +82,7 @@ namespace and mount it in a test pod. Both use `WaitForFirstConsumer`.
 
 1. Record the bound PV, CSI handle and corresponding dataset. Write a
    non-secret fixture, replace the pod and verify the bytes on the same PVC.
-2. Use [Talos debug](../docs/installation/02-trust.md#inspect-trust-zfs-properties-with-talos-debug)
+2. Use [Talos debug](trust.md#inspect-trust-zfs-properties-with-talos-debug)
    to check `encryption=aes-256-gcm`, `encryptionroot=trust-data` and effective
    compression. Expect `lz4` for `trust-zfs-retain`.
 3. Delete the test pod and scratch PVC. For `trust-zfs-rehearsal` (`Delete`),
@@ -159,7 +114,7 @@ For lost state, restore the latest committed ciphertext and matching
 [wrapped key generation](../secrets/yubikey.md#opentofu-state-keys).
 Run `make -C clusters/trust tofu-key-verify tofu-plan` and reconcile the
 plan with the live cluster before applying. Preserve `trust-data` and its
-[separate ZFS key](../docs/installation/02-trust.md#recover-trust-data-on-the-workstation).
+[separate ZFS key](trust-recovery.md#recover-trust-data-on-the-workstation).
 Keep older key generations for backups.
 
 The runner keeps the kubeconfig, provider diagnostics, key socket and

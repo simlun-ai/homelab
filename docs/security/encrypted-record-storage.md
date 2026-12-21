@@ -115,7 +115,7 @@ An archive failure prevents replacement. If the old state is unavailable,
 explicit recreation reports that no archive can be made. Node KMS keys and Talos
 authority are outside this operation.
 
-The [staging implementation](../installation/trust-kms-cloudflare.md#wrapped-staging-state-initialize-recover-and-recreate)
+The [staging implementation](../../runbooks/trust-kms-cloudflare.md#wrapped-staging-state-initialize-recover-and-recreate)
 keeps current ciphertext and archives solely under the coordinator's root-owned
 `/var/lib/trust-kms/acme-staging/`. The explicit production profile uses
 `/var/lib/trust-kms/acme-production/`, a separate current filename and wrapping

@@ -18,6 +18,9 @@ without a running Trust cluster.
 - Rebuild a coordinator from independent inputs, verify SSH identity, and
   authorize the existing Trust node key. Carry forward verified OpenBao
   restore steps and record the coverage that still needs a drill.
+- Rehearse a [Backup OS reinstall with retained Garage data](../../runbooks/backup-recovery.md).
+  Verify automatic mirror unlock, both original bindings, the node ID and
+  data after recovering Kubernetes state. Keep untouched recovery copies.
 - Complete and distribute the standalone Emergency Recovery Guide with
   tested commands, acquisition references, integrity checks, and recovery
   evidence. Keep protected recovery material out of the guide.

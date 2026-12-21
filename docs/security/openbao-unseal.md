@@ -1,6 +1,6 @@
 # OpenBao unseal
 
-The [Trust operator runbook](../installation/trust-openbao-initialize.md) covers initialization and manual unseal. The operator verified both on the live staged server on 2026-11-21.
+The [Trust operator runbook](../../runbooks/trust-openbao-initialize.md) covers initialization and manual unseal. The operator verified both on the live staged server on 2026-11-21.
 
 ## Seal and wrapped material
 
@@ -55,7 +55,7 @@ administration path has been designed and verified. OpenBao supports
 generating a fresh root token with the unseal share for emergency access.
 
 See [OpenBao token guidance](https://openbao.org/docs/concepts/tokens/) and
-the [snapshot and restore milestone](../installation/trust-openbao-backups.md).
+the [snapshot and restore procedure](../../runbooks/trust-openbao-backup-operations.md).
 
 ## Remaining implementation work
 

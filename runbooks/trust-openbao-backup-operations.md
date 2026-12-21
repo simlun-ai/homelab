@@ -17,7 +17,7 @@ confirms that the target is initialized and sealed, then logs the snapshot ID,
 source timestamp, age, and digest.
 
 The [workload apply](trust-openbao.md#plan-and-apply) enables both schedules.
-For a production rebuild, [suspend the jobs](../../runbooks/trust-openbao-restore.md#hold-the-schedules)
+For a production rebuild, [suspend the jobs](trust-openbao-restore.md#hold-the-schedules)
 immediately after apply. Keep them suspended through import and verification.
 
 ## Configure the backup repository
@@ -37,7 +37,7 @@ Expect `Configured openbao/openbao-backup-r2.` and
 `Configured openbao-restore/openbao-restore-r2.`
 For a new OpenBao instance, [configure snapshot access](#configure-snapshot-access)
 after unseal. For a restored instance, follow the
-[recovery sequence](../../runbooks/trust-openbao-restore.md#restore-service-and-scheduled-jobs).
+[recovery sequence](trust-openbao-restore.md#restore-service-and-scheduled-jobs).
 
 ### Provision a new repository
 
@@ -148,12 +148,12 @@ make -C clusters/trust kubectl \
 ## Verify a scheduled backup and restore
 
 Use the checks below to inspect a scheduled backup and its isolated rehearsal
-restore. The [production restore runbook](../../runbooks/trust-openbao-restore.md)
+restore. The [production restore runbook](trust-openbao-restore.md)
 covers restoring a completed scheduled backup after rebuilding Trust.
 
 Capture each receipt as soon as its Job completes. The 03:00 backup and
 05:00 restore run in Europe/Stockholm. Kubernetes can retain a completed
-Job after its pod and logs disappear. Reuse the [Trust admin shell](02-trust.md#open-an-admin-shell)
+Job after its pod and logs disappear. Reuse the [Trust admin shell](trust.md#open-an-admin-shell)
 or start a new one if it expired.
 
 Inside the session, enter the backup Job's name from the listing. Check
@@ -182,7 +182,7 @@ Match the full restic ID, `created_at` and Raft SHA-256 across the two
 receipts. Require `sealed=true` on the restore. A newer backup can exist
 before the next restore runs. If a receipt is missing, Job completion
 alone cannot identify the snapshot. Capture the next pair of receipts.
-For an independent check, [verify the R2 snapshot](../../runbooks/trust-openbao-restore.md#prepare-independent-recovery)
+For an independent check, [verify the R2 snapshot](trust-openbao-restore.md#prepare-independent-recovery)
 with `openbao-restore-plan` and compare it with a fresh restore receipt.
 
 Look for `RESTIC RETENTION PASSED` and `RESTIC CHECK PASSED` with the
@@ -201,12 +201,13 @@ R2 bucket before and after pruning, including objects outside the restic
 prefix. The listing uses the existing writer credential. If a measurement
 fails, the job logs `R2 BUCKET SIZE UNAVAILABLE` and continues maintenance.
 
-After deployment verification, run the [encrypted workload state
-publication procedure](trust-openbao.md#publish-encrypted-workload-state).
+Return to the [first-install checks](../docs/installation/02-trust.md#verify-and-publish-workloads)
+or [workload verification](trust-openbao.md#verify-and-publish) before
+publishing any changed state.
 
 ## Inspect a restored instance or test an upgrade
 
-In a [Trust admin shell](02-trust.md#open-an-admin-shell), pause only the
+In a [Trust admin shell](trust.md#open-an-admin-shell), pause only the
 restore schedule. Production backups continue on their own schedule.
 If the schedule was already suspended, check why before changing it.
 
@@ -230,7 +231,7 @@ listener and private CA. Operations that read data require authentication
 from the restored snapshot. The shell opens without a token. Keep the
 bootstrap token out of the interactive shell. Exit back to the workstation
 when finished. **Do not run `openbao-restore-verify` here.** That target
-addresses the [production pod](../../runbooks/trust-openbao-restore.md#import-and-unseal).
+addresses the [production pod](trust-openbao-restore.md#import-and-unseal).
 
 Use `openbao-restore.json` to change the restore release's pinned chart and
 application version independently. The restore CronJob checks that the

@@ -38,7 +38,7 @@ Use one working YubiKey, the required wrapped records, and a recovery workstatio
   original ZFS key from its [wrapped copy](security/security.md#disk-encryption-and-opentofu)
   and install it on encrypted `EPHEMERAL` before reconnecting the data
   disks. Verify automatic import and unlock. For read-only access, see
-  [Trust data recovery on the workstation](installation/02-trust.md#recover-trust-data-on-the-workstation).
+  [Trust data recovery on the workstation](../runbooks/trust-recovery.md#recover-trust-data-on-the-workstation).
 - Trust needs independent DNS, Internet and public NTP for cold start.
   Recover the coordinator without relying on OpenBao or another cluster.
   TLS authenticates the server. Keep the network trusted because a client
@@ -59,7 +59,7 @@ re-enroll to recover encrypted disks.** Also preserve the wrapped SSH key,
 
 Only the coordinator SD card holds the wrapped Certbot state and archives.
 If lost, rebuild and harden `ups-aux`, independently verify the replacement
-SSH host key, install the service and [recreate the ACME/TLS identity](installation/trust-kms-cloudflare.md#replace-a-lost-production-identity)
+SSH host key, install the service and [recreate the ACME/TLS identity](../runbooks/trust-kms-cloudflare.md#replace-a-lost-production-identity)
 using the preserved DNS token. This requires working DNS and ACME issuance.
 It leaves the Trust key unchanged. Full replacement remains unverified.
 
@@ -124,11 +124,11 @@ The helper uses Python `cryptography` HKDF/AESGCM and an RFC 8785-compatible ser
 
 Retrieve the required golden-key generation from the air-gapped, replicated Level 1 Password Management system. Each entry holds the key as exactly 40 hexadecimal characters, preserving leading zeros, and its generation label matching the record's `root_key`. Level 1's internal procedures and locations are outside this guide. Load the key into the verified memory-only session without logging. The helper must compute HMAC-SHA1 over identical effective challenge bytes, then apply the same derivation/unwrap steps.
 
-Replacement programming must use the same key/settings with **touch required**, preserve occupied slots unless explicitly approved, verify behavior, record the non-secret device identity, and return the token to its separate location. Initial programming, verification, and slot-replacement commands are documented in [step 00](installation/00-yubikey-setup.md); initial offline tool installation, physical-token checks and independent replica retrieval passed on 2026-11-04. Future recovery-tool refreshes and full service-recovery drills remain separate.
+Replacement programming must use the same key/settings with **touch required**, preserve occupied slots unless explicitly approved, verify behavior, record the non-secret device identity, and return the token to its separate location. See [step 00](installation/00-yubikey-setup.md) for programming and verification and the [offline runbook](../runbooks/yubikey-setup.md#verify-or-replace-an-occupied-slot) for slot replacement. Initial offline tool installation, physical-token checks and independent replica retrieval passed on 2026-11-04. Future recovery-tool refreshes and full service-recovery drills remain separate.
 
 ## Restore Trust and OpenBao
 
-Use the [Trust Pi rebuild checklist](installation/02-trust.md#trust-pi-rebuild-checklist) when the repository is available. It distinguishes booting intact OS disks, replacing one mirror member, and reinstalling Talos.
+Use the [Trust Pi rebuild checklist](../runbooks/trust-recovery.md#trust-pi-rebuild-checklist) when the repository is available. It distinguishes booting intact OS disks, replacing one mirror member, and reinstalling Talos.
 
 For the Trust OpenTofu infrastructure pilot, restore the encrypted
 `trust-infrastructure.tfstate` in the private sibling checkout
@@ -153,7 +153,7 @@ required Transit keys and versions.
 ### Inspect the scheduled rehearsal
 
 This path needs a running Trust cluster. Production stays online. The
-[scheduled Job](installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
+[scheduled Job](../runbooks/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
 imports into the isolated release and leaves it sealed.
 
 1. Capture the `RESTORE PASSED` line before the Job pod disappears. Match
@@ -163,7 +163,7 @@ imports into the isolated release and leaves it sealed.
    with the original wrapped share. Verify administrative access and
    fixture readback through Kubernetes exec and the isolated pod's
    loopback TLS listener. Keep credentials and returned values in memory.
-3. [Reseal the rehearsal instance](installation/trust-openbao-backup-operations.md#reseal-and-resume-the-restore-schedule)
+3. [Reseal the rehearsal instance](../runbooks/trust-openbao-backup-operations.md#reseal-and-resume-the-restore-schedule)
    and verify it is initialized and sealed before resuming the schedule.
    Confirm production is healthy. Keep the release and its claim in place.
    The next restore replaces the claim.
@@ -200,7 +200,7 @@ These references do not replace embedded emergency instructions.
 
 - Policies: `docs/security/security.md` and `docs/backup-and-restore.md`.
 - Keep the embedded protocol synchronized with [v1 challenges](security/yubikey.md#identifier-and-challenge-format) and the [wrapping specification](security/security.md#challenges-derivation-and-wrapped-credentials). Before distributing this guide, verify the recovery-critical identifiers against the [manifest](../secrets/manifest.json) and include them in the standalone instructions.
-- Installation plan and runbooks: `docs/installation/README.md`, `docs/installation/00-yubikey-setup.md`, `docs/installation/01-main-coordinator.md`, `docs/installation/02-trust.md`. Step 00 completed physical programming, cross-token/software checks and independent replica retrieval on 2026-11-04.
-- [Production OpenBao restore](../runbooks/trust-openbao-restore.md). Planned operating runbooks: `runbooks/unseal-openbao.md`, `runbooks/operate-talos-kms.md`, `runbooks/operate-trust-bootstrap-kms.md`.
+- See `docs/installation/README.md` for first installation and `runbooks/README.md` for operation and recovery. Step 00 completed physical programming, cross-token/software checks and independent replica retrieval on 2026-11-04.
+- [Production OpenBao restore](../runbooks/trust-openbao-restore.md), [unseal](../runbooks/trust-openbao-initialize.md#unseal-and-verify), [dependent cluster KMS](../runbooks/trust-talos-kms.md) and [Trust bootstrap KMS](../runbooks/main-coordinator.md).
 - [OpenBao Raft snapshot API](https://openbao.org/docs/api/system/storage/raft/).
 - [YubiKey Manager OTP commands](https://docs.yubico.com/software/yubikey/tools/ykman/OTP_Commands.html) and [OTP implementation](https://github.com/Yubico/yubikey-manager/blob/5.9.2/yubikit/yubiotp.py).

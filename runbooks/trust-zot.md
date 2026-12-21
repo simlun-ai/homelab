@@ -8,18 +8,18 @@ images under `homelab/**`.
 
 ## Enroll the publisher
 
-OpenBao holds the [publisher password](../../secrets/openbao/workload-kv/trust/zot/publisher-password.yaml)
-and a [bcrypt verifier](../../secrets/openbao/workload-kv/trust/zot/publisher-verifier.yaml).
+OpenBao holds the [publisher password](../secrets/openbao/workload-kv/trust/zot/publisher-password.yaml)
+and a [bcrypt verifier](../secrets/openbao/workload-kv/trust/zot/publisher-verifier.yaml).
 ESO reads only the verifier into `zot-publisher`. Zot waits for that
 Secret and its certificate.
 
-After data loss, [restore OpenBao](../../runbooks/trust-openbao-restore.md)
+After data loss, [restore OpenBao](trust-openbao-restore.md)
 before checking credentials. For first setup, [bootstrap access](trust-workload-secrets.md#deploy-and-bootstrap)
 and [review missing entries](trust-workload-secrets.md#check-and-seed).
 Seeding affects the entire inventory. Skip it if both Zot entries are
 `PRESENT` and no other creation is needed.
 
-In a [Trust admin shell](02-trust.md#open-an-admin-shell), check delivery,
+In a [Trust admin shell](trust.md#open-an-admin-shell), check delivery,
 the bound claim and the `zot-https` address.
 
 ```zsh
@@ -64,6 +64,3 @@ Use a credential-free OCI client, such as Talos containerd or Podman, to pull
 `registry.k8s-aux.simlun.se/homelab/talos-kms@sha256:...` with the
 reported digest. Recreate the Zot pod with a StatefulSet rollout restart
 and repeat the pull by digest once it is ready to verify persistence.
-
-The operator verified retained storage, HTTPS, denied anonymous upload
-and an unauthenticated pull by digest after pod replacement on 2026-11-22.

@@ -78,7 +78,7 @@ clients; the trusted-network boundary remains in effect.
 
 ## Remaining implementation work
 
-The operator verified [node authorization and explicit lock](../installation/01-main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key)
+The operator verified [node authorization and explicit lock](../../runbooks/main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key)
 and observed a live window expire on 2026-11-16. Verify SSH disconnect,
 restart during an active window, independent startup and certificate renewal.
 Review the [authorization protocol and process boundary](trust-bootstrap-kms.md#proposed-local-authorization-protocol-and-process-boundary)
@@ -92,7 +92,7 @@ indefinite KMS authority.
 
 ## TLS-only listener authorization
 
-The [TLS authorization slice](../installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
+The [TLS authorization slice](../../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
 was deployed and verified on `ups-aux` on 2026-11-11. It recovers the
 existing production record, verifies it, and streams only the TLS key/full chain
 to the root SSH helper and the restricted `/run/trust-kms/tls.sock`. A captured

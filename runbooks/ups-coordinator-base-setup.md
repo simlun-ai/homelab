@@ -40,7 +40,7 @@ make -C support/ups diff HOST=ups-aux
 Review the Ansible check-mode output. Stop if nothing needs changing or
 if the changes are unexpected. Apply intended changes with
 [bootstrap and hardening](#bootstrap-and-hardening).
-For a Trust KMS restart, use [step 01](../docs/installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
+For a Trust KMS restart, use the [coordinator runbook](main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
 
 ## Workstation setup
 
@@ -54,7 +54,7 @@ before handling credentials.
 
 **Writing erases the selected device.** Before replacing a working card,
 preserve recovery access and the [coordinator records](../docs/security/encrypted-record-storage.md#coordinator-deployment).
-On `ups-aux`, account for the [local Certbot state](../docs/installation/trust-kms-cloudflare.md#replace-a-lost-production-identity)
+On `ups-aux`, account for the [local Certbot state](trust-kms-cloudflare.md#replace-a-lost-production-identity)
 and schedule the outage outside Trust boots. Reuse the shared SSH identity
 and the selected Pi's wrapped password.
 
@@ -171,7 +171,7 @@ and firmware updates separately.
 - On a fresh install, [apply the preserved password](coordinator-passwords.md#apply-to-an-existing-coordinator)
   and verify console login while keeping SSH available. Record the host,
   repository revision, Imager, OS, Python and Ansible versions and results.
-- Only `ups-aux` continues to [KMS installation or reauthorization](../docs/installation/01-main-coordinator.md).
+- Only `ups-aux` continues to [KMS installation](../docs/installation/01-main-coordinator.md) or [reauthorization](main-coordinator.md).
   NUT, exporters and [shutdown tests](../docs/layout.md#power-loss-shutdown-and-manual-startup)
   remain pending.
 

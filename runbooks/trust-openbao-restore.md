@@ -2,14 +2,14 @@
 
 Run these commands from the homelab repository root on the Trust operator
 workstation. Use the
-[Trust Pi checklist](../docs/installation/02-trust.md#trust-pi-rebuild-checklist)
+[Trust Pi checklist](trust-recovery.md#trust-pi-rebuild-checklist)
 for the Talos install.
 
 ## Prepare independent recovery
 
 [Prepare the workstation](../docs/installation/02-trust.md#prepare-the-operator-workstation)
-while online. [Check the locked coordinator](../docs/installation/02-trust.md#prepare-the-coordinator)
-and [verify the original keys](../docs/installation/02-trust.md#verify-keys-before-a-rebuild).
+while online. [Check the locked coordinator](trust.md#prepare-the-coordinator)
+and [verify the original keys](trust-recovery.md#verify-keys-before-a-rebuild).
 Use `make python-check` to verify an existing environment offline. The pinned `secrets/wrapped`
 revision supplies `trust-openbao-r2-repository-r1.json`. The recovery and
 job credential commands unwrap that record with the YubiKey. Use the
@@ -77,10 +77,11 @@ make -C clusters/trust shutdown
 ## Rebuild Trust and prepare storage
 
 Keep the data pair disconnected. Follow the [Trust installer procedure](../docs/installation/02-trust.md#prepare-boot-media)
-through Kubernetes bootstrap, then [restore the original ZFS key and reconnect
-the mirror](../docs/installation/02-trust.md#reuse-the-encrypted-trust-data-mirror).
+using the original credentials. **Skip first enrollment.** Continue through
+Kubernetes bootstrap and node verification, then [restore the original ZFS key and reconnect
+the mirror](trust-recovery.md#reuse-the-encrypted-trust-data-mirror).
 Confirm automatic import, both members online without errors, and the
-[original key location and availability](../docs/installation/02-trust.md#inspect-trust-zfs-properties-with-talos-debug)
+[original key location and availability](trust.md#inspect-trust-zfs-properties-with-talos-debug)
 before proceeding. Keep the coordinator window locked.
 
 ### Restore infrastructure and register Zot
@@ -106,7 +107,7 @@ make -C clusters/trust kubectl \
   KUBECTL_ARGS="create -f '$PWD/clusters/trust/recovery/zot-retained.yaml'"
 ```
 
-[Plan and apply the Trust workload root](../docs/installation/trust-openbao.md#plan-and-apply)
+[Plan and apply the Trust workload root](trust-openbao.md#plan-and-apply)
 using the original encrypted workload state. Both schedules start enabled.
 Return here immediately after apply, including after a partial rollout
 that created the jobs. Skip first-time initialization and seeding.
@@ -114,7 +115,7 @@ that created the jobs. Skip first-time initialization and seeding.
 ### Hold the schedules
 
 Suspend both CronJobs and check that they have zero active runs. If only
-one was created, suspend it individually and [resolve any partial state](../docs/installation/trust-openbao.md#recover-workload-state)
+one was created, suspend it individually and [resolve any partial state](trust-openbao.md#recover-workload-state)
 before retrying the apply. Check both schedules again after a retry. Verify Zot
 binds to its retained PV and `openbao/data-openbao-0` binds to a fresh
 `trust-zfs-retain` PV. Keep production OpenBao uninitialized and preserve
@@ -193,7 +194,7 @@ make -C clusters/trust kubectl \
   KUBECTL_ARGS='-n zot get events --field-selector involvedObject.kind=ExternalSecret,involvedObject.name=zot-publisher --sort-by=.lastTimestamp'
 ```
 
-Once Zot is ready, use a [Trust admin shell](../docs/installation/02-trust.md#open-an-admin-shell)
+Once Zot is ready, use a [Trust admin shell](trust.md#open-an-admin-shell)
 to pull the pinned Backup KMS image on `trust-cp1`. Stop if the pull fails.
 
 ```zsh
@@ -202,7 +203,7 @@ image=$(python3 -c 'import json; print(json.load(open("clusters/trust/tofu-workl
 ```
 
 Verify the Backup KMS deployment, certificate and live TLS endpoint.
-Use the [Backup KMS check](../docs/installation/03-backup.md#verify-backup-kms-after-trust-recovery)
+Use the [Backup KMS check](backup-recovery.md#verify-backup-kms-after-trust-recovery)
 to verify encrypted volume unlock when resuming Backup.
 
 ```sh
@@ -244,15 +245,15 @@ make -C clusters/trust kubectl KUBECTL_ARGS='get cronjobs,jobs -A'
 ```
 
 After resuming both schedules, [check the plan and publish changed workload
-state](../docs/installation/trust-openbao.md#publish-encrypted-workload-state).
-Reconcile [secret grants](../docs/installation/trust-workload-secrets.md#deploy-and-bootstrap)
+state](trust-openbao.md#publish-encrypted-workload-state).
+Reconcile [secret grants](trust-workload-secrets.md#deploy-and-bootstrap)
 against the current inventory. Investigate missing credentials against
 the snapshot before making any changes.
 
-Use the [backup and restore checks](../docs/installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
+Use the [backup and restore checks](trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
 to compare post-recovery snapshot and digest receipts. Use scheduled Jobs or
 run a one-off backup and isolated restore from the current CronJob templates.
-[Verify workloads](../docs/installation/trust-openbao.md#verify-and-publish)
+[Verify workloads](trust-openbao.md#verify-and-publish)
 after both scheduled Jobs succeed.
 
 ## Stop or roll back

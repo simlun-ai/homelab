@@ -11,7 +11,9 @@
 | [Network](network.md) | VLANs, addressing, cluster networking, and gateway outage behavior. |
 | [Components](components.md) | Software catalog and versions; operational pins remain scope-owned. |
 | This document | Directory ownership, tool scopes, provisioning boundaries, operating entry points. |
-| [Installation](installation/README.md) | Main implementation TODO list, numbered installation runbooks, and verification progress. |
+| [Installation](installation/README.md) | First installation in dependency order, through verification. |
+| [Runbooks](../runbooks/README.md) | Shared setup, operation, maintenance, troubleshooting and recovery. |
+| [Work queue](../.worklog/todo/README.md) | Pending implementation and verification. |
 | [Public secret inventory](../secrets/README.md) | Inventory commands, OpenBao declarations, consumer links and validation. |
 | [Security](security/security.md) | Core secrets, YubiKeys, custody, workstation handling, encryption. |
 | [YubiKey security](security/yubikey.md) | Identifier format, challenge construction and record maintenance rules. |
@@ -36,7 +38,7 @@ Keep details in their owning document and link from other documents. The recover
 | [`/requirements.txt`](../requirements.txt), [`/python.mk`](../python.mk) | Workstation pip pins and shared interpreter paths. |
 | `/ci/`, `/docker-bake.hcl`, `/.github/workflows/ci.yml` | Container-based validation; [CI instructions](../ci/README.md). |
 | `/docs/` | Documents listed above. |
-| `/docs/installation/` | Installation plan and `NN-<headline>.md` runbooks; grow implementation as each step is tried. |
+| `/docs/installation/` | Index and numbered first-install guides. |
 | [`/secrets/Makefile`](../secrets/Makefile) | Validate the public inventory offline, check live OpenBao metadata and seed missing entries. |
 | [`/secrets/manifest.json`](../secrets/manifest.json) | Wrapped record identifiers, root generations and relative filenames. |
 | [`/secrets/openbao/`](../secrets/openbao/) | <a name="write-an-openbao-declaration"></a>One [public declaration](../secrets/README.md#write-an-openbao-declaration) per secret at `<mount>/<path>.yaml`. |
@@ -87,8 +89,8 @@ Edit native patches, run
 `make check-rendered` detects stale bundles. Each node's committed bundle is
 the sole public patch input for generating its full machine configuration
 with recovered credentials in memory, then validating and applying it.
-For installed nodes, [Trust](installation/02-trust.md#reconcile-the-running-talos-configuration)
-and [Backup](installation/03-backup.md#reconcile-the-running-talos-configuration)
+For installed nodes, [Trust](../runbooks/trust.md#reconcile-the-running-talos-configuration)
+and [Backup](../runbooks/backup.md#reconcile-the-running-talos-configuration)
 use `config-preview` and `config-apply`. Both call the [shared reconciliation
 helper](../scripts/homelab/talos/reconcile.py) after recovering the cluster's
 identity and generating its full configuration.
@@ -119,7 +121,7 @@ its local certificate in Headlamp.
 
 Trust uses `clusters/trust/tofu/` for LocalPV, StorageClasses, cert-manager,
 the shared ACME issuers, MetalLB, and Metrics Server. Its encrypted state is held in the separate single-writer checkout `../homelab-opentofu-state`.
-The [OpenBao workload](installation/trust-openbao.md) uses
+The [OpenBao workload](../runbooks/trust-openbao.md) uses
 `clusters/trust/tofu-workload/` and its own encrypted
 `trust-workload.tfstate` in that checkout. Its Certificate uses the
 production ClusterIssuer and its Service requests the reserved MetalLB
@@ -207,8 +209,8 @@ selected identity with the YubiKey and issues a fresh client. Use
 `get_kubeconfig` for Kubernetes alone. OpenTofu state keys and the Trust
 cert-manager DNS token still require independent recovery.
 
-[Trust](installation/02-trust.md#smoke-test-the-running-installation) and
-[Backup](installation/03-backup.md#smoke-test-the-running-installation)
+[Trust](../runbooks/trust.md#smoke-test-the-running-installation) and
+[Backup](../runbooks/backup.md#smoke-test-the-running-installation)
 share [smoke targets](../clusters/common/smoke.mk). Place checks that can
 run after the infrastructure root alone in `smoke-test-infrastructure`.
 Checks that require workload resources belong in `smoke-test-workload`.
@@ -234,8 +236,8 @@ shell command and keep secrets out of `KUBECTL_ARGS`.
 The [Headlamp login target](../clusters/common/headlamp.mk) uses the same
 client selection. It requests a one-hour token for `headlamp-viewer` in the
 `headlamp` namespace and streams it only to a pipe or socket. Follow the
-[Trust](installation/trust-headlamp.md#deploy-and-verify) or
-[Backup](installation/03-backup.md#verify-the-backup-headlamp-certificate-and-login)
+[Trust](../runbooks/trust-headlamp.md#deploy-and-verify) or
+[Backup](../runbooks/backup.md#verify-the-backup-headlamp-certificate-and-login)
 login procedure for the target cluster.
 Backup includes the target for its planned deployment. It needs the viewer
 account before it can issue a token.
@@ -353,24 +355,10 @@ These are intended settings, not verified hardware behavior.
 
 Each runbook states scope, prerequisites, secret-source references, expected state, ordered steps, verification, and recovery actions. Link scope-specific inputs rather than copying procedures.
 
-Numbered installation procedures and their implementation progress belong in [docs/installation/](installation/README.md), beginning with YubiKeys, the main coordinator, and Trust. Add dependent-cluster installation steps there as work progresses. Shared supporting-host setup lives in `/runbooks/` and is linked from numbered installation steps. The operating runbooks below should reuse those procedures where applicable.
-
-| Proposed path under `/runbooks/` | Procedure |
-| --- | --- |
-| `README.md` | Index/conventions. |
-| [`ups-coordinator-base-setup.md`](../runbooks/ups-coordinator-base-setup.md) | Shared OS installation, Ansible bootstrap and hardening verified on `ups-aux`. |
-| `bootstrap-node.md` | Add/rebuild without touching protected data. |
-| `upgrade-cluster.md` | Upgrade tools/components, verify health, record recovery options. |
-| `prepare-manual-zfs-pool.md` | Identify/prepare encrypted manual storage. |
-| `replace-zfs-mirror-member.md` | Replace deliberately; verify resilvering. |
-| `replace-md-raid1-os-disk.md` | Replace OS member; restore bootability and verify. |
-| `recover-piraeus-volume.md` | Recover replicas/placement after failure or maintenance. |
-| `recover-encryption-access.md` | Recover/rotate unlock access under [security.md](security/security.md). |
-| `unseal-openbao.md` | Workstation/YubiKey unseal with memory-only secret handling. |
-| `operate-talos-kms.md` | Deploy/verify the adapter, rotate transit keys, and recover dependent-node unlock. |
-| `operate-trust-bootstrap-kms.md` | Planned coordinator-loss recovery and renewal procedures. [01 - Main coordinator](installation/01-main-coordinator.md) covers startup, installation and authorization. |
-| [Trust OpenBao backup operations](installation/trust-openbao-backup-operations.md) | Configure separate backup and restore schedules and inspect the rehearsal release. |
-| `ups-shutdown-and-startup.md` | Verify shutdown, stay-off behavior, manual dependency-ordered startup. |
+Use the [runbook index](../runbooks/README.md) for an installed system.
+Link common steps from the [installation guides](installation/README.md)
+at the point of use. Keep design decisions in the owning document and
+record untested procedures in the [work queue](../.worklog/todo/README.md).
 
 ## Open decisions
 

@@ -27,7 +27,7 @@ Per-device power-return support, settings, and verification remain TBD, includin
 - **USB:** One official Raspberry Pi powered, four-port USB 3 hub.
 - **Disks:** Four 128 GB SATA SSDs are assigned to Trust. The original candidates were inspected individually on the workstation and detected together on the Pi. See [candidate disk inventory](#candidate-disk-inventory) for the observed identities and signatures. See the [mirror assignments](#mirror-assignments) for the selected pairs.
 - **OS drives:** MD RAID1 with an Intenso and a Silicon Power SSD (128 GB nominal usable). The [mirror assignments](#mirror-assignments) record the pair selected for the clean reinstall.
-- **Storage:** Encrypted [`trust-data` mirror](installation/02-trust.md#verify-trust-data-storage-after-a-reboot) using Patriot P220 and Fanxiang S101 (128 GB nominal usable).
+- **Storage:** Encrypted [`trust-data` mirror](../runbooks/trust.md#verify-trust-data-storage-after-a-reboot) using Patriot P220 and Fanxiang S101 (128 GB nominal usable).
 - **Capacity accounting:** Summary totals use 512 GB raw and 256 GB nominal usable across the two mirrors.
 - **Power:** Official USB-C power adapters for the Pi and hub, supplied from 230 V mains.
 - **Network** — `trust-cp1` uses 1 Gbit Ethernet on `k8s-aux` (VLAN 10) with DNS name `trust-cp1.k8s-aux.lundmark.internal`. The pinned maintenance ISO and installed OS set `10.10.0.10` during early boot. The original discovery ISO used DHCP. Observed physical interface `enabcm6e4ei0`, alternative name `enxd83add37d639`, permanent MAC `d8:3a:dd:37:d6:39`, driver `bcmgenet`, link up at 1000 Mbit/s/full duplex (2026-11-09). The public LinkConfig targets `enabcm6e4ei0`.
@@ -143,7 +143,7 @@ links identify the attached enclosures. The SanDisk installer was
 The [live inventory](installation/03-backup.md#inventory-the-data-disks)
 on 2026-12-11 confirmed both Seagate links and capacities despite changed
 device names. On an OS rebuild, [preserve both members and restore the
-original key](installation/03-backup.md#reuse-the-existing-backup-data-mirror).
+original key](../runbooks/backup-recovery.md#reuse-the-existing-backup-data-mirror).
 
 The Intenso USB bridge (`152d:0579`) bound to `usb-storage` with the one-time
 installer argument `usb-storage.quirks=152d:0579:u`. The disk remained visible
@@ -311,7 +311,7 @@ See [YubiKey use and recovery](../secrets/yubikey.md) for operational dependenci
 
 **Total: 4 tokens.** All four were programmed in OTP slot 2 with the same
 `golden-1` key and passed physical touch/HMAC and cross-token/software checks
-on 2026-11-04. Slot 1 was preserved. Detailed acceptance results belong in
+on 2026-11-04. Slot 1 was preserved. Repeat the acceptance checks in
 [step 00](installation/00-yubikey-setup.md#5-record-results-replicate-and-finish).
 
 ## Spare drives

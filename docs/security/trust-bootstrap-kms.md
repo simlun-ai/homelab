@@ -1,8 +1,8 @@
 # Trust bootstrap KMS contract
 
 This contract covers Trust's independent KMS on `ups-aux`. The
-[coordinator runbook](../installation/01-main-coordinator.md) records the
-verified deployment and remaining checks. See [security policy](security.md#trust-bootstrap-kms)
+[coordinator runbook](../../runbooks/main-coordinator.md) covers startup
+and reauthorization. See [security policy](security.md#trust-bootstrap-kms)
 and [coordinator sessions](coordinator-sessions.md) for credential handling.
 The [OpenBao Transit adapter](security.md#talos-kms-adapter) serves dependent clusters.
 
@@ -83,7 +83,7 @@ hostname, IP, MAC or Raspberry Pi serial.
 
 The wrapped key context is `homelab/v1/trust/kms/trust-cp1/r1` and its record
 is `secrets/wrapped/trust-cp1-kms-r1.json`. See the
-[enrollment runbook](../installation/01-main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key).
+[enrollment runbook](../../runbooks/main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key).
 
 Non-secret coordinator configuration maps a canonical UUID to explicitly allowed
 key IDs and one active Seal generation. Parse UUID text to canonical lowercase
@@ -212,7 +212,7 @@ from the workstation and Pi. Production certificate issuance and certificate-reu
 recovery are verified. The deployed TLS listener and process-lifetime authorization passed workstation validation on 2026-11-11. See the [required DNS entries](../network.md#required-dns-entries).
 Use Debian-packaged Certbot with the stock Cloudflare plugin and a dedicated
 DNS Edit API token scoped to the `simlun.se` zone. See the
-[Cloudflare setup guide](../installation/trust-kms-cloudflare.md) for the
+[Cloudflare setup guide](../../runbooks/trust-kms-cloudflare.md) for the
 separate cert-manager token and challenge ownership. The Certbot job uses
 a verified `noswap` tmpfs and discards plaintext on exit.
 The checkout-based wrapped state lifecycle passed on 2026-11-11. The full coordinator-local lifecycle also passed that day: import, recovery/renewal, explicit recreation and recovery/renewal of the replacement, with reported local archival. Production initialization and certificate-reuse recovery passed on 2026-11-11 with the separate production profile and system-trust checks. Recovery reused the existing certificate without republishing unchanged state. Actual production renewal/expiry remains pending. ACME/TLS ciphertext is not backed up in Git; SD-card loss uses explicit recreation with the preserved DNS token. Initial and
@@ -309,7 +309,7 @@ is supplied by this slice. Those gates remain mandatory before live keys.
 | Pi live boot | Recorded stable UUID; actual pre-STATE Ethernet/DNS/NTP; TLS chain trusted by stock Talos; cold-boot unlock, timeout/retry behavior and expired-window rejection. |
 | Independent recovery | Rebuilt coordinator unseals an existing disposable payload using preserved generations without original coordinator/OpenBao; document real recovery locations and prerequisites. |
 
-Track outstanding checks in the [coordinator checklist](../installation/01-main-coordinator.md#additional-kms-setup--todo).
+Track outstanding checks in the [coordinator checklist](../../.worklog/todo/finish-trust-coordinator-authorization.md).
 
 ## Disposable loopback transport
 

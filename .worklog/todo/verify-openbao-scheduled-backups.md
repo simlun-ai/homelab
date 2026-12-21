@@ -18,5 +18,5 @@ matching snapshot and digest, and the sealed restore state.
 ## Sources
 
 - [Archived one-off backup and restore receipts](../../.archive/2026-12-20/docs/experiments/trust/openbao-restore.md#6-verify-backups-after-the-rebuild)
-- [Scheduled backup and restore checks](../../docs/installation/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
-- [Offline R2 copy](../../docs/installation/trust-openbao-backups.md#offline-copy-of-r2)
+- [Scheduled backup and restore checks](../../runbooks/trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
+- [Offline R2 copy](../../docs/backup-and-restore.md#offline-copy-of-r2)

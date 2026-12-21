@@ -43,10 +43,11 @@ containerized safety profile. Neither check connects to a coordinator.
 
 ## Trust KMS on ups-aux
 
-- [Check status and authorize TLS](../../docs/installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
-  after a restart. Leave the node key locked until [Trust boots](../../docs/installation/02-trust.md#console-and-boot-verification).
-- [Install or update the service](../../docs/installation/01-main-coordinator.md#stage-the-locked-service)
+- [Check status and authorize TLS](../../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
+  after a restart. Leave the node key locked until [Trust boots](../../runbooks/trust.md#console-and-boot-verification).
+- [Install](../../docs/installation/01-main-coordinator.md#stage-the-locked-service) or
+  [update the service](../../runbooks/main-coordinator.md#replace-a-card-or-update-the-service)
   separately from base configuration. Staging can restart the service.
-- [Manage Certbot state](../../docs/installation/trust-kms-cloudflare.md).
+- [Manage Certbot state](../../runbooks/trust-kms-cloudflare.md).
   The coordinator retains ACME ciphertext and archives. The workstation
   supplies the Cloudflare token and Trust key in separate operations.

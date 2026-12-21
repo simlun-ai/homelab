@@ -65,7 +65,7 @@ To fit bcrypt's 72-byte limit, generate at most 54 random bytes for
 For `workload-kv/backup/garage/tls`, `usedBy` lists the
 [publisher](../scripts/trust_certificates.py), reader inventory, delivery
 template and [Ingress](../clusters/backup/helm/charts/garage/templates/ingress.yaml).
-The loader derives the [publisher name](../docs/installation/trust-cert-manager.md#publish-the-garage-certificate)
+The loader derives the [publisher name](../runbooks/trust-cert-manager.md#publish-the-garage-certificate)
 and KV key from the path. OpenTofu writes only DNS names and mount-relative
 keys to `certificate-publishers.generated.json` in the temporary Trust
 workload directory.
@@ -81,12 +81,12 @@ List every version needed to unlock existing disks in `recovery.requiredVersions
 Use a nonempty list of distinct positive integers. Each key and required
 version needs a [manifest reservation](yubikey.md#transit-recovery-checks).
 The [restore helper](../scripts/trust_openbao_restore.py) verifies restored
-keys against [saved test ciphertexts](../docs/installation/trust-talos-kms.md#preserve-transit-recovery-checks).
+keys against [saved test ciphertexts](../runbooks/trust-talos-kms.md#preserve-transit-recovery-checks).
 
 The [KMS helper](../scripts/trust_openbao_kms.py) creates a key only with
-`openbao-kms-create` during [first enrollment](../docs/installation/trust-talos-kms.md#first-enrollment-only).
+`openbao-kms-create` during [first enrollment](../runbooks/trust-talos-kms.md#first-enrollment-only).
 Neither `seed` nor
-[`openbao-kms-auth`](../docs/installation/trust-talos-kms.md#configure-adapter-access)
+[`openbao-kms-auth`](../runbooks/trust-talos-kms.md#configure-adapter-access)
 writes to Transit.
 
 ## Link consumers to declarations
@@ -146,17 +146,17 @@ destination Secret. Certificate publication grants no implicit read access.
 
 Run `make -C secrets list VERBOSE=1` and review the reader grants.
 Trust's workload bootstrap uses the inventory to configure publisher grants
-and [operator policies](../docs/installation/trust-workload-secrets.md#inventory-policies).
-Follow [Check and seed](../docs/installation/trust-workload-secrets.md#check-and-seed)
+and [operator policies](../runbooks/trust-workload-secrets.md#inventory-policies).
+Follow [Check and seed](../runbooks/trust-workload-secrets.md#check-and-seed)
 to check live metadata and create missing generated or derived KV entries.
 Editing a declaration alone cannot
-[rotate an existing password](../docs/installation/trust-workload-secrets.md#rotate-workload-credentials).
+[rotate an existing password](../runbooks/trust-workload-secrets.md#rotate-workload-credentials).
 
 The [credential commands](../scripts/trust_openbao_credentials.py) share
 [YubiKey authorization](../scripts/trust_openbao.py) with
 [`check` and `seed`](../scripts/openbao_secrets.py). They stream the
-[Zot publisher password](../docs/installation/trust-zot.md#publish-the-first-image)
-or an [OpenBao UI token](../docs/installation/trust-openbao-network.md#sign-in-to-the-web-ui)
+[Zot publisher password](../runbooks/trust-zot.md#publish-the-first-image)
+or an [OpenBao UI token](../runbooks/trust-openbao-network.md#sign-in-to-the-web-ui)
 to a pipe. The [inventory helper](../scripts/homelab/openbao_inventory.py)
 validates the password against its declaration. UI access is independent
 of the inventory.

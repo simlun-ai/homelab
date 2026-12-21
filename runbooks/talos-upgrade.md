@@ -18,7 +18,7 @@ Use the same target in the desired scope.
 | Scope | Boot flow | Recovery prerequisite |
 | --- | --- | --- |
 | Trust | ARM64, mirrored Pi EFI | Load the [coordinator SSH key](coordinator-ssh-key.md#load-before-management-operations). The target opens a locked KMS window before reboot or checks that the active window has enough time. |
-| Backup | amd64, native Talos upgrade | Keep the [Trust-hosted KMS adapter](../docs/installation/trust-talos-kms.md) and its OpenBao backend available. Backup's current single-node profile skips Kubernetes drain so it can run before Kubernetes bootstrap. |
+| Backup | amd64, native Talos upgrade | Keep the [Trust-hosted KMS adapter](trust-talos-kms.md) and its OpenBao backend available. Backup's current single-node profile skips Kubernetes drain so it can run before Kubernetes bootstrap. |
 | Pi | ARM64, mirrored Pi EFI | Enroll the node profile, scoped client and wrapped Talos identity at installation. Verify the cluster's KMS endpoint is available before an upgrade. |
 | Metal | amd64, native Talos upgrade | Enroll the node profile, scoped client and wrapped Talos identity at installation. Verify the cluster's KMS endpoint is available before an upgrade. |
 
@@ -60,7 +60,7 @@ power-cycle reboot. It then checks the selected EFI entry along with the
 running release and schematic.
 
 The on-disk handoff passed its first live test on Trust. See the
-[Trust verification record](../docs/installation/02-trust.md#console-and-boot-verification).
+[Trust boot procedure](trust.md#console-and-boot-verification).
 
 Keep the console available for the first live validation on each Pi.
 If recovery is needed, hold **Space** during boot and select the previous

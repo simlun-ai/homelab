@@ -35,9 +35,9 @@ Bootstrap reads the grants back. Expect
 
 ## Inventory policies
 
-The [workload bootstrap](../../clusters/trust/openbao/bootstrap.sh) replaces
-the two operator policies under their existing names. The [policy generator](../../scripts/homelab/openbao_inventory.py)
-uses the validated [OpenBao declarations](../../secrets/openbao/) across all
+The [workload bootstrap](../clusters/trust/openbao/bootstrap.sh) replaces
+the two operator policies under their existing names. The [policy generator](../scripts/homelab/openbao_inventory.py)
+uses the validated [OpenBao declarations](../secrets/openbao/) across all
 clusters. Review declaration paths, provisioning methods and derivation
 sources before running bootstrap. The ESO preview covers Backup reader
 changes only.
@@ -53,17 +53,17 @@ or Transit. The separate Zot publisher, ESO reader and certificate publisher
 policies retain their own grants. Changes to the generated policies take
 effect when bootstrap runs. Offline validation does not check live grants.
 
-For the [Garage server secrets](03-backup.md#provision-garage-server-secrets),
+For the [Garage server secrets](../docs/installation/03-backup.md#provision-garage-server-secrets),
 both operator policies allow metadata reads for `backup/garage/rpc-secret`
 and `backup/garage/admin-token`. Only the seed policy grants `create` on
 their data paths. Neither operator policy can read the generated values.
 
 ## Backup ESO reader access
 
-Check the [issuer](../../clusters/backup/openbao/jwt-issuer.json), RS256
-keys and [three reader grants](03-backup.md#review-backup-reader-access)
-against the [consumer inventory](../../clusters/backup/openbao/consumers.json).
-Check the [declaration links](../../secrets/README.md#openbao-consumer-inventory)
+Check the [issuer](../clusters/backup/openbao/jwt-issuer.json), RS256
+keys and [three reader grants](../docs/installation/03-backup.md#review-backup-reader-access)
+against the [consumer inventory](../clusters/backup/openbao/consumers.json).
+Check the [declaration links](../secrets/README.md#openbao-consumer-inventory)
 for each `read` path.
 
 For a new installation expect the `backup-eso` JWT mount and one role and
@@ -72,12 +72,12 @@ subject and `backup-eso-<role>` audience. Permit token self-lookup and reads
 of only the listed data paths. Stop on unrelated changes or deletions.
 
 [Bootstrap](#deploy-and-bootstrap) recomputes the plan and verifies the
-result against Git. Verify [actual delivery](03-backup.md#publisher-and-reader-verification)
+result against Git. Verify [actual delivery](../docs/installation/03-backup.md#verify-backup-workloads)
 separately on Backup.
 
 ### Rotation, recovery and removal
 
-- For planned rotation, [enroll the overlapping public keys](03-backup.md#enroll-backups-public-signing-keys)
+- For planned rotation, [enroll the overlapping public keys](../docs/installation/03-backup.md#enroll-backups-public-signing-keys)
   and review the diff. Preview and bootstrap before relying on the new signer.
   After verifying the new signer and allowing old tokens to expire, repeat
   with the retired key removed.
@@ -97,13 +97,13 @@ separately on Backup.
 
 ## Check and seed
 
-To add an entry, [write a declaration](../../secrets/README.md#write-an-openbao-declaration)
+To add an entry, [write a declaration](../secrets/README.md#write-an-openbao-declaration)
 and link its consumers.
 Review and apply the [inventory policies](#inventory-policies) on Trust
 before the first live check and after changing the grants. For HTTP 403,
 compare the live policies with the generated grants.
 
-Start from the repository root on the [prepared workstation](../../README.md#workstation-setup)
+Start from the repository root on the [prepared workstation](../README.md#workstation-setup)
 with the private records checkout. OpenBao must be reachable and
 unsealed. Each command that contacts OpenBao needs a YubiKey touch to
 authorize a five-minute token. No Kubernetes session is required.
@@ -125,7 +125,7 @@ if any entry needs attention. Review each reported path before proceeding.
 For Transit, `check` verifies the key name, type, deletion status and
 latest version. Each version listed in `recovery.requiredVersions` must
 appear in the key metadata and meet both `min_available_version` and
-`min_decryption_version`. For example, [Backup](../../secrets/openbao/transit/talos-backup.yaml)
+`min_decryption_version`. For example, [Backup](../secrets/openbao/transit/talos-backup.yaml)
 still requires version 1 even if OpenBao reports version 2 as the latest.
 The check never decrypts data, so a `PRESENT` result cannot prove that
 a restored key will unlock an existing disk.
@@ -135,7 +135,7 @@ After registering another cluster, apply the updated
 [inventory policies](#inventory-policies) so
 the check token can inspect its key.
 
-**After a rebuild or data loss, [restore OpenBao](../../runbooks/trust-openbao-restore.md)
+**After a rebuild or data loss, [restore OpenBao](trust-openbao-restore.md)
 from its Raft backup before checking or seeding.** Removing all KV metadata
 makes a previously used path look new. If any missing entry may have
 existed, establish its history first. Retain all Transit key
@@ -188,11 +188,11 @@ Live rotation remains untested.
 
 Trust cert-manager handles renewal and ESO handles [publication](trust-cert-manager.md#publish-the-garage-certificate).
 If a Backup endpoint serves a stale certificate, [check delivery to Garage
-and Headlamp](03-backup.md#troubleshoot-workload-delivery).
+and Headlamp](backup.md#troubleshoot-workload-delivery).
 
 For a planned Transit rotation, follow the [KMS recovery requirements](trust-talos-kms.md#preserve-transit-recovery-checks)
 for every version needed by surviving disks. Wrapped records follow the
-separate [rotation and rollback policy](../security/rotation-and-rollback.md).
+separate [rotation and rollback policy](../docs/security/rotation-and-rollback.md).
 
 ## Verify secret delivery
 
