@@ -67,7 +67,7 @@ keeping the running systems unchanged.
     and records for both clusters, then run local CI.
   - [x] Simplify the Trust Talos credential wrappers. Preserve the `trust`
     admin context and the native test's `trust-rehearsal` context.
-  - [ ] Share tool installation targets between Trust and Backup. Keep
+  - [x] Share tool installation targets between Trust and Backup. Keep
     each cluster's version pins, binary directory and offline checks.
   - [ ] Share boot media targets between Trust and Backup. Preserve the
     ARM64 and AMD64 schematics, ISO verification and disk write safeguards.
@@ -456,7 +456,23 @@ test explicitly selects `trust-rehearsal` for disposable client issuance.
   rehearsal, including repeated recovery, eight-hour client issuance and
   inspection. No live operations, smoke tests or OpenTofu plans ran.
 
+## Shared cluster tools on 2026-12-21
+
+Both hosted workflows passed for the credential cleanup at `b73b8d8`.
+Trust and Backup now use [shared Make targets](../../clusters/common/tools.mk)
+to install both clients in one invocation. Removed the Trust wrapper.
+Trust checks both clients with `check-tools`. Backup keeps `check-kubectl`
+separate. Combined checks verify each binary once.
+
+- Compared 134 Make targets before and after. The selected tools, scopes
+  and operation order match. Offline checks verified the local binaries,
+  including Trust's Talos v1.14.6 and Backup's v1.14.8 pins.
+- Both clusters rejected missing binaries, changed contents and incorrect
+  source receipts in isolated tests. Local `CI_MOCK_SWAP=1 make ci` passed
+  all 495 tests. No live smoke tests or OpenTofu plans ran.
+
 ## Next step
 
-Review the staged credential cleanup. After approval and CI, compare the
-Trust and Backup tool installation targets and their offline checks.
+Review the staged tool changes. After approval and CI, consolidate boot
+media targets while preserving each cluster's architecture, schematic,
+ISO checks and device safeguards.

@@ -35,10 +35,27 @@ class WorkstationPython(unittest.TestCase):
             scope = ROOT / "clusters" / cluster
             with self.subTest(cluster=cluster):
                 self.assertEqual(plan.count(f'-C "{scope}" tools tofu-tools'), 1)
-                self.assertEqual(
-                    plan.count(f'install --tool tofu --scope "{scope}"'), 1
-                )
+                for tools in ("admin-shell", "talosctl --tool kubectl", "tofu"):
+                    command = f'install --tool {tools} --scope "{scope}"'
+                    self.assertEqual(plan.count(command), 1)
         self.assertNotIn("secrets/wrapped", plan)
+
+    def test_cluster_tool_checks_keep_their_scope_and_run_once(self) -> None:
+        for cluster in ("trust", "backup"):
+            scope = ROOT / "clusters" / cluster
+            for extra in ((), ("check-kubectl", "check-talosctl")):
+                with self.subTest(cluster=cluster, extra=extra):
+                    plan = subprocess.check_output(
+                        ["make", "-n", "-C", scope, "check-tools", *extra], text=True
+                    )
+                    expected = ["admin-shell", "talosctl"]
+                    if cluster == "trust" or extra:
+                        expected.append("kubectl")
+                    self.assertNotIn(" install ", plan)
+                    self.assertEqual(plan.count("check --tool "), len(expected))
+                    for tool in expected:
+                        check = f'check --tool {tool} --scope "{scope}"'
+                        self.assertEqual(plan.count(check), 1)
 
     def test_smoke_targets_run_one_scoped_process(self) -> None:
         for cluster, runner in (

@@ -308,7 +308,7 @@ destination Secret. Certificate publication grants no implicit read access.
 | Proposed path | Responsibility |
 | --- | --- |
 | `/make/common.mk` | Paths, scope checks, help, prerequisites. |
-| `/make/tools.mk` | Install/verify scope pins. |
+| [`/clusters/common/tools.mk`](../clusters/common/tools.mk) | Install and verify each cluster's pinned Talos and Kubernetes clients. |
 | `/make/talos.mk` | Render, bootstrap, operate, upgrade nodes through supported Talos APIs/integrations. |
 | `/make/helm.mk` | Render/deploy selected releases. |
 | `/clusters/common/tofu.mk` | Operate the selected root/state. |
@@ -326,9 +326,15 @@ Reference upstream charts by version rather than copying them. Package repositor
 
 Each cluster scope owns `toolchain.toml`, `versions.yaml`, and `bin/`. Cluster pins cover `kubectl`, `talosctl`, `helm`, `tofu`, and required clients/runtimes such as `bao` or Python. Select tools for the operator's OS/architecture, independently of node architecture.
 
-Trust and Backup use [shared cluster tooling](../clusters/common/) for CLI
-acquisition and Image Factory schematics. Their Makefiles select the scope and
-installer architecture. Shared [Talos helpers](../scripts/homelab/talos/)
+Trust and Backup share the [installer](../clusters/common/tooling.py).
+In either cluster, `tools` prepares the admin shell, `talosctl` and `kubectl`.
+To verify all three offline, run `make -C clusters/trust check-tools` or
+`make -C clusters/backup check-tools check-kubectl`. Backup checks `kubectl`
+separately. Both clusters use `tofu-tools` and `tofu-check` for OpenTofu.
+
+Each cluster's Makefile selects the installer architecture for the shared
+[Image Factory helper](../clusters/common/schematic.py).
+Shared [Talos helpers](../scripts/homelab/talos/)
 handle wrapping, in-memory configuration, and credential issuance. Each
 cluster owns its identity, node configuration, and install commands.
 

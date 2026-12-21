@@ -3,11 +3,10 @@ SCOPE := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 PYTHON ?= python3
 include $(SCOPE)/../../python.mk
 RAM_ROOT ?= /dev/shm
-TOOLING := "$(SCOPE)/../common/tooling.py"
 TALOSCTL := "$(SCOPE)/bin/talosctl"
 KUBERNETES_VERSION := $(shell awk '/^kubernetes:$$/ {getline; print $$2}' "$(SCOPE)/versions.yaml")
 
-.PHONY: help tools check-tools render check-rendered validate schematic-id installer-image iso iso-write
+.PHONY: help check-tools render check-rendered validate schematic-id installer-image iso iso-write
 .PHONY: secrets-init install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe
 .PHONY: eso-preflight eso-issuer-enroll zfs-pool-create config-preview config-apply
 help:
@@ -51,10 +50,9 @@ help:
 	  'tofu-workload-state-publish [MESSAGE=...]: verify, commit and push encrypted workload state' \
 	  'tofu-workload-state-recover TOFU_RECOVERY_FILE=path: recover retained workload RAM state' \
 	  'zfs-pool-create: manually commission the encrypted data mirror on the two blank Seagates'
-tools:
-	@$(PYTHON) -I -B $(TOOLING) install --tool talosctl --scope "$(SCOPE)"
-	@$(PYTHON) -I -B $(TOOLING) install --tool kubectl --scope "$(SCOPE)"
-check-tools: check-talosctl
+
+include $(SCOPE)/../common/tools.mk
+check-tools: check-talosctl check-admin-shell
 
 zfs-key-install: check-kubectl
 

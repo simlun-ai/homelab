@@ -3,7 +3,7 @@ SCOPE := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 PYTHON ?= python3
 RAM_ROOT ?= /dev/shm
 include $(SCOPE)/../../python.mk
-.PHONY: help tools check-tools render check-rendered validate admin-inspect
+.PHONY: help check-tools render check-rendered validate admin-inspect
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
 	@printf '%s\n' \
@@ -57,10 +57,10 @@ help:
 	  'openbao-secrets-zot-publisher: stream the Zot publisher password to a pipe' \
 	  'kms-enroll / kms-key-verify: create or recover the wrapped trust-cp1 KMS key' \
 	  'kms-window-open / kms-window-status / kms-window-lock: control the trust-cp1 KMS window'
-tools:
-	@$(PYTHON) -I -B "$(SCOPE)/tooling.py" install
-check-tools:
-	@$(PYTHON) -I -B "$(SCOPE)/tooling.py" check
+
+include $(SCOPE)/../common/tools.mk
+check-tools: check-admin-shell check-talosctl check-kubectl
+
 render:
 	@$(PYTHON) "$(SCOPE)/render.py" render
 check-rendered:
