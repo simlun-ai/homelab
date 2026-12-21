@@ -63,6 +63,14 @@ keeping the running systems unchanged.
   checks, human review and post-apply checks. Test the shorter workflows.
 - [ ] Consolidate duplicate helpers and remove unused tooling as each
   workflow is reviewed. Keep equivalent commands consistent across clusters.
+  - [x] Remove the unused Trust ZFS wrappers. Check the shared entry points
+    and records for both clusters, then run local CI.
+  - [ ] Simplify the Trust Talos credential wrappers. Preserve the `trust`
+    admin context and the native test's `trust-rehearsal` context.
+  - [ ] Share tool installation targets between Trust and Backup. Keep
+    each cluster's version pins, binary directory and offline checks.
+  - [ ] Share boot media targets between Trust and Backup. Preserve the
+    ARM64 and AMD64 schematics, ISO verification and disk write safeguards.
 - [ ] Repeat the full verification, record results and unresolved issues,
   and stage the final changes for review.
 
@@ -421,8 +429,21 @@ Standalone validation remains available.
   passed Bash and Zsh syntax checks. Smoke commands are unchanged.
 - No live installs, smoke tests, OpenTofu plans or recovery drills ran.
 
+## Helper review on 2026-12-21
+
+Both hosted workflows passed for `77cb014` on [draft PR #98](https://github.com/simlun-ai/homelab/pull/98).
+The [ZFS targets](../../clusters/common/zfs.mk) and [Trust recovery guide](../../docs/installation/02-trust.md#recover-trust-data-on-the-workstation)
+already use the shared helpers. Removed the two Trust compatibility scripts
+and their implicit scope. The integration test checks each cluster's record
+path and key ID against the public manifest.
+
+- Dry-ran and simulated enrollment, verification and installation for
+  Trust and Backup. Both record paths and key IDs match the previous
+  revision. Missing and invalid scopes fail before credential access.
+- Local `CI_MOCK_SWAP=1 make ci` passed all 494 tests. No live key
+  operations, cluster checks or OpenTofu plans ran.
+
 ## Next step
 
-Review the staged Garage, Trust enrollment and installation changes together.
-After approval, commit and push to [draft PR #98](https://github.com/simlun-ai/homelab/pull/98)
-and verify CI before continuing the helper review.
+Review the Trust Talos credential wrappers against the shared helpers in
+`scripts/homelab/talos/` and identify which callers can use them directly.

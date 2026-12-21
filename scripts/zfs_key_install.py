@@ -124,17 +124,16 @@ def deliver(
         kub("delete", "namespace", namespace, "--timeout=60s", timeout=70)
 
 
-def main(scope: str | None = None) -> int:
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    if scope is None:
-        parser.add_argument("--scope", choices=zfs_key.SCOPES, required=True)
+    parser.add_argument("--scope", choices=zfs_key.SCOPES, required=True)
     for argument in ("kubectl", "unwrap"):
         parser.add_argument(f"--{argument}", type=Path, required=True)
     parser.add_argument("--ram-root", type=Path, default=Path("/dev/shm"))
     args = parser.parse_args()
     try:
         secrets.harden()
-        scope = str(args.scope) if scope is None else scope
+        scope = args.scope
         key = zfs_key.key_for(scope)
         secrets.require_private_repository(root=zfs_key.ROOT, record=key.record)
         if not key.record.is_file() or key.record.is_symlink():

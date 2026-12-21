@@ -55,11 +55,10 @@ def key_for(scope: str) -> ZFSKeyRecord:
     )
 
 
-def main(scope: str | None = None) -> int:
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("enroll", "verify"))
-    if scope is None:
-        parser.add_argument("--scope", choices=SCOPES, required=True)
+    parser.add_argument("--scope", choices=SCOPES, required=True)
     parser.add_argument("--wrap", type=Path)
     parser.add_argument("--unwrap", type=Path, required=True)
     args = parser.parse_args()
@@ -67,7 +66,7 @@ def main(scope: str | None = None) -> int:
         parser.error("--wrap is required only for enrollment")
     try:
         secrets.harden()
-        key = key_for(args.scope if scope is None else scope)
+        key = key_for(args.scope)
         secrets.require_private_repository(root=ROOT, record=key.record)
         unwrap = secrets.executable(args.unwrap, "homelab-unwrap")
         if args.wrap is not None:
