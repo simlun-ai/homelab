@@ -65,7 +65,7 @@ keeping the running systems unchanged.
   workflow is reviewed. Keep equivalent commands consistent across clusters.
   - [x] Remove the unused Trust ZFS wrappers. Check the shared entry points
     and records for both clusters, then run local CI.
-  - [ ] Simplify the Trust Talos credential wrappers. Preserve the `trust`
+  - [x] Simplify the Trust Talos credential wrappers. Preserve the `trust`
     admin context and the native test's `trust-rehearsal` context.
   - [ ] Share tool installation targets between Trust and Backup. Keep
     each cluster's version pins, binary directory and offline checks.
@@ -443,7 +443,20 @@ path and key ID against the public manifest.
 - Local `CI_MOCK_SWAP=1 make ci` passed all 494 tests. No live key
   operations, cluster checks or OpenTofu plans ran.
 
+## Trust Talos credentials on 2026-12-21
+
+Both hosted workflows passed for the ZFS cleanup at `d9632a0`.
+The Trust admin command and native test now use the shared Talos authority
+and credential helpers directly. Removed both forwarding modules and their
+CI copies. Administration still targets `trust` at `10.10.0.10`. The native
+test explicitly selects `trust-rehearsal` for disposable client issuance.
+
+- All 28 focused tests and six Trust admin command dry runs passed.
+- Local `CI_MOCK_SWAP=1 make ci` passed all 494 tests and the native Talos
+  rehearsal, including repeated recovery, eight-hour client issuance and
+  inspection. No live operations, smoke tests or OpenTofu plans ran.
+
 ## Next step
 
-Review the Trust Talos credential wrappers against the shared helpers in
-`scripts/homelab/talos/` and identify which callers can use them directly.
+Review the staged credential cleanup. After approval and CI, compare the
+Trust and Backup tool installation targets and their offline checks.
