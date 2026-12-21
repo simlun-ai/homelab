@@ -51,11 +51,8 @@ Pool preparation and repair remain manual.
 Trust and Backup each use separate wrapped keys for their infrastructure
 and workload roots. Restore the encrypted state together with its matching
 key generation. Never enroll a replacement key to open existing state.
-Follow the [Trust infrastructure](../runbooks/trust-opentofu-bootstrap.md),
-[Trust workload](../runbooks/trust-openbao.md#check-the-workload-state-key),
-[Backup infrastructure](../docs/installation/03-backup.md#prepare-the-infrastructure-state)
-or [Backup workload](../docs/installation/03-backup.md#prepare-the-backup-workload-root)
-procedure for the affected root.
+[Choose the affected root](../runbooks/opentofu.md#choose-the-state-and-key)
+to verify its key or [recover state](../runbooks/opentofu.md#recover-state).
 
 ## OpenBao recovery
 
@@ -67,7 +64,7 @@ with the original Shamir share. Unsealing grants no administrative access.
 The [bootstrap token](../docs/security/openbao-unseal.md#manual-root-token-use)
 is wrapped separately.
 
-Once OpenBao is unsealed, workloads use [scoped access](../runbooks/trust-workload-secrets.md).
+Once OpenBao is unsealed, workloads use [scoped access](../runbooks/workload-secrets.md).
 The [certificate factory](../docs/clusters.md#certificate-factory) publishes
 selected certificates through OpenBao. Trust cert-manager uses its own
 [DNS credential](../runbooks/trust-cert-manager.md), separate from
@@ -75,12 +72,12 @@ the coordinator's.
 
 ## Transit recovery checks
 
-Backup depends on the [Trust-hosted KMS adapter](../runbooks/trust-talos-kms.md).
+Backup depends on the [Trust-hosted KMS adapter](../runbooks/talos-kms-adapter.md).
 The adapter authenticates to OpenBao with its service account during boot.
 The YubiKey authorizes manual setup and recovery.
 
 For each [required Transit version](README.md#transit-keys),
-[enroll a test ciphertext](../runbooks/trust-talos-kms.md#preserve-transit-recovery-checks)
+[enroll a test ciphertext](../runbooks/talos-kms-adapter.md#preserve-transit-recovery-checks)
 and keep its wrapped record independent of the snapshot. The original key
 versions must survive in the Raft backup. Use the ciphertext to verify
 decryption after restore, then check adapter readiness before booting

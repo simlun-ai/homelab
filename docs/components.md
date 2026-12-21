@@ -16,20 +16,20 @@ The [pinned installer](installation/03-backup.md#prepare-the-boot-assets) includ
 | ZFS (Talos system extension) | v2.4.4 | v2.4.4 | v2.4.4 | v2.4.4 | v2.4.4 |
 | Cilium | v1.20.2 |  |  | v1.20.2 | v1.20.2 |
 | Flannel | v0.28.10 | v0.28.10 | v0.28.9 |  |  |
-| [MetalLB](../runbooks/trust-metallb.md) | v0.16.2 | v0.16.2 | [v0.16.2](installation/03-backup.md#plan-and-apply-backup-infrastructure) |  |  |
+| [MetalLB](../runbooks/trust-openbao-network.md#metallb-and-dns) | v0.16.2 | v0.16.2 | [v0.16.2](installation/03-backup.md#plan-and-apply-backup-infrastructure) |  |  |
 | Traefik | [v3.8.1](https://github.com/traefik/traefik/releases/tag/v3.8.1) | v3.7.14 | [v3.8.1, chart 43.2.0](installation/03-backup.md#plan-and-apply-backup-infrastructure) |  |  |
 | kube-prometheus-stack (Helm chart) | v92.3.0 |  |  | v92.3.0 |  |
 | Loki | v3.7.8 |  |  | TBD (if deployed) |  |
 | ZFS LocalPV | v2.11.2 | v2.11.2 | [v2.11.2](installation/03-backup.md#plan-and-apply-backup-infrastructure) |  |  |
-| [OpenBao](../runbooks/trust-openbao.md) | v2.7.3 | v2.7.3 (Helm chart 0.30.8) |  |  |  |
+| [OpenBao](../runbooks/trust-workloads.md) | v2.7.3 | v2.7.3 (Helm chart 0.30.8) |  |  |  |
 | [Zot](../runbooks/trust-zot.md) | v2.1.23 | Verified (Helm chart 0.1.134) |  |  |  |
-| [Talos KMS adapter](security/security.md#talos-kms-adapter) (repository-owned Python service) | TBD | [Deployed for Backup](../runbooks/trust-talos-kms.md), planned for Pi and Metal |  |  |  |
+| [Talos KMS adapter](security/security.md#talos-kms-adapter) (repository-owned Python service) | TBD | [Deployed for Backup](../runbooks/talos-kms-adapter.md), planned for Pi and Metal |  |  |  |
 | OpenTofu | v1.13.9 | v1.13.9 (infrastructure and workload roots) | v1.13.9 (infrastructure and workload roots) |  |  |
-| External Secrets Operator | v2.11.0 | [v2.11.0, OpenBao sync verified](../runbooks/trust-workload-secrets.md) | [v2.11.0, Garage secret sync verified](installation/03-backup.md#review-backup-reader-access) | v2.11.0 | v2.11.0 |
+| External Secrets Operator | v2.11.0 | [v2.11.0, OpenBao sync verified](../runbooks/workload-secrets.md) | [v2.11.0, Garage secret sync verified](../runbooks/workload-secrets.md#backup-eso-reader-access) | v2.11.0 | v2.11.0 |
 | [cert-manager](../runbooks/trust-cert-manager.md) | v1.21.2 | v1.21.2 | [v1.21.2, readiness verified](installation/03-backup.md#plan-and-apply-backup-infrastructure) | v1.21.2 planned | v1.21.2 planned |
 | Garage | v2.4.1 |  | v2.4.1, chart 0.4.0. [Persistence](../runbooks/backup-recovery.md#original-garage-bindings) and [S3 over HTTPS](../runbooks/backup.md#verify-garage-https) verified |  |  |
 | PostgreSQL | v18.6 |  |  |  |  |
-| Headlamp | v0.45.0 | [v0.45.0, viewer login verified](../runbooks/trust-headlamp.md) | [v0.45.0, viewer login verified](../runbooks/backup.md#verify-the-backup-headlamp-certificate-and-login) | v0.45.0 | v0.45.0 |
+| Headlamp | v0.45.0 | [v0.45.0, viewer login verified](../runbooks/headlamp.md#trust) | [v0.45.0, viewer login verified](../runbooks/headlamp.md#backup) | v0.45.0 | v0.45.0 |
 | Metrics Server | v0.9.1 | v0.9.1 | [v0.9.1, Headlamp metrics verified](installation/03-backup.md#verify-and-publish-backup-infrastructure) | — | — |
 
 ## Workloads

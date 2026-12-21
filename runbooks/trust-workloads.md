@@ -9,24 +9,12 @@ releases in one apply. Choose the path before changing anything.
 | Rebuild, missing data or unexpectedly uninitialized OpenBao | Follow [production recovery](trust-openbao-restore.md) from the start. Preserve the Raft dataset and register the retained Zot volume **before** the workload apply. The restore helper owns initialization and import. Skip seeding. |
 | First deployment | [Install the workload root](../docs/installation/02-trust.md#deploy-trust-workloads). |
 
-## Prepare the operator workstation
-
-Finish [Trust infrastructure](trust-opentofu-bootstrap.md)
-first. Reuse the private state checkout on `main` and the
-[Trust admin shell](trust.md#open-an-admin-shell). Keep the YubiKey ready.
-Resolve [pending recovery](#recover-workload-state) or unpublished state
-before pulling.
-
-<a name="enroll-the-workload-state-key"></a>
-
-## Check the workload state key
-
-Trust already uses `trust-workload.tfstate` and
-`secrets/wrapped/trust-opentofu-workload-state-r1.json`. If either is
-missing, [recover it](#recover-workload-state). To verify the key or resume
-after the record was written, run `make -C clusters/trust tofu-workload-key-verify`.
-
 ## Plan and apply
+
+In a [Trust admin shell](trust.md#open-an-admin-shell), confirm
+[Trust infrastructure](opentofu.md#trust-infrastructure) is ready.
+Resolve [pending recovery](opentofu.md#recover-state) or unpublished
+state before pulling the [private checkout](opentofu.md#prepare-the-state-checkout).
 
 Use the [workload plan and apply commands](../docs/installation/02-trust.md#plan-and-apply-workloads)
 with the original state and key. Check these releases and addresses
@@ -44,9 +32,7 @@ under `.k8s-aux.simlun.se` before confirming.
 
 ### Apply the reviewed changes
 
-Expect zero changes on a current installation. Stop on unrelated changes,
-replacements or deletions. With an empty plan, skip apply and publication.
-Otherwise review the fresh plan at the prompt before confirming.
+Follow the [OpenTofu review and publication rules](opentofu.md#review-and-publish-changes).
 
 **During production recovery**, return immediately to [suspend the jobs and
 verify the claims](trust-openbao-restore.md#hold-the-schedules).
@@ -54,8 +40,8 @@ The recovery procedure controls import, unseal, traffic and schedules.
 
 For an existing instance, [replace the OpenBao pod, unseal and verify HTTPS](trust-openbao-network.md#wait-for-the-replacement-and-unseal)
 only when its `OnDelete` template needs to roll out. Reconcile
-[changed secret grants](trust-workload-secrets.md#deploy-and-bootstrap)
-and [KMS registrations](trust-talos-kms.md#configure-openbao-and-deploy)
+[changed secret grants](workload-secrets.md#deploy-and-bootstrap)
+and [KMS registrations](talos-kms-adapter.md#configure-openbao-and-deploy)
 as needed, then [verify](#verify-and-publish).
 
 ## Verify and publish
@@ -77,26 +63,9 @@ separately after recovery.
 ### Publish encrypted workload state
 
 Only if state changed, run `make -C clusters/trust tofu-workload-plan`
-again and require zero changes. Use the [shared publisher](trust-opentofu-bootstrap.md#4-verify-and-publish)
+again and require zero changes. Use the [shared publisher](opentofu.md#review-and-publish-changes)
 once for `trust-workload.tfstate`.
 
 ```zsh
 make -C clusters/trust tofu-workload-state-publish
 ```
-
-## Recover workload state
-
-After a failed apply, inspect local state before retrying. If the helper
-reports `errored.tfstate`, keep the workstation running. Recover **before
-another plan, apply or pull** with the exact RAM path printed.
-
-```zsh
-make -C clusters/trust tofu-workload-state-recover \
-  TOFU_RECOVERY_FILE=/dev/shm/trust-tofu-workload-recovery-REPLACE/errored.tfstate
-```
-
-Keep the RAM copy until the next plan accounts for partial changes. For
-lost state, restore the latest committed ciphertext and matching wrapped
-key generation, then verify the key and review the plan against the live
-cluster. [OpenBao data recovery](trust-openbao-restore.md)
-uses its own snapshots and original share.

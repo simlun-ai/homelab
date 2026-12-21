@@ -104,7 +104,7 @@ See the [Emergency Recovery Guide's restore outline](emergency-recovery-guide.md
 After restoring OpenBao, verify Transit key versions and KMS adapter
 readiness before starting dependent nodes. Check snapshot coverage after
 key creation or rotation against `recovery.requiredVersions` in each
-[Transit declaration](../secrets/openbao/transit/). [Enroll test ciphertexts](../runbooks/trust-talos-kms.md#preserve-transit-recovery-checks)
+[Transit declaration](../secrets/openbao/transit/). [Enroll test ciphertexts](../runbooks/talos-kms-adapter.md#preserve-transit-recovery-checks)
 on the original instance. During a production restore, decrypt those
 records before releasing the Services. The backup receipt alone cannot
 establish that the original keys survived. An older snapshot may

@@ -2,7 +2,7 @@
 
 `ups-aux` serves Trust's Talos bootstrap KMS at
 `kms.k8s-aux.simlun.se` (`10.10.0.5:443`). Trust needs it to unlock
-`STATE` and `EPHEMERAL`. Backup uses the [adapter on Trust](trust-talos-kms.md).
+`STATE` and `EPHEMERAL`. Backup uses the [adapter on Trust](talos-kms-adapter.md).
 
 | Situation | Start here |
 | --- | --- |

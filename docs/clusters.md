@@ -7,26 +7,25 @@ See the [network overview](network.md) for VLANs, IP allocations, and the CNI an
 Each cluster will run its own Headlamp instance for Kubernetes visibility and management.
 
 Each cluster will use local cert-manager for internal service certificates.
-[Trust](../runbooks/trust-headlamp.md#cpu-and-memory-metrics) and
-[Backup](installation/03-backup.md#verify-and-publish-backup-infrastructure) use it
-to issue TLS certificates for Metrics Server.
+Trust and Backup use it to issue TLS certificates for
+[Metrics Server](../runbooks/headlamp.md#cpu-and-memory-metrics).
 Trust remains the only Kubernetes cluster with Cloudflare credentials and
 ACME issuers for [publicly trusted certificates](#certificate-factory).
 
 ## Trust
 
-Trust runs workloads on its single control-plane node, `trust-cp1`. All other clusters depend on its services. Bootstrap, disk unlock, and OpenBao recovery use independently available credentials. Workloads that start after OpenBao can use its [workload secret delivery](../runbooks/trust-workload-secrets.md).
+Trust runs workloads on its single control-plane node, `trust-cp1`. All other clusters depend on its services. Bootstrap, disk unlock, and OpenBao recovery use independently available credentials. Workloads that start after OpenBao can use its [workload secret delivery](../runbooks/workload-secrets.md).
 
 | Function | Components |
 | --- | --- |
-| Ingress | Traefik. Trust's [MetalLB Layer 2 configuration](../runbooks/trust-metallb.md) covers `10.10.0.200`–`10.10.0.209`. The [OpenBao workload](../runbooks/trust-openbao.md) requests `10.10.0.200` for its HTTPS Service. The [HTTPS listener](../runbooks/trust-openbao-network.md) passed the client test from the operator workstation. Pi and Metal client checks are deferred until their VLANs are set up. |
+| Ingress | Traefik. Trust's [MetalLB Layer 2 configuration](../runbooks/trust-openbao-network.md#metallb-and-dns) covers `10.10.0.200`–`10.10.0.209`. The [OpenBao workload](../runbooks/trust-workloads.md) requests `10.10.0.200` for its HTTPS Service. The [HTTPS listener](../runbooks/trust-openbao-network.md) passed the client test from the operator workstation. Pi and Metal client checks are deferred until their VLANs are set up. |
 | Storage | Talos boots from MD RAID1. ZFS LocalPV uses the separate encrypted [`trust-data` mirror](../runbooks/trust-recovery.md#reuse-the-encrypted-trust-data-mirror). The [inventory](inventory.md#mirror-assignments) identifies all four SSDs. |
 | Observability | Metrics will go to [Pi's monitoring stack](#central-monitoring). |
 | Secrets | OpenBao for application/service secrets and Transit-backed disk-key wrapping through the deployed Backup Talos KMS adapter. |
 | Image registry | [Zot](../runbooks/trust-zot.md) is deployed on Trust's encrypted ZFS data mirror and serves the ARM64 KMS adapter. |
 | Certificates | [cert-manager with Let's Encrypt and Cloudflare DNS-01](../runbooks/trust-cert-manager.md) is installed in Trust infrastructure, with both issuers ready and staging DNS-01 issuance verified. The [certificate factory](#certificate-factory) published the production Garage certificate to OpenBao. |
 
-Trust Kubernetes hosts the [Backup Talos KMS adapter](../runbooks/trust-talos-kms.md).
+Trust Kubernetes hosts the [Backup Talos KMS adapter](../runbooks/talos-kms-adapter.md).
 Separate [adapters](security/security.md#talos-kms-adapter) for Pi and Metal
 will use the same OpenBao Transit backend for system-volume unlock. Trust
 uses its independent
@@ -37,9 +36,9 @@ OpenBao storage, backups, and recovery are specified in [backup-and-restore.md](
 ### Certificate factory
 
 Trust is the central DNS-01 certificate issuer for the homelab. Trust
-[verified production publication](../runbooks/trust-cert-manager.md#publish-the-garage-certificate)
+[verified production publication](../runbooks/certificate-delivery.md#check-publication-on-trust)
 for `s3.k8s-aux.simlun.se` on 2026-12-13. Each cross-cluster certificate
-has one [OpenBao declaration](../runbooks/trust-cert-manager.md#publish-the-garage-certificate)
+has one [OpenBao declaration](../runbooks/certificate-delivery.md#add-a-publisher)
 that supplies the publisher configuration, scoped write policy and
 Trust smoke checks. Delivery works in three steps.
 
@@ -58,7 +57,7 @@ up OpenBao does not depend on reading from it. The coordinator KMS certificate
 continues to use its independent [Certbot flow](../runbooks/trust-kms-cloudflare.md).
 
 The Garage publisher has its own role scoped to `workload-kv/backup/garage/tls`.
-Trust verified the [Backup reader role](../runbooks/trust-workload-secrets.md#backup-eso-reader-access)
+Trust verified the [Backup reader role](../runbooks/workload-secrets.md#backup-eso-reader-access)
 and its read-only policy for this entry. [ESO is ready on Backup](installation/03-backup.md#plan-and-apply-backup-infrastructure).
 Backup's [reader and TLS sync](installation/03-backup.md#verify-backup-workloads)
 passed the initial smoke checks. The leaf certificate fingerprints matched
@@ -85,7 +84,7 @@ at `10.10.0.210:443` terminates TLS using the certificate from Trust's
 [verified signed transfers over HTTPS](../runbooks/backup.md#verify-garage-https).
 [Backup clients and retention schedules](backup-and-restore.md#other-backup-coverage) remain TBD.
 
-[Backup Headlamp](../runbooks/backup.md#verify-the-backup-headlamp-certificate-and-login) shares
+[Backup Headlamp](../runbooks/headlamp.md#backup) shares
 the Traefik listener with Garage. Traefik terminates HTTPS for
 `headlamp-backup.k8s-aux.simlun.se` and forwards HTTP to `headlamp:80`.
 ESO uses a dedicated reader in the `headlamp` namespace to synchronize the

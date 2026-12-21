@@ -132,16 +132,16 @@ Challenge-response needs helper logic; it is not native ZFS unlock integration o
 [Trust's independent bootstrap](../clusters.md#trust) requires manual secret supply. Manual disk unlock and OpenBao unseal are acceptable during operator-controlled startup.
 
 Trust workloads that start after unseal can receive [OpenBao-managed
-credentials](../../runbooks/trust-workload-secrets.md) from External
+credentials](../../runbooks/workload-secrets.md) from External
 Secrets Operator. Keep the bootstrap and recovery inputs for OpenBao and
 its supporting services independently available.
 
-Trust's [inventory policies](../../runbooks/trust-workload-secrets.md#inventory-policies)
+Trust's [inventory policies](../../runbooks/workload-secrets.md#inventory-policies)
 use exact paths from the public declarations. Issue a five-minute batch
 token without the default policy for each check or seed. Keep checks
 read-only and limit seed value reads to declared derivation sources.
 
-The [Backup reader bootstrap](../../runbooks/trust-workload-secrets.md#backup-eso-reader-access)
+The [Backup reader bootstrap](../../runbooks/workload-secrets.md#backup-eso-reader-access)
 uses a dedicated [JWT mount](https://openbao.org/docs/auth/jwt/) with reviewed
 public keys and issuer `https://10.10.0.15:6443`. Bind each role to the
 service account subject and its own audience. Grant token self-lookup and
@@ -323,7 +323,7 @@ and expiry does not guarantee that established connections close.
 - **Backup ZFS key custody:** The separately wrapped `backup-data` key is recoverable with the YubiKey. Deliver the node copy to a root-owned file on encrypted `EPHEMERAL` before commissioning the mirror. After an OS reinstall, restore the original key from the wrapped record before unlocking the pool. [Backup key delivery](../installation/03-backup.md#install-the-backup-zfs-key)
 - **OS disks:** All clusters target Talos KMS-backed LUKS2 encryption for sensitive system volumes, including `STATE` and `EPHEMERAL`. Trust uses the independent [coordinator KMS](#trust-bootstrap-kms); Backup, Pi, and Metal use the [OpenBao-backed adapter](#talos-kms-adapter). This does not encrypt every boot partition. Validate volume coverage and compatibility with the assigned OS disks/MD RAID1 on each platform.
 - **Manual pools:** preparation and migration must preserve the [manual-storage boundary](../layout.md#provisioning-and-storage-ownership).
-- **OpenTofu:** the infrastructure and workload roots on both Trust and Backup enforce AES-GCM for state and plans. Each root recovers its own wrapped 32-byte key through an external provider. Only encrypted state ciphertext may persist in the separate private sibling Git checkout, with one designated operator using local locking. Plaintext state, plans, credentials, provider output and recovery files stay off workstation disk. See the [Trust OpenTofu bootstrap runbook](../../runbooks/trust-opentofu-bootstrap.md) and [layout](../layout.md#common-cluster-layout).
+- **OpenTofu:** the infrastructure and workload roots on both Trust and Backup enforce AES-GCM for state and plans. Each root recovers its own wrapped 32-byte key through an external provider. Only encrypted state ciphertext may persist in the separate private sibling Git checkout, with one designated operator using local locking. Plaintext state, plans, credentials, provider output and recovery files stay off workstation disk. See the [OpenTofu runbook](../../runbooks/opentofu.md) and [layout](../layout.md#common-cluster-layout).
 - **Bootstrap:** Trust's state backend and unlock services must work before its protected storage or OpenBao is available.
 
 ## Trust bootstrap KMS
@@ -360,7 +360,7 @@ and Helm chart with a separate deployment for each cluster. Give each
 deployment its own HTTPS endpoint, Trust Kubernetes service account, and
 OpenBao Kubernetes auth role scoped to Transit operations on its cluster's
 keys. Keep OpenBao tokens in memory and Transit key material in OpenBao.
-The [KMS bootstrap helper](../../runbooks/trust-talos-kms.md#configure-openbao-and-deploy)
+The [KMS bootstrap helper](../../runbooks/talos-kms-adapter.md#configure-openbao-and-deploy)
 uses the wrapped OpenBao bootstrap credential over verified HTTPS. First
 enrollment requires explicit confirmation. Routine access setup checks
 the key and all required versions before changing the adapter's grants.
@@ -368,7 +368,7 @@ For Backup, the `talos-backup` service account in `talos-kms` requests
 audience `talos-backup`. Its role issues five-minute batch tokens with
 only the matching encrypt and decrypt policy.
 
-[Recovery check enrollment](../../runbooks/trust-talos-kms.md#preserve-transit-recovery-checks)
+[Recovery check enrollment](../../runbooks/talos-kms-adapter.md#preserve-transit-recovery-checks)
 uses a separate five-minute batch token with that same policy. Retain
 test ciphertexts as [independent wrapped records](../../secrets/yubikey.md#transit-recovery-checks).
 During recovery the operator supplies them and the bootstrap token through
@@ -379,7 +379,7 @@ and starts before Trust Kubernetes.
 
 Dependent-node unlock requires the Trust-hosted adapter and an available,
 unsealed OpenBao. Startup follows **Trust → OpenBao unseal → adapter
-readiness → dependent nodes**. The [deployment runbook](../../runbooks/trust-talos-kms.md)
+readiness → dependent nodes**. The [deployment runbook](../../runbooks/talos-kms-adapter.md)
 covers Backup's endpoint, TLS issuance, node admission, and Transit setup.
 The [isolated restore](../backup-and-restore.md#openbao-disaster-recovery-rehearsal)
 verified Backup Transit v1 decryption. Live key rotation and recovery

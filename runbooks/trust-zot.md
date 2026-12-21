@@ -1,6 +1,6 @@
 # Verify Zot on Trust
 
-The [Trust workload root](trust-openbao.md#plan-and-apply) deploys one
+The [Trust workload root](trust-workloads.md#plan-and-apply) deploys one
 replica with a 20 GiB `trust-zfs-retain` claim on `trust-data`. Zot
 terminates HTTPS on `registry.k8s-aux.simlun.se` (`10.10.0.201`). LAN
 clients can pull anonymously. Only `publisher` can create and update
@@ -14,8 +14,8 @@ ESO reads only the verifier into `zot-publisher`. Zot waits for that
 Secret and its certificate.
 
 After data loss, [restore OpenBao](trust-openbao-restore.md)
-before checking credentials. For first setup, [bootstrap access](trust-workload-secrets.md#deploy-and-bootstrap)
-and [review missing entries](trust-workload-secrets.md#check-and-seed).
+before checking credentials. For first setup, [bootstrap access](workload-secrets.md#deploy-and-bootstrap)
+and [review missing entries](workload-secrets.md#check-and-seed).
 Seeding affects the entire inventory. Skip it if both Zot entries are
 `PRESENT` and no other creation is needed.
 

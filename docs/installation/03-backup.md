@@ -2,7 +2,7 @@
 
 Backup needs Trust running and OpenBao unsealed for every boot.
 Each LUKS2 volume has its own unlock material. Talos sends the sealed
-values to the [KMS adapter on Trust](../../runbooks/trust-talos-kms.md).
+values to the [KMS adapter on Trust](../../runbooks/talos-kms-adapter.md).
 
 ```text
 OpenBao Transit on Trust
@@ -47,7 +47,7 @@ by stable link. Only the Intel SATA SSD and Intenso USB SSD belong to
 Device names can change across boots.
 
 Before installing, confirm OpenBao is unsealed and the
-[KMS adapter](../../runbooks/trust-talos-kms.md#deploy-the-adapter) is ready at
+[KMS adapter](../../runbooks/talos-kms-adapter.md#deploy-the-adapter) is ready at
 `kms-backup.k8s-aux.simlun.se` (`10.10.0.202:443`).
 
 ## Enroll and validate the Backup identity
@@ -119,7 +119,7 @@ make -C clusters/backup install-status
 ```
 
 Require `STATE: ready (LUKS2)` and `EPHEMERAL: ready (LUKS2)`.
-For unlock failures, [check Trust, time and registration](../../runbooks/trust-talos-kms.md#verify-the-first-encrypted-backup-boot).
+For unlock failures, [check Trust, time and registration](../../runbooks/talos-kms-adapter.md#verify-the-first-encrypted-backup-boot).
 For a wait on `ext-zfs-service`, [check the kernel module](../../runbooks/backup.md#recover-a-boot-waiting-on-the-zfs-service).
 
 ## Bootstrap Kubernetes
@@ -256,7 +256,7 @@ first.
 
 ### Prepare the infrastructure state
 
-Use the [private state checkout](../../runbooks/trust-opentofu-bootstrap.md#1-prepare-tools-and-the-state-checkout)
+Use the [private state checkout](../../runbooks/opentofu.md#prepare-the-state-checkout)
 `../homelab-opentofu-state` on `main` with a single writer. Resolve pending
 recovery or unpublished state before pulling. Keep plaintext in RAM.
 
@@ -281,7 +281,7 @@ across five namespaces, seven Helm releases and one StorageClass.
 
 <a name="install-and-verify-backup-zfs-localpv"></a>
 
-Review the [six components](../../runbooks/backup.md#infrastructure-plan)
+Review the [six components](../../runbooks/opentofu.md#backup-infrastructure)
 in the plan, including LocalPV retention and the MetalLB address pool.
 
 Stop on unexpected changes, replacements, deletions or any request for
@@ -370,7 +370,7 @@ the printed pod name in `default`. The pod has a 90-second deadline.
 Review the advertised JWKS URI. Compare the issuer and RS256 key IDs with the
 [public issuer record](../../clusters/backup/openbao/jwt-issuer.json).
 Expect `https://10.10.0.15:6443`. Skip enrollment if the keys match.
-For first enrollment, a verified rebuild or [planned rotation](../../runbooks/trust-workload-secrets.md#backup-eso-reader-access),
+For first enrollment, a verified rebuild or [planned rotation](../../runbooks/workload-secrets.md#backup-eso-reader-access),
 read the current public keys through the authenticated Backup API.
 
 ```zsh
@@ -387,7 +387,7 @@ new valid keys overlapping during rotation.
 ### Review Backup reader access
 
 Keep the Backup shell open. In a separate [Trust admin shell](../../runbooks/trust.md#open-an-admin-shell)
-with OpenBao unsealed, [list the inventory and preview reader changes](../../runbooks/trust-workload-secrets.md#deploy-and-bootstrap).
+with OpenBao unsealed, [list the inventory and preview reader changes](../../runbooks/workload-secrets.md#deploy-and-bootstrap).
 Pause before bootstrap to compare the preview with the
 [consumer inventory](../../clusters/backup/openbao/consumers.json).
 
@@ -398,14 +398,14 @@ Token automounting is disabled on all three reader accounts.
 
 ### Publish both certificates from Trust
 
-Review the [operator policies](../../runbooks/trust-workload-secrets.md#inventory-policies)
+Review the [operator policies](../../runbooks/workload-secrets.md#inventory-policies)
 and publisher policies even with an empty reader preview.
-On first setup, after a restore or when grants change, [reconcile access](../../runbooks/trust-workload-secrets.md#reconcile-reviewed-grants).
+On first setup, after a restore or when grants change, [reconcile access](../../runbooks/workload-secrets.md#reconcile-reviewed-grants).
 Bootstrap verifies the resulting reader grants against the inventory.
 
-Step 02 deploys both publishers on Trust. Wait for [DNS-01 and ESO publication](../../runbooks/trust-cert-manager.md#cross-cluster-certificate-delivery).
+Step 02 deploys both publishers on Trust. Wait for [DNS-01 and ESO publication](../../runbooks/certificate-delivery.md#check-publication-on-trust).
 In the Trust shell, expect an empty plan and 11/11 workload checks. Stop
-and [review any changes](../../runbooks/trust-openbao.md#plan-and-apply) separately.
+and [review any changes](../../runbooks/trust-workloads.md#plan-and-apply) separately.
 
 ```zsh
 make -C clusters/trust tofu-workload-plan &&
@@ -423,7 +423,7 @@ The static admin token has full access and no expiry. Keep both values internal.
 The [inventory](../../secrets/README.md) includes the Garage server
 credentials. Step 02 seeds eligible entries across the whole inventory.
 If a value is missing, establish its history. [Seed only confirmed first
-creations](../../runbooks/trust-workload-secrets.md#check-and-seed) and
+creations](../../runbooks/workload-secrets.md#check-and-seed) and
 require every entry `PRESENT`. Never reseed during recovery.
 
 ## Deploy Backup workloads
@@ -484,13 +484,13 @@ before retrying. Complete these checks in the Backup shell.
 
 <a name="verify-garage-https"></a><a name="garage-https-results"></a>
 
-1. [Compare both served certificates](../../runbooks/backup.md#verify-both-https-certificates)
+1. [Compare both served certificates](../../runbooks/certificate-delivery.md#verify-both-https-certificates)
    with the synced leaves.
 2. [Verify Garage](../../runbooks/backup.md#verify-the-garage-server), record the
    node ID and volume bindings, and check a disposable object survives pod replacement.
 3. [Test signed S3 requests](../../runbooks/backup.md#verify-garage-https)
    including multipart upload and ranged download.
-4. [Sign in to Headlamp](../../runbooks/backup.md#verify-the-backup-headlamp-certificate-and-login)
+4. [Sign in to Headlamp](../../runbooks/headlamp.md#backup)
    and check workloads and node metrics.
 
 ### Publish Backup workload state

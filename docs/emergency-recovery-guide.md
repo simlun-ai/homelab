@@ -130,13 +130,13 @@ Replacement programming must use the same key/settings with **touch required**, 
 
 Use the [Trust Pi rebuild checklist](../runbooks/trust-recovery.md#trust-pi-rebuild-checklist) when the repository is available. It distinguishes booting intact OS disks, replacing one mirror member, and reinstalling Talos.
 
-For the Trust OpenTofu infrastructure pilot, restore the encrypted
+For Trust infrastructure, restore the encrypted
 `trust-infrastructure.tfstate` in the private sibling checkout
 `homelab-opentofu-state` and the wrapped state key
 `secrets/wrapped/trust-opentofu-state-r1.json`. Recover both independently
 of Trust, OpenBao, and `ups-aux`. Review the state against the live cluster
-using the [Trust OpenTofu bootstrap runbook](../runbooks/trust-opentofu-bootstrap.md)
-before applying. For the OpenBao workload root, restore
+using the [Trust infrastructure checks](../runbooks/opentofu.md#trust-infrastructure)
+before applying. For the Trust workload root, restore
 `trust-workload.tfstate` from the same private checkout and recover
 `secrets/wrapped/trust-opentofu-workload-state-r1.json`. Review with
 `make -C clusters/trust tofu-workload-plan` on the designated workstation.
@@ -201,6 +201,6 @@ These references do not replace embedded emergency instructions.
 - Policies: `docs/security/security.md` and `docs/backup-and-restore.md`.
 - Keep the embedded protocol synchronized with [v1 challenges](security/yubikey.md#identifier-and-challenge-format) and the [wrapping specification](security/security.md#challenges-derivation-and-wrapped-credentials). Before distributing this guide, verify the recovery-critical identifiers against the [manifest](../secrets/manifest.json) and include them in the standalone instructions.
 - See `docs/installation/README.md` for first installation and `runbooks/README.md` for operation and recovery. Step 00 completed physical programming, cross-token/software checks and independent replica retrieval on 2026-11-04.
-- [Production OpenBao restore](../runbooks/trust-openbao-restore.md), [unseal](../runbooks/trust-openbao-initialize.md#unseal-and-verify), [dependent cluster KMS](../runbooks/trust-talos-kms.md) and [Trust bootstrap KMS](../runbooks/main-coordinator.md).
+- [Production OpenBao restore](../runbooks/trust-openbao-restore.md), [unseal](../runbooks/trust-openbao-initialize.md#unseal-and-verify), [dependent cluster KMS](../runbooks/talos-kms-adapter.md) and [Trust bootstrap KMS](../runbooks/main-coordinator.md).
 - [OpenBao Raft snapshot API](https://openbao.org/docs/api/system/storage/raft/).
 - [YubiKey Manager OTP commands](https://docs.yubico.com/software/yubikey/tools/ykman/OTP_Commands.html) and [OTP implementation](https://github.com/Yubico/yubikey-manager/blob/5.9.2/yubikit/yubiotp.py).

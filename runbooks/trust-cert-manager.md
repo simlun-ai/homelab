@@ -23,7 +23,7 @@ zone `simlun.se`. These permissions allow DNS edits throughout that zone.
 Certbot on `ups-aux` retains its separate token and owns the
 `_acme-challenge.kms.k8s-aux.simlun.se` challenge.
 
-After [workstation setup](trust-opentofu-bootstrap.md#1-prepare-tools-and-the-state-checkout),
+After [workstation setup](../README.md#workstation-setup),
 run from the homelab root. Enter the token at the hidden prompt. The
 wrapper verifies the record before publication.
 
@@ -47,7 +47,7 @@ git -C secrets/wrapped add -- trust-cert-manager-cloudflare.json &&
   git -C secrets/wrapped push origin main
 ```
 
-The [infrastructure apply](trust-opentofu-bootstrap.md#3-validate-plan-and-install)
+The [infrastructure apply](opentofu.md#trust-infrastructure)
 receives the token in its process environment and writes it to the
 `trust-cert-manager-cloudflare` Secret in `cert-manager`. Protect access
 to that Secret and to encrypted state, including older revisions.
@@ -98,77 +98,5 @@ Expect a Ready Certificate followed by deletion of the generated namespace
 and TLS Secret. If interrupted, check for the printed namespace and remove
 only that test namespace.
 
-## Cross-cluster certificate delivery
-
-The [certificate factory](../docs/clusters.md#certificate-factory) publishes
-selected cert-manager TLS Secrets to OpenBao through namespaced ESO
-`PushSecret` resources. With ESO 2.11.0, use a `SecretStore` with
-`provider.vault` pointed at OpenBao. The native `openBao` provider in that
-release supports reads. Enable `checkAndSet.required` for the `workload-kv`
-mount. Publish the entire Secret to one KV key so both TLS fields are written
-together. Give each publisher its own Kubernetes auth role, token self-lookup,
-and access to that key's data and metadata paths.
-
-The Trust workload release enables namespaced PushSecrets. For a stale
-certificate, [compare the synced and served leaves](backup.md#verify-both-https-certificates).
-If a PushSecret reports `could not get source secret`, check whether
-cert-manager is still creating `endpoint-tls` before reapplying.
-
-<a name="first-production-publication"></a>
-
-## Publish the Garage certificate
-
-Use the [Garage declaration](../secrets/openbao/workload-kv/backup/garage/tls.yaml)
-as a template for each cross-cluster certificate. Place the file at
-`secrets/openbao/workload-kv/<cluster>/<service>/tls.yaml`. Use the
-[certificate fields](../secrets/README.md#write-an-openbao-declaration).
-All names in `provision.dnsNames` share one certificate.
-
-List [`scripts/trust_certificates.py`](../scripts/trust_certificates.py)
-in `usedBy` and add a [declaration comment](../secrets/README.md#link-consumers-to-declarations)
-above its publisher loop. The helper supplies the Helm values, OpenBao
-bootstrap arguments and Trust smoke checks. Configure the consuming
-cluster's [reader grant](../secrets/README.md#openbao-consumer-inventory) separately.
-
-Run `make -C secrets validate` from the repository root. The factory uses
-the production ClusterIssuer. Validation rejects other issuers, invalid
-paths and duplicate or overlong publisher names. Use lowercase letters,
-digits and single hyphens between words for both path segments. Each
-namespace, release and role is named `cert-<cluster>-<service>` (at most
-53 characters). Each publisher writes only to `workload-kv/<cluster>/<service>/tls`.
-Renaming or removing an entry requires explicit cleanup of the previous role,
-policy and retained KV entry.
-
-The [Trust workload root](../clusters/trust/tofu-workload/certificate-factory.tf)
-creates a namespace and a local Helm release for each publisher. For Garage,
-both are named `cert-backup-garage`. The production issuer requests
-`s3.k8s-aux.simlun.se`. Only cert-manager and ESO handle the TLS contents
-during publication. OpenTofu manages the resource definitions.
-
-The [Backup Headlamp declaration](../secrets/openbao/workload-kv/backup/headlamp/tls.yaml)
-uses a separate namespace and release named `cert-backup-headlamp`.
-
-For Backup, [review both publishers and reader grants](../docs/installation/03-backup.md#review-backup-reader-access)
-before deploying Garage and Headlamp. Each new publisher adds a namespace
-and Helm release to the Trust workload plan. With OpenBao unsealed,
-`openbao-secrets-bootstrap` binds each role to the namespace's `publisher`
-account and a dedicated audience. ESO can request tokens for that account.
-The role allows token self-lookup and read, create and update on only its
-own TLS data and metadata.
-
-After the [Trust workload apply](trust-openbao.md#plan-and-apply), wait for DNS-01 issuance. The
-[Trust workload checks](trust.md#smoke-test-the-running-installation)
-require a ready production Certificate, SecretStore and PushSecret for each
-publisher and a successful sync to its OpenBao path. They read no Secret values.
-
-ESO checks every five minutes and writes both TLS fields together under
-`workload-kv/backup/garage/tls`. Removing the publisher leaves the KV entry
-in place. Retire the entry and access explicitly when decommissioning.
-Verify the [served chain](backup.md#verify-both-https-certificates) through Backup's Ingress.
-
-## OpenBao network prerequisites
-
-The OpenBao workload owns its `Certificate` for `bao.k8s-aux.simlun.se`
-and uses `letsencrypt-production`. See the
-[MetalLB runbook](trust-metallb.md#use-the-address-when-deploying-openbao)
-for the UniFi A record and client access checks.
+For the OpenBao listener, [check MetalLB and DNS](trust-openbao-network.md#metallb-and-dns).
+For services outside Trust, [verify certificate delivery](certificate-delivery.md).

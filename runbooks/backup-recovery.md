@@ -17,7 +17,7 @@ make -C clusters/backup install-status
 ```
 
 Expect `STATE: ready (LUKS2)` and `EPHEMERAL: ready (LUKS2)`.
-[Diagnose failed unlock](trust-talos-kms.md#verify-the-first-encrypted-backup-boot)
+[Diagnose failed unlock](talos-kms-adapter.md#verify-the-first-encrypted-backup-boot)
 before another boot. Keep the existing identity and etcd.
 For an intact installation, continue with the [smoke suite](backup.md#smoke-test-the-running-installation).
 
@@ -71,19 +71,15 @@ During recovery, expect the existing pool and its partitions.
 
 ## Restore infrastructure and workloads
 
-Backup already has a [wrapped state key](../secrets/yubikey.md#opentofu-state-keys).
-On rebuild, recover the latest encrypted `backup-infrastructure.tfstate`
-and its matching key.
-If either is missing, stop. To check the key or resume interrupted enrollment
-after the record was written, run `make -C clusters/backup tofu-key-verify`.
+On rebuild, [restore the encrypted state and matching keys](opentofu.md#lost-state-or-key)
+for both Backup roots. [Verify the infrastructure key](opentofu.md#choose-the-state-and-key)
+before planning. Stop if state or a key is missing.
 
 Open a [Backup admin shell](backup.md#open-an-admin-shell).
 [Plan, apply and verify infrastructure](../docs/installation/03-backup.md#plan-and-apply-backup-infrastructure)
 against the rebuilt API. Stop on unexpected replacements or deletions.
 
-On a rebuild, recover `backup-workload.tfstate` and its
-[wrapped key](../secrets/yubikey.md#opentofu-state-keys). Check the key
-with `make -C clusters/backup tofu-workload-key-verify`. Restore [OpenBao](trust-openbao-restore.md)
+[Verify the workload key](opentofu.md#choose-the-state-and-key). Restore [OpenBao](trust-openbao-restore.md)
 after data loss and [recover the original Garage volumes](#recover-garage-bindings)
 before starting Garage. Stop if existing state, keys or bindings are missing.
 

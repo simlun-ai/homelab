@@ -95,5 +95,5 @@ before shutdown.
 
 ## OpenTofu infrastructure
 
-The [infrastructure runbook](../../runbooks/trust-opentofu-bootstrap.md)
+The [OpenTofu runbook](../../runbooks/opentofu.md#trust-infrastructure)
 covers plan review, storage policy checks and encrypted state recovery.

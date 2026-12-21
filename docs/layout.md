@@ -119,24 +119,16 @@ the staged values file. [Backup's values](../clusters/backup/helm/values/workloa
 add the ExternalSecret and configure Traefik TLS termination. Trust mounts
 its local certificate in Headlamp.
 
-Trust uses `clusters/trust/tofu/` for LocalPV, StorageClasses, cert-manager,
-the shared ACME issuers, MetalLB, and Metrics Server. Its encrypted state is held in the separate single-writer checkout `../homelab-opentofu-state`.
-The [OpenBao workload](../runbooks/trust-openbao.md) uses
-`clusters/trust/tofu-workload/` and its own encrypted
-`trust-workload.tfstate` in that checkout. Its Certificate uses the
-production ClusterIssuer and its Service requests the reserved MetalLB
-address. The wider workload deployment policy remains open.
-See [Trust OpenTofu bootstrap](../runbooks/trust-opentofu-bootstrap.md).
+Trust and Backup keep infrastructure in `tofu/` and workloads in `tofu-workload/`.
+All four roots use the single-writer [private state checkout](../runbooks/opentofu.md#prepare-the-state-checkout)
+at `../homelab-opentofu-state`.
+Each has [its own encrypted state and wrapped key](../runbooks/opentofu.md#choose-the-state-and-key).
 
-[Backup infrastructure](installation/03-backup.md#deploy-backup-infrastructure)
-uses one root in `clusters/backup/tofu/` for ZFS LocalPV, its StorageClass,
-MetalLB, Traefik, ESO, internal cert-manager and Metrics Server. It writes
-`backup-infrastructure.tfstate` in the same private checkout using a separate
-wrapped key.
+| Cluster | Infrastructure | Workloads |
+| --- | --- | --- |
+| Trust | [ZFS LocalPV, cert-manager, ACME issuers, MetalLB and Metrics Server](../runbooks/opentofu.md#trust-infrastructure) | [OpenBao, ESO, Zot, KMS adapter, Headlamp and certificate publishers](../runbooks/trust-workloads.md#plan-and-apply) |
+| Backup | [ZFS LocalPV, MetalLB, Traefik, ESO, internal cert-manager and Metrics Server](../runbooks/opentofu.md#backup-infrastructure) | [Garage, Headlamp and OpenBao readers](installation/03-backup.md#deploy-backup-workloads) |
 
-[Backup workload setup](installation/03-backup.md#prepare-the-backup-workload-root)
-uses the [workload root](../clusters/backup/tofu-workload/) and
-`backup-workload.tfstate` in the same checkout with its own wrapped key.
 Trust and Backup share the [OpenTofu Make targets](../clusters/common/tofu.mk).
 Use `tofu-*` for infrastructure and `tofu-workload-*` for workloads.
 Go straight to the plan for deployment. For development or CI, use
@@ -162,7 +154,7 @@ is selected by default.
 | `/make/helm.mk` | Render/deploy selected releases. |
 | `/clusters/common/tofu.mk` | Operate the selected root/state. |
 | `/make/storage.mk` | Validate disks, coordinate assigned Piraeus preparation, inspect manual pools. |
-| `/scripts/homelab/` | Application consumers; shared wrapping/token access is imported from `tools/homelab-hsm/homelab_secrets`. Workstation unseal and the [Talos KMS adapter](security/security.md#talos-kms-adapter) remain planned. The [Trust KMS envelope/session core](security/trust-bootstrap-kms.md#implemented-software-core-and-its-limits) is implemented under `scripts/homelab/trust_kms/`; its daemon and deployment remain planned. |
+| `/scripts/homelab/` | Application helpers use shared wrapping and token access from `tools/homelab-hsm/homelab_secrets`. They include [OpenBao unseal](../runbooks/trust-openbao-initialize.md#unseal-and-verify), the [Talos KMS adapter](../runbooks/talos-kms-adapter.md) and [Trust bootstrap KMS](../runbooks/main-coordinator.md). |
 | `/scripts/bash/` | Small shell helpers. |
 | `/charts/<chart>/` | Chart definition, values, templates, dependency locks. |
 | `/tofu/modules/<module>/` | Shared definitions without credentials or ownership of other scopes' state. |
@@ -235,12 +227,8 @@ shell command and keep secrets out of `KUBECTL_ARGS`.
 
 The [Headlamp login target](../clusters/common/headlamp.mk) uses the same
 client selection. It requests a one-hour token for `headlamp-viewer` in the
-`headlamp` namespace and streams it only to a pipe or socket. Follow the
-[Trust](../runbooks/trust-headlamp.md#deploy-and-verify) or
-[Backup](../runbooks/backup.md#verify-the-backup-headlamp-certificate-and-login)
-login procedure for the target cluster.
-Backup includes the target for its planned deployment. It needs the viewer
-account before it can issue a token.
+`headlamp` namespace and streams it only to a pipe or socket. Use the
+[Headlamp runbook](../runbooks/headlamp.md) for both clusters.
 
 Make verifies pins, uses absolute executable paths, and prepends the scope's `bin/` to subprocess `PATH`. Missing/mismatched tools fail or trigger pinned installation; never fall back to global tools. Document/check bootstrap Make and helper-runtime prerequisites.
 

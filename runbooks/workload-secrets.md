@@ -1,17 +1,25 @@
-# Trust workload secrets
+# Manage workload secrets on Trust and Backup
 
-The Trust workload root defines External Secrets Operator (ESO). It uses
-OpenBao's KV v2 mount `workload-kv` to supply Kubernetes Secrets to
-workloads that start after OpenBao is unsealed. Bootstrap and OpenBao
-recovery credentials remain independently recoverable. The images needed
-to start OpenBao and ESO must be available independently of Zot.
+Trust hosts OpenBao and runs External Secrets Operator (ESO) for Zot and
+[certificate publication](certificate-delivery.md). Backup installs its
+own ESO with [infrastructure](opentofu.md#backup-infrastructure). It
+authenticates to Trust with [Backup service account tokens](#backup-eso-reader-access)
+and reads Garage and Headlamp secrets from `workload-kv`.
+
+Run grant changes against **Trust**. The workstation's `make -C secrets`
+commands cover the **whole inventory**. [Check delivery](#verify-secret-delivery)
+on the cluster that runs the workload.
+
+Keep bootstrap and recovery credentials independent of OpenBao. The
+images needed to start OpenBao and ESO must be available independently
+of Zot.
 
 ## Deploy and bootstrap
 
-The [Trust workload apply](trust-openbao.md#plan-and-apply) installs ESO,
+The [Trust workload apply](trust-workloads.md#plan-and-apply) installs ESO,
 Zot and both certificate publishers. On first setup, after restoration
-or when grants change, use the unsealed production OpenBao instance.
-Run from the homelab root on the operator workstation.
+or when grants change, confirm production OpenBao is unsealed.
+Run from the homelab root in a [Trust admin shell](trust.md#open-an-admin-shell).
 
 ```zsh
 make -C secrets list VERBOSE=1 &&
@@ -129,8 +137,8 @@ appear in the key metadata and meet both `min_available_version` and
 still requires version 1 even if OpenBao reports version 2 as the latest.
 The check never decrypts data, so a `PRESENT` result cannot prove that
 a restored key will unlock an existing disk.
-Use the [dedicated KMS targets](trust-talos-kms.md#configure-openbao-and-deploy)
-for first enrollment, adapter access and [independent recovery checks](trust-talos-kms.md#preserve-transit-recovery-checks).
+Use the [dedicated KMS targets](talos-kms-adapter.md#configure-openbao-and-deploy)
+for first enrollment, adapter access and [independent recovery checks](talos-kms-adapter.md#preserve-transit-recovery-checks).
 After registering another cluster, apply the updated
 [inventory policies](#inventory-policies) so
 the check token can inspect its key.
@@ -186,14 +194,18 @@ Live rotation remains untested.
    the new pair. After restoring an older snapshot, review any credentials
    it may have reactivated before restoring client access.
 
-Trust cert-manager handles renewal and ESO handles [publication](trust-cert-manager.md#publish-the-garage-certificate).
-If a Backup endpoint serves a stale certificate, [check delivery to Garage
-and Headlamp](backup.md#troubleshoot-workload-delivery).
+For [Garage server credentials](../clusters/backup/helm/charts/garage/templates/server-secrets.yaml),
+confirm ESO has synced the new value on Backup before restarting the
+Garage pod to reload its environment. Trust cert-manager and ESO handle
+[certificate renewal and delivery](certificate-delivery.md).
 
-For a planned Transit rotation, follow the [KMS recovery requirements](trust-talos-kms.md#preserve-transit-recovery-checks)
+For a planned Transit rotation, follow the [KMS recovery requirements](talos-kms-adapter.md#preserve-transit-recovery-checks)
 for every version needed by surviving disks. Wrapped records follow the
 separate [rotation and rollback policy](../docs/security/rotation-and-rollback.md).
 
 ## Verify secret delivery
 
-Verify a live consumer with the [Zot publisher checks](trust-zot.md#enroll-the-publisher).
+- On Trust, [test the Zot publisher](trust-zot.md#enroll-the-publisher)
+  and [check both certificate publishers](certificate-delivery.md#check-publication-on-trust).
+- On Backup, [verify Garage and Headlamp](../docs/installation/03-backup.md#verify-backup-workloads).
+  For login or sync failures, [inspect stores, ExternalSecrets and events](backup.md#troubleshoot-workload-delivery).

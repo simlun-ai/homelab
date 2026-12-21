@@ -284,8 +284,8 @@ before deploying infrastructure.
 
 ## Deploy Trust infrastructure
 
-Use one writer on `main` in the [private state checkout](../../runbooks/trust-opentofu-bootstrap.md#1-prepare-tools-and-the-state-checkout).
-Clone it if missing. If state or a key already exists, [recover and verify it](../../runbooks/trust-opentofu-bootstrap.md#2-prepare-the-state-key-and-cloudflare-token)
+Use one writer on `main` in the [private state checkout](../../runbooks/opentofu.md#prepare-the-state-checkout).
+Clone it if missing. If state or a key already exists, [recover and verify it](../../runbooks/opentofu.md#choose-the-state-and-key)
 before proceeding. Resolve partial applies and unpublished state before pulling.
 
 **First enrollment only.** For a new root with no previous key or state,
@@ -321,7 +321,7 @@ and lift after confirmation.
 On an empty cluster with new state, expect **12 additions** across three
 namespaces, six Helm releases, two StorageClasses and one Secret.
 
-Review [ZFS LocalPV, cert-manager, MetalLB and Metrics Server](../../runbooks/trust-opentofu-bootstrap.md#3-plan-and-install).
+Review [ZFS LocalPV, cert-manager, MetalLB and Metrics Server](../../runbooks/opentofu.md#trust-infrastructure).
 Stop on unexpected changes, replacements or deletions. If the plan is empty,
 skip apply and publication. Otherwise confirm the fresh plan at the prompt.
 
@@ -344,9 +344,9 @@ make -C clusters/trust smoke-test-infrastructure &&
 Confirm `10.10.0.200-10.10.0.209`, `autoAssign: false` and an advertisement
 for `trust-services`. On first install or after relevant changes, verify
 [staging DNS-01 issuance](../../runbooks/trust-cert-manager.md#verify-staging-dns-01)
-and [both storage policies](../../runbooks/trust-opentofu-bootstrap.md#5-verify-the-storage-policies) separately.
+and [both storage policies](../../runbooks/opentofu.md#verify-the-trust-storage-policies) separately.
 
-If apply or verification fails, [inspect state](../../runbooks/trust-opentofu-bootstrap.md#recover-state) before
+If apply or verification fails, [inspect state](../../runbooks/opentofu.md#recover-state) before
 retrying. After successful verification **with changed state**, run
 `make -C clusters/trust tofu-plan` again and require zero changes. Publish
 the encrypted infrastructure state once.
@@ -361,18 +361,18 @@ before applying workloads.
 ## Deploy Trust workloads
 
 Confirm the addresses are free on VLAN 10. Add the UniFi A records in the
-[release table](../../runbooks/trust-openbao.md#plan-and-apply).
+[release table](../../runbooks/trust-workloads.md#plan-and-apply).
 Restrict TCP 443 to the intended clients. Check
 [OpenBao client access](../network.md#openbao-client-access). Keep the
 registry off the WAN. The [OpenBao listener](../../runbooks/trust-openbao-network.md)
 binds all pod IPv4 interfaces before the Service has a ready endpoint.
 Restrict access to the uninitialized API, including the pod IP, before
 deployment. OpenBao and ESO must be able to start independently of Zot.
-Check the [pinned KMS image and registrations](../../runbooks/trust-talos-kms.md#prepare-the-image-and-backup-registration).
+Check the [pinned KMS image and registrations](../../runbooks/talos-kms-adapter.md#prepare-the-image-and-backup-registration).
 
 The [workload root](../../clusters/trust/tofu-workload/) installs all
 releases together. If any state, keys or workload data already exist,
-[check the recovery path](../../runbooks/trust-openbao.md) first.
+[check the recovery path](../../runbooks/trust-workloads.md) first.
 
 **New root only.** With no prior state or key, use a clean private `main`
 checkout. Touch once to wrap and again to verify independent recovery.
@@ -399,10 +399,10 @@ Trust session the Talos identity also needs a touch. With infrastructure
 ready and no previous workloads or state, expect **16 additions** across
 seven namespaces and nine Helm releases. The DNS suffix is `.k8s-aux.simlun.se`.
 
-Check [the expected releases and IPs](../../runbooks/trust-openbao.md#plan-and-apply).
+Check [the expected releases and IPs](../../runbooks/trust-workloads.md#plan-and-apply).
 Stop on unexpected changes, replacements or deletions. Skip apply and
 publication for an empty plan. Otherwise review the new plan at the
-confirmation prompt. If the apply fails, [inspect state](../../runbooks/trust-openbao.md#recover-workload-state)
+confirmation prompt. If the apply fails, [inspect state](../../runbooks/opentofu.md#recover-state)
 before retrying.
 
 ```zsh
@@ -411,7 +411,7 @@ make -C clusters/trust tofu-workload-apply
 
 **During recovery**, [hold both schedules immediately](../../runbooks/trust-openbao-restore.md#hold-the-schedules),
 even after a partial rollout. Skip initialization and seeding. On an update,
-return to [workload operations](../../runbooks/trust-openbao.md#apply-the-reviewed-changes).
+return to [workload operations](../../runbooks/trust-workloads.md#apply-the-reviewed-changes).
 
 ### First setup
 
@@ -431,21 +431,21 @@ kubectl -n openbao wait --for=condition=Ready certificate/openbao-api --timeout=
    Verify [production HTTPS](../../runbooks/trust-openbao-network.md#verify-https-and-publish-state).
 2. [Configure R2 and snapshot access](../../runbooks/trust-openbao-backup-operations.md#configure-the-backup-repository).
    Initialize only a new repository.
-3. [Preview grants and bootstrap KV and ESO](../../runbooks/trust-workload-secrets.md#deploy-and-bootstrap).
+3. [Preview grants and bootstrap KV and ESO](../../runbooks/workload-secrets.md#deploy-and-bootstrap).
    Review the checked-in Backup issuer. Step 03 verifies it against the live
-   Backup API. [Check and seed](../../runbooks/trust-workload-secrets.md#check-and-seed)
+   Backup API. [Check and seed](../../runbooks/workload-secrets.md#check-and-seed)
    only after reviewing **every** missing entry. This includes Garage's
    generated credentials. Certificates and Transit use separate procedures.
 4. [Verify Zot delivery](../../runbooks/trust-zot.md#enroll-the-publisher)
-   and the [certificate publishers](../../runbooks/trust-cert-manager.md#cross-cluster-certificate-delivery).
+   and the [certificate publishers](../../runbooks/certificate-delivery.md#check-publication-on-trust).
    If Zot is empty, [publish the adapter image](../../runbooks/trust-zot.md#publish-the-first-image).
    Check the digest against the pin. Review any change in a separate plan.
-5. [Enroll Backup Transit](../../runbooks/trust-talos-kms.md#first-enrollment-only)
+5. [Enroll Backup Transit](../../runbooks/talos-kms-adapter.md#first-enrollment-only)
    **only if Backup has never used it**. For existing disks, recover the original
-   key. [Configure adapter access](../../runbooks/trust-talos-kms.md#configure-adapter-access),
+   key. [Configure adapter access](../../runbooks/talos-kms-adapter.md#configure-adapter-access),
    preserve the recovery check, verify the rollout and confirm snapshot
    coverage of the key before relying on Backup unlock.
-6. [Sign in to Headlamp](../../runbooks/trust-headlamp.md#deploy-and-verify)
+6. [Sign in to Headlamp](../../runbooks/headlamp.md#trust)
    and verify viewer access and metrics.
 
 ### Verify and publish workloads

@@ -87,7 +87,7 @@ before proceeding. Keep the coordinator window locked.
 ### Restore infrastructure and register Zot
 
 With the pool online, [plan, apply, verify and publish
-Trust infrastructure](trust-opentofu-bootstrap.md#3-validate-plan-and-install)
+Trust infrastructure](opentofu.md#trust-infrastructure)
 using the existing encrypted state and wrapped records. Review the plan
 against the rebuilt API. Stop on any unexpected replacement or destroy.
 Return here before applying workloads.
@@ -107,7 +107,7 @@ make -C clusters/trust kubectl \
   KUBECTL_ARGS="create -f '$PWD/clusters/trust/recovery/zot-retained.yaml'"
 ```
 
-[Plan and apply the Trust workload root](trust-openbao.md#plan-and-apply)
+[Plan and apply the Trust workload root](trust-workloads.md#plan-and-apply)
 using the original encrypted workload state. Both schedules start enabled.
 Return here immediately after apply, including after a partial rollout
 that created the jobs. Skip first-time initialization and seeding.
@@ -115,7 +115,7 @@ that created the jobs. Skip first-time initialization and seeding.
 ### Hold the schedules
 
 Suspend both CronJobs and check that they have zero active runs. If only
-one was created, suspend it individually and [resolve any partial state](trust-openbao.md#recover-workload-state)
+one was created, suspend it individually and [resolve any partial state](opentofu.md#recover-state)
 before retrying the apply. Check both schedules again after a retry. Verify Zot
 binds to its retained PV and `openbao/data-openbao-0` binds to a fresh
 `trust-zfs-retain` PV. Keep production OpenBao uninitialized and preserve
@@ -245,15 +245,15 @@ make -C clusters/trust kubectl KUBECTL_ARGS='get cronjobs,jobs -A'
 ```
 
 After resuming both schedules, [check the plan and publish changed workload
-state](trust-openbao.md#publish-encrypted-workload-state).
-Reconcile [secret grants](trust-workload-secrets.md#deploy-and-bootstrap)
+state](trust-workloads.md#publish-encrypted-workload-state).
+Reconcile [secret grants](workload-secrets.md#deploy-and-bootstrap)
 against the current inventory. Investigate missing credentials against
 the snapshot before making any changes.
 
 Use the [backup and restore checks](trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
 to compare post-recovery snapshot and digest receipts. Use scheduled Jobs or
 run a one-off backup and isolated restore from the current CronJob templates.
-[Verify workloads](trust-openbao.md#verify-and-publish)
+[Verify workloads](trust-workloads.md#verify-and-publish)
 after both scheduled Jobs succeed.
 
 ## Stop or roll back

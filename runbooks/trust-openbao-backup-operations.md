@@ -16,7 +16,7 @@ Job before the target is reset. After an accepted import, the restore Job
 confirms that the target is initialized and sealed, then logs the snapshot ID,
 source timestamp, age, and digest.
 
-The [workload apply](trust-openbao.md#plan-and-apply) enables both schedules.
+The [workload apply](trust-workloads.md#plan-and-apply) enables both schedules.
 For a production rebuild, [suspend the jobs](trust-openbao-restore.md#hold-the-schedules)
 immediately after apply. Keep them suspended through import and verification.
 
@@ -202,7 +202,7 @@ prefix. The listing uses the existing writer credential. If a measurement
 fails, the job logs `R2 BUCKET SIZE UNAVAILABLE` and continues maintenance.
 
 Return to the [first-install checks](../docs/installation/02-trust.md#verify-and-publish-workloads)
-or [workload verification](trust-openbao.md#verify-and-publish) before
+or [workload verification](trust-workloads.md#verify-and-publish) before
 publishing any changed state.
 
 ## Inspect a restored instance or test an upgrade
