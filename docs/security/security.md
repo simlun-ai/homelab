@@ -431,8 +431,9 @@ with the existing YubiKey foundation and owned by this repository. The
 [catalogue](yubikey.md#implemented-coordinator-passwords) owns identifiers; the
 [runbook](../../runbooks/coordinator-passwords.md) owns creation and delivery.
 SSH remains key-only with the repository-owned shared key and passwordless sudo.
-Only explicit recovery reveal displays plaintext; normal creation and delivery
-do not. Real credential generation and Pi verification remain pending.
+Only explicit recovery reveal displays plaintext. All three wrapped
+passwords are committed privately. Delivery and console login passed on
+`ups-aux`. The Pi and Metal coordinators still need verification.
 
 ## Coordinator SSH identity
 
@@ -444,5 +445,4 @@ operations; never write a plaintext private-key file or forward the agent.
 Agent memory remains within the workstation secret-handling boundary.
 The [catalogue](yubikey.md#implemented-coordinator-ssh-identity) owns the lookup;
 the [SSH key runbook](../../runbooks/coordinator-ssh-key.md) owns setup, migration,
-loading and removal. Implementation is present; production generation and
-hardware verification remain pending.
+loading and removal. The operator verified SSH access on `ups-aux`.

@@ -44,6 +44,10 @@ keeping the running systems unchanged.
   boot authorization from staging, enrollment and recovery drills. Archive
   rollout results, keep certificate renewal work visible and check the
   documented commands, links and CI.
+- [x] Simplify the shared UPS coordinator base setup. Separate routine
+  maintenance from imaging and first SSH access. Combine bootstrap and
+  hardening where possible. Keep initial sudo, manual reboot, access and
+  credential recovery explicit. Check the commands, links and CI.
 - [ ] Trim the installation index and runbooks to the steps needed today.
   Correct stale status claims and keep prerequisites, verification,
   failure recovery and genuinely outstanding work easy to find.
@@ -312,8 +316,34 @@ renewal, reload and independent recovery drills remain open.
   syntax and lint. Only Markdown changed. No live coordinator operations,
   issuance, smoke tests or OpenTofu plans were run.
 
+Both GitHub Actions runs passed for `7885ae3` in draft PR #98.
+
+## Shared UPS base setup on 2026-12-21
+
+The [base runbook](../../runbooks/ups-coordinator-base-setup.md) separates
+routine checks and updates from imaging and first SSH access. With
+passwordless sudo, `apply` runs bootstrap and hardening in order. Only
+initial bootstrap accepts a sudo password prompt. Both plays reconnect
+and check access. Keep the manual reboot when required and check active
+hardening before delivering credentials.
+
+The SSH and password guides put reuse and recovery first. The shared
+key and three wrapped passwords already exist. Only `ups-aux` has verified
+access and console login. The four UPS guides went from 3,505 to 2,318
+words. The dated verification results remain in the guides.
+
+- Dry-ran 18 Make targets and checked nine SSH configurations offline.
+  All 19 shell blocks parsed in Zsh and Bash. Each shell passed 71
+  simulated Make cases and six workstation setup cases, including host
+  selection, missing keys and failure handling.
+- Active and archived links passed. The two stale links in completed
+  worklogs remain unchanged.
+- Local `CI_MOCK_SWAP=1 make ci` passed all 490 tests, Ansible inventory,
+  syntax and lint. Only Markdown changed. No live coordinator operations,
+  smoke tests or OpenTofu plans were run for this edit.
+
 ## Next step
 
-After staged review and an approved push, check hosted CI. Next, review
-the shared UPS base setup, separating initial imaging and SSH trust from
-routine updates and verification.
+After staged review and an approved push, check hosted CI. Next, simplify
+the [installation index](../../docs/installation/README.md). Link to the
+coordinator, Trust and Backup procedures and keep unfinished work visible.

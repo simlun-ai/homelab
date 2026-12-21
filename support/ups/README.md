@@ -1,73 +1,44 @@
 # UPS coordinator management
 
-Shared base setup for `ups-aux` (Trust/Backup), `ups-pi`, and `ups-metal`.
-Use the [runbook](../../runbooks/ups-coordinator-base-setup.md) for imaging,
-SSH host identity, installation order, and recovery.
-
-- `inventory.yaml`: coordinator selectors, connection names, and the
-  `administrator` SSH account. `ups-aux` connects to
-  `ups-aux.k8s-aux.lundmark.internal`. Connection names must resolve through
-  DNS or existing SSH configuration. Keep private keys and passwords out of
-  the inventory.
-- `requirements.txt`: exact workstation dependency pins. `make tools` installs
-  them into the ignored `.venv/`; all Ansible targets verify those pins.
-- `ansible.cfg`: strict host-key checking, non-interactive SSH, memory-only facts.
-- `ansible/playbooks/bootstrap.yaml`: Python prerequisites, validated sudo rule, sole repository authorized key,
-  and base verification. `ASK_BECOME_PASS=1` prompts for an existing initial sudo
-  password if necessary.
-- `ansible/playbooks/verify.yaml`: read-only SSH/Python, architecture, and
-  passwordless sudo checks. It does not install or repair anything.
-
-- `ansible/roles/coordinator_hardening/`: shared SSH, nftables, automatic security
-  updates without reboots, and memory/service restrictions; see the
-  [policy](../../docs/security/coordinator-hardening.md).
-
-Run `make -C support/ups help`. Bootstrap, hardening, and verification require exactly one
-`HOST`; the playbooks also reject multi-host execution before connecting.
-The base flow does not reboot hosts. NUT and exporters remain pending. Trust KMS
-staging uses its own play and [coordinator runbook](../../docs/installation/01-main-coordinator.md#stage-the-locked-service).
-
-Dependency selection: [ansible-core release](https://pypi.org/project/ansible-core/2.21.5/),
-[Python compatibility](https://docs.ansible.com/projects/ansible/latest/reference_appendices/release_and_maintenance.html).
-Ubuntu 22.04 or newer is the workstation target, with Python 3.13–3.14 selected
-through pyenv as described in the runbook. Base installation and hardening passed on `ups-aux`.
+Use the [base runbook](../../runbooks/ups-coordinator-base-setup.md)
+for workstation setup, imaging, host verification and recovery.
+`ups-aux` is verified. `ups-pi` and `ups-metal` remain planned.
+NUT and exporters are pending.
 
 ## Preview and apply configuration
 
-For an existing coordinator with trusted SSH and working passwordless sudo:
+Run Make from the homelab root with `-C support/ups` and one
+[`HOST`](inventory.yaml). [Load the shared key](../../runbooks/coordinator-ssh-key.md#load-before-management-operations)
+first. Follow the [update procedure](../../runbooks/ups-coordinator-base-setup.md#check-or-update-an-installed-coordinator)
+to review changes before applying them.
 
-```sh
-make -C support/ups diff HOST=ups-aux
-make -C support/ups apply HOST=ups-aux
-```
+| Target | Purpose |
+| --- | --- |
+| `verify-hardening` | Read-only access, security configuration and active memory checks. |
+| `diff` | Preview both plays on a provisioned host with Ansible check mode and diffs. |
+| `apply` | Bootstrap and harden in order. Each play reconnects and checks access. |
+| `bootstrap` | Install Python prerequisites, configure passwordless sudo and replace authorized keys. Only this target accepts `ASK_BECOME_PASS=1`. |
+| `verify` | Check base access alone. |
+| `harden` | Apply the [shared policy](../../docs/security/coordinator-hardening.md) after separate bootstrap. |
 
-Both run bootstrap and hardening in order. `diff` uses Ansible check mode and
-shows diffs where modules support them. It expects an already provisioned
-host because the preview cannot install prerequisites. `apply` runs the same
-plays with diffs and checks access after applying changes. Follow the
-[manual reboot and verification procedure](../../runbooks/ups-coordinator-base-setup.md#5-apply-shared-hardening)
-when required.
+[Migrate existing SSH access](../../runbooks/coordinator-ssh-key.md#authorize-on-the-pis)
+before replacing keys. Ansible checks host keys strictly and keeps facts
+in memory. [Reboot manually when required](../../runbooks/ups-coordinator-base-setup.md#reboot-and-verify).
+[Console password delivery](../../runbooks/coordinator-passwords.md)
+uses the shared workstation Python environment and runs outside Ansible.
 
 ## Static checks
 
-From the repository root, run `make ansible-lint` for the pinned containerized
-`safety` profile. It is also part of `make ci`; see the [CI instructions](../../ci/README.md).
-These checks do not connect to coordinators. Operational inventory and playbook
-syntax checks remain available through this scope's `inventory` and `syntax` targets.
+The [pinned Ansible tools](requirements.txt) run from the scope's
+`.venv` on [supported Python versions](https://docs.ansible.com/projects/ansible/latest/reference_appendices/release_and_maintenance.html).
+Check them and all playbooks offline after setup.
 
-## Administrator passwords
+```zsh
+make -C support/ups inventory syntax
+```
 
-See the [password runbook](../../runbooks/coordinator-passwords.md) for
-`password-create`, `password-reveal`, and `password-apply`, each with `HOST=...`.
-These reuse `HOMELAB_VENV` (default `~/.local/share/homelab/venvs/homelab`), installed by `make python-tools`, and keep secrets out of Ansible. Use the same override for installation and consumers.
-
-## Shared SSH identity
-
-The [SSH key runbook](../../runbooks/coordinator-ssh-key.md) covers one-time
-`ssh-key-create`, per-session `ssh-key-load`, and `ssh-key-unload`. Ansible
-selects `coordinator_ed25519.pub` and requires its private half in the local
-agent. Bootstrap replaces the administrator authorized keys with this one key;
-follow the migration procedure before bootstrapping existing hosts.
+[Local CI](../../ci/README.md) includes `make ansible-lint` with the
+containerized safety profile. Neither check connects to a coordinator.
 
 ## Trust KMS on ups-aux
 

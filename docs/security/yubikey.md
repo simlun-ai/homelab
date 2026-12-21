@@ -56,10 +56,10 @@ Each identifier protects an independently random local `administrator` password:
 - `homelab/v1/ups-pi/local-password/administrator/r1`
 - `homelab/v1/ups-metal/local-password/administrator/r1`
 
-All use `golden-1`; the [public manifest](../../secrets/manifest.json)
-maps them to files. Generation, explicit reveal and SSH delivery are implemented
-in the [password runbook](../../runbooks/coordinator-passwords.md). Real records
-and hardware verification remain pending. SSH uses the separate repository-owned identity below; future UPS service credentials remain separate.
+All use `golden-1`. The [public manifest](../../secrets/manifest.json)
+maps them to files. All three wrapped records are committed privately.
+[Delivery and console login](../../runbooks/coordinator-passwords.md#apply-to-an-existing-coordinator)
+passed on `ups-aux`. SSH and future UPS services use separate credentials.
 
 ## Implemented coordinator SSH identity
 
@@ -69,7 +69,8 @@ coordinators. The [manifest](../../secrets/manifest.json) maps it to
 `coordinators-ssh-ed25519.json`; the public half is
 `support/ups/coordinator_ed25519.pub`. The workstation loads the private key
 directly into its local agent under the [SSH key runbook](../../runbooks/coordinator-ssh-key.md).
-The workflow is implemented; actual key files await local token-backed generation.
+The public key and wrapped private record are committed. The operator
+verified SSH access on `ups-aux`.
 
 ## Direct YubiKey lookup catalogue
 

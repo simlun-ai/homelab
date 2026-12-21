@@ -15,7 +15,7 @@ Capacity uses decimal units (1 TB = 1,000 GB). Each mirror contributes the capac
 
 See [clusters.md](clusters.md) for architecture, [network.md](network.md) for VLANs and addressing, [security.md](security/security.md#disk-encryption-and-opentofu) for encryption, and [layout.md](layout.md) for provisioning and power-return policy.
 
-All UPS shutdown coordinators will use Raspberry Pi 3 Model B computers with 1 GB RAM. Each will boot Raspberry Pi OS Lite (64-bit) from a microSD card; card models/capacities are TBD and remain excluded from disk totals as unlisted boot media. Each will use a suitably rated 230 V AC to 5 V DC power adapter connected to a battery-backed outlet of the UPS it monitors.
+Each UPS coordinator uses a Raspberry Pi 3 Model B with 1 GB RAM. `ups-aux` boots Raspberry Pi OS Lite (64-bit) from microSD. The same setup is planned for `ups-pi` and `ups-metal`. Card models and capacities remain TBD and are excluded from disk totals as unlisted boot media. Each coordinator requires a suitably rated 230 V AC to 5 V DC adapter on a battery-backed outlet of its UPS.
 
 Per-device power-return support, settings, and verification remain TBD, including Pis, coordinators, and UPS outlets.
 
@@ -156,7 +156,7 @@ passed on 2026-11-28.
 Shared exclusively by the **Trust and Backup clusters**:
 
 - **UPS:** 1 × Eaton 3S700 supplying power to both clusters.
-- **Shutdown coordinator:** `ups-aux`, 1 × Raspberry Pi 3 Model B with 1 GB RAM and static `10.10.0.5` on `k8s-aux` (VLAN 10). **Wired Ethernet MAC address:** `b8:27:eb:58:e9:8f`. It connects to the UPS via USB for monitoring and safe shutdown of both clusters and is the planned host for [Trust's bootstrap KMS](security/security.md#trust-bootstrap-kms).
+- **Shutdown coordinator:** `ups-aux`, 1 × Raspberry Pi 3 Model B with 1 GB RAM and static `10.10.0.5` on `k8s-aux` (VLAN 10). **Wired Ethernet MAC address:** `b8:27:eb:58:e9:8f`. It runs [Trust's bootstrap KMS](installation/01-main-coordinator.md). The UPS connects over USB. Monitoring and automated shutdown of both clusters remain pending.
 
 ## Pi
 

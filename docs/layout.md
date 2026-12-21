@@ -475,7 +475,7 @@ NUT, exporters and shutdown sequencing remain pending.
 | `Makefile` | Workstation tools, base configuration, verification and coordinator KMS operations. |
 | `requirements.txt` and `.venv/` | Pinned Ansible dependencies and ignored tools, run with their own interpreter. |
 | `install-system-dependencies.sh`, `check-tools.py` | Ubuntu 22.04+ workstation prerequisites and Python 3.13–3.14 runtime/dependency verification. |
-| `inventory.yaml`, `ansible.cfg` | Three approved hostnames, `administrator` SSH account, and strict SSH settings. See [first boot and trusted SSH access](../runbooks/ups-coordinator-base-setup.md#3-first-boot-and-trusted-ssh-access) for address and name resolution setup. |
+| `inventory.yaml`, `ansible.cfg` | Three approved hostnames, `administrator` SSH account, and strict SSH settings. See [first boot and trusted SSH access](../runbooks/ups-coordinator-base-setup.md#first-boot-and-trusted-ssh-access) for address and name resolution setup. |
 | `ansible/playbooks/`, `ansible/tasks/`, `ansible/files/` | Single-host bootstrap, sudo policy, verification, Certbot helpers and KMS service. |
 | `ansible/roles/` | Implemented `coordinator_hardening`; shutdown-manager/service roles remain planned. |
 | `ansible/templates/` | Non-secret service templates. |

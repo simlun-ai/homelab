@@ -1,190 +1,200 @@
 # UPS coordinator base setup
 
-**`ups-aux` base setup verified on 2026-11-06. Bootstrap, hardening, and local console login with the wrapped administrator password all passed.** Repeat for each coordinator. This installs Raspberry Pi OS Lite on microSD and bootstraps Ansible management. NUT and a Prometheus exporter will be added later; only `ups-aux` continues to [step 01's additional Talos KMS setup](../docs/installation/01-main-coordinator.md).
+`ups-aux` passed bootstrap, hardening and local console login on 2026-11-06.
+The operator repeated all seven hardening checks with zero changes on
+2026-12-20. Installation on `ups-pi` and `ups-metal` remains unverified.
 
-Hardware/power assignments belong in the [inventory](../docs/inventory.md). Executable configuration and dependency pins live in [`support/ups/`](../support/ups/README.md).
+Run from the homelab root on the management workstation unless marked
+**Pi console**. Select one [coordinator](../support/ups/inventory.yaml)
+at a time. Replace both the Make selector and SSH name in the examples.
+For a new Pi, start with [workstation setup](#workstation-setup).
 
-## 1. Prepare the Ubuntu 22.04+ workstation
+| Make selector | SSH name for `administrator` | Network |
+| --- | --- | --- |
+| `HOST=ups-aux` | `ups-aux.k8s-aux.lundmark.internal` | Trust/Backup, VLAN 10, static `10.10.0.5` |
+| `HOST=ups-pi` | `ups-pi` | Pi, VLAN 11, DHCP reservation during setup |
+| `HOST=ups-metal` | `ups-metal` | Metal, VLAN 12, DHCP reservation during setup |
 
-Have the repository checked out, a microSD card and reader, and a verified YubiKey available. Use wired Ethernet, DHCP, and Internet access independent of the homelab clusters. Card models/capacities remain TBD.
+## Check or update an installed coordinator
 
-Use Python 3.13–3.14 for both Ansible and the shared workstation environment. With pyenv
-installed and initialized in your shell, the repository's `.python-version`
-selects Python 3.13.18 for `make tools`. If it is not installed, first prepare pyenv's
-[Python build dependencies](https://github.com/pyenv/pyenv/wiki#suggested-build-environment).
+Use the [workstation tools](#workstation-setup). If the agent lacks the
+[shared SSH key](coordinator-ssh-key.md#load-before-management-operations),
+run `make -C support/ups ssh-key-load`. The key expires after one hour.
 
-From the repository root, in the same shell:
+Use this read-only check to confirm the installed configuration.
 
-```sh
-bash support/ups/install-system-dependencies.sh
-pyenv install -s 3.13.18
-python3 --version
-make -C support/ups tools
-make -C support/ups syntax
+```zsh
+make -C support/ups verify-hardening HOST=ups-aux
 ```
 
-The installer uses sudo for workstation packages; it does not upgrade the system Python.
-The Makefiles use the selected `python3` to create their virtualenvs. Keep this
-pyenv selection when following the SSH/password runbooks or rebuilding either
-environment. An existing virtualenv created with another Python version must be
-removed and recreated with `make tools`.
-Ansible runs locally in the scope's virtualenv; the Pis do not need an Ansible agent. Do not run `make tools` with sudo.
+Expect zero changes and no failures. This covers SSH, Python, the
+`administrator` account, 64-bit OS, passwordless sudo, firewall,
+security updates and active memory protections.
 
-Download Raspberry Pi Imager for the workstation's architecture from [Raspberry Pi](https://www.raspberrypi.com/software/), make the AppImage executable, and launch it using the upstream Linux instructions.
+For a configuration update, preview both plays on the provisioned host.
 
-Before image preparation, generate and preserve the [shared wrapped SSH key](coordinator-ssh-key.md),
-then create a separate wrapped administrator password per Pi using the
-[password runbook](coordinator-passwords.md).
+```zsh
+make -C support/ups diff HOST=ups-aux
+```
 
-## 2. Write each microSD card
+Review the Ansible check-mode output. Stop if nothing needs changing or
+if the changes are unexpected. Apply intended changes with
+[bootstrap and hardening](#bootstrap-and-hardening).
+For a Trust KMS restart, use [step 01](../docs/installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
 
-Identify the card by comparing this output before and after insertion:
+## Workstation setup
 
-```sh
+Use Ubuntu 22.04+ with Git, [pyenv and its build dependencies](https://github.com/pyenv/pyenv/wiki#suggested-build-environment)
+and a [verified YubiKey](../docs/installation/00-yubikey-setup.md).
+Run once in a pyenv-enabled shell with network access independent of the
+clusters. Only the package installer uses sudo.
+
+```zsh
+bash support/ups/install-system-dependencies.sh &&
+  pyenv install -s "$(cat .python-version)" &&
+  git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
+  make python-tools &&
+  make -C support/ups -j1 tools inventory syntax
+```
+
+The [repository pin](../.python-version) selects Python 3.13.18. Both
+environments support Python 3.13–3.14.
+Ansible uses `support/ups/.venv`. Token helpers use the [shared environment](../README.md#workstation-python).
+Confirm local OTP access and [workstation memory protections](../docs/security/security.md#secret-handling-boundary)
+before handling credentials.
+
+## Image a new or replacement card
+
+**Writing erases the selected device.** Before replacing a working card,
+preserve recovery access and the [coordinator records](../docs/security/encrypted-record-storage.md#coordinator-deployment).
+On `ups-aux`, account for the [local Certbot state](../docs/installation/trust-kms-cloudflare.md#replace-a-lost-production-identity)
+and schedule the outage outside Trust boots. Reuse the shared SSH identity
+and the selected Pi's wrapped password.
+
+Compare this output before and after inserting the microSD card.
+
+```zsh
 lsblk -o NAME,PATH,SIZE,MODEL,SERIAL,TRAN,MOUNTPOINTS
 ```
 
-**Writing erases the selected device.** Check its identity and leave Imager's system-drive exclusion enabled.
+In [Raspberry Pi Imager](https://www.raspberrypi.com/software/), keep
+system-drive exclusion on. Select **Raspberry Pi 3**, **Raspberry Pi OS
+Lite (64-bit)** and the verified card. Record the image release and use
+the same release for all three.
 
-In Imager:
+- Set the short hostname, user `administrator`, timezone and keyboard layout.
+- Enable **public-key-only SSH** with `support/ups/coordinator_ed25519.pub`.
+  Leave Wi-Fi and Raspberry Pi Connect unconfigured.
+- If required, [set an initial console password](coordinator-passwords.md#use-during-installation-or-recovery).
+  Keep credentials out of saved presets. Never copy a private key to the card.
+- Review, write, verify and eject.
 
-1. Select **Raspberry Pi 3** and **Raspberry Pi OS Lite (64-bit)**. Use the same image for all three and record its release/date.
-2. Select the microSD card.
-3. Set hostname to `ups-aux` (Trust/Backup), `ups-pi`, or `ups-metal`, and username to **`administrator`**. Set timezone and keyboard layout.
-4. Enable SSH with **public-key authentication only**, using `support/ups/coordinator_ed25519.pub`. Leave Wi-Fi and Raspberry Pi Connect unconfigured.
-5. Review, write, verify, and eject.
+## First boot and trusted SSH access
 
-Never copy private keys onto the card or put credentials in the inventory or saved Imager presets. If the selected image requires an initial local-account password, use the [password runbook](coordinator-passwords.md#use-during-installation-or-recovery); SSH remains key-only. Validate the selected Imager/image's account setup on the first Pi.
+**Pi console** — Insert the card, connect wired Ethernet to the assigned
+VLAN and power on from the UPS-backed adapter. Match the wired MAC from
+`ip link show` to the UniFi DHCP lease and [inventory](../docs/inventory.md#shared-infrastructure).
+For `ups-pi` and `ups-metal`, reserve the lease and configure name
+resolution for the short hostname. Their final addresses remain TBD.
 
-## 3. First boot and trusted SSH access
+**Only on `ups-aux`** — Note the wired `IP4.DNS` entries from
+`nmcli device show`. In `sudo nmtui`, edit the active wired connection.
+Set manual IPv4 `10.10.0.5/24`, gateway `10.10.0.1`, the recorded DNS
+servers and automatic connection. Save, deactivate and reactivate the
+profile locally. Configure the [UniFi DNS record](../docs/network.md#required-dns-entries).
 
-Insert the card and connect Ethernet. For `ups-aux`, use an access port on
-`k8s-aux` (VLAN 10). Power on using the UPS-backed adapter, wait for first-boot
-setup, and find the initial address in the UniFi DHCP leases. On the Pi, run
-`ip link show` and match the wired interface's `link/ether` address to the lease.
-Record that MAC address for `ups-aux` in the [hardware inventory](../docs/inventory.md#shared-infrastructure).
-
-Set a static address on `ups-aux` so it can reach the Talos nodes without a DHCP
-lease. Use the Pi's local console because reactivating Ethernet can interrupt
-remote access. See the [network overview](../docs/network.md) for allocations.
-
-1. Run `nmcli device show` and note the IPv4 DNS servers (`IP4.DNS`) for the
-   wired interface.
-2. Run `sudo nmtui`. Select **Edit a connection**, open the active wired
-   profile, and set **IPv4 CONFIGURATION** to **Manual**. Expand **Show**,
-   set **Addresses** to `10.10.0.5/24` and **Gateway** to `10.10.0.1`, and enter
-   the DNS servers from step 1. Enable **Automatically connect** and save.
-3. Select **Activate a connection**. Deactivate the wired profile and activate
-   it again to apply the new settings. Exit `nmtui`.
-
-On the Pi, check for `10.10.0.5/24` on Ethernet, a default route via
-`10.10.0.1`, and an IPv4 result from DNS.
+**Pi console** — Verify the address, default route and DNS. Record the
+Ed25519 host fingerprint independently.
 
 ```sh
 ip -4 addr show
 ip -4 route show default
 getent ahostsv4 deb.debian.org
-```
-
-Use DHCP reservations for `ups-pi` and `ups-metal` during base setup. Their final
-addresses are TBD.
-
-The [Ansible inventory](../support/ups/inventory.yaml) and the password helper
-connect to `ups-aux.k8s-aux.lundmark.internal`. On the UniFi device, enable
-**Local DNS Record** and set that hostname as described in the [DNS table](../docs/network.md#required-dns-entries).
-From the workstation, verify
-that it resolves to `10.10.0.5` with `getent ahostsv4 ups-aux.k8s-aux.lundmark.internal`.
-Keep `HOST=ups-aux` for Make commands. Set up name resolution for `ups-pi` and
-`ups-metal` once their addresses are known. An `ansible_host` override affects
-Ansible only.
-
-Verify the SSH host-key fingerprint from a trusted local source. On the Pi's local console:
-
-```sh
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-Alternatively, inspect that public-key file from its card after a clean shutdown. An unverified `ssh-keyscan` result alone does not establish identity.
+**Workstation** — Use the management subnet `192.168.254.0/24` and
+[load the shared key](coordinator-ssh-key.md#load-before-management-operations).
+Confirm the selected name resolves to the intended Pi before connecting.
 
-Load the shared key into your local agent as described in the [SSH key runbook](coordinator-ssh-key.md#load-before-management-operations). Connect from the workstation, compare the fingerprint, and accept it only if it matches:
-
-```sh
-ssh -o IdentitiesOnly=yes -i support/ups/coordinator_ed25519.pub administrator@ups-aux.k8s-aux.lundmark.internal
+```zsh
+getent ahostsv4 ups-aux.k8s-aux.lundmark.internal
 ```
 
-Use the actual connection address if overriding `ansible_host`; repeat this trust step for each Pi. Confirm that the account can administer the Pi, then exit back to the workstation. Ansible will require an already trusted host key.
+Accept the SSH host key only if the fingerprint matches. The remote
+command checks initial sudo access.
 
-## 4. Bootstrap and verify one coordinator
-
-From the repository root:
-
-```sh
-make -C support/ups ssh-key-load
-make -C support/ups inventory
-make -C support/ups bootstrap HOST=ups-aux
-make -C support/ups verify HOST=ups-aux
+```zsh
+ssh -o HostKeyAlgorithms=ssh-ed25519 -o StrictHostKeyChecking=ask \
+  -o ControlPath=none -o IdentitiesOnly=yes -o ForwardAgent=no \
+  -i support/ups/coordinator_ed25519.pub administrator@ups-aux.k8s-aux.lundmark.internal sudo -n id -u
 ```
 
-Bootstrap installs missing Python prerequisites, maintains the validated `administrator` passwordless sudo rule and the repository public key as its sole authorized key, and verifies SSH/Python, `aarch64`, and non-interactive root access. This grants full administration to the key-authenticated account. It does not reboot the host.
+Expect `0` for passwordless sudo. If sudo explicitly requires a password,
+use the exception below. Resolve all other errors first. Ansible and
+password delivery require trusted host keys. An `ansible_host` override
+affects only Ansible.
 
-If the initial account requires a sudo password, bootstrap with an interactive prompt instead:
+## Bootstrap and hardening
 
-```sh
-make -C support/ups bootstrap HOST=ups-aux ASK_BECOME_PASS=1
+Confirm SSH works from `192.168.254.0/24` and keep console access.
+**Bootstrap replaces all administrator authorized keys with the shared
+key and grants passwordless sudo.** [Migrate an older identity](coordinator-ssh-key.md#authorize-on-the-pis)
+first. Hardening owns the full SSH and nftables configurations. There is
+no timed rollback.
+
+With passwordless sudo, run both plays in order with one command.
+
+```zsh
+make -C support/ups apply HOST=ups-aux
 ```
 
-Use its existing initial sudo password; it is not saved in the repository or a file. If no working administrative access exists, correct the image/account setup first. Later runs use the normal passwordless command. The separate verification target performs no configuration changes.
+**Only when first bootstrap needs a sudo password**, use this sequence
+instead. Enter the existing password at Ansible's prompt. The second
+play runs only after passwordless access passes.
 
-Bootstrap sets `LOGIN_TIMEOUT 180` in `/etc/login.defs` to give the operator
-three minutes to enter the wrapped administrator password at the local console.
-The setting takes effect at the next console login.
-
-Rerun bootstrap on an already hardened coordinator to apply this setting.
-Bootstrap and hardening use the same ownership and permissions for the
-administrator's SSH files. The hardening role owns the SSH daemon, firewall,
-and other security settings separately.
-
-Repeat with `HOST=ups-pi` and `HOST=ups-metal`. A missing, unknown, or multi-host selection is rejected. A second bootstrap on an unchanged host should report no changes.
-
-## 5. Apply shared hardening
-
-After bootstrap, run from a workstation address in `192.168.254.0/24`. For `ups-aux`, verify SSH access from that subnet to `10.10.0.5` through the UniFi gateway before applying hardening.
-
-```sh
-make -C support/ups harden HOST=ups-aux
+```zsh
+make -C support/ups bootstrap HOST=ups-aux ASK_BECOME_PASS=1 &&
+  make -C support/ups harden HOST=ups-aux
 ```
 
-The [shared role](../support/ups/ansible/roles/coordinator_hardening/README.md) applies the [security policy](../docs/security/coordinator-hardening.md). It validates and reloads SSH/firewall configuration, enables automatic Debian security updates without automatic reboots, and configures memory and service restrictions. It owns the complete SSH and firewall configurations. Only `ups-aux` allows [KMS traffic](../docs/network.md#trust-kms-listener-admission) on TCP 443. NUT and exporter rules remain pending. There is no timed rollback.
+Both plays reconnect and verify access. Bootstrap also installs Python
+prerequisites and allows three minutes for console login. The [hardening
+policy](../docs/security/coordinator-hardening.md) covers firewall rules,
+updates and memory protections. Neither play reboots the Pi.
 
-After the first run or swap/radio changes, **reboot manually**, reconnect, and verify before supplying KMS secrets:
+## Reboot and verify
 
-```sh
-ssh -o IdentitiesOnly=yes -i support/ups/coordinator_ed25519.pub administrator@ups-aux.k8s-aux.lundmark.internal sudo systemctl reboot
-make -C support/ups verify-hardening HOST=ups-aux
+**Reboot manually after initial hardening or changes to boot settings,
+swap or radios.** For other updates, skip to verification. Before rebooting
+`ups-aux`, confirm no Trust boot is in progress. Restarting clears KMS
+authorization and disables the TLS listener.
+
+```zsh
+ssh -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o ForwardAgent=no \
+  -i support/ups/coordinator_ed25519.pub administrator@ups-aux.k8s-aux.lundmark.internal \
+  sudo -n systemctl reboot
 ```
 
-Wait for the host to return before running verification. Repeat one host at a time with `ups-pi` and `ups-metal`. Raspberry Pi vendor kernel/firmware updates remain separate manual maintenance. If access is lost, repair locally or reimage the card.
+**Verification** — After any reboot, wait for SSH to return. Run
+[`verify-hardening`](#check-or-update-an-installed-coordinator) and stop
+on failure before supplying secrets. Handle Raspberry Pi vendor kernel
+and firmware updates separately.
 
-After hardening verification, [apply the preserved wrapped password](coordinator-passwords.md#apply-to-an-existing-coordinator) to each Pi and verify local console login.
+- On a fresh install, [apply the preserved password](coordinator-passwords.md#apply-to-an-existing-coordinator)
+  and verify console login while keeping SSH available. Record the host,
+  repository revision, Imager, OS, Python and Ansible versions and results.
+- Only `ups-aux` continues to [KMS installation or reauthorization](../docs/installation/01-main-coordinator.md).
+  NUT, exporters and [shutdown tests](../docs/layout.md#power-loss-shutdown-and-manual-startup)
+  remain pending.
 
-For routine updates to an already hardened coordinator, use the
-[preview and apply targets](../support/ups/README.md#preview-and-apply-configuration)
-to review and apply both configuration plays with diffs.
+## Recovery
 
-## 6. Record completion and recover from problems
-
-Record the repository revision, Imager/image versions, workstation/Pi Python versions, Ansible version, host identity/address, and verification results.
-
-- **No SSH:** check power, Ethernet, DHCP, name resolution, and first-boot completion.
-- **Host-key mismatch after rebuilding:** verify the replacement fingerprint independently before removing the old known-hosts entry.
-- **SSH key preflight fails:** from the repository root, run `ssh-add -T support/ups/coordinator_ed25519.pub` to check whether the current agent can sign with the key. If it fails, check the agent and run `make -C support/ups ssh-key-load` again.
-- **Ansible failure:** confirm SSH and administrative access, then Python compatibility and package access. Recreate the virtualenv with `make tools` if dependency verification fails.
-- **Failed initial image:** rewrite the identified card and repeat. Preserve configuration and wrapped records before rebuilding an existing coordinator; base setup alone does not restore KMS or future UPS services.
-
-Stop here with an Ansible-manageable base OS. NUT, exporter setup, and [shutdown/stay-off verification](../docs/layout.md#power-loss-shutdown-and-manual-startup) remain future work. Continue to [01 - Main coordinator](../docs/installation/01-main-coordinator.md) only for `ups-aux`.
-
-## References
-
-- [Raspberry Pi installation and Imager customisation](https://www.raspberrypi.com/documentation/computers/getting-started.html).
-- [Ansible installation](https://docs.ansible.com/projects/ansible/latest/installation_guide/intro_installation.html).
-- [Raw bootstrap module](https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/raw_module.html).
+- **No SSH** — Check power, first boot, VLAN, address and DNS from the console.
+  Verify the agent with `make -C support/ups ssh-key-check`.
+- **Changed fingerprint** — Verify the replacement key independently on
+  the console or the powered-off card before removing an old known-hosts entry.
+- **Ansible failure** — Check sudo and package access. Recreate the scoped
+  environment with the pinned Python if the interpreter or dependencies changed.
+- **Lost access** — Repair locally or reimage the identified card.
+  Preserve the wrapped credentials. Base setup alone cannot restore KMS.

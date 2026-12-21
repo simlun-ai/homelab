@@ -56,14 +56,11 @@ Locking leaves TLS active. See [coordinator sessions](../security/coordinator-se
 
 ## Prepare the workstation
 
-Use an [already provisioned YubiKey](00-yubikey-setup.md).
-Complete the [UPS workstation prerequisites](../../runbooks/ups-coordinator-base-setup.md#1-prepare-the-ubuntu-2204-workstation).
-Once per workstation, prepare the pinned submodules and tools while online.
+Complete the [shared workstation setup](../../runbooks/ups-coordinator-base-setup.md#workstation-setup)
+first. Add the separate gRPC environment once while online.
 
 ```zsh
-git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
-  make python-tools &&
-  make -C support/hsm kms-rehearsal-tools
+make -C support/hsm kms-rehearsal-tools
 ```
 
 Preserve independent access to the wrapped SSH key, Cloudflare token,
@@ -74,7 +71,7 @@ remains outstanding.
 ## Stage the locked service
 
 [Prepare the workstation](#prepare-the-workstation). On new hardware or
-a replacement card, complete the [shared base setup](../../runbooks/ups-coordinator-base-setup.md)
+a replacement card, complete the [shared base setup](../../runbooks/ups-coordinator-base-setup.md#image-a-new-or-replacement-card)
 for `ups-aux` first. Verify the SSH host key, hardening and console access.
 For a service update, schedule downtime with KMS locked. Changed service
 files can restart the daemon and discard its in-memory authorization.
