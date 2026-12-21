@@ -74,7 +74,7 @@ def state_path(scope: tofu_key.StateScope) -> Path:
     return path
 
 
-def fetch_oci_chart(repository: str, manifest_digest: str) -> bytes:
+def fetch_oci_chart(repository: str, manifest_digest: str) -> Path:
     location = re.fullmatch(r"oci://([a-z0-9.-]+)/([a-z0-9_./-]+)", repository)
     if not location or not re.fullmatch(SHA256_DIGEST, manifest_digest):
         raise ValueError("Invalid OCI chart pin")
@@ -85,7 +85,7 @@ def fetch_oci_chart(repository: str, manifest_digest: str) -> bytes:
         headers={"Accept": OCI_MANIFEST},
     )
     cache = cache_directory("helm")
-    manifest = helm.verified_download(
+    _, manifest = helm.verified_download(
         cache,
         request,
         manifest_digest.removeprefix("sha256:"),
@@ -122,7 +122,7 @@ def fetch_oci_chart(repository: str, manifest_digest: str) -> bytes:
         re.fullmatch(SHA256_DIGEST, chart_digest) and 0 < chart_size <= MAX_CHART_BYTES
     ):
         raise ValueError("Invalid OCI Helm chart content descriptor")
-    return helm.verified_download(
+    archive, _ = helm.verified_download(
         cache,
         f"{endpoint}/blobs/{chart_digest}",
         chart_digest.removeprefix("sha256:"),
@@ -130,6 +130,7 @@ def fetch_oci_chart(repository: str, manifest_digest: str) -> bytes:
         size=chart_size,
         label="OCI Helm chart content",
     )
+    return archive
 
 
 def acquire_chart(work: Path, chart: str) -> None:
@@ -146,13 +147,13 @@ def acquire_chart(work: Path, chart: str) -> None:
         archive = fetch_oci_chart(repository, str(pin.get("manifest_digest", "")))
     else:
         print(f"Staging checksum-pinned {chart} {release} chart.", flush=True)
-        archive = helm.verified_download(
+        archive, _ = helm.verified_download(
             cache_directory("helm"),
             f"{repository}/{upstream}-{release}.tgz",
             str(pin.get("sha256", "")),
             MAX_CHART_BYTES,
         )
-    (work / name).write_bytes(archive)
+    (work / name).symlink_to(archive)
 
 
 @contextmanager

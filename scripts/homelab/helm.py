@@ -19,7 +19,8 @@ def verified_download(
     *,
     size: int | None = None,
     label: str = "Helm chart",
-) -> bytes:
+) -> tuple[Path, bytes]:
+    """Return the cache path for linking and the verified bytes for parsing."""
     url = source if isinstance(source, str) else source.full_url
     if not url.startswith("https://") or not re.fullmatch(r"[0-9a-f]{64}", checksum):
         raise ValueError(f"Invalid {label} pin")
@@ -42,7 +43,7 @@ def verified_download(
                 raise ValueError(f"Expected regular cache file: {entry}")
             data = cached.read(limit + 1)
         if valid(data):
-            return data
+            return entry, data
 
     with urllib.request.urlopen(source, timeout=30) as response:
         data = response.read(limit + 1)
@@ -52,4 +53,4 @@ def verified_download(
         temporary = Path(staging) / "download"
         temporary.write_bytes(data)
         temporary.replace(entry)
-    return data
+    return entry, data

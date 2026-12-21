@@ -42,9 +42,10 @@ tracing and `tofu state pull`, which prints plaintext.
 
 From the repository root, `.cache/helm/` holds public chart archives and OCI
 manifests shared by all four roots. The runner verifies the pinned SHA-256
-digest and size limit before staging bytes in RAM. OCI archives also have to
-match the layer digest and exact size in the verified manifest. A warm run
-makes zero chart requests.
+digest and size limit on every use. OCI archives also have to match the layer
+digest and exact size in the verified manifest. Each release's filename in
+the temporary workspace is a symlink to the verified archive. Keep the cache
+in place until the command finishes. A warm run makes zero chart requests.
 
 OpenTofu uses `.cache/tofu-providers/<cluster>/` on an executable filesystem.
 The first init populates the new path using the committed provider lock file.
