@@ -26,6 +26,9 @@ restore release use the same archive under different local names.
 - [x] Local CI passed with `CI_MOCK_SWAP=1 make ci` after the default run
       stopped at the Trust native swap preflight. See the latest hosted
       checks on [draft PR #99](https://github.com/simlun-ai/homelab/pull/99).
+- [x] On the operator laptop, `make -C clusters/trust tofu-workload-validate`
+      passed twice. The first run installed both providers. The second reused
+      Helm 3.3.0 and Kubernetes 3.5.0 from the Trust provider cache.
 - [ ] Verify the Trust and Backup smoke suites and zero changes in all four
       live OpenTofu plans from the operator workstation.
 
