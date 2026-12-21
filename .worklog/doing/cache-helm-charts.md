@@ -20,7 +20,10 @@ restore release use the same archive under different local names.
 - [x] Test cold, warm, corrupt and concurrent use, pin changes, size limits,
       symlinks and deletion. Stage all 16 real archive inputs twice in tmpfs.
       The warm pass completed with chart requests blocked.
-- [ ] Verify CI locally and on the draft PR.
+- [x] Local CI passed with `CI_MOCK_SWAP=1 make ci` after the default run
+      stopped at the Trust native swap preflight. Both jobs in
+      [hosted CI](https://github.com/simlun-ai/homelab/actions/runs/50921848415)
+      passed for the implementation on [draft PR #99](https://github.com/simlun-ai/homelab/pull/99).
 - [ ] Verify the Trust and Backup smoke suites and zero changes in all four
       live OpenTofu plans from the operator workstation.
 
