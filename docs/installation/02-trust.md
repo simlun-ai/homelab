@@ -1,15 +1,33 @@
 # 02 - Trust
 
-Trust is a single-node Talos cluster on `k8s-aux` (VLAN 10). The Pi
-`trust-cp1` uses `10.10.0.10/24`. Its encrypted system volumes unlock
-through the independent coordinator KMS on `ups-aux` (`10.10.0.5`).
-See the [hardware inventory](../inventory.md#trust) and the
-[coordinator installation](01-main-coordinator.md).
+Trust runs on [one Raspberry Pi](../inventory.md#trust) at `10.10.0.10/24`
+on `k8s-aux` (VLAN 10). It can boot while OpenBao is down.
 
 **Before KMS enrollment or installation**, check the Pi console for
 `10.10.0.10` in maintenance mode. If it shows the old DHCP address
 `10.10.0.246` or any other address, stop. Check VLAN 10 and boot the
 [pinned early-network ISO](#prepare-boot-media) before continuing.
+
+Each LUKS2 volume has its own unlock material. At boot, Talos sends
+the sealed values to the [main coordinator](01-main-coordinator.md).
+
+```text
+Workstation + YubiKey
+    | Unwraps the Trust node key locally and sends it over SSH
+    v
+Bootstrap KMS on ups-aux (10.10.0.5)
+    | Unseals both values with the node key held in RAM
+    | Returns the unsealed material over TLS
+    v
+Talos on trust-cp1
+    +-- opens STATE (LUKS2)
+    +-- opens EPHEMERAL (LUKS2)
+          +-- local ZFS key --> trust-data (ZFS) --> OpenBao storage
+```
+
+The coordinator holds the node key only during the boot window.
+ZFS reads its own key from `EPHEMERAL`. Keep the
+[wrapped copy](#install-the-trust-zfs-key-on-the-pi) for recovery.
 
 <a name="trust-pi-rebuild-checklist"></a><a name="clean-reinstall-and-openbao-recovery"></a>
 

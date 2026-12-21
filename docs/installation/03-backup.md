@@ -1,9 +1,25 @@
 # 03 - Backup
 
-`backup-cp1` runs Talos and Kubernetes on an encrypted OS mirror.
-[Trust's KMS adapter](../../runbooks/trust-talos-kms.md) unlocks `STATE` and `EPHEMERAL`.
-A separate [ZFS key](#install-the-backup-zfs-key) unlocks `backup-data`
-for Garage.
+Backup needs Trust running and OpenBao unsealed for every boot.
+Each LUKS2 volume has its own unlock material. Talos sends the sealed
+values to the [KMS adapter on Trust](../../runbooks/trust-talos-kms.md).
+
+```text
+OpenBao Transit on Trust
+    | Decrypts both values with Backup's Transit key
+    v
+Backup KMS adapter on Trust
+    | Relays Talos requests to Transit
+    | Returns the unsealed material over TLS
+    v
+Talos on backup-cp1
+    +-- opens STATE (LUKS2)
+    +-- opens EPHEMERAL (LUKS2)
+          +-- local ZFS key --> backup-data (ZFS) --> Garage storage
+```
+
+The Transit key stays in OpenBao. ZFS reads its own key from `EPHEMERAL`.
+Keep the [wrapped copy](#install-the-backup-zfs-key) for recovery.
 
 <a name="verify-backup-kms-after-trust-recovery"></a>
 
@@ -30,10 +46,9 @@ by stable link. Only the Intel SATA SSD and Intenso USB SSD belong to
 `talos:boot` (RAID1). The two 8 TB Seagates hold the separate data mirror.
 Device names can change across boots.
 
-Before installing, confirm Trust is running, OpenBao is unsealed and the
+Before installing, confirm OpenBao is unsealed and the
 [KMS adapter](../../runbooks/trust-talos-kms.md#deploy-the-adapter) is ready at
-`kms-backup.k8s-aux.simlun.se` (`10.10.0.202:443`). Keep these available
-through every Backup boot.
+`kms-backup.k8s-aux.simlun.se` (`10.10.0.202:443`).
 
 ## Enroll and validate the Backup identity
 
