@@ -18,7 +18,7 @@ commands below from the homelab root with the SSH key loaded.
 ### Check an existing certificate
 
 ```zsh
-make -C support/ups kms-acme-state HOST=ups-aux ACME_EMAIL=acme@simlun.se \
+make -C support/ups kms-acme-state HOST=ups-aux \
   ACME_ENVIRONMENT=production ACME_STATE_MODE=recover
 ```
 
@@ -44,7 +44,7 @@ to Cloudflare and Let's Encrypt. **This creates a new account and TLS key.**
 Avoid repeated issuance and respect [rate limits](https://letsencrypt.org/docs/rate-limits/).
 
 ```zsh
-make -C support/ups kms-acme-state HOST=ups-aux ACME_EMAIL=acme@simlun.se \
+make -C support/ups kms-acme-state HOST=ups-aux \
   ACME_ENVIRONMENT=production ACME_STATE_MODE=recreate
 ```
 
@@ -92,14 +92,14 @@ Run only the command for the intended operation. Initialize once on an
 empty store, or [import an existing staging record](#move-the-existing-staging-record-to-the-pi).
 
 ```zsh
-make -C support/ups kms-acme-state HOST=ups-aux ACME_EMAIL=acme@simlun.se \
+make -C support/ups kms-acme-state HOST=ups-aux \
   ACME_ENVIRONMENT=staging ACME_STATE_MODE=init
 ```
 
 To test recovery with valid staging input, force renewal with the same keys.
 
 ```zsh
-make -C support/ups kms-acme-state HOST=ups-aux ACME_EMAIL=acme@simlun.se \
+make -C support/ups kms-acme-state HOST=ups-aux \
   ACME_ENVIRONMENT=staging ACME_STATE_MODE=recover
 ```
 
@@ -107,7 +107,7 @@ Only to test replacing the staging identity, run the following command.
 Then repeat staging recovery and confirm archival and publication.
 
 ```zsh
-make -C support/ups kms-acme-state HOST=ups-aux ACME_EMAIL=acme@simlun.se \
+make -C support/ups kms-acme-state HOST=ups-aux \
   ACME_ENVIRONMENT=staging ACME_STATE_MODE=recreate
 ```
 
@@ -118,7 +118,7 @@ using an absolute path. The helper verifies the ciphertext with the YubiKey
 and preserves its bytes. It leaves local copies untouched and skips ACME.
 
 ```zsh
-make -C support/ups kms-acme-state HOST=ups-aux ACME_EMAIL=acme@simlun.se \
+make -C support/ups kms-acme-state HOST=ups-aux \
   ACME_ENVIRONMENT=staging ACME_STATE_MODE=import \
   ACME_IMPORT_RECORD="$PWD/secrets/wrapped/ups-aux-acme-staging.json"
 ```

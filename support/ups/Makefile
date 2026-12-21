@@ -7,7 +7,7 @@ export ANSIBLE_CONFIG := $(SCOPE)/ansible.cfg
 export ANSIBLE_LOCAL_TEMP := $(SCOPE)/.ansible/tmp
 export HOST
 export ASK_BECOME_PASS
-export ACME_EMAIL
+export ACME_EMAIL ?= acme@simlun.se
 
 .PHONY: help system-dependencies tools check-tools inventory syntax bootstrap verify harden verify-hardening diff apply
 help:
@@ -41,12 +41,13 @@ help:
 	  '' \
 	  'Trust KMS and ACME on ups-aux' \
 	  '  kms-stage               Install and verify the locked local service' \
-	  '  kms-tls-authorize       Authorize TLS (set ACME_EMAIL)' \
+	  '  kms-tls-authorize       Authorize TLS' \
 	  '  kms-tls-status          Show TLS authorization status' \
 	  '  kms-tls-check           Check TLS and locked RPCs from the workstation' \
 	  '  kms-restart             Restart the service and clear in-memory authorization' \
 	  '  kms-acme-tools          Install the ACME tools' \
-	  '  kms-acme-state          Manage wrapped ACME state (set ACME_EMAIL)' \
+	  '  kms-acme-state          Manage wrapped ACME state' \
+	  '                          ACME_EMAIL overrides the contact for new accounts' \
 	  '                          ACME_ENVIRONMENT=staging|production' \
 	  '                          ACME_STATE_MODE=init|recover|recreate|import' \
 	  '' \

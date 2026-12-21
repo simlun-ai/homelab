@@ -6,6 +6,7 @@
 
 | Situation | Start here |
 | --- | --- |
+| Complete shutdown with intact installations | [Start the homelab](startup.md). |
 | Running coordinator or service restart | [Check status and authorize TLS if needed](#authorize-and-verify-the-locked-tls-listener). |
 | Trust needs to boot | Check the locked listener, then [open the boot window](trust.md#console-and-boot-verification). |
 | New coordinator, replacement card or service update | [Prepare the replacement or update](#replace-a-card-or-update-the-service). Preserve the existing Trust key. |

@@ -96,7 +96,8 @@ Keep the UEFI microSD inserted and the installer removed. Set both OS
 SSDs ahead of PXE in UEFI.
 UEFI identifies the USB adapters, so confirm the physical drive mapping.
 
-For a cold boot, [prepare the coordinator](#prepare-the-coordinator)
+After a complete shutdown, follow the [homelab startup sequence](startup.md).
+To cold-boot Trust alone, [prepare the coordinator](#prepare-the-coordinator)
 and open the window immediately before powering on. For a planned reboot,
 follow the same command with `make -C clusters/trust reboot`. If installation
 already opened a window, skip to the console checks.

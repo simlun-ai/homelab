@@ -25,7 +25,7 @@ All entries must be non-secret.
 | Trust coordinator KMS | `https://kms.k8s-aux.simlun.se` (`10.10.0.5:443`). See [coordinator startup](#trust-coordinator-startup). Independent rebuild testing remains open. |
 | KMS adapter endpoint, TLS trust, early-boot networking, transit key mapping/versions | TBD. Include the Trust workload image and chart references and each deployment's Trust service account and OpenBao role. |
 | Transit verification records | For every `recovery.requiredVersions` entry in `secrets/openbao/transit/talos-*.yaml`, retain `secrets/wrapped/trust-openbao-transit-check-<name>-v<version>-r1.json` independently. Backup needs `talos-backup` v1. Never create these records during recovery. |
-| Per-device power-return limitations and manual startup procedure | TBD. |
+| Manual startup with intact disks and state | [Start the homelab](../runbooks/startup.md). Full cold-start rehearsal and per-device power-return behavior remain unverified. |
 
 ## Required access and operating rules
 
@@ -72,7 +72,7 @@ golden key or raw HMAC responses.
    Run `make -C support/ups -j1 verify-hardening kms-tls-status HOST=ups-aux`.
    Resolve any active boot before proceeding.
 2. With KMS locked and TLS disabled after a restart, run
-   `make -C support/ups kms-tls-authorize HOST=ups-aux ACME_EMAIL=acme@simlun.se`.
+   `make -C support/ups kms-tls-authorize HOST=ups-aux`.
    Touch as prompted. Only the TLS key and chain stay in listener memory
    after the transient Certbot job exits. Authorization was verified on
    `ups-aux`. Automatic renewal and reload remain pending.

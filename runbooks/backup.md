@@ -3,7 +3,7 @@
 `backup-cp1` runs Talos and Kubernetes on an encrypted OS mirror.
 [Trust's KMS adapter](talos-kms-adapter.md) unlocks `STATE` and `EPHEMERAL`.
 A separate [ZFS key](../docs/installation/03-backup.md#install-the-backup-zfs-key) unlocks `backup-data`
-for Garage.
+for Garage. After a complete shutdown, [start the coordinator and Trust first](startup.md).
 
 For a reinstall, previously used disks or missing state, start with
 [Backup recovery](backup-recovery.md). For routine configuration changes

@@ -53,7 +53,7 @@ production identity for this installation. Initialization refuses an
 existing record.
 
 ```zsh
-make -C support/ups kms-acme-state HOST=ups-aux ACME_EMAIL=acme@simlun.se \
+make -C support/ups kms-acme-state HOST=ups-aux \
   ACME_ENVIRONMENT=production ACME_STATE_MODE=init
 ```
 
@@ -64,8 +64,7 @@ Require verified ciphertext publication before enabling the listener.
 With KMS locked and TLS disabled, authorize the listener with the YubiKey.
 
 ```zsh
-make -C support/ups -j1 kms-tls-authorize kms-tls-status kms-tls-check \
-  HOST=ups-aux ACME_EMAIL=acme@simlun.se
+make -C support/ups -j1 kms-tls-authorize kms-tls-status kms-tls-check HOST=ups-aux
 ```
 
 Authorization recovers the existing production record, checks renewal

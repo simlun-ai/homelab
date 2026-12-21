@@ -1,5 +1,7 @@
 # Operator runbooks
 
+[Start the homelab after a complete shutdown](startup.md).
+
 For a new system, follow the [installation order](../docs/installation/README.md).
 On an existing system, recover the original keys, state and storage before
 making changes. Exit an expired admin shell and use separate terminals for

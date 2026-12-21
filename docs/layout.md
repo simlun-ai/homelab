@@ -336,7 +336,7 @@ Keep hardware and power mappings in the [inventory](inventory.md#shared-infrastr
 
 - Set firmware power restoration to **stay off**; disable Wake-on-LAN and other automatic wake sources where supported. No scheduled or coordinator-driven power-on.
 - Record device support, settings, and verification in the inventory. Check Raspberry Pi boards, coordinators, and UPS outlets separately; unsupported behavior/manual power isolation remain TBD.
-- Bring Trust services up before dependent clusters. Exact node order/readiness checks belong in the startup runbook.
+- Bring Trust services up before dependent clusters. Follow the [startup order and readiness checks](../runbooks/startup.md).
 - Manual disk unlock and OpenBao unseal are acceptable under the independent-recovery design.
 - This policy permits explicitly requested maintenance reboots and unattended provisioning after deliberate power-on.
 
