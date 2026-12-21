@@ -52,8 +52,10 @@ Before installing, confirm OpenBao is unsealed and the
 
 ## Enroll and validate the Backup identity
 
-Create the Talos identity only if Backup has never had one. If the record
+Only create a Talos identity if Backup has never had one. If the record
 is missing after previous use, [recover it](../../runbooks/backup-recovery.md#reinstall-the-os).
+For first enrollment, [update the private checkout](../security/encrypted-record-storage.md#checkout-and-updates)
+and start with a clean `main`.
 
 ```zsh
 make -C clusters/backup secrets-init

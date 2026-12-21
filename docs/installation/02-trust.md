@@ -97,17 +97,25 @@ server authentication.
   and DNS `10.10.0.1`, time sync via `162.159.200.1` and KMS reachability.
   [Inspect the UKI](../../runbooks/trust.md#verify-early-networking-in-the-installer) for a changed image.
 
-### First enrollment only
+## Review and validate the config
 
-<a name="talos-secrets-lifecycle-point-3"></a>
+Keep the KMS window locked. Validate the [rendered bundle](../../clusters/trust/talos/rendered/trust-cp1.yaml)
+with disposable credentials. Expect strict metal validation to pass.
 
-The installed board already has both keys. **On a rebuild,
-[verify the originals](../../runbooks/trust-recovery.md#verify-keys-before-a-rebuild)
-and skip to [validation](#validate-the-installation).**
-If either record could have existed, recover it first. A replacement
-cannot unlock existing disks. For a new installation, start with a clean,
-current private `main` checkout. Enroll the registered Pi only after the
-maintenance address and UUID match.
+```zsh
+make -C clusters/trust validate
+```
+
+<a name="first-enrollment-only"></a>
+
+## Enroll the Pi KMS key
+
+**On a rebuild**, [verify the original keys](../../runbooks/trust-recovery.md#verify-keys-before-a-rebuild)
+and skip both enrollments. Continue with [full configuration validation](#validate-the-installation).
+
+Only enroll a new KMS key if the registered Pi has never had one.
+A replacement cannot unlock existing disks. Confirm the maintenance
+address and UUID match, then [update the private checkout](../security/encrypted-record-storage.md#checkout-and-updates).
 
 ```zsh
 make -C clusters/trust kms-enroll
@@ -118,29 +126,30 @@ Push the ciphertext to the private repository and pin its revision in the
 parent before installing disks. Stage any registration change on the
 coordinator and verify TLS before opening a window.
 
-If Trust has never had a Talos identity, create it once.
+<a name="talos-secrets-lifecycle-point-3"></a>
 
-```sh
-venv="${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}"
-"$venv/bin/python" -I -B scripts/trust_talos_secrets.py init \
-  --talosctl "$PWD/clusters/trust/bin/talosctl" --wrap "$venv/bin/homelab-wrap"
-```
+## Enroll and validate the Trust identity
 
-The helper creates `secrets/wrapped/trust-talos-bootstrap.json` exclusively.
-Record its public identifier in the manifest when adding a new record,
-publish only the ciphertext in the private submodule, then pin its commit
-in the parent.
-
-### Validate the installation
-
-Keep the KMS window locked. Validate the public render, then touch the
-YubiKey to validate the full install configuration in memory.
+Only create a Talos identity if Trust has never had one. If the record
+is missing after previous use, [recover it](../../runbooks/trust-recovery.md#verify-keys-before-a-rebuild).
+For first enrollment, use a clean, current private `main` checkout.
 
 ```zsh
-make -C clusters/trust validate install-config-validate
+make -C clusters/trust secrets-init
 ```
 
-### Apply the Trust install configuration
+[Push the wrapped record and update the parent pin](../security/encrypted-record-storage.md#checkout-and-updates).
+
+<a name="validate-the-installation"></a>
+
+With KMS still locked, touch the YubiKey to recover the identity and
+validate the full configuration in memory.
+
+```zsh
+make -C clusters/trust install-config-validate
+```
+
+## Apply the Trust install configuration
 
 **This starts unattended installation on the selected OS mirror.**
 The helper checks the maintenance UUID, recovers the existing Talos
@@ -168,7 +177,7 @@ remaining and an empty authorization list.
 make -C clusters/trust -j1 kms-window-lock kms-window-status
 ```
 
-### Kubernetes bootstrap and readiness
+## Kubernetes bootstrap and readiness
 
 Confirm the OS mirror is healthy and both encrypted volumes are ready.
 **Only for empty etcd**, bootstrap once with the existing Talos identity.

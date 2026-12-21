@@ -7,7 +7,7 @@ TALOSCTL := "$(SCOPE)/bin/talosctl"
 KUBERNETES_VERSION := $(shell awk '/^kubernetes:$$/ {getline; print $$2}' "$(SCOPE)/versions.yaml")
 
 .PHONY: help check-tools render check-rendered validate
-.PHONY: secrets-init install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe
+.PHONY: install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe
 .PHONY: eso-preflight eso-issuer-enroll zfs-pool-create config-preview config-apply
 help:
 	@printf '%s\n' 'upgrade TALOS_VERSION=vX.Y.Z: upgrade and verify the installed node'
@@ -52,6 +52,7 @@ help:
 	  'zfs-pool-create: manually commission the encrypted data mirror on the two blank Seagates'
 
 include $(SCOPE)/../common/tools.mk
+include $(SCOPE)/../common/talos-secrets.mk
 check-tools: check-talosctl check-admin-shell
 
 zfs-key-install: check-kubectl
@@ -82,8 +83,6 @@ include $(SCOPE)/../common/boot-media.mk
 
 install-config-validate install-config-apply config-preview config-apply: check-rendered
 
-secrets-init: INSTALL_ACTION := enroll
-secrets-init: HSM_TOOL := homelab-wrap
 install-config-validate: INSTALL_ACTION := validate
 install-config-apply: INSTALL_ACTION := apply
 install-status: INSTALL_ACTION := status
@@ -95,10 +94,9 @@ storage-wipe: INSTALL_ACTION := storage-wipe
 zfs-pool-create: INSTALL_ACTION := zfs-pool-create
 config-preview: INSTALL_ACTION := config-preview
 config-apply: INSTALL_ACTION := config-apply
-install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe zfs-pool-create config-preview config-apply: HSM_TOOL := homelab-unwrap
-secrets-init install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe zfs-pool-create config-preview config-apply: check-tools
+install-config-validate install-config-apply install-status bootstrap reboot cluster-health storage-inventory storage-wipe zfs-pool-create config-preview config-apply: check-tools
 	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/backup_talos_install.py" \
-	  $(INSTALL_ACTION) --talosctl $(TALOSCTL) --hsm-tool "$(HOMELAB_VENV)/bin/$(HSM_TOOL)" \
+	  $(INSTALL_ACTION) --talosctl $(TALOSCTL) --hsm-tool "$(HOMELAB_VENV)/bin/homelab-unwrap" \
 	  --ram-root "$(RAM_ROOT)"
 
 include $(SCOPE)/../common/upgrade.mk

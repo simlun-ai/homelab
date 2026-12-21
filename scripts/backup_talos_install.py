@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import os
 import re
 import subprocess
 import sys
@@ -432,7 +431,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=("enroll", "validate", "apply", *ADMIN_ACTIONS, *BOOTSTRAP_ACTIONS),
+        choices=("validate", "apply", *ADMIN_ACTIONS, *BOOTSTRAP_ACTIONS),
     )
     parser.add_argument("--talosctl", type=Path, required=True)
     parser.add_argument("--hsm-tool", type=Path, required=True)
@@ -454,27 +453,7 @@ def main() -> int:
             return 0
 
         bootstrap.require_private_repository(root=ROOT, record=RECORD)
-        hsm_tool = bootstrap.executable(args.hsm_tool, "homelab-wrap/unwrap")
-        if args.action == "enroll":
-            if os.path.lexists(RECORD):
-                raise bootstrap.PreflightError("Backup bootstrap record already exists")
-            stage = "Backup identity generation and wrapping"
-            print(
-                "Touch the YubiKey when prompted to enroll the Backup identity.",
-                flush=True,
-            )
-            with bootstrap.hsm_progress_terminal() as terminal:
-                bootstrap.wrap_bundle(
-                    bootstrap.generate_secrets(
-                        talosctl, bootstrap.cluster_version("talos", SCOPE)
-                    ),
-                    hsm_tool,
-                    record=RECORD,
-                    key_id=KEY_ID,
-                    stderr=terminal,
-                )
-            print("Verified encrypted Backup bootstrap record created.")
-            return 0
+        hsm_tool = bootstrap.executable(args.hsm_tool, "homelab-unwrap")
         stage = "Backup identity recovery"
         if args.action in BOOTSTRAP_ACTIONS:
             with credentials.ram_directory(args.ram_root):

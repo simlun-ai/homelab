@@ -180,7 +180,10 @@ its architecture and maintenance ISO schematic. `schematic-id` and
 
 Shared [Talos helpers](../scripts/homelab/talos/)
 handle wrapping, in-memory configuration, and credential issuance. Each
-cluster owns its identity, node configuration, and install commands.
+cluster owns its identity and node configuration. For first enrollment,
+Trust and Backup share [`secrets-init`](../clusters/common/talos-secrets.mk).
+The [helper](../scripts/talos_secrets_init.py) uses the cluster's pinned
+`talosctl` and the record and key ID from its client profile.
 
 A client profile selects the Talos node, Kubernetes API endpoint, wrapped
 bootstrap record, key ID and any node check required before fetching a

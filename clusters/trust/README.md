@@ -67,7 +67,7 @@ Keep the resulting configuration off workstation disk.
 ## Talos bootstrap identity
 
 Recover the existing wrapped Trust identity for repairs and administration.
-Only [enroll a new identity](../../docs/installation/02-trust.md#first-enrollment-only)
+Only [enroll a new identity](../../docs/installation/02-trust.md#enroll-and-validate-the-trust-identity)
 for an installation with no previous one. The `recover` action takes `--unwrap`
 and requires a protected downstream pipe. Use the Make targets for routine
 recovery.
