@@ -133,8 +133,9 @@ Trust and Backup share the [OpenTofu Make targets](../clusters/common/tofu.mk).
 Use `tofu-*` for infrastructure and `tofu-workload-*` for workloads.
 Go straight to the plan for deployment. For development or CI, use
 `tofu-validate` or `tofu-workload-validate` to check a root without cluster
-access or a state key. These checks still fetch charts and initialize
-providers, work that the plan repeats. [Chart caching](../.worklog/todo/1-planned/cache-helm-charts.md) is planned.
+access or a state key. The runner stages verified public charts from
+`.cache/helm/` into each RAM workspace. OpenTofu initializes providers using
+`.cache/tofu-providers/<cluster>/`. See [cache cleanup](../runbooks/opentofu.md#local-download-cache).
 
 Make derives the cluster from its directory and passes an explicit
 `<cluster>/<root>` scope to all OpenTofu helpers. Each root needs a

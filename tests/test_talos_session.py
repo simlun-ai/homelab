@@ -254,6 +254,10 @@ class SessionTests(unittest.TestCase):
         ) -> None:
             self.assertTrue(check)
             self.assertEqual(command[-1], "plan")
+            self.assertEqual(
+                Path(env["TF_PLUGIN_CACHE_DIR"]),
+                self.root / ".cache/tofu-providers/trust",
+            )
             self.assertEqual(env["TF_VAR_cert_manager_cloudflare_token"], "fixture")
             self.assertEqual(Path(env["TF_VAR_kubeconfig_path"]), cwd / "kubeconfig")
             self.assertEqual((cwd / "kubeconfig").read_bytes(), kubeconfig("trust"))
