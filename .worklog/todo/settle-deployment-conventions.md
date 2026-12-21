@@ -2,15 +2,15 @@
 
 ## Next step
 
-Review the open repository layout decisions against the working Trust
-example. Settle which cluster facts belong in machine-readable node and
+Review the open repository layout decisions against Trust and Backup.
+Settle which cluster facts belong in machine-readable node and
 disk declarations, how they stay aligned with the inventory, and where
 Helm, OpenTofu, and scripts own changes. Decide how repository-owned
 charts are published as immutable artifacts.
 
 ## Expected follow-ups
 
-- Apply the agreed conventions as Backup, Pi, and Metal acquire their own
+- Apply the agreed conventions as Pi and Metal acquire their own
   workloads. Establish state ownership, encrypted state and recovery inputs,
   scoped tools, and deployment checks in each scope as it needs them.
 - Verify the ARM64 operator toolchain on hardware when that workstation
@@ -24,4 +24,4 @@ charts are published as immutable artifacts.
 - [Shared implementation and chart publishing](../../docs/layout.md#shared-implementation)
 - [Trust OpenTofu workflow](../../runbooks/trust-opentofu-bootstrap.md)
 - [Trust tooling and validation](../../clusters/trust/README.md#scoped-tools-and-validation)
-- [Unresolved state credential coverage](../../docs/security/yubikey.md#bootstrap-coverage-still-to-resolve)
+- [Unresolved state credential coverage](../../secrets/yubikey.md#bootstrap-coverage-still-to-resolve)

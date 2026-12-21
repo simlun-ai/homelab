@@ -199,7 +199,7 @@ Fill every recovery-critical field and embed exact acquisition, operating, and f
 These references do not replace embedded emergency instructions.
 
 - Policies: `docs/security/security.md` and `docs/backup-and-restore.md`.
-- Credential catalogue and v1 challenge format: `docs/security/yubikey.md`; wrapping specification: `docs/security/security.md`. Keep the embedded protocol synchronized and add exact recovery-critical identifiers before distributing the guide.
+- Keep the embedded protocol synchronized with [v1 challenges](security/yubikey.md#identifier-and-challenge-format) and the [wrapping specification](security/security.md#challenges-derivation-and-wrapped-credentials). Before distributing this guide, verify the recovery-critical identifiers against the [manifest](../secrets/manifest.json) and include them in the standalone instructions.
 - Installation plan and runbooks: `docs/installation/README.md`, `docs/installation/00-yubikey-setup.md`, `docs/installation/01-main-coordinator.md`, `docs/installation/02-trust.md`. Step 00 completed physical programming, cross-token/software checks and independent replica retrieval on 2026-11-04.
 - [Production OpenBao restore](../runbooks/trust-openbao-restore.md). Planned operating runbooks: `runbooks/unseal-openbao.md`, `runbooks/operate-talos-kms.md`, `runbooks/operate-trust-bootstrap-kms.md`.
 - [OpenBao Raft snapshot API](https://openbao.org/docs/api/system/storage/raft/).

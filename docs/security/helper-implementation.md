@@ -72,8 +72,8 @@ The KMS key protects Talos disk unlock secrets. The coordinator receives
 neither the golden key nor raw YubiKey responses.
 
 The Talos KMS protocol supplies a node UUID and payload, without a volume
-identifier. Use one KMS key per node for its system-volume payloads;
-final lookup identifiers belong in the [catalogue](yubikey.md).
+identifier. Use one KMS key per node for its system-volume payloads.
+Register the lookup in the [manifest](../../secrets/manifest.json).
 
 ### Why Seal and Unseal exist
 

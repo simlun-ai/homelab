@@ -299,7 +299,8 @@ Three Eaton UPS units protect Metal:
 
 ## Security keys
 
-Four YubiKeys available; use cases and proposed lookups belong in [yubikey.md](security/yubikey.md), and configuration/custody policy in [security.md](security/security.md#core-secret-foundation).
+All four YubiKeys share the same [configuration and custody policy](security/security.md#core-secret-foundation).
+See [YubiKey use and recovery](../secrets/yubikey.md) for operational dependencies.
 
 | Label | Model | Firmware | Serial | Enabled interfaces |
 | --- | --- | --- | --- | --- |

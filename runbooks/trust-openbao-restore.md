@@ -25,7 +25,7 @@ git rev-parse HEAD &&
 Ensure the wrapped Talos, coordinator KMS, ZFS, OpenTofu state keys,
 Cloudflare DNS token, OpenBao and R2 records are available independently
 of the running cluster. Include the original
-[wrapped Transit test ciphertexts](../docs/security/yubikey.md#transit-recovery-checks)
+[wrapped Transit test ciphertexts](../secrets/yubikey.md#transit-recovery-checks)
 for every registered key and required version. Backup requires
 `trust-openbao-transit-check-talos-backup-v1-r1.json`. If a record is
 missing, recover it from the private repository or an independent backup.

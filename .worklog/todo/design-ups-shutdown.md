@@ -22,4 +22,4 @@ local shutdown access needed when the gateway is unavailable.
 - [UPS coordinator layout and power policy](../../docs/layout.md#ups-shutdown-coordinators)
 - [Coordinator base setup](../../runbooks/ups-coordinator-base-setup.md)
 - [Gateway and UPS outages](../../docs/network.md#gateway-and-ups-outages)
-- [UPS service credential coverage](../../docs/security/yubikey.md#bootstrap-coverage-still-to-resolve)
+- [UPS service credential coverage](../../secrets/yubikey.md#bootstrap-coverage-still-to-resolve)

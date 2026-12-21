@@ -67,7 +67,11 @@ Store golden-key generations in the existing air-gapped, replicated Level 1 Pass
 
 ## Challenges, derivation, and wrapped credentials
 
-**Decision:** Use HKDF-SHA-256 and AES-256-GCM for direct YubiKey wrapping, with the `homelab-wrap-v1` JSON record below. The initial shared helper is implemented for [step 00](../installation/00-yubikey-setup.md); physical-token verification passed on all four devices; production integrations remain pending. The [YubiKey catalogue](yubikey.md) owns identifiers, challenge construction, consumers, and unresolved bootstrap coverage; OTP slot 2 is selected under the [approved setup](yubikey-setup.md).
+Use HKDF-SHA-256 and AES-256-GCM for direct YubiKey wrapping with the
+`homelab-wrap-v1` JSON record below. The [YubiKey security model](yubikey.md)
+defines identifiers and challenges. All four devices passed
+[step 00](../installation/00-yubikey-setup.md) with the
+[approved slot 2 settings](yubikey-setup.md).
 
 ### Derivation and encryption
 
@@ -102,7 +106,12 @@ Illustrative placeholders, not an actual encrypted record:
 }
 ```
 
-The format fixes the algorithms, sizes, and encodings; no per-record algorithm negotiation. `root_key` is a public golden-key-generation label using lowercase ASCII letters, digits, and hyphens. `key_id` follows the catalogue format. `revision` is an integer from 1 through 9007199254740991. Binary fields use canonical padded standard Base64 without whitespace. Authenticate all six header fields using their JCS representation.
+The format fixes the algorithms, sizes and encodings. `root_key` is a public
+golden-key generation label using lowercase ASCII letters, digits and hyphens.
+`key_id` follows the [identifier format](yubikey.md#identifier-and-challenge-format).
+`revision` is an integer from 1 through 9007199254740991. Binary fields use
+canonical padded standard Base64 without whitespace. Authenticate all six
+header fields using their JCS representation.
 
 The caller supplies the expected `key_id` and allowed root generation independently of the record. Validate them before querying the token. Reject unknown formats, missing/extra/duplicate fields, invalid types/encodings/lengths, and authentication failures; release plaintext only after successful authentication. The initial helper caps plaintext at 1 MiB, encoded records at 2 MiB, identifiers at 1,024 ASCII characters, and root-generation labels at 64 characters.
 
@@ -361,7 +370,7 @@ only the matching encrypt and decrypt policy.
 
 [Recovery check enrollment](../installation/trust-talos-kms.md#preserve-transit-recovery-checks)
 uses a separate five-minute batch token with that same policy. Retain
-test ciphertexts as [independent wrapped records](yubikey.md#transit-recovery-checks).
+test ciphertexts as [independent wrapped records](../../secrets/yubikey.md#transit-recovery-checks).
 During recovery the operator supplies them and the bootstrap token through
 standard input to the OpenBao pod while its Services are held.
 
@@ -388,19 +397,17 @@ these prerequisites during [Backup's first encrypted boot](../installation/03-ba
 
 Approved topic decisions and remaining implementation work:
 
-- [Encrypted-record storage](encrypted-record-storage.md) — decision approved; implementation pending.
+- [Encrypted-record storage](encrypted-record-storage.md) uses the private submodule for durable records and coordinator-local storage for ACME state.
 - [YubiKey setup](yubikey-setup.md) — configured and physically verified on all four tokens.
 - [Yubico CLI fallback](yubico-fallback.md) — manually verify, debug, and sanity-check our Python implementation with Ubuntu-packaged Yubico tools; reference only, not selected or hardware-tested.
 - [Golden-key custody](golden-key-custody.md) — initial generation custody, replication and independent replica retrieval verified.
 - [OpenBao unseal](openbao-unseal.md) — workstation initialization and YubiKey-backed unseal verified, including after the [production Raft restore](../installation/02-trust.md#clean-reinstall-and-openbao-recovery). A separate recovery administration credential remains open.
-- [Credential catalogue](yubikey.md#record-and-maintenance-requirements) — catalogue rules approved; production entries and consumer integrations pending.
+- [Record maintenance](yubikey.md#record-and-maintenance-requirements) and [remaining bootstrap decisions](../../secrets/yubikey.md#bootstrap-coverage-still-to-resolve).
 - [Coordinator sessions](coordinator-sessions.md) — Trust node authorization and expiry verified. Scheduled certificate renewal and reload remain open.
 - [Trust bootstrap KMS contract](trust-bootstrap-kms.md) — encrypted boot verified. Independent coordinator replacement still needs a recovery drill.
-- [Helper implementation](helper-implementation.md) — initial token/wrapping helpers physically verified; service helpers pending.
+- [Helper implementation](helper-implementation.md) covers the verified token setup, wrapping helpers and coordinator integrations.
 - [Rotation and rollback](rotation-and-rollback.md) — decision approved; procedures and verification pending. Strong rollback enforcement deferred.
 - [Recovery procedures](recovery-procedures.md) — recovery requirements approved; commands and drills pending.
-
-Existing decisions remain in this document and the [YubiKey catalogue](yubikey.md).
 
 ## Upstream references
 
@@ -427,9 +434,9 @@ All three UPS coordinators use the [shared hardening policy](coordinator-hardeni
 ## Coordinator local account passwords
 
 Each coordinator has an independently random `administrator` password, wrapped
-with the existing YubiKey foundation and owned by this repository. The
-[catalogue](yubikey.md#implemented-coordinator-passwords) owns identifiers; the
-[runbook](../../runbooks/coordinator-passwords.md) owns creation and delivery.
+with the existing YubiKey foundation and owned by this repository. See the
+[manifest](../../secrets/manifest.json) for identifiers and the
+[runbook](../../runbooks/coordinator-passwords.md) for creation and delivery.
 SSH remains key-only with the repository-owned shared key and passwordless sudo.
 Only explicit recovery reveal displays plaintext. All three wrapped
 passwords are committed privately. Delivery and console login passed on
@@ -443,6 +450,5 @@ recovery clones. Its public key is committed normally. Unwrap directly into the
 local workstation OpenSSH agent for a one-hour lifetime before management
 operations; never write a plaintext private-key file or forward the agent.
 Agent memory remains within the workstation secret-handling boundary.
-The [catalogue](yubikey.md#implemented-coordinator-ssh-identity) owns the lookup;
-the [SSH key runbook](../../runbooks/coordinator-ssh-key.md) owns setup, migration,
-loading and removal. The operator verified SSH access on `ups-aux`.
+The [SSH key runbook](../../runbooks/coordinator-ssh-key.md) covers setup,
+migration, loading and removal. The operator verified SSH access on `ups-aux`.

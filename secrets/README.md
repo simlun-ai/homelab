@@ -5,6 +5,9 @@ The [manifest](manifest.json) lists directly wrapped records. The
 each KV entry or Transit key and which files use it. Keep secret values,
 verifiers and tokens out of both.
 
+See [YubiKey use and recovery](yubikey.md) for what needs a touch,
+what depends on OpenBao and what to preserve before rebuilding Trust.
+
 Run the [commands](Makefile) from the repository root after
 [workstation setup](../README.md#workstation-setup). For inventory work
 alone, `make -C secrets tools` installs the shared Python environment and
@@ -76,7 +79,7 @@ and nodes in the registry.
 
 List every version needed to unlock existing disks in `recovery.requiredVersions`.
 Use a nonempty list of distinct positive integers. Each key and required
-version needs a [manifest reservation](../docs/security/yubikey.md#transit-recovery-checks).
+version needs a [manifest reservation](yubikey.md#transit-recovery-checks).
 The [restore helper](../scripts/trust_openbao_restore.py) verifies restored
 keys against [saved test ciphertexts](../docs/installation/trust-talos-kms.md#preserve-transit-recovery-checks).
 

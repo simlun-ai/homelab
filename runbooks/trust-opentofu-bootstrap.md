@@ -156,7 +156,7 @@ Keep the RAM copy until the next plan verifies the encrypted state and
 accounts for any resources created before failure.
 
 For lost state, restore the latest committed ciphertext and matching
-[wrapped key generation](../docs/security/yubikey.md#opentofu-state-keys).
+[wrapped key generation](../secrets/yubikey.md#opentofu-state-keys).
 Run `make -C clusters/trust tofu-key-verify tofu-plan` and reconcile the
 plan with the live cluster before applying. Preserve `trust-data` and its
 [separate ZFS key](../docs/installation/02-trust.md#recover-trust-data-on-the-workstation).

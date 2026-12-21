@@ -70,7 +70,7 @@ Touch when prompted. The helper generates a 43-character password from
 writing ciphertext. It leaves the host and existing records unchanged.
 Preserve incomplete files after interruption and inspect before retrying.
 
-Review the [record identifier and filename](../docs/security/yubikey.md#implemented-coordinator-passwords).
+Check the host's record identifier and filename in the [manifest](../secrets/manifest.json).
 Push the ciphertext privately, update the parent pin and refresh recovery
 clones. Never commit passwords or hashes. Git retains prior ciphertext.
 [Rotation](../docs/security/rotation-and-rollback.md) is a separate operation.

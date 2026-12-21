@@ -39,13 +39,19 @@ Use the [YubiKey or offline golden-key path](security/security.md#core-secret-fo
 | Restic repository password | Recover independently before opening an R2 or offline repository copy. |
 | Disk-unlock material | Access surviving or replacement storage without relying on that storage already being unlocked. |
 | OpenBao transit key versions and Talos sealed payloads | Restore KMS unlock for Backup, Pi, and Metal; retain every key version needed by surviving disks. |
-| [Wrapped Transit test ciphertexts](security/yubikey.md#transit-recovery-checks) | Keep one per required Talos key version in the private records repository, independent of the snapshot being checked. |
+| [Wrapped Transit test ciphertexts](../secrets/yubikey.md#transit-recovery-checks) | Keep one per required Talos key version in the private records repository, independent of the snapshot being checked. |
 | Trust-hosted KMS adapter deployment configuration | Re-establish each endpoint, TLS, and authorization through its Trust service account before dependent nodes unlock. |
 | Trust coordinator KMS configuration, wrapped credentials, and sealed disk payloads | Rebuild Trust's independent unlock service without its original coordinator or OpenBao; exact recovery copies/locations and procedure TBD. |
 | Talos bootstrap/administration material | Rebuild Trust before its control plane or OpenBao is usable. |
 | Helpers, protocol metadata, compatible tools | Obtainable without the failed homelab. |
 
-Wrapped credential records live in the private `homelab-secrets` submodule; coordinator records are also deployed locally under the [storage policy](security/encrypted-record-storage.md). Recreatable coordinator ACME/TLS state is an exception: its ciphertext and archives live only on the coordinator; SD-card loss uses explicit recreation with the preserved Cloudflare credential. Exact mappings for other recovery artifacts remain TBD. Proposed credential lookups belong in [yubikey.md](security/yubikey.md); secret custody and handling in [security.md](security/security.md).
+The [manifest](../secrets/manifest.json) maps durable wrapped records to
+files in the private `homelab-secrets` submodule. Only the coordinator
+stores its wrapped ACME/TLS state and archives. After SD-card loss,
+[recreate that state](security/encrypted-record-storage.md#acme-state-replacement)
+using the preserved Cloudflare credential. See [YubiKey recovery dependencies](../secrets/yubikey.md)
+and the [secret handling policy](security/security.md). Other recovery
+artifact locations remain TBD.
 
 ## OpenBao disaster recovery rehearsal
 

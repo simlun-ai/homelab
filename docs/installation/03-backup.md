@@ -268,9 +268,9 @@ Use the [private state checkout](../../runbooks/trust-opentofu-bootstrap.md#1-pr
 `../homelab-opentofu-state` on `main` with a single writer. Resolve pending
 recovery or unpublished state before pulling. Keep plaintext in RAM.
 
-Backup already has a [wrapped state key](../security/yubikey.md#opentofu-state-keys)
-in `secrets/wrapped/backup-opentofu-state-r1.json`. On rebuild, recover the
-latest encrypted `backup-infrastructure.tfstate` and its matching key.
+Backup already has a [wrapped state key](../../secrets/yubikey.md#opentofu-state-keys).
+On rebuild, recover the latest encrypted `backup-infrastructure.tfstate`
+and its matching key.
 If either is missing, stop. To check the key or resume interrupted enrollment
 after the record was written, run `make -C clusters/backup tofu-key-verify`.
 
@@ -472,8 +472,8 @@ Use the operator workstation on the LAN, from the repository root.
 Keep one writer on `../homelab-opentofu-state` on `main`. Resolve pending
 recovery or unpublished state before pulling.
 
-On a rebuild, recover `backup-workload.tfstate` and its [wrapped key](../security/yubikey.md#opentofu-state-keys)
-`secrets/wrapped/backup-opentofu-workload-state-r1.json`. Check the key
+On a rebuild, recover `backup-workload.tfstate` and its
+[wrapped key](../../secrets/yubikey.md#opentofu-state-keys). Check the key
 with `make -C clusters/backup tofu-workload-key-verify`. Restore [OpenBao](../../runbooks/trust-openbao-restore.md)
 after data loss and [recover the original Garage volumes](#recover-garage-bindings)
 before starting Garage. Stop if existing state, keys or bindings are missing.

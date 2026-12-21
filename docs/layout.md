@@ -12,9 +12,10 @@
 | [Components](components.md) | Software catalog and versions; operational pins remain scope-owned. |
 | This document | Directory ownership, tool scopes, provisioning boundaries, operating entry points. |
 | [Installation](installation/README.md) | Main implementation TODO list, numbered installation runbooks, and verification progress. |
-| [Public secret inventory](../secrets/README.md) | Wrapped record ownership, OpenBao declarations, consumer links and validation. |
+| [Public secret inventory](../secrets/README.md) | Inventory commands, OpenBao declarations, consumer links and validation. |
 | [Security](security/security.md) | Core secrets, YubiKeys, custody, workstation handling, encryption. |
-| [YubiKey catalogue](security/yubikey.md) | Credential/use-case catalogue, lookup identifiers, challenge construction, unresolved bootstrap coverage. |
+| [YubiKey security](security/yubikey.md) | Identifier format, challenge construction and record maintenance rules. |
+| [YubiKey use and recovery](../secrets/yubikey.md) | Bootstrap dependencies, cluster access and credential recovery. |
 | [Security work areas](security/security.md#remaining-decisions) | Topic documents under `docs/security/`, recording approved decisions and remaining TBD work. |
 | [Backup and restore](backup-and-restore.md) | Backup design, independent recovery dependencies, restore planning. |
 | [Emergency Recovery Guide](emergency-recovery-guide.md) | Standalone, non-secret recovery instructions. |
@@ -37,7 +38,7 @@ Keep details in their owning document and link from other documents. The recover
 | `/docs/` | Documents listed above. |
 | `/docs/installation/` | Installation plan and `NN-<headline>.md` runbooks; grow implementation as each step is tried. |
 | [`/secrets/Makefile`](../secrets/Makefile) | Validate the public inventory offline, check live OpenBao metadata and seed missing entries. |
-| `/secrets/manifest.json` | Public catalogue of directly wrapped records. Contains only key identifiers, wrapping root names and relative filenames. |
+| [`/secrets/manifest.json`](../secrets/manifest.json) | Wrapped record identifiers, root generations and relative filenames. |
 | [`/secrets/openbao/`](../secrets/openbao/) | <a name="write-an-openbao-declaration"></a>One [public declaration](../secrets/README.md#write-an-openbao-declaration) per secret at `<mount>/<path>.yaml`. |
 | `/tools/homelab-hsm/` | `homelab-hsm` code submodule: shared Python library/CLI, dependency pins, bundles, and tests. |
 | `/secrets/wrapped/` | Private `homelab-secrets` Git submodule containing authenticated encrypted records only; [storage policy](security/encrypted-record-storage.md). |

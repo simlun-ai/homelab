@@ -17,7 +17,7 @@ For each new cluster, map actual Talos hardware UUIDs to static early-boot
 IPs under `nodes`. An empty map skips deployment. Point `declaredIn` to its
 [Transit declaration](../../secrets/openbao/transit/talos-backup.yaml).
 Backup requires version 1 for existing disks. Reserve a
-[wrapped test record](../security/yubikey.md#transit-recovery-checks) per
+[wrapped test record](../../secrets/yubikey.md#transit-recovery-checks) per
 required version and run `make -C secrets validate` before committing.
 
 The [Trust workload apply](trust-openbao.md#plan-and-apply) deploys the

@@ -51,7 +51,10 @@ PYTHON
 
 ## Query HMAC and check touch
 
-The catalogue challenge is the SHA-256 digest represented as **44 padded standard Base64 ASCII characters**, with no newline. `ykman otp calculate` accepts hex-encoded bytes, so hex-encode those ASCII characters before passing them:
+The [v1 challenge](yubikey.md#identifier-and-challenge-format) is the
+SHA-256 digest represented as **44 padded standard Base64 ASCII characters**
+with no newline. `ykman otp calculate` accepts hex-encoded bytes, so
+hex-encode those ASCII characters before passing them.
 
 ```sh
 challenge=$(printf '%s' 'homelab/v1/test/wrapping/demo/r1' | openssl dgst -sha256 -binary | base64 -w0)
