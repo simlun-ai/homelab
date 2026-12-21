@@ -71,7 +71,7 @@ keeping the running systems unchanged.
     each cluster's version pins, binary directory and offline checks.
   - [x] Share boot media targets between Trust and Backup. Preserve the
     ARM64 and AMD64 schematics, ISO verification and disk write safeguards.
-- [ ] Repeat the full verification, record results and unresolved issues,
+- [x] Repeat the full verification, record results and unresolved issues,
   and stage the final changes for review.
 
 ## Verification throughout
@@ -485,8 +485,20 @@ Trust keeps its ARM64 early-network ISO and Backup its AMD64 maintenance ISO.
   stopped the operation. No physical writes, live smoke tests or OpenTofu
   plans ran.
 
-## Next step
+## Final verification on 2026-12-21
 
-Review the staged boot media changes. After approval, push and CI, repeat
-the coordinator hardening and TLS checks, both clusters' smoke suites and
-all four OpenTofu plans. Record the results before closing this worklog.
+The operator verified the running systems at `6ec9aab` on
+[PR #98](https://github.com/simlun-ai/homelab/pull/98). Both hosted
+workflows passed. Local `CI_MOCK_SWAP=1 make ci` passed all 497 tests.
+
+- `ups-aux` passed all seven hardening checks with zero changes. TLS was
+  active and the certificate chain and hostname verified. Both Seal and
+  Unseal confirmed that KMS was locked.
+- Trust initially passed only the five LAN probes from an expired Backup
+  admin session. All 25 checks passed from a regular terminal, including
+  the latest scheduled OpenBao backup and isolated restore.
+- Backup passed all 34 checks. All four OpenTofu plans reported no changes
+  across the infrastructure and workload roots of both clusters.
+
+The cleanup did not include fresh installations or live disaster recovery
+drills. Garage recovery from the original datasets remains untested.
