@@ -11,6 +11,7 @@
 9. [Prepare Metal cluster bootstrap](prepare-metal-bootstrap.md)
 10. [Verify Trust Headlamp certificate renewal](verify-trust-headlamp-certificate-renewal.md)
 11. [Verify the first-install guides on clean hardware](verify-first-install.md)
+12. [Upgrade Garage on Backup and enable its built-in web UI](garage-web-ui.md)
 
 ## Optional
 

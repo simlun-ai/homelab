@@ -1,6 +1,9 @@
 # Homelab
 
-This repository defines and documents my planned homelab infrastructure: four Talos Linux Kubernetes clusters with distinct responsibilities. **Trust** and **Backup** provide supporting infrastructure, while **Pi** and **Metal** host the primary workloads.
+**[User guide](docs/user-guide.md)** · Find services, sign in and configure clients.
+
+**Trust** and **Backup** run on Talos Linux and Kubernetes. **Pi** and
+**Metal** are planned for home automation and other applications.
 
 ## Goals
 

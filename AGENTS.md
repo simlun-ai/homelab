@@ -24,6 +24,7 @@ These instructions apply to the entire homelab repository.
 - Before planning tasks, fetch the upstream branches and review `.worklog/` on `main` and every active branch. Include upstream branches with unmerged work, open GitHub PR heads including drafts, and local branches with unpublished work. Compare worklogs and PR status to find branch-only tasks and reuse existing logs.
 - Keep queued tasks in `.worklog/todo/<short-task-description>.md` in the repository root. When work starts, move the log to `.worklog/doing/` on the current feature branch, keeping the same filename. For tasks that start immediately, create the log there. No separate commit or PR to `main` is required to start a task.
 - When starting a worklog item, first draft an overall plan in the worklog before implementing it. Use a Markdown checkbox list of anticipated work for the whole task, including verification and handoff, at a level the operator can use to review direction and estimate what remains. Check off completed work and revise the plan as decisions and results change it.
+- When a task adds, changes or retires a user-facing service, include a separate checkbox in its worklog to update [the user guide](docs/user-guide.md) and verify the service link and access instructions.
 - Pause between concrete steps in an active worklog task. When the operator returns a result, summarize what passed, failed, or remains unverified, and give a brief plan for the next step. Wait for the operator's go-ahead before editing, coding, committing, or giving them commands for that next step.
 - Open a draft PR after the first approved push for an active worklog task. Use the same PR for subsequent approved checkpoints. Check GitHub Actions after each push except documentation-only pushes. Continue independent work while hosted CI runs.
 - Keep the goal, current plan, and next step in the active log. Update it as steps finish, plans change, or results affect what comes next. Write enough for someone to resume without the original session, and keep secrets out of the log.
@@ -62,6 +63,7 @@ These instructions apply to the entire homelab repository.
 
 ## Documentation responsibilities
 
+- `docs/user-guide.md` lists user-facing services by cluster. Include each service's purpose, link and authentication instructions. Mark planned clusters clearly.
 - `docs/inventory.md`: Physical machines, cluster membership, hardware, network interfaces, disks, OS and storage layout, spares, shared equipment, and aggregate inventory counts.
 - `docs/clusters.md`: Kubernetes cluster topology, dependencies, platform services, storage integration, backup and secrets architecture.
 - `docs/network.md`: VLANs, IP allocations, Kubernetes networking, and gateway outage behavior.
