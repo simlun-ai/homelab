@@ -14,15 +14,15 @@ management path.
   access from the Metal VLAN.
 - Resolve the dedicated storage switch topology, cabling, addressing, and
   MTU. Validate Metal's failure cases when adopting the [shared Piraeus
-  design](design-piraeus-storage.md).
+  design](../1-planned/design-piraeus-storage.md).
 - Add Headlamp, heavier workloads, and service smoke checks as they come
   online. Preserve existing manual ZFS pools and the `ethereum` XFS
   filesystem during automated provisioning.
 
 ## Sources
 
-- [Installation order](../../docs/installation/README.md)
-- [Metal inventory](../../docs/inventory.md#metal)
-- [Metal storage network](../../docs/clusters.md#dedicated-storage-network)
-- [Network assignments](../../docs/network.md)
-- [Storage ownership](../../docs/layout.md#provisioning-and-storage-ownership)
+- [Installation order](../../../docs/installation/README.md)
+- [Metal inventory](../../../docs/inventory.md#metal)
+- [Metal storage network](../../../docs/clusters.md#dedicated-storage-network)
+- [Network assignments](../../../docs/network.md)
+- [Storage ownership](../../../docs/layout.md#provisioning-and-storage-ownership)

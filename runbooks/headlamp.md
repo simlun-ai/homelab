@@ -65,7 +65,7 @@ the kubelet skips certificate verification.
 On Trust, Headlamp v0.45.0 loads its TLS key pair at startup. After
 cert-manager renews the Secret, restart `deployment/headlamp` in the
 `headlamp` namespace and verify the LAN endpoint serves the renewed
-certificate. Record the first renewal check after deployment.
+certificate. Record the [first renewal check](../.worklog/todo/2-nice-to-have/verify-trust-headlamp-certificate-renewal.md) after deployment.
 
 On Backup, Traefik reads the synced Secret directly. [Trace certificate
 delivery](certificate-delivery.md) if it still serves the previous leaf.

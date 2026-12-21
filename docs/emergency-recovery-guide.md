@@ -2,11 +2,11 @@
 
 **Non-secret, single-file draft.** For recovering Trust and OpenBao when the original hardware or services are unavailable.
 
-Exact commands and recovery metadata must be completed and tested before use. Essential instructions are included here so the guide can be used without other local documents.
+[Complete and test the commands and recovery metadata][recovery-work] before use. Essential instructions are included here so the guide can be used without other local documents.
 
 ## Revision and recovery metadata
 
-All entries must be non-secret.
+All entries must be non-secret. The [independent recovery worklog][recovery-work] tracks the missing fields below.
 
 | Field | Value |
 | --- | --- |
@@ -22,10 +22,10 @@ All entries must be non-secret.
 | Independent encrypted-payload references | Wrapped records in the private `secrets/wrapped/` submodule, with public manifest `secrets/manifest.json` in the parent clone. OpenBao Shamir seal: one share, threshold one; identifier `homelab/v1/trust/openbao-unseal/share-1/r1`. Wrapped share file `trust-openbao-unseal-share-1-r1.json`. Bootstrap root token file `trust-openbao-initial-root-token-r1.json` is held separately. Recovery administration credential TBD. Accessible without Trust, GitHub, or existing R2 credentials. |
 | Golden-key retrieval procedure reference | Level 1 Password Management system; exact retrieval steps outside this repository. Never record the key here. |
 | Auxiliary network and static hosts | `k8s-aux` (VLAN 10), `10.10.0.0/24`, gateway `10.10.0.1`. `ups-aux` is `10.10.0.5`, the Trust Talos node is `10.10.0.10`, and the Backup Talos node is `10.10.0.15`. |
-| Trust coordinator KMS | `https://kms.k8s-aux.simlun.se` (`10.10.0.5:443`). See [coordinator startup](#trust-coordinator-startup). Independent rebuild testing remains open. |
+| Trust coordinator KMS | `https://kms.k8s-aux.simlun.se` (`10.10.0.5:443`). See [coordinator startup](#trust-coordinator-startup). [Independent rebuild testing][recovery-work] remains open. |
 | KMS adapter endpoint, TLS trust, early-boot networking, transit key mapping/versions | TBD. Include the Trust workload image and chart references and each deployment's Trust service account and OpenBao role. |
 | Transit verification records | For every `recovery.requiredVersions` entry in `secrets/openbao/transit/talos-*.yaml`, retain `secrets/wrapped/trust-openbao-transit-check-<name>-v<version>-r1.json` independently. Backup needs `talos-backup` v1. Never create these records during recovery. |
-| Manual startup with intact disks and state | [Start the homelab](../runbooks/startup.md). Full cold-start rehearsal and per-device power-return behavior remain unverified. |
+| Manual startup with intact disks and state | [Start the homelab](../runbooks/startup.md). [Full cold-start rehearsal and per-device power-return behavior](../.worklog/todo/1-planned/design-ups-shutdown.md) remain unverified. |
 
 ## Required access and operating rules
 
@@ -47,7 +47,7 @@ Use one working YubiKey, the required wrapped records, and a recovery workstatio
 
 ## Recovery repository and local records
 
-Use the checked-out repositories and their Git history to find `secrets/wrapped/` and the public identifier-to-file manifest at `secrets/manifest.json`, this guide, and helper source without GitHub or OpenBao. Shared wrap/unwrap source and dependency pins live at `tools/homelab-hsm/homelab_secrets/`; homelab-hsm also owns generation and token programming/verification, while application-specific delivery remains in the parent. The restic repository lives in R2 and will be copied to a separate drive kept offline between copy runs. Keep the repository password independently recoverable. Required binaries and dependencies still need an acquisition procedure.
+Use the checked-out repositories and their Git history to find `secrets/wrapped/` and the public identifier-to-file manifest at `secrets/manifest.json`, this guide, and helper source without GitHub or OpenBao. Shared wrap/unwrap source and dependency pins live at `tools/homelab-hsm/homelab_secrets/`; homelab-hsm also owns generation and token programming/verification, while application-specific delivery remains in the parent. The restic repository lives in R2 and [will be copied to a separate drive](../.worklog/todo/1-planned/verify-openbao-scheduled-backups.md) kept offline between copy runs. Keep the repository password independently recoverable. Required binaries and dependencies still need an [acquisition procedure][recovery-work].
 
 ### Trust coordinator startup
 
@@ -61,7 +61,7 @@ Only the coordinator SD card holds the wrapped Certbot state and archives.
 If lost, rebuild and harden `ups-aux`, independently verify the replacement
 SSH host key, install the service and [recreate the ACME/TLS identity](../runbooks/trust-kms-cloudflare.md#replace-a-lost-production-identity)
 using the preserved DNS token. This requires working DNS and ACME issuance.
-It leaves the Trust key unchanged. Full replacement remains unverified.
+It leaves the Trust key unchanged. [Full coordinator replacement][recovery-work] remains unverified.
 
 For an intact coordinator, use the trusted workstation checkout, local SSH
 agent and YubiKey. Use the helpers over host-verified SSH as `administrator`.
@@ -75,7 +75,7 @@ golden key or raw HMAC responses.
    `make -C support/ups kms-tls-authorize HOST=ups-aux`.
    Touch as prompted. Only the TLS key and chain stay in listener memory
    after the transient Certbot job exits. Authorization was verified on
-   `ups-aux`. Automatic renewal and reload remain pending.
+   `ups-aux`. [Automatic renewal and reload](../.worklog/todo/1-planned/finish-trust-coordinator-authorization.md) remain pending.
 3. With TLS active, run `make -C support/ups kms-tls-check HOST=ups-aux`.
    Require trusted TLS and locked Seal and Unseal responses.
 4. Immediately before manually booting Trust, run
@@ -96,9 +96,9 @@ If a token fails, obtain another token and the guide. Never guess encoding; over
 
 ## V1 wrapping protocol
 
-**Token/wrapping foundation physically verified; service-recovery integration pending.** This embedded specification must remain synchronized with the maintained security policy.
+**Token/wrapping foundation physically verified; [service recovery drills][recovery-work] pending.** This embedded specification must remain synchronized with the maintained security policy.
 
-Records have exactly seven fields: `format` (`homelab-wrap-v1`), `root_key` (public generation label, initially `golden-1`), `key_id`, `revision`, `salt`, `nonce`, and `ciphertext`. Root labels use lowercase ASCII letters, digits, and hyphens. Identifiers follow `homelab/v1/<scope>/<purpose>/<resource>/r<generation>`, with lowercase ASCII letters, digits, hyphens, and slash-separated nonempty segments; no whitespace or trailing newline. Exact resource identifiers remain to be recorded.
+Records have exactly seven fields: `format` (`homelab-wrap-v1`), `root_key` (public generation label, initially `golden-1`), `key_id`, `revision`, `salt`, `nonce`, and `ciphertext`. Root labels use lowercase ASCII letters, digits, and hyphens. Identifiers follow `homelab/v1/<scope>/<purpose>/<resource>/r<generation>`, with lowercase ASCII letters, digits, hyphens, and slash-separated nonempty segments; no whitespace or trailing newline. [Exact resource identifiers][recovery-work] remain to be recorded.
 
 `revision` is an integer from 1 through 9007199254740991. Salt, nonce, and ciphertext use canonical padded standard Base64 without whitespace. Decode a 32-byte salt, a 12-byte nonce, and ciphertext ending in the full 16-byte GCM tag.
 
@@ -114,17 +114,17 @@ secret_bytes = AES-256-GCM.decrypt(wrapping_key, nonce, ciphertext, aad)
 
 The token computes the HMAC with touch; software fallback performs the identical operation. The challenge is exactly 44 bytes: padded standard Base64 of the full SHA-256 digest, with no whitespace or newline. Enable `HMAC_LT64` on every token; the SDK pads the USB frame and the token processes only the 44 challenge bytes. Use the raw 20-byte response, full HKDF extract-and-expand, one zero byte for each `NUL`, byte concatenation for `||`, and RFC 8785 canonicalization for `JCS`.
 
-Obtain the expected identifier and allowed root generation independently; compare them before querying the token. Reject unknown formats, missing/extra/duplicate fields, invalid types/encodings/lengths, and failed authentication. Release plaintext only after authentication succeeds. Helper size limits remain TBD. Strong rollback enforcement is deferred; initial tooling does not independently enforce record freshness.
+Obtain the expected identifier and allowed root generation independently; compare them before querying the token. Reject unknown formats, missing/extra/duplicate fields, invalid types/encodings/lengths, and failed authentication. Release plaintext only after authentication succeeds. [Confirm helper size limits][recovery-work] before distributing this guide. Initial tooling does not independently enforce record freshness.
 
-Every encryption uses fresh cryptographic random salt and nonce; never reuse a key/nonce pair. Updates/rewrapping increment the record revision. An old authentic record can still decrypt. Track revisions and explicitly select records for recovery; strong rollback enforcement through independently trusted revision or digest state is deferred. Retain the generations and records needed by the selected disk or snapshot. Changing the identifier's wrapping generation cannot revoke a token sharing the golden key.
+Every encryption uses fresh cryptographic random salt and nonce; never reuse a key/nonce pair. Updates/rewrapping increment the record revision. An old authentic record can still decrypt. Track revisions and explicitly select records for recovery; [strong rollback enforcement][recovery-work] through independently trusted revision or digest state is deferred. Retain the generations and records needed by the selected disk or snapshot. Changing the identifier's wrapping generation cannot revoke a token sharing the golden key.
 
-The helper uses Python `cryptography` HKDF/AESGCM and an RFC 8785-compatible serializer; pins live in `tools/homelab-hsm/homelab_secrets/pyproject.toml`. Prepare the workstation while online with `make python-tools`. Only the HSM project ships offline wheels. Verify the prepared environment offline with `make python-check`. Token replacement uses the standalone HSM CLI inside level1vault, with encrypted pass custody as documented in step 00. Preparing and verifying the complete recovery environment independently remains TBD. KMS session expiry discards the node KMS keys, derived payload keys, and secret copies, separately from the coordinator's longer-lived DNS/TLS/ACME material. Raw YubiKey responses and wrapping keys remain only briefly on the workstation.
+The helper uses Python `cryptography` HKDF/AESGCM and an RFC 8785-compatible serializer; pins live in `tools/homelab-hsm/homelab_secrets/pyproject.toml`. Prepare the workstation while online with `make python-tools`. Only the HSM project ships offline wheels. Verify the prepared environment offline with `make python-check`. Token replacement uses the standalone HSM CLI inside level1vault, with encrypted pass custody as documented in step 00. [Independent recovery environment verification][recovery-work] remains open. KMS session expiry discards the node KMS keys, derived payload keys, and secret copies, separately from the coordinator's longer-lived DNS/TLS/ACME material. Raw YubiKey responses and wrapping keys remain only briefly on the workstation.
 
 ## Golden-key fallback and replacement token
 
 Retrieve the required golden-key generation from the air-gapped, replicated Level 1 Password Management system. Each entry holds the key as exactly 40 hexadecimal characters, preserving leading zeros, and its generation label matching the record's `root_key`. Level 1's internal procedures and locations are outside this guide. Load the key into the verified memory-only session without logging. The helper must compute HMAC-SHA1 over identical effective challenge bytes, then apply the same derivation/unwrap steps.
 
-Replacement programming must use the same key/settings with **touch required**, preserve occupied slots unless explicitly approved, verify behavior, record the non-secret device identity, and return the token to its separate location. See [step 00](installation/00-yubikey-setup.md) for programming and verification and the [offline runbook](../runbooks/yubikey-setup.md#verify-or-replace-an-occupied-slot) for slot replacement. Initial offline tool installation, physical-token checks and independent replica retrieval passed on 2026-11-04. Future recovery-tool refreshes and full service-recovery drills remain separate.
+Replacement programming must use the same key/settings with **touch required**, preserve occupied slots unless explicitly approved, verify behavior, record the non-secret device identity, and return the token to its separate location. See [step 00](installation/00-yubikey-setup.md) for programming and verification and the [offline runbook](../runbooks/yubikey-setup.md#verify-or-replace-an-occupied-slot) for slot replacement. Initial offline tool installation, physical-token checks and independent replica retrieval passed on 2026-11-04. [Recovery-tool refreshes and full service-recovery drills][recovery-work] remain separate.
 
 ## Restore Trust and OpenBao
 
@@ -190,6 +190,8 @@ using the OpenBao version recorded for the snapshot.
 
 ## Complete before relying on this guide
 
+Record results in the [independent recovery worklog][recovery-work]. Rehearse [complete Trust hardware loss](../.worklog/todo/2-nice-to-have/recover-trust-hardware-loss.md) separately.
+
 Test token failure and the Level 1 fallback, coordinator rebuild with independent SSH access, and the OpenBao restore on Trust. Record the repository commit, snapshot identity, key generations, tool versions, result, and recovery time without secrets.
 
 Fill every recovery-critical field and embed exact acquisition, operating, and failure-handling commands in this file. Test touch enforcement and matching responses across all tokens and the software fallback without recording secret output. Verify the OpenBao restore from R2 on the disposable Trust instance, keeping credentials and snapshots off workstation disk.
@@ -204,3 +206,5 @@ These references do not replace embedded emergency instructions.
 - [Production OpenBao restore](../runbooks/trust-openbao-restore.md), [unseal](../runbooks/trust-openbao-initialize.md#unseal-and-verify), [dependent cluster KMS](../runbooks/talos-kms-adapter.md) and [Trust bootstrap KMS](../runbooks/main-coordinator.md).
 - [OpenBao Raft snapshot API](https://openbao.org/docs/api/system/storage/raft/).
 - [YubiKey Manager OTP commands](https://docs.yubico.com/software/yubikey/tools/ykman/OTP_Commands.html) and [OTP implementation](https://github.com/Yubico/yubikey-manager/blob/5.9.2/yubikit/yubiotp.py).
+
+[recovery-work]: ../.worklog/todo/1-planned/prepare-independent-recovery.md

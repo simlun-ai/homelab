@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Draft structure and operating conventions.** Proposed paths are repository-relative; they do not establish implementation or deployment.
+**Draft structure and [operating conventions][conventions-work].** Proposed paths are repository-relative; they do not establish implementation or deployment.
 
 ## Document ownership
 
@@ -13,7 +13,7 @@
 | This document | Directory ownership, tool scopes, provisioning boundaries, operating entry points. |
 | [Installation](installation/README.md) | First installation in dependency order, through verification. |
 | [Runbooks](../runbooks/README.md) | Shared setup, operation, maintenance, troubleshooting and recovery. |
-| [Work queue](../.worklog/todo/README.md) | Pending implementation and verification. |
+| [Work queue](../.worklog/todo/) | Pending implementation and verification. |
 | [Public secret inventory](../secrets/README.md) | Inventory commands, OpenBao declarations, consumer links and validation. |
 | [Security](security/security.md) | Core secrets, YubiKeys, custody, workstation handling, encryption. |
 | [YubiKey security](security/yubikey.md) | Identifier format, challenge construction and record maintenance rules. |
@@ -30,7 +30,7 @@ Keep details in their owning document and link from other documents. The recover
 | --- | --- |
 | `/README.md` | Brief overview, dependency order, and links to cluster READMEs, docs, and runbooks. |
 | `/AGENTS.md` | Repository editing rules. |
-| `/.worklog/{todo,doing,done}/` | Queued tasks, active worklogs, and numbered completion records. See the [worklog rules](../AGENTS.md#keep-task-worklogs). |
+| `/.worklog/{todo,doing,done}/` | Queued tasks grouped by priority, active worklogs, and numbered completion records. See the [worklog rules](../AGENTS.md#keep-task-worklogs). |
 | `/.archive/YYYY-MM-DD/` | Historical documents, grouped by the date they moved and filed under their original repository paths. |
 | `/Makefile` | Help, explicit scope dispatch, and root `make ci` validation. |
 | `/.gitignore` | Downloaded tools and non-secret caches; subject to [secret-handling rules](security/security.md#secret-handling-boundary). |
@@ -63,7 +63,7 @@ Every cluster follows this contract; optional directories appear only where need
 | `Makefile` | Fixed cluster identity; shared rules loaded through absolute repository paths. |
 | `toolchain.toml` | CLI download sources and reviewed checksums; release pins stay in `versions.yaml`. |
 | `bin/` | Ignored, reproducible tools and generated launchers. |
-| `versions.yaml` | Talos, Kubernetes, extensions/images; schema TBD. |
+| `versions.yaml` | Talos, Kubernetes, extensions/images; [schema TBD][conventions-work]. |
 | `cluster.yaml` | Optional only where needed for non-secret settings not expressed through native Talos patches. |
 | `nodes/` | Optional per-node metadata not already expressed by native Talos patches; Trust uses no custom node schema. |
 | `talos/patches/` | Authoritative, native Talos cluster, role and node configuration documents. |
@@ -97,7 +97,7 @@ identity and generating its full configuration.
 
 Keep machine-readable node assignments synchronized with the inventory. A declaration does not authorize disk initialization.
 
-Plaintext secret-bearing kubeconfigs, talosconfigs, machine secrets, **complete secret-bearing rendered configurations**, tokens, and keys have no workstation-disk location. Public committed per-node patch bundles under `talos/rendered/` contain non-secret configuration only and must never include credentials. Wrapped credential records are permitted in `/secrets/wrapped/`. Trust uses sealed anonymous memory descriptors for offline configuration generation and verified tmpfs directories for native client signing; other runtime storage remains TBD under [security.md](security/security.md#secret-handling-boundary).
+Plaintext secret-bearing kubeconfigs, talosconfigs, machine secrets, **complete secret-bearing rendered configurations**, tokens, and keys have no workstation-disk location. Public committed per-node patch bundles under `talos/rendered/` contain non-secret configuration only and must never include credentials. Wrapped credential records are permitted in `/secrets/wrapped/`. Trust uses sealed anonymous memory descriptors for offline configuration generation and verified tmpfs directories for native client signing; [other runtime storage][conventions-work] remains TBD under [security.md](security/security.md#secret-handling-boundary).
 
 The shared [OpenTofu runner](../scripts/tofu.py) stages each
 [root's inputs](../scripts/tofu_roots.py) in memory and uses the
@@ -134,7 +134,7 @@ Use `tofu-*` for infrastructure and `tofu-workload-*` for workloads.
 Go straight to the plan for deployment. For development or CI, use
 `tofu-validate` or `tofu-workload-validate` to check a root without cluster
 access or a state key. These checks still fetch charts and initialize
-providers, work that the plan repeats.
+providers, work that the plan repeats. [Chart caching](../.worklog/todo/1-planned/cache-helm-charts.md) is planned.
 
 Make derives the cluster from its directory and passes an explicit
 `<cluster>/<root>` scope to all OpenTofu helpers. Each root needs a
@@ -159,9 +159,9 @@ is selected by default.
 | `/charts/<chart>/` | Chart definition, values, templates, dependency locks. |
 | `/tofu/modules/<module>/` | Shared definitions without credentials or ownership of other scopes' state. |
 
-Make supplies scope and resolved tools; helpers must not infer cluster, endpoint, version, or executable from ambient defaults. Use Python for substantial logic and Bash for small tasks. Helpers run on a workstation or suitable runner; Ansible base bootstrap is implemented for UPS hosts; service configuration and hardware verification remain pending.
+Make supplies scope and resolved tools; helpers must not infer cluster, endpoint, version, or executable from ambient defaults. Use Python for substantial logic and Bash for small tasks. Helpers run on a workstation or suitable runner; Ansible base bootstrap is implemented for UPS hosts; [UPS service configuration and hardware verification][ups-work] remain pending.
 
-Reference upstream charts by version rather than copying them. Package repository-owned charts as immutable versioned artifacts so clusters can adopt changes separately; artifact source and release orchestration remain TBD.
+Reference upstream charts by version rather than copying them. Package repository-owned charts as immutable versioned artifacts so clusters can adopt changes separately; [artifact source and release orchestration][conventions-work] remain TBD.
 
 ## Tool versions and command scopes
 
@@ -276,6 +276,8 @@ HSM checkout directly. It remains independent of the parent requirements.
 
 ### Planned command dispatch
 
+These examples are part of the [deployment conventions review][conventions-work].
+
 ```sh
 make help
 make CLUSTER=trust tools
@@ -296,7 +298,7 @@ Aim for unattended, repeatable provisioning once prerequisites, identities, disk
 | Storage category | Boundary |
 | --- | --- |
 | Assigned Talos OS disks | Automate installation and supported mirror/encryption setup after validation. |
-| Assigned Piraeus disks | Automated preparation may use only declared devices; pool/encryption implementation TBD. |
+| Assigned Piraeus disks | Automated preparation may use only declared devices; [pool and encryption implementation](../.worklog/todo/1-planned/design-piraeus-storage.md) TBD. |
 | Non-Piraeus ZFS data disks | Manual preparation/repair only; no automatic wipe, format, create, replace, or destroy. |
 | Other data disks, spares, unknown devices | Excluded until explicitly assigned. |
 
@@ -304,7 +306,7 @@ Use stable disk identities and validate mappings, especially through USB adapter
 
 The inventory identifies protected storage: Trust/Backup data mirrors, Metal's non-`piraeus` ZFS pools, old NAS storage, and worker3's separate `ethereum` XFS filesystem.
 
-Manual-pool declarations may drive non-destructive checks/integration. Import, unlock, mounting, or volume provisioning need separately defined automation; missing/unexpected storage is an error, never grounds to recreate a pool. Destructive maintenance belongs in manual runbooks. Encryption requirements belong in [security.md](security/security.md#disk-encryption-and-opentofu).
+Manual-pool declarations may drive non-destructive checks/integration. [Metal pool integration](../.worklog/todo/3-deferred/design-metal-manual-storage.md) needs a plan for import, unlock, mounting and volume provisioning; missing/unexpected storage is an error, never grounds to recreate a pool. Destructive maintenance belongs in manual runbooks. Encryption requirements belong in [security.md](security/security.md#disk-encryption-and-opentofu).
 
 ## UPS shutdown coordinators
 
@@ -312,7 +314,7 @@ Use `/support/ups/` for Ansible management of all three coordinators.
 The [base runbook](../runbooks/ups-coordinator-base-setup.md) covers
 Raspberry Pi OS Lite (64-bit) on microSD, bootstrap and hardening.
 `ups-aux` serves Trust and Backup and runs the [Trust bootstrap KMS](installation/01-main-coordinator.md).
-NUT, exporters and shutdown sequencing remain pending.
+[NUT, exporters and shutdown sequencing][ups-work] remain pending.
 
 | Path under `/support/ups/` | Contents |
 | --- | --- |
@@ -322,7 +324,7 @@ NUT, exporters and shutdown sequencing remain pending.
 | `install-system-dependencies.sh`, `check-tools.py` | Ubuntu 22.04+ workstation prerequisites and Python 3.13–3.14 runtime/dependency verification. |
 | `inventory.yaml`, `ansible.cfg` | Three approved hostnames, `administrator` SSH account, and strict SSH settings. See [first boot and trusted SSH access](../runbooks/ups-coordinator-base-setup.md#first-boot-and-trusted-ssh-access) for address and name resolution setup. |
 | `ansible/playbooks/`, `ansible/tasks/`, `ansible/files/` | Single-host bootstrap, sudo policy, verification, Certbot helpers and KMS service. |
-| `ansible/roles/` | Implemented `coordinator_hardening`; shutdown-manager/service roles remain planned. |
+| `ansible/roles/` | Implemented `coordinator_hardening`; [shutdown service roles][ups-work] remain planned. |
 | `ansible/templates/` | Non-secret service templates. |
 | `ansible/requirements.yml` | Pinned external roles/collections if selected. |
 
@@ -335,12 +337,12 @@ Keep hardware and power mappings in the [inventory](inventory.md#shared-infrastr
 **Decision:** After UPS-triggered shutdown, systems remain off until the operator powers them on one at a time, even if mains power returns during shutdown.
 
 - Set firmware power restoration to **stay off**; disable Wake-on-LAN and other automatic wake sources where supported. No scheduled or coordinator-driven power-on.
-- Record device support, settings, and verification in the inventory. Check Raspberry Pi boards, coordinators, and UPS outlets separately; unsupported behavior/manual power isolation remain TBD.
+- Record device support, settings, and verification in the inventory. Check Raspberry Pi boards, coordinators, and UPS outlets separately; [manual isolation for unsupported devices][ups-work] remains TBD.
 - Bring Trust services up before dependent clusters. Follow the [startup order and readiness checks](../runbooks/startup.md).
 - Manual disk unlock and OpenBao unseal are acceptable under the independent-recovery design.
 - This policy permits explicitly requested maintenance reboots and unattended provisioning after deliberate power-on.
 
-These are intended settings, not verified hardware behavior.
+[Hardware verification][ups-work] is pending.
 
 ## Central runbooks
 
@@ -349,11 +351,14 @@ Each runbook states scope, prerequisites, secret-source references, expected sta
 Use the [runbook index](../runbooks/README.md) for an installed system.
 Link common steps from the [installation guides](installation/README.md)
 at the point of use. Keep design decisions in the owning document and
-record untested procedures in the [work queue](../.worklog/todo/README.md).
+link each untested procedure to its [worklog](../AGENTS.md#keep-task-worklogs).
 
 ## Open decisions
 
-- Talos MD RAID1 installation and boot recovery on each platform.
-- Node/disk schema and inventory synchronization.
-- Helm orchestration, immutable-chart storage, and scripts/OpenTofu division.
+- Talos MD RAID1 [installation](../.worklog/todo/3-deferred/verify-first-install.md) and [boot recovery after disk failure](../.worklog/todo/2-nice-to-have/verify-disk-replacement.md) on each platform.
+- [Node and disk schema and inventory synchronization][conventions-work].
+- [Helm orchestration, immutable-chart storage and ownership across scripts and OpenTofu][conventions-work].
 - Scope-specific architecture questions remain in [clusters.md](clusters.md); security and backup implementation questions remain in their owning documents.
+
+[ups-work]: ../.worklog/todo/1-planned/design-ups-shutdown.md
+[conventions-work]: ../.worklog/todo/2-nice-to-have/settle-deployment-conventions.md

@@ -1,7 +1,7 @@
 # Cache Helm charts under a shared repository cache
 
 Reuse verified upstream charts across Trust and Backup and across
-OpenTofu validation, plans and applies. The [four roots](../../scripts/tofu_roots.py)
+OpenTofu validation, plans and applies. The [four roots](../../../scripts/tofu_roots.py)
 currently request 16 archives with nine distinct pins. OpenBao and its
 restore release use the same archive under different local names.
 
@@ -17,7 +17,7 @@ Docker build context and make it safe to remove between runs.
       the committed SHA-256 pin or the pinned OCI manifest and its chart
       layer. Fetch missing or corrupt entries, enforce size limits and
       publish verified downloads atomically.
-- [ ] Have the [OpenTofu runner](../../scripts/tofu.py) stage verified
+- [ ] Have the [OpenTofu runner](../../../scripts/tofu.py) stage verified
       bytes under the expected filenames in its temporary RAM workspace.
       Keep repository charts, credentials and state out of the cache.
 - [ ] Move `clusters/<cluster>/bin/tofu-provider-cache/` to

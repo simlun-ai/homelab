@@ -22,7 +22,9 @@ These instructions apply to the entire homelab repository.
 ## Keep task worklogs
 
 - Before planning tasks, fetch the upstream branches and review `.worklog/` on `main` and every active branch. Include upstream branches with unmerged work, open GitHub PR heads including drafts, and local branches with unpublished work. Compare worklogs and PR status to find branch-only tasks and reuse existing logs.
-- Keep queued tasks in `.worklog/todo/<short-task-description>.md` in the repository root. When work starts, move the log to `.worklog/doing/` on the current feature branch, keeping the same filename. For tasks that start immediately, create the log there. No separate commit or PR to `main` is required to start a task.
+- Use the [work queue](.worklog/todo/) directories as the index. Put each unnumbered `<short-task-description>.md` in `1-planned/` for work we intend to do, `2-nice-to-have/` for optional improvements or `3-deferred/` for work we expect to postpone. Omit a separate README listing.
+- To change priority, move the file between directories. When work starts, move it to `.worklog/doing/` on the current feature branch, keeping the same filename. Update relative links in the moved file and references in active documents whenever a worklog moves.
+- For tasks that start immediately, create the log in `.worklog/doing/`. No separate commit or PR to `main` is required to start a task.
 - When starting a worklog item, first draft an overall plan in the worklog before implementing it. Use a Markdown checkbox list of anticipated work for the whole task, including verification and handoff, at a level the operator can use to review direction and estimate what remains. Check off completed work and revise the plan as decisions and results change it.
 - When a task adds, changes or retires a user-facing service, include a separate checkbox in its worklog to update [the user guide](docs/user-guide.md) and verify the service link and access instructions.
 - Pause between concrete steps in an active worklog task. When the operator returns a result, summarize what passed, failed, or remains unverified, and give a brief plan for the next step. Wait for the operator's go-ahead before editing, coding, committing, or giving them commands for that next step.
@@ -54,6 +56,7 @@ These instructions apply to the entire homelab repository.
 **Cross-document consistency is a requirement of every change, not an optional cleanup.**
 
 - Check all related documentation when changing any documented fact or structure. Update affected files together, even if the user mentions only one file.
+- Wherever active documentation mentions unfinished work, an open decision or an unverified procedure, link it directly to the owning file under `.worklog/todo/<priority>/`. One nearby link can cover a group of related items. Reuse an existing task or queue a missing one. When work starts, follow the file into `doing/`. When it finishes, replace pending wording with the verified outcome and link any remaining work to its own task.
 - Keep cluster names, section ordering, node roles, storage layouts, disk quantities, hardware specifications, software components, and architecture consistent wherever they appear.
 - In particular, `docs/inventory.md` and `docs/clusters.md` must use the same cluster hierarchy and ordering: **Trust**, **Backup**, **Pi**, **Metal**. These should be second-level headings (`##`) in both documents. Preserve matching names if clusters are added or renamed.
 - When a component is added, removed, renamed, or its version changed, check both `docs/components.md` and the relevant cluster documentation. A catalog entry alone does not establish that the component is deployed.

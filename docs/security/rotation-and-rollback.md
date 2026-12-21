@@ -1,6 +1,6 @@
 # Rotation and rollback
 
-**Decision approved; procedures and verification pending.**
+**Decision approved; [procedures and verification][recovery-work] pending.**
 
 ## Token replacement and compromise
 
@@ -24,8 +24,7 @@ Migrate tokens one at a time, preserving a verified recovery path.
 During migration, record each token's generation and verification status;
 tokens on different generations are not interchangeable.
 
-Refresh coordinator records. Exact migration
-commands and completion checks remain pending.
+Refresh coordinator records. [Migration commands and completion checks][recovery-work] remain pending.
 
 ## Node KMS-key rotation
 
@@ -53,11 +52,13 @@ not freshness: an older authentic record may still decrypt.
 
 Strong enforcement against malicious rollback requires independently
 trusted revision or digest state and is deferred to
-[future improvements](../future.md). Initial tooling does not claim
+[future improvements](../future.md) under the [recovery worklog][recovery-work]. Initial tooling does not claim
 cryptographic rollback protection.
 
 ## Remaining implementation work
 
-Write and test token replacement, golden-key migration, credential
-rotation, node KMS-payload migration, and retirement procedures.
+[Write and test procedures][recovery-work] for token replacement, golden-key migration,
+credential rotation, node KMS-payload migration and retirement.
 Record non-secret migration results and recovery dependencies.
+
+[recovery-work]: ../../.worklog/todo/1-planned/prepare-independent-recovery.md

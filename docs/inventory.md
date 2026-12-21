@@ -15,14 +15,14 @@ Capacity uses decimal units (1 TB = 1,000 GB). Each mirror contributes the capac
 
 See [clusters.md](clusters.md) for architecture, [network.md](network.md) for VLANs and addressing, [security.md](security/security.md#disk-encryption-and-opentofu) for encryption, and [layout.md](layout.md) for provisioning and power-return policy.
 
-Each UPS coordinator uses a Raspberry Pi 3 Model B with 1 GB RAM. `ups-aux` boots Raspberry Pi OS Lite (64-bit) from microSD. The same setup is planned for `ups-pi` and `ups-metal`. Card models and capacities remain TBD and are excluded from disk totals as unlisted boot media. Each coordinator requires a suitably rated 230 V AC to 5 V DC adapter on a battery-backed outlet of its UPS.
+Each UPS coordinator uses a Raspberry Pi 3 Model B with 1 GB RAM. `ups-aux` boots Raspberry Pi OS Lite (64-bit) from microSD. The same setup is planned for [`ups-pi`][pi-work] and [`ups-metal`][metal-work]. [Card models and capacities][hardware-work] remain TBD and are excluded from disk totals as unlisted boot media. Each coordinator requires a suitably rated 230 V AC to 5 V DC adapter on a battery-backed outlet of its UPS.
 
-Per-device power-return support, settings, and verification remain TBD, including Pis, coordinators, and UPS outlets.
+[Per-device power-return support, settings and verification][ups-work] remain TBD, including Pis, coordinators, and UPS outlets.
 
 ## Trust
 
 - **Compute:** 1 × Raspberry Pi 4 Model B with 8 GB RAM (nominal inventory capacity). Live discovery reported SMBIOS version `D03115` and serial `1000000089261F6E` on 2026-11-09.
-- **Hardware UUID (observed):** `00d03115-0000-0000-1000-000089261f6e`. Unchanged across the recorded cold boot after disabling the UEFI RAM cap on 2026-11-09. Stability across other firmware changes/reinstall remains unverified; used for KMS enrollment and independent key recovery on 2026-11-12.
+- **Hardware UUID (observed):** `00d03115-0000-0000-1000-000089261f6e`. Unchanged across the recorded cold boot after disabling the UEFI RAM cap on 2026-11-09. [UUID stability after firmware changes or reinstall][hardware-work] remains unverified; used for KMS enrollment and independent key recovery on 2026-11-12.
 - **Live memory verification:** `talosctl memory` TOTAL increased from `2848` to `7748` (about 7.6 GiB) after disabling the UEFI 3 GB cap and cold booting on 2026-11-09; AVAILABLE was `7203`. The same UUID and working Ethernet were retained. Nominal inventory RAM remains 8 GB; aggregate RAM totals are unchanged.
 - **USB:** One official Raspberry Pi powered, four-port USB 3 hub.
 - **Disks:** Four 128 GB SATA SSDs are assigned to Trust. The original candidates were inspected individually on the workstation and detected together on the Pi. See [candidate disk inventory](#candidate-disk-inventory) for the observed identities and signatures. See the [mirror assignments](#mirror-assignments) for the selected pairs.
@@ -31,7 +31,7 @@ Per-device power-return support, settings, and verification remain TBD, includin
 - **Capacity accounting:** Summary totals use 512 GB raw and 256 GB nominal usable across the two mirrors.
 - **Power:** Official USB-C power adapters for the Pi and hub, supplied from 230 V mains.
 - **Network** — `trust-cp1` uses 1 Gbit Ethernet on `k8s-aux` (VLAN 10) with DNS name `trust-cp1.k8s-aux.lundmark.internal`. The pinned maintenance ISO and installed OS set `10.10.0.10` during early boot. The original discovery ISO used DHCP. Observed physical interface `enabcm6e4ei0`, alternative name `enxd83add37d639`, permanent MAC `d8:3a:dd:37:d6:39`, driver `bcmgenet`, link up at 1000 Mbit/s/full duplex (2026-11-09). The public LinkConfig targets `enabcm6e4ei0`.
-- **Boot configuration:** Operator completed SD-first EEPROM configuration and reached pftf/EDK2 UEFI setup from the dedicated firmware microSD card on 2026-11-08. UEFI Firmware v1.53 was confirmed on 2026-11-09, with setup reached again after a full power cycle and no settings changes. On the same date the operator manually selected the USB installer in UEFI Boot Manager and reached Talos maintenance mode. The UEFI 3 GB RAM cap was then disabled and the change remained effective after a full cold boot, with memory and Ethernet verified. Exact EEPROM version and BOOT_ORDER, other modified settings and automatic USB selection remain unverified. See the [live Talos disk inventory](#live-talos-disk-inventory) for the observed boot media. Boot media are excluded from disk totals.
+- **Boot configuration:** Operator completed SD-first EEPROM configuration and reached pftf/EDK2 UEFI setup from the dedicated firmware microSD card on 2026-11-08. UEFI Firmware v1.53 was confirmed on 2026-11-09, with setup reached again after a full power cycle and no settings changes. On the same date the operator manually selected the USB installer in UEFI Boot Manager and reached Talos maintenance mode. The UEFI 3 GB RAM cap was then disabled and the change remained effective after a full cold boot, with memory and Ethernet verified. [Exact EEPROM version, `BOOT_ORDER`, other modified settings and automatic USB selection][hardware-work] remain unverified. See the [live Talos disk inventory](#live-talos-disk-inventory) for the observed boot media. Boot media are excluded from disk totals.
 
 ### Candidate disk inventory
 
@@ -51,7 +51,7 @@ model is `SPCC Solid State Disk`.
 All four observations used the same workstation USB path
 (`pci-0000:00:14.0-usb-0:2:1.0-scsi-0:0:0:0`). The operator reports four
 identical USB-to-SATA adapters. The sampled adapter enumerated on `simlun-x1`
-as ASMedia ASM1153 SATA 3Gb/s bridge, USB ID `174c:1153`. The adapter retail make and model remain unrecorded.
+as ASMedia ASM1153 SATA 3Gb/s bridge, USB ID `174c:1153`. The [adapter retail make and model][hardware-work] remain unrecorded.
 
 #### Live Talos disk inventory
 
@@ -98,7 +98,7 @@ These are the assignments for the clean reinstall. Workstation discovery on
 2026-12-02 reported 128,035,676,160 bytes for each selected OS SSD. Confirm
 the expected ATA links on the Pi before installing.
 
-| Mirror | SSD | ATA device link | Ugreen adapter serial in UEFI |
+| Mirror | SSD | ATA device link | [Ugreen adapter serial in UEFI][hardware-work] |
 | --- | --- | --- | --- |
 | Talos OS (MD RAID1) | Intenso SSD Sata III | `/dev/disk/by-id/ata-Intenso_SSD_Sata_III_2025032901389` | Pending |
 | Talos OS (MD RAID1) | Silicon Power Ace A5X | `/dev/disk/by-id/ata-SPCC_Solid_State_Disk_WWDD241210062007013` | Pending |
@@ -156,7 +156,7 @@ passed on 2026-11-28.
 Shared exclusively by the **Trust and Backup clusters**:
 
 - **UPS:** 1 × Eaton 3S700 supplying power to both clusters.
-- **Shutdown coordinator:** `ups-aux`, 1 × Raspberry Pi 3 Model B with 1 GB RAM and static `10.10.0.5` on `k8s-aux` (VLAN 10). **Wired Ethernet MAC address:** `b8:27:eb:58:e9:8f`. It runs [Trust's bootstrap KMS](installation/01-main-coordinator.md). The UPS connects over USB. Monitoring and automated shutdown of both clusters remain pending.
+- **Shutdown coordinator:** `ups-aux`, 1 × Raspberry Pi 3 Model B with 1 GB RAM and static `10.10.0.5` on `k8s-aux` (VLAN 10). **Wired Ethernet MAC address:** `b8:27:eb:58:e9:8f`. It runs [Trust's bootstrap KMS](installation/01-main-coordinator.md). The UPS connects over USB. [Monitoring and automated shutdown of both clusters][ups-work] remain pending.
 
 ## Pi
 
@@ -183,7 +183,7 @@ All SSDs are inexpensive, DRAM-less, and 128 GB:
 
 ### SSD allocation
 
-Planned allocation: each node has an MD RAID1 OS pair and one Piraeus data SSD (10 OS + 5 data SSDs).
+Under the [Pi allocation plan][pi-work], each node has an MD RAID1 OS pair and one Piraeus data SSD (10 OS + 5 data SSDs).
 
 Each of the five data SSDs forms a single-disk ZFS pool named `piraeus` to leverage ZFS checksumming. These pools follow the [Workload and Piraeus placement strategy](clusters.md#workload-and-piraeus-placement).
 
@@ -210,6 +210,8 @@ Each machine has:
 - **NVMe:** 2 × 256 GB SSDs.
 - **OS:** MD RAID1 across the two NVMe SSDs.
 - **Storage:** The SATA SSD is a single disk ZFS pool `piraeus` for the cluster-wide Piraeus data plane.
+
+Record the [missing MAC addresses][hardware-work] during [Metal setup][metal-work].
 
 | Inventory entry | Role | 1 Gbit MAC address | 2.5 Gbit MAC address |
 | --- | --- | --- | --- |
@@ -277,12 +279,12 @@ All workers use MD RAID1 across SATA1 and SATA2 for the OS.
 - **ZFS mirror pool `piraeus`:**
   - **NVMe1:** Fanxiang S500Pro 256 GB SSD.
   - **NVMe2:** Patriot P320 256 GB SSD.
-- **1 Gbit MAC address:** TBD.
-- **2.5 Gbit MAC address:** TBD.
+- **[1 Gbit MAC address][hardware-work]:** TBD.
+- **[2.5 Gbit MAC address][hardware-work]:** TBD.
 
 ### Dedicated storage network
 
-- **Available switches:** 2 × five-port 2.5 Gbit/s Ethernet switches; models TBD.
+- **Available switches:** 2 × five-port 2.5 Gbit/s Ethernet switches with [models to confirm][hardware-work].
 - **Use and topology:** See [cluster networking](clusters.md#dedicated-storage-network).
 
 ### UPS and shutdown coordination
@@ -295,7 +297,7 @@ Three Eaton UPS units protect Metal:
 | 2 | Eaton 3S850 | worker1 and worker2 |
 | 3 | Eaton 3S700 | worker3 and worker4 |
 
-**Shutdown coordinator:** `ups-metal`, 1 × Raspberry Pi 3 Model B with 1 GB RAM for the whole cluster, powered from UPS 1. Monitoring connections to the three UPS units remain TBD.
+**Shutdown coordinator:** `ups-metal`, 1 × Raspberry Pi 3 Model B with 1 GB RAM for the whole cluster, powered from UPS 1. [Monitoring connections to the three UPS units][ups-work] remain TBD.
 
 ## Security keys
 
@@ -329,3 +331,8 @@ on 2026-11-04. Slot 1 was preserved. Repeat the acceptance checks in
 
 - **Restore disk:** 1 × Seagate 3.5" HDD, 20 TB, connected via USB (20,000 GB usable).
 - **Old NAS storage:** 4 × 4 TB 2.5" USB HDDs in ZFS RAID10 (two mirrored vdevs): 16,000 GB raw, 8,000 GB nominal usable.
+
+[ups-work]: ../.worklog/todo/1-planned/design-ups-shutdown.md
+[pi-work]: ../.worklog/todo/1-planned/prepare-pi-bootstrap.md
+[metal-work]: ../.worklog/todo/3-deferred/prepare-metal-bootstrap.md
+[hardware-work]: ../.worklog/todo/2-nice-to-have/complete-hardware-inventory.md

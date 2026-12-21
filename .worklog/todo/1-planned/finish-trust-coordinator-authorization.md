@@ -21,6 +21,6 @@ same-boot recovery and one-hour window expiry have passed.
 
 ## Sources
 
-- [Main coordinator operations](../../runbooks/main-coordinator.md)
-- [Coordinator sessions](../../docs/security/coordinator-sessions.md#remaining-implementation-work)
-- [Production Certbot lifecycle](../../runbooks/trust-kms-cloudflare.md#production-certificate-provisioning-and-recovery)
+- [Main coordinator operations](../../../runbooks/main-coordinator.md)
+- [Coordinator sessions](../../../docs/security/coordinator-sessions.md#remaining-implementation-work)
+- [Production Certbot lifecycle](../../../runbooks/trust-kms-cloudflare.md#production-certificate-provisioning-and-recovery)

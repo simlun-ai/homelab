@@ -24,12 +24,12 @@ Keep at least 20% headroom on `backup-data`. Both
 [bound claims](../runbooks/backup-recovery.md#original-garage-bindings)
 use quotas without reservations. Check other pool usage before
 [growing a claim](../runbooks/backup.md#growing-garage-storage).
+[Live expansion](../.worklog/todo/3-deferred/verify-garage-expansion.md) still needs a rehearsal.
 
 Count metadata snapshots when sizing the metadata claim if snapshots are
 enabled. Base the Garage node layout on the space available to the data
 claim. [Garage recommends fast metadata storage](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/doc/book/reference-manual/configuration.md#metadata_dir-metadata_dir).
-This layout puts both datasets on the same node and HDD mirror. Metadata
-performance under a backup workload remains unmeasured.
+This layout puts both datasets on the same node and HDD mirror. [Metadata performance under a backup workload](../.worklog/todo/1-planned/plan-other-backup-coverage.md) remains unmeasured.
 
 Scaling down or uninstalling the Garage release leaves both claims in place.
 OpenTofu's `prevent_destroy` guards each PVC while its resource block remains

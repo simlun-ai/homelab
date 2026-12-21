@@ -15,4 +15,4 @@ ability to bootstrap and recover when Zot is unavailable.
 ## Sources
 
 - [Talos RegistryMirrorConfig](https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/images-container-runtime/pull-through-cache)
-- [Trust Zot deployment](../../runbooks/trust-zot.md)
+- [Trust Zot deployment](../../../runbooks/trust-zot.md)

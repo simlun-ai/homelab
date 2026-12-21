@@ -11,7 +11,7 @@ Configure OTP slot 2 on all four YubiKeys with:
 - Variable-length processing (`HMAC_LT64`) for 44-byte NUL-free challenges.
 - Physical touch required for every response.
 
-Slot 1 remains available. Programming access codes are deferred to
+Slot 1 remains available. [Programming access codes](../../.worklog/todo/1-planned/prepare-independent-recovery.md) are deferred to
 [future improvements](../future.md).
 
 The challenge and wrapping formats are defined in

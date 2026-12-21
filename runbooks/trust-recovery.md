@@ -7,7 +7,7 @@
 | Intact OS mirror | [Boot the installed Pi](trust.md#console-and-boot-verification). Keep its Kubernetes state. |
 | One OS SSD failed | [Replace one RAID1 member](#replace-an-os-raid1-member). Preserve the survivor. |
 | Reinstall on the same board | Start with [independent recovery](trust-openbao-restore.md#prepare-independent-recovery) **before shutdown**. Verify the snapshot and retained claims. Keep Backup running and disconnect the data pair while the Pi is off. |
-| Replacement board | Stop and verify its UUID. A different board needs a new KMS registration and key generation. Preserve the old board and wrapped key for disks that depend on them. The current helper targets the original registration. |
+| Replacement board | Stop and verify its UUID. A different board needs a new KMS registration and key generation. Preserve the old board and wrapped key for disks that depend on them. The current helper targets the original registration. See the [replacement hardware drill](../.worklog/todo/2-nice-to-have/recover-trust-hardware-loss.md). |
 
 For a same-board reinstall, use [production recovery](trust-openbao-restore.md)
 to control shutdown, data protection, storage and restore. When it calls for

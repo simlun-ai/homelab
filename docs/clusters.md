@@ -1,14 +1,12 @@
 # Clusters
 
-Trust and Backup run Kubernetes on Talos Linux. Pi and Metal are planned for Talos Linux.
+Trust and Backup run Kubernetes on Talos Linux. [Pi][pi-work] and [Metal][metal-work] are planned for Talos Linux.
 
 See the [network overview](network.md) for VLANs, IP allocations, and the CNI and load balancer plan. See [inventory.md](inventory.md) for hardware and disk assignments, [layout.md](layout.md) for tool scopes and provisioning, and [security.md](security/security.md) for secret handling and encryption.
 
-Each cluster will run its own Headlamp instance for Kubernetes visibility and management.
-
-Each cluster will use local cert-manager for internal service certificates.
-Trust and Backup use it to issue TLS certificates for
-[Metrics Server](../runbooks/headlamp.md#cpu-and-memory-metrics).
+Trust and Backup each run Headlamp and use local cert-manager to issue TLS
+certificates for [Metrics Server](../runbooks/headlamp.md#cpu-and-memory-metrics).
+[Pi][pi-work] and [Metal][metal-work] also plan to run Headlamp and cert-manager.
 Trust remains the only Kubernetes cluster with Cloudflare credentials and
 ACME issuers for [publicly trusted certificates](#certificate-factory).
 
@@ -18,15 +16,15 @@ Trust runs workloads on its single control-plane node, `trust-cp1`. All other cl
 
 | Function | Components |
 | --- | --- |
-| Ingress | Traefik. Trust's [MetalLB Layer 2 configuration](../runbooks/trust-openbao-network.md#metallb-and-dns) covers `10.10.0.200`–`10.10.0.209`. The [OpenBao workload](../runbooks/trust-workloads.md) requests `10.10.0.200` for its HTTPS Service. The [HTTPS listener](../runbooks/trust-openbao-network.md) passed the client test from the operator workstation. Pi and Metal client checks are deferred until their VLANs are set up. |
+| Ingress | Traefik. Trust's [MetalLB Layer 2 configuration](../runbooks/trust-openbao-network.md#metallb-and-dns) covers `10.10.0.200`–`10.10.0.209`. The [OpenBao workload](../runbooks/trust-workloads.md) requests `10.10.0.200` for its HTTPS Service. The [HTTPS listener](../runbooks/trust-openbao-network.md) passed the client test from the operator workstation. [Pi][pi-work] and [Metal][metal-work] client checks are deferred until their VLANs are set up. |
 | Storage | Talos boots from MD RAID1. ZFS LocalPV uses the separate encrypted [`trust-data` mirror](../runbooks/trust-recovery.md#reuse-the-encrypted-trust-data-mirror). The [inventory](inventory.md#mirror-assignments) identifies all four SSDs. |
-| Observability | Metrics will go to [Pi's monitoring stack](#central-monitoring). |
+| Observability | The [Pi rollout][pi-work] includes sending Trust metrics to the [central monitoring stack](#central-monitoring). |
 | Secrets | OpenBao for application/service secrets and Transit-backed disk-key wrapping through the deployed Backup Talos KMS adapter. |
-| Image registry | [Zot](../runbooks/trust-zot.md) is deployed on Trust's encrypted ZFS data mirror and serves the ARM64 KMS adapter. |
+| Image registry | [Zot](../runbooks/trust-zot.md) is deployed on Trust's encrypted ZFS data mirror and serves the ARM64 KMS adapter. [Registry mirroring](../.worklog/todo/3-deferred/evaluate-registry-mirrors.md) is under consideration. |
 | Certificates | [cert-manager with Let's Encrypt and Cloudflare DNS-01](../runbooks/trust-cert-manager.md) is installed in Trust infrastructure, with both issuers ready and staging DNS-01 issuance verified. The [certificate factory](#certificate-factory) published the production Garage certificate to OpenBao. |
 
 Trust Kubernetes hosts the [Backup Talos KMS adapter](../runbooks/talos-kms-adapter.md).
-Separate [adapters](security/security.md#talos-kms-adapter) for Pi and Metal
+Separate [adapters](security/security.md#talos-kms-adapter) for [Pi][pi-work] and [Metal][metal-work]
 will use the same OpenBao Transit backend for system-volume unlock. Trust
 uses its independent
 [YubiKey-backed KMS](security/security.md#trust-bootstrap-kms) on `ups-aux`.
@@ -73,7 +71,8 @@ as one replica. Its [retained volumes](garage-storage.md#garage-storage-design)
 hold metadata (`64Gi`) and object data (`5Ti`) on the encrypted mirror.
 [Internal S3 verification](../runbooks/backup.md#verify-the-garage-server)
 on TCP 3900 confirmed that the node identity and object survived pod replacement.
-RPC and administration use pod loopback. Backup's [Garage server reader](installation/03-backup.md#provision-garage-server-secrets)
+RPC and administration use pod loopback. A [Garage upgrade and web UI](../.worklog/todo/1-planned/garage-web-ui.md)
+are planned. Backup's [Garage server reader](installation/03-backup.md#provision-garage-server-secrets)
 synced the RPC secret and administration token into separate Kubernetes
 Secrets. The TLS reader keeps its certificate-only grant.
 
@@ -82,7 +81,7 @@ at `10.10.0.210:443` terminates TLS using the certificate from Trust's
 [certificate factory](#certificate-factory). The Garage Ingress routes
 `s3.k8s-aux.simlun.se` to S3 only. The operator workstation
 [verified signed transfers over HTTPS](../runbooks/backup.md#verify-garage-https).
-[Backup clients and retention schedules](backup-and-restore.md#other-backup-coverage) remain TBD.
+The [backup plan](backup-and-restore.md#other-backup-coverage) leaves [clients and retention schedules](../.worklog/todo/1-planned/plan-other-backup-coverage.md) open.
 
 [Backup Headlamp](../runbooks/headlamp.md#backup) shares
 the Traefik listener with Garage. Traefik terminates HTTPS for
@@ -108,25 +107,25 @@ Three control-plane nodes and two workers, with a separate cold spare. Each acti
 
 ### Central monitoring
 
-Pi will host the shared `kube-prometheus-stack` (Prometheus, Grafana, and Alertmanager) across its three control-plane nodes, with Telegram notifications. Persistent monitoring data will use Piraeus volumes replicated across control-plane nodes. Pi is intended to stay on, so monitoring can remain available while Backup is offline.
+[Pi][pi-work] will host the shared `kube-prometheus-stack` (Prometheus, Grafana, and Alertmanager) across its three control-plane nodes, with Telegram notifications. Persistent monitoring data will use Piraeus volumes replicated across control-plane nodes. Pi is intended to stay on, so monitoring can remain available while Backup is offline.
 
-Loki deployment is TBD. If added, it will run on Pi as part of the central monitoring stack.
+[Loki deployment][pi-work] is TBD. If added, it will run on Pi as part of the central monitoring stack.
 
-Trust and Backup will scrape metrics locally with lightweight collectors and send them to Pi using Prometheus remote write once the stack is running. Track the rollout in the [Pi worklog](../.worklog/todo/prepare-pi-bootstrap.md).
+Trust and Backup will scrape metrics locally with lightweight collectors and send them to Pi using Prometheus remote write once the stack is running. Track the rollout in the [Pi worklog][pi-work].
 
 ## Metal
 
-Three control-plane nodes and four workers, with a separate M920x cold spare. Piraeus uses the single-disk or mirrored `piraeus` pools in [inventory.md](inventory.md#metal). Other ZFS pools and the `ethereum` XFS filesystem remain outside automated preparation under the [storage ownership rules](layout.md#provisioning-and-storage-ownership).
+Three control-plane nodes and four workers, with a separate M920x cold spare. Piraeus uses the single-disk or mirrored `piraeus` pools in [inventory.md](inventory.md#metal). The [other ZFS pools](../.worklog/todo/3-deferred/design-metal-manual-storage.md) and the `ethereum` XFS filesystem remain outside automated preparation under the [storage ownership rules](layout.md#provisioning-and-storage-ownership).
 
 ### Dedicated storage network
 
-Metal's 2.5 Gbit/s interfaces carry Piraeus/DRBD data only; management and ordinary application traffic use other interfaces. The tentative topology uses one switch for control-plane nodes and one for workers, with a possible inter-switch link. Switch hardware is listed in [inventory.md](inventory.md#dedicated-storage-network); cabling, addressing, subnets, routing, and MTU remain TBD.
+Metal's 2.5 Gbit/s interfaces carry Piraeus/DRBD data only; management and ordinary application traffic use other interfaces. The tentative topology uses one switch for control-plane nodes and one for workers, with a possible inter-switch link. Switch hardware is listed in [inventory.md](inventory.md#dedicated-storage-network); [cabling, addressing, subnets, routing and MTU][metal-work] remain TBD.
 
 ## Workload and Piraeus placement
 
-Selected infrastructure workloads, including monitoring, may run on control-plane nodes; application workloads belong on workers where workers exist. Scheduling must reserve control-plane capacity and keep general applications off those nodes. Talos settings, labels, taints, tolerations, and reservations remain TBD; single-node clusters need a policy suited to their purpose.
+Selected infrastructure workloads, including monitoring, may run on control-plane nodes; application workloads belong on workers where workers exist. Scheduling must reserve control-plane capacity and keep general applications off those nodes. [Talos settings, labels, taints, tolerations and reservations](../.worklog/todo/2-nice-to-have/settle-deployment-conventions.md) remain TBD; single-node clusters need a policy suited to their purpose.
 
-Pi and Metal each propose one Piraeus data plane spanning control-plane and worker nodes, with no cross-cluster replication.
+The [Piraeus design](../.worklog/todo/1-planned/design-piraeus-storage.md) proposes one data plane per cluster for Pi and Metal, spanning control-plane and worker nodes, with no cross-cluster replication.
 
 | Proposed StorageClass | Diskful replica preference |
 | --- | --- |
@@ -135,10 +134,13 @@ Pi and Metal each propose one Piraeus data plane spanning control-plane and work
 
 Names are provisional. The likely default is **Placement Count 2**: two diskful replicas per volume. Diskless quorum participants/tiebreakers may cross role boundaries and do not add data copies. Replica placement and workload scheduling are separate policies.
 
-Pool preparation, LINSTOR properties, preference versus strict constraints, fallback, quorum, and the [encryption path](security/security.md#disk-encryption-and-opentofu) remain TBD. Validate maintenance and loss of a node, switch, or inter-switch link before adoption; two replicas alone do not establish availability guarantees.
+The [storage worklog](../.worklog/todo/1-planned/design-piraeus-storage.md) covers pool preparation, LINSTOR properties, preferred versus strict placement, fallback, quorum and the [encryption path](security/security.md#disk-encryption-and-opentofu). Validate maintenance and loss of a node, switch, or inter-switch link before adoption; two replicas alone do not establish availability guarantees.
 
 [Piraeus replicated volumes](https://piraeus.io/docs/stable/tutorial/replicated-volumes/) documents Placement Count.
 
 ## UPS coordination
 
-The coordinators and UPS assignments are listed in [inventory.md](inventory.md#shared-infrastructure), [Pi](inventory.md#pi), and [Metal](inventory.md#ups-and-shutdown-coordination). They are supporting hosts, separate from Talos nodes; management and power-return policy belong in [layout.md](layout.md#ups-shutdown-coordinators).
+The [UPS shutdown plan](../.worklog/todo/1-planned/design-ups-shutdown.md) covers all three coordinators. The coordinators and UPS assignments are listed in [inventory.md](inventory.md#shared-infrastructure), [Pi](inventory.md#pi), and [Metal](inventory.md#ups-and-shutdown-coordination). They are supporting hosts, separate from Talos nodes; management and power-return policy belong in [layout.md](layout.md#ups-shutdown-coordinators).
+
+[pi-work]: ../.worklog/todo/1-planned/prepare-pi-bootstrap.md
+[metal-work]: ../.worklog/todo/3-deferred/prepare-metal-bootstrap.md

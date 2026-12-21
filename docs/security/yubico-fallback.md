@@ -15,7 +15,7 @@ ykman info
 ykman otp info
 ```
 
-`ykman info` reports firmware and serial where available; `ykman otp info` reports slot occupancy. Connect exactly one token at a time. Package versions, USB permissions, and compatibility with our legacy firmware still need checking on the actual Ubuntu laptop.
+`ykman info` reports firmware and serial where available; `ykman otp info` reports slot occupancy. Connect exactly one token at a time. If you use this reference, check the package versions, USB permissions and compatibility with the token firmware on your laptop.
 
 ## Program or replace slot 2
 
@@ -153,7 +153,7 @@ print(plaintext.decode("ascii"))  # demo credential
 
 The HMAC response supplies HKDF's input; a fresh salt derives the 32-byte AES key. Generate fresh salt and nonce for every encryption. AES-GCM authenticates the header and protects the payload, with its tag included in `ciphertext`. Identically programmed tokens derive the same key for that record.
 
-The header is trusted demonstration data, not an untrusted-record parser. Production use still needs the project's identifier, schema, encoding, size, and authentication checks. The example does not write a credential record to disk.
+The header is trusted demonstration data, not an untrusted-record parser. For production records, use the [project helpers](helper-implementation.md#workstation-helper) for identifier, schema, encoding, size and authentication checks. The example does not write a credential record to disk.
 
 ## Sources
 

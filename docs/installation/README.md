@@ -19,5 +19,5 @@ another.
 <a name="main-todo-list"></a>
 
 The clusters were built incrementally. A clean installation with one
-reviewed OpenTofu apply per root [still needs a hardware trial](../../.worklog/todo/verify-first-install.md).
-See the [work queue](../../.worklog/todo/README.md) for planned installations.
+reviewed OpenTofu apply per root [still needs a hardware trial](../../.worklog/todo/3-deferred/verify-first-install.md).
+See the [work queue](../../.worklog/todo/) for planned installations.

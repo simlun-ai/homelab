@@ -10,6 +10,10 @@ charts are published as immutable artifacts.
 
 ## Expected follow-ups
 
+- Define [workload scheduling](../../../docs/clusters.md#workload-and-piraeus-placement)
+  separately from Piraeus replica placement. Set control-plane reservations,
+  labels, taints and tolerations for Pi and Metal. Document single-node
+  exceptions for Trust and Backup. Verify actual placement after rollout.
 - Apply the agreed conventions as Pi and Metal acquire their own
   workloads. Establish state ownership, encrypted state and recovery inputs,
   scoped tools, and deployment checks in each scope as it needs them.
@@ -20,8 +24,8 @@ charts are published as immutable artifacts.
 
 ## Sources
 
-- [Open layout decisions](../../docs/layout.md#open-decisions)
-- [Shared implementation and chart publishing](../../docs/layout.md#shared-implementation)
-- [OpenTofu workflow](../../runbooks/opentofu.md)
-- [Trust tooling and validation](../../clusters/trust/README.md#scoped-tools-and-validation)
-- [Unresolved state credential coverage](../../secrets/yubikey.md#bootstrap-coverage-still-to-resolve)
+- [Open layout decisions](../../../docs/layout.md#open-decisions)
+- [Shared implementation and chart publishing](../../../docs/layout.md#shared-implementation)
+- [OpenTofu workflow](../../../runbooks/opentofu.md)
+- [Trust tooling and validation](../../../clusters/trust/README.md#scoped-tools-and-validation)
+- [Unresolved state credential coverage](../../../secrets/yubikey.md#bootstrap-coverage-still-to-resolve)

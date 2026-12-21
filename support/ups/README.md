@@ -2,8 +2,8 @@
 
 Use the [base runbook](../../runbooks/ups-coordinator-base-setup.md)
 for workstation setup, imaging, host verification and recovery.
-`ups-aux` is verified. `ups-pi` and `ups-metal` remain planned.
-NUT and exporters are pending.
+`ups-aux` is verified. [`ups-pi`](../../.worklog/todo/1-planned/prepare-pi-bootstrap.md) and [`ups-metal`](../../.worklog/todo/3-deferred/prepare-metal-bootstrap.md) remain planned.
+[NUT and exporters](../../.worklog/todo/1-planned/design-ups-shutdown.md) are pending.
 
 ## Preview and apply configuration
 

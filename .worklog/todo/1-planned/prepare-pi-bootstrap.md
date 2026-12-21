@@ -14,7 +14,7 @@ using the existing Backup adapter deployment as the reference.
 - Validate and deploy Pi's Piraeus storage after the [shared storage
   design](design-piraeus-storage.md) is settled. Install home automation
   workloads, Headlamp, and the smoke tests for the services actually deployed.
-- [Garage on Backup](../done/0006-set-up-backup-and-garage.md) passed tests
+- [Garage on Backup](../../done/0006-set-up-backup-and-garage.md) passed tests
   with disposable data. Coordinate [client checks and restore tests](plan-other-backup-coverage.md)
   with real workload data before relying on backups of persistent Pi workloads.
 - Deploy central monitoring with replicated storage and notifications. Then
@@ -23,8 +23,8 @@ using the existing Backup adapter deployment as the reference.
 
 ## Sources
 
-- [Installation order](../../docs/installation/README.md)
-- [Pi inventory](../../docs/inventory.md#pi)
-- [Network assignments](../../docs/network.md)
-- [Trust-hosted KMS adapter rollout](../../runbooks/talos-kms-adapter.md)
-- [Central monitoring](../../docs/clusters.md#central-monitoring)
+- [Installation order](../../../docs/installation/README.md)
+- [Pi inventory](../../../docs/inventory.md#pi)
+- [Network assignments](../../../docs/network.md)
+- [Trust-hosted KMS adapter rollout](../../../runbooks/talos-kms-adapter.md)
+- [Central monitoring](../../../docs/clusters.md#central-monitoring)

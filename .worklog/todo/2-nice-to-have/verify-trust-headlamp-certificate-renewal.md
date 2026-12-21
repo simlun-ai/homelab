@@ -15,4 +15,4 @@ check covers initial HTTPS access.
 
 ## Source
 
-- [Headlamp certificate renewal](../../runbooks/headlamp.md#certificate-renewal)
+- [Headlamp certificate renewal](../../../runbooks/headlamp.md#certificate-renewal)

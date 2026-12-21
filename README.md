@@ -2,8 +2,8 @@
 
 **[User guide](docs/user-guide.md)** · Find services, sign in and configure clients.
 
-**Trust** and **Backup** run on Talos Linux and Kubernetes. **Pi** and
-**Metal** are planned for home automation and other applications.
+**Trust** and **Backup** run on Talos Linux and Kubernetes. [**Pi**](.worklog/todo/1-planned/prepare-pi-bootstrap.md) and
+[**Metal**](.worklog/todo/3-deferred/prepare-metal-bootstrap.md) are planned for home automation and other applications.
 
 ## Goals
 
@@ -23,7 +23,7 @@
 [Install the homelab](docs/installation/README.md) or
 [operate and recover an existing system](runbooks/README.md).
 See the [cluster architecture](docs/clusters.md) and [network overview](docs/network.md)
-for the design and the [work queue](.worklog/todo/README.md) for upcoming work.
+for the design and the [work queue](.worklog/todo/) for upcoming work.
 
 ## Checkout
 

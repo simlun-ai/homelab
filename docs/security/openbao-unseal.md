@@ -37,8 +37,8 @@ for occasional manual bootstrap under the decision below.
 
 Unsealing does not grant administrative login. The proposed recovery
 path uses a separately wrapped administration credential, accessible
-without OpenBao. Its authentication method, identifier, permissions,
-and lifecycle remain TBD.
+without OpenBao. Its [authentication method, identifier, permissions and lifecycle][recovery-work]
+remain TBD.
 
 ## Manual root-token use
 
@@ -50,8 +50,8 @@ OpenBao access.
 
 Use dedicated, scoped credentials for the R2 backup job, External Secrets
 Operator, and Talos KMS adapter. The wrapped initial root token authenticated
-after the production restore. Revisit revoking it when the separate recovery
-administration path has been designed and verified. OpenBao supports
+after the production restore. [Revisit revocation][recovery-work] once the separate
+recovery administration path has been designed and verified. OpenBao supports
 generating a fresh root token with the unseal share for emergency access.
 
 See [OpenBao token guidance](https://openbao.org/docs/concepts/tokens/) and
@@ -59,5 +59,7 @@ the [snapshot and restore procedure](../../runbooks/trust-openbao-backup-operati
 
 ## Remaining implementation work
 
-- Implement and verify unseal through every token and the software fallback.
-- Select and test recovery administration access.
+- [Verify unseal][recovery-work] through every token and the software fallback.
+- [Select and test recovery administration access][recovery-work].
+
+[recovery-work]: ../../.worklog/todo/1-planned/prepare-independent-recovery.md

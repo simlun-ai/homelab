@@ -42,7 +42,7 @@ The last octet has the same meaning on all three VLANs.
 | `trust-cp1.k8s-aux.lundmark.internal` (Trust Talos node) | `10.10.0.10` |
 | Backup Talos node | `10.10.0.15` |
 
-Individual Pi and Metal node addresses and the addresses for `ups-pi` and `ups-metal` are TBD.
+Node and coordinator addresses are still open for [Pi and `ups-pi`][pi-work] and [Metal and `ups-metal`][metal-work].
 
 ## Required DNS entries
 
@@ -84,7 +84,7 @@ directly or through a resolver forwarding this domain to it.
 
 ## OpenBao client access
 
-Add the A record above and permit TCP 443 from the Pi and Metal cluster
+Add the A record above and permit TCP 443 from the [Pi][pi-work] and [Metal][metal-work] cluster
 clients and their UPS coordinators. Scope the UniFi rules to the OpenBao
 MetalLB address `10.10.0.200` and place them ahead of the inter-VLAN deny policy.
 
@@ -108,7 +108,7 @@ DNS verification does not establish that the Kubernetes API is running.
 
 ## Kubernetes networking
 
-All four clusters are independent, including Trust and Backup on VLAN 10. The CNI and load balancer choices are planned. The proposed pod and service CIDRs are disjoint from each other and from all three VLANs.
+All four clusters are independent, including Trust and Backup on VLAN 10. The [architecture review](../.worklog/todo/2-nice-to-have/reconcile-architecture-docs.md) covers the configured Trust and Backup networks. The [Pi][pi-work] and [Metal][metal-work] networks are planned. The proposed pod and service CIDRs are disjoint from each other and from all three VLANs.
 
 | [Cluster](clusters.md) | VLAN | Talos topology | CNI | Load balancer | Proposed pod CIDR | Proposed service CIDR |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -117,11 +117,11 @@ All four clusters are independent, including Trust and Backup on VLAN 10. The CN
 | Pi | 11 | Multiple nodes | Cilium | Cilium | `10.130.0.0/16` | `10.242.0.0/16` |
 | Metal | 12 | Multiple nodes | Cilium | Cilium | `10.131.0.0/16` | `10.243.0.0/16` |
 
-On the shared VLAN, reserve `10.10.0.200`–`10.10.0.209` for Trust and `10.10.0.210`–`10.10.0.219` for Backup. [Trust](../runbooks/trust-openbao-network.md#metallb-and-dns) uses `trust-services` and [Backup](installation/03-backup.md#plan-and-apply-backup-infrastructure) uses `backup-services`. Both pools cover their respective reserved ranges with automatic allocation disabled. OpenBao uses `10.10.0.200`. Zot and the Backup KMS adapter are configured to request `10.10.0.201` and `10.10.0.202`, respectively. The separate [Metal storage network](clusters.md#dedicated-storage-network) has its own addressing TBD.
+On the shared VLAN, reserve `10.10.0.200`–`10.10.0.209` for Trust and `10.10.0.210`–`10.10.0.219` for Backup. [Trust](../runbooks/trust-openbao-network.md#metallb-and-dns) uses `trust-services` and [Backup](installation/03-backup.md#plan-and-apply-backup-infrastructure) uses `backup-services`. Both pools cover their respective reserved ranges with automatic allocation disabled. OpenBao uses `10.10.0.200`. Zot and the Backup KMS adapter are configured to request `10.10.0.201` and `10.10.0.202`, respectively. The separate [Metal storage network](clusters.md#dedicated-storage-network) has its own [addressing plan to settle][metal-work].
 
 ## Gateway and UPS outages
 
-Trust and Backup share a UPS. The plan is for `ups-aux` to run `talosctl` against their static node addresses. This path can work during a gateway outage while the switch path remains powered and VLAN 10 stays intact. Inter-VLAN traffic requires the gateway. The [Trust cold-start procedure](security/security.md#trust-bootstrap-kms) still depends on working DNS and public NTP.
+Trust and Backup share a UPS. The [shutdown plan](../.worklog/todo/1-planned/design-ups-shutdown.md) calls for `ups-aux` to run `talosctl` against their static node addresses. This path can work during a gateway outage while the switch path remains powered and VLAN 10 stays intact. Inter-VLAN traffic requires the gateway. The [Trust cold-start procedure](security/security.md#trust-bootstrap-kms) still depends on working DNS and public NTP.
 
 Temporary OpenBao and Garage outages are acceptable. Running clusters can continue using Kubernetes Secrets already synchronized by External Secrets Operator while OpenBao is unavailable. New and refreshed values require OpenBao to be reachable. Garage is intended for periodic backups, with schedules and retention covered by the [backup design](backup-and-restore.md).
 
@@ -138,7 +138,7 @@ cannot isolate VLAN 10 peers. See [KMS admission](security/trust-bootstrap-kms.m
 
 Trust Kubernetes hosts [Backup's KMS adapter](../runbooks/talos-kms-adapter.md)
 at `kms-backup.k8s-aux.simlun.se` (`10.10.0.202:443`). The adapter admits configured pairs
-of Talos node UUIDs and boot source IPs. Pi and Metal endpoint names and
+of Talos node UUIDs and boot source IPs. [Pi][pi-work] and [Metal][metal-work] endpoint names and
 addresses remain pending. See the
 [adapter design](security/security.md#talos-kms-adapter).
 
@@ -153,3 +153,6 @@ listener from the workstation on 2026-11-11. The Pi also reached TCP 443 from `1
 returned to DHCP after rollback. Source-IP admission is containment within
 the approved trusted-network model, not node authentication. See the
 [listener validation steps](../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
+
+[pi-work]: ../.worklog/todo/1-planned/prepare-pi-bootstrap.md
+[metal-work]: ../.worklog/todo/3-deferred/prepare-metal-bootstrap.md

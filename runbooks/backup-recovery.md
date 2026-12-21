@@ -2,7 +2,7 @@
 
 With the OS intact after a Trust outage, [verify KMS unlock](#verify-backup-kms-after-trust-recovery).
 For unknown disks, [identify the pool](#identify-the-existing-zfs-pool)
-off the node. **An OS reinstall with retained Garage data remains untested.**
+off the node. **An [OS reinstall with retained Garage data][recovery-work] remains untested.**
 Keep Trust running and preserve both encrypted states and all original keys.
 
 ## Verify Backup KMS after Trust recovery
@@ -85,7 +85,7 @@ before starting Garage. Stop if existing state, keys or bindings are missing.
 
 ### Recover Garage bindings
 
-**Untested after loss of Kubernetes state.** Keep Garage stopped. With
+**[Rebinding after loss of Kubernetes state][recovery-work] remains untested.** Keep Garage stopped. With
 `backup-data` unlocked and ZFS LocalPV running, match both datasets to
 the [recorded PV names and CSI handles](#original-garage-bindings).
 Recreate only missing OpenEBS `ZFSVolume` and retained PV objects for those
@@ -138,3 +138,5 @@ sudo zpool import \
 A missing result does not prove that the disks are blank. Preserve any
 pool until its identity and disposition are known. For the original
 `backup-data` mirror, [follow the recovery path](#reuse-the-existing-backup-data-mirror).
+
+[recovery-work]: ../.worklog/todo/1-planned/prepare-independent-recovery.md

@@ -115,7 +115,7 @@ The maintenance media and installed release have separate pins.
 
 ## Growing Garage storage
 
-Live PVC expansion remains untested. The infrastructure root sets `allow_volume_expansion = true` on
+[Live PVC expansion](../.worklog/todo/3-deferred/verify-garage-expansion.md) remains untested. The infrastructure root sets `allow_volume_expansion = true` on
 `backup-zfs-retain`. Enabling [OpenEBS volume expansion](https://openebs.io/docs/main/user-guides/local-storage-user-guide/local-pv-zfs/advanced-operations/zfs-resize)
 does not allocate space or resize any claim.
 

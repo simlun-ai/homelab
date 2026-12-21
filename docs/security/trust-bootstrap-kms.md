@@ -43,7 +43,7 @@ The operator approved the following behavior and implementation sequence.
 | Payload protection | Fresh salt and nonce per Seal, HKDF-SHA-256, AES-256-GCM; authenticated `homelab-kms-v1` envelope retained by Talos in LUKS metadata. |
 | Network trust | Server-authenticated TLS with a public certificate. The trusted network is the client-admission boundary; UUIDs are not credentials. |
 | Cold start | Independent networking, DNS and public NTP before TLS and encrypted STATE unlock; Internet/time are accepted dependencies. |
-| Recovery | Preserve existing node KMS keys and generations; never replace a missing key automatically. Coordinator-loss procedure remains unverified. |
+| Recovery | Preserve existing node KMS keys and generations; never replace a missing key automatically. [Coordinator-loss procedure][recovery-work] remains unverified. |
 
 ## Pinned Talos interface
 
@@ -58,7 +58,7 @@ Inspected Talos `v1.14.6`, which depends on `kms-client v0.2.0`:
   returned raw unlock bytes when constructing the LUKS key. The service must
   return the original 32 bytes, not a Base64 string or a new random value.
 - Each inspected NewKey/GetKey operation has a ten-second context timeout.
-  This does not establish overall boot retry behavior; test that on the Pi.
+  See the [Pi boot retry results](#proposed-readiness-tls-and-admission-behavior).
 - The client configures server TLS trust through Talos's root store and supplies
   no client certificate. Endpoint parsing defaults a bare address to `grpc://`,
   which is insecure. Require an explicit `https://<certificate-name>:<port>`
@@ -77,8 +77,8 @@ pinned Talos on the actual Pi. Live discovery on 2026-11-09 reported
 `00d03115-0000-0000-1000-000089261f6e`. See the [inventory](../inventory.md#trust).
 Operator enrollment and independent recovery passed on 2026-11-12. The UUID remained
 unchanged across the recorded cold boot after disabling the UEFI RAM cap on
-2026-11-09. Stability across other firmware changes, reinstall and the intended
-disk layout still needs verification before relying on it for recovery. Do not infer a UUID from the
+2026-11-09. [Verify UUID stability](../../.worklog/todo/2-nice-to-have/complete-hardware-inventory.md) across firmware changes, reinstallation
+and disk changes before relying on it for recovery. Do not infer a UUID from the
 hostname, IP, MAC or Raspberry Pi serial.
 
 The wrapped key context is `homelab/v1/trust/kms/trust-cp1/r1` and its record
@@ -143,8 +143,8 @@ Errors expose only static codes.
 
 Keep status, activation and lock off the network KMS API. Use a fixed coordinator
 SSH command backed by a Unix stream socket owned by the service, with a dedicated
-authorized local group, mode `0660`, and a protected parent directory. Exact
-command path, socket path, account/group and systemd units are **TBD**. Validate
+authorized local group, mode `0660`, and a protected parent directory. [Check the deployed paths, service accounts and systemd units][coord-work]
+against this proposal. Validate
 peer UID/group on the socket; a network caller cannot activate a session.
 
 Proposal: one length-prefixed UTF-8 JSON request per connection, four-byte
@@ -166,7 +166,7 @@ arguments, environment variables, named files, or echoed payloads.
 Workstation expected identifiers/root generations come from independently
 selected local configuration, not solely the manifest offered by the remote
 host. TLS/DNS/ACME secret delivery is a separately validated action with its own
-schema; it cannot implicitly open a KMS window. The TLS-only implementation is described under [coordinator sessions](coordinator-sessions.md#tls-only-listener-authorization); it has its own peer-restricted socket and daemon-instance binding. DNS/ACME lifetime integration remains pending.
+schema; it cannot implicitly open a KMS window. The TLS-only implementation is described under [coordinator sessions](coordinator-sessions.md#tls-only-listener-authorization); it has its own peer-restricted socket and daemon-instance binding. [DNS/ACME lifetime integration][coord-work] remains pending.
 
 Propose rejecting activation while a session is active. To replace one, explicitly
 lock and authorize again with fresh touch. Repeating an activation after a lost
@@ -215,7 +215,7 @@ DNS Edit API token scoped to the `simlun.se` zone. See the
 [Cloudflare setup guide](../../runbooks/trust-kms-cloudflare.md) for the
 separate cert-manager token and challenge ownership. The Certbot job uses
 a verified `noswap` tmpfs and discards plaintext on exit.
-The checkout-based wrapped state lifecycle passed on 2026-11-11. The full coordinator-local lifecycle also passed that day: import, recovery/renewal, explicit recreation and recovery/renewal of the replacement, with reported local archival. Production initialization and certificate-reuse recovery passed on 2026-11-11 with the separate production profile and system-trust checks. Recovery reused the existing certificate without republishing unchanged state. Actual production renewal/expiry remains pending. ACME/TLS ciphertext is not backed up in Git; SD-card loss uses explicit recreation with the preserved DNS token. Initial and
+The checkout-based wrapped state lifecycle passed on 2026-11-11. The full coordinator-local lifecycle also passed that day: import, recovery/renewal, explicit recreation and recovery/renewal of the replacement, with reported local archival. Production initialization and certificate-reuse recovery passed on 2026-11-11 with the separate production profile and system-trust checks. Recovery reused the existing certificate without republishing unchanged state. [Production renewal and expiry tests][coord-work] remain pending. ACME/TLS ciphertext is not backed up in Git; SD-card loss uses explicit recreation with the preserved DNS token. Initial and
 expired-certificate recovery must use SSH and independent DNS/ACME access;
 existing KMS TLS cannot be their only prerequisite. A renewed certificate may
 reuse an already protected private key if supported; persisting a new key needs
@@ -226,8 +226,8 @@ listener from `trust-cp1` and the management networks. The service uses a
 dedicated UID and bind capability. Both hosts are on VLAN 10, so router
 rules alone cannot isolate them. UUID and source IP checks do not prevent
 impersonation from inside the trusted network.
-Workstation TLS and locked RPC checks passed. Additional switch and gateway
-restrictions remain open.
+Workstation TLS and locked RPC checks passed. [Additional switch and gateway restrictions][coord-work]
+remain open.
 
 The [Trust installer](../../clusters/trust/talos/trust-cp1-zfs.schematic.yaml)
 supplies the address, DNS and NTP before `STATE` opens. On 2026-11-15
@@ -245,10 +245,10 @@ workstation YubiKey (or separately tested software recovery). Surviving LUKS
 metadata must still contain the corresponding sealed payloads. A new node key
 or a fresh Talos bootstrap bundle cannot recover a lost KMS key.
 
-The [backup owner](../backup-and-restore.md#independent-recovery-material) must
-settle independent record/configuration/package copies, access credentials,
-locations, UUID-change handling, LUKS-header recovery requirements, and the exact
-replacement-host procedure. This draft does not create a backup medium or claim
+For the [independent recovery drill][recovery-work], identify where to get
+[records, configuration, packages and access credentials](../backup-and-restore.md#independent-recovery-material).
+Document UUID changes, LUKS header recovery requirements and the steps for
+replacing the coordinator. This draft does not create a backup medium or claim
 that coordinator-loss recovery works. Verify loss of coordinator and expired TLS
 without OpenBao, unlocked Trust storage, or plaintext workstation-disk files
 before declaring the encrypted installation recoverable.
@@ -284,9 +284,8 @@ keys. Clock failure, non-finite values or regression clears retained authority.
 **This is not a deployable service or secure worker implementation.** The core
 API trusts its local caller; it does not authenticate peers or enforce YubiKey
 touch. It validates the current deadline at status, activation, expiry and RPC
-entry/release boundaries using Linux `CLOCK_BOOTTIME` by default. A future daemon
-must schedule `expire()` at the deadline even without traffic, terminate its
-key-holding worker, bound/cancel transport work and gate the final network
+entry/release boundaries using Linux `CLOCK_BOOTTIME` by default. [Verify that the daemon][coord-work] schedules `expire()` at the deadline even without traffic, terminates its
+key-holding worker, bounds or cancels transport work and gates the final network
 response handoff against the session epoch/deadline. Returning bytes from the
 core is only the tested in-process release boundary.
 
@@ -309,7 +308,8 @@ is supplied by this slice. Those gates remain mandatory before live keys.
 | Pi live boot | Recorded stable UUID; actual pre-STATE Ethernet/DNS/NTP; TLS chain trusted by stock Talos; cold-boot unlock, timeout/retry behavior and expired-window rejection. |
 | Independent recovery | Rebuilt coordinator unseals an existing disposable payload using preserved generations without original coordinator/OpenBao; document real recovery locations and prerequisites. |
 
-Track outstanding checks in the [coordinator checklist](../../.worklog/todo/finish-trust-coordinator-authorization.md).
+Track outstanding checks in the [coordinator checklist][coord-work] and the
+[independent recovery drill][recovery-work].
 
 ## Disposable loopback transport
 
@@ -342,3 +342,6 @@ clock. All three tests passed on `simlun-x1` on 2026-11-09. For the live
 service, see the [locked staging play](../installation/01-main-coordinator.md#stage-the-locked-service).
 The supervisor handles a transient activation payload. The worker lifetime
 bounds retained key authority and does not establish Python memory zeroization.
+
+[coord-work]: ../../.worklog/todo/1-planned/finish-trust-coordinator-authorization.md
+[recovery-work]: ../../.worklog/todo/1-planned/prepare-independent-recovery.md

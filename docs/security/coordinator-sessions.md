@@ -1,8 +1,7 @@
 # Coordinator sessions
 
 The [main coordinator](../installation/01-main-coordinator.md) supports TLS
-authorization and one-hour Trust KMS windows. Scheduled renewal and reload
-remain open.
+authorization and one-hour Trust KMS windows. [Scheduled renewal and reload][coord-work] remain open.
 
 ## Workstation authorization
 
@@ -42,7 +41,7 @@ unlock secrets continue to use memory or streams.
 | --- | --- |
 | Unwrapped random 32-byte KMS keys for explicitly authorized Trust nodes | One-hour boot window. |
 | TLS key and certificate chain | Listener process lifetime, subject to certificate validity. |
-| Cloudflare token and ACME account secrets | Currently limited to the transient Certbot job on the coordinator. Process-lifetime authorization for renewal remains planned. |
+| Cloudflare token and ACME account secrets | Currently limited to the transient Certbot job on the coordinator. [Process-lifetime authorization for renewal][coord-work] remains planned. |
 
 Start the one-hour window on successful KMS activation, measured by the
 coordinator's monotonic clock. Requests and retries do not extend it.
@@ -60,7 +59,7 @@ SSH during authorization. The DNS token retains its private-repository recovery
 copy. Lost coordinator state is explicitly recreated; it never implicitly
 regenerates node KMS keys or Talos authority.
 
-Planned scheduled renewal may use DNS and ACME credentials already in memory.
+[Scheduled renewal][coord-work] may use DNS and ACME credentials already in memory.
 Wrapping a newly generated private key or updating a secret record
 requires fresh token operations; do not retain HMAC responses for
 unattended rewrapping.
@@ -79,7 +78,7 @@ clients; the trusted-network boundary remains in effect.
 ## Remaining implementation work
 
 The operator verified [node authorization and explicit lock](../../runbooks/main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key)
-and observed a live window expire on 2026-11-16. Verify SSH disconnect,
+and observed a live window expire on 2026-11-16. [Verify SSH disconnect][coord-work],
 restart during an active window, independent startup and certificate renewal.
 Review the [authorization protocol and process boundary](trust-bootstrap-kms.md#proposed-local-authorization-protocol-and-process-boundary)
 against the deployed helpers, including acknowledgment handling, deadline
@@ -109,5 +108,6 @@ using anonymous memory descriptors containing public certificates only.
 Certificate expiry or a clock rollback before validity closes the listener.
 Restart clears authorization and requires new workstation/YubiKey delivery;
 there is no automatic recovery of plaintext or wrapping authority. A lost
-activation acknowledgment requires status inspection before retrying. Automatic
-renewal/reload and long-lived DNS/ACME authorization integration remain pending.
+activation acknowledgment requires status inspection before retrying. [Automatic renewal, reload and long-lived DNS/ACME authorization][coord-work] remain pending.
+
+[coord-work]: ../../.worklog/todo/1-planned/finish-trust-coordinator-authorization.md

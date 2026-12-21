@@ -28,9 +28,9 @@ current validity and system trust. Unchanged state skips publication.
 For changed state, touch again to wrap and independently verify the new
 record before publication. If the certificate changed, schedule a
 [restart and reauthorization](main-coordinator.md#restart-or-revoke-tls)
-with no boot in progress. Automatic renewal and reload remain pending.
+with no boot in progress. [Automatic renewal and reload][coord-work] remain pending.
 
-Due renewal and expired-certificate recovery still need live verification.
+[Due renewal and expired-certificate recovery][coord-work] still need live verification.
 Recovery allows an expired certificate as input for renewal after validating its
 key, name, configuration and chain. Future-dated input fails. The result
 must pass all current-time checks before publication.
@@ -148,3 +148,5 @@ and work files stay in the transient [protected RAM workspace](../docs/security/
 It disappears even on failure. Issuance may have succeeded before a
 verification or publication failure. Check the last completed stage and
 recover existing state before considering another issuance.
+
+[coord-work]: ../.worklog/todo/1-planned/finish-trust-coordinator-authorization.md

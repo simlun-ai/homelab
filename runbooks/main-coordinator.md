@@ -40,7 +40,7 @@ After an active listener passes its check, leave the window locked until
 
 Preserve independent access to the wrapped SSH key, Cloudflare token,
 Trust node key and Talos identity. Confirm the [recovery inputs](../docs/security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate)
-before taking a working coordinator offline. A full coordinator-loss drill
+before taking a working coordinator offline. A [full coordinator-loss drill](../.worklog/todo/1-planned/prepare-independent-recovery.md)
 remains outstanding.
 
 [Prepare the workstation](../docs/installation/01-main-coordinator.md#prepare-the-workstation). On new hardware or

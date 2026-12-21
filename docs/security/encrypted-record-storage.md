@@ -96,8 +96,8 @@ The workstation reads the wrapped Trust node key and Cloudflare token
 from the pinned private checkout. Keep these records available without
 GitHub or OpenBao. The [authorization helpers](coordinator-sessions.md#workstation-authorization)
 use verified SSH. Only the coordinator stores the ACME/TLS records and
-their archives. Ansible installs the service and helpers. Deployment of
-local copies of the wrapped DNS and node records remains pending.
+their archives. Ansible installs the service and helpers. [Confirm whether the coordinator needs local copies](../../.worklog/todo/2-nice-to-have/reconcile-architecture-docs.md)
+of the wrapped DNS and node records.
 
 The password helper instead streams a password to the Pi, which stores its
 normal account hash; SSH deployment installs only the public key.
@@ -120,7 +120,7 @@ keeps current ciphertext and archives solely under the coordinator's root-owned
 `/var/lib/trust-kms/acme-staging/`. The explicit production profile uses
 `/var/lib/trust-kms/acme-production/`, a separate current filename and wrapping
 context. Production initialization and certificate-reuse recovery were verified
-on the coordinator on 2026-11-11; actual renewal/expiry remains unverified. Neither environment has a private manifest entry. The
+on the coordinator on 2026-11-11; [renewal and expiry tests][coord-work] remain open. Neither environment has a private manifest entry. The
 workstation fetches ciphertext over
 verified SSH, unwraps in memory with the YubiKey, and streams recovered state
 back to protected coordinator RAM. Updated state is wrapped/verified on the
@@ -131,6 +131,8 @@ using the separately preserved Cloudflare token. Old local staging copies may
 be imported; no automatic deletion or history rewrite occurs.
 
 The [production listener](coordinator-sessions.md#tls-only-listener-authorization)
-is deployed. Scheduled renewal and reload remain pending. Each state
+is deployed. [Scheduled renewal and reload][coord-work] remain pending. Each state
 publication requires fresh workstation/YubiKey operations. Never retain
 a raw HMAC response or wrapping key for unattended updates.
+
+[coord-work]: ../../.worklog/todo/1-planned/finish-trust-coordinator-authorization.md

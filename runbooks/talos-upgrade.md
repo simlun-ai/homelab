@@ -85,5 +85,5 @@ its source. Trust and Backup provide [examples](../clusters/trust/talos/upgrade.
 
 Keep all nodes in the profile. For a multi-node profile, Make checks Talos
 cluster health before staging and between nodes, and upgrades control planes
-before workers, one node at a time. Pi and Metal require their live
+before workers, one node at a time. [Pi](../.worklog/todo/1-planned/prepare-pi-bootstrap.md) and [Metal](../.worklog/todo/3-deferred/prepare-metal-bootstrap.md) require their live
 installation data before their upgrade targets can run.

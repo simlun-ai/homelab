@@ -34,5 +34,5 @@ the four-token ceremony and verification steps. The saved `golden-1` entry was
 verified against all four tokens and the software fallback. The operator also
 confirmed workspace replication and saved-entry retrieval/verification from
 independent read-only replicas. This establishes custody acceptance for the
-initial generation; future production-credential and service recovery drills
+initial generation; [credential and service recovery drills](../../.worklog/todo/1-planned/prepare-independent-recovery.md)
 remain separate. Physical storage locations stay outside this repository.

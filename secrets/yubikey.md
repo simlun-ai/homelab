@@ -85,11 +85,14 @@ dependent nodes.
 
 ## Bootstrap coverage still to resolve
 
-- Decide how to grant [recovery administration](../docs/security/openbao-unseal.md#recovery-administration)
-  independently of the initial OpenBao root token.
-- Plan state storage, key recovery and KMS endpoint TLS for Pi and Metal.
+- Provide [recovery administration](../docs/security/openbao-unseal.md#recovery-administration)
+  [independently of the initial OpenBao root token][recovery-work].
+- Plan [state storage and key recovery](../.worklog/todo/2-nice-to-have/settle-deployment-conventions.md) and KMS endpoint TLS for
+  [Pi](../.worklog/todo/1-planned/prepare-pi-bootstrap.md) and [Metal](../.worklog/todo/3-deferred/prepare-metal-bootstrap.md).
   Their [Piraeus storage](../docs/layout.md#provisioning-and-storage-ownership)
-  also needs an encryption key delivery procedure.
-- Define service credentials for [UPS shutdown](../docs/layout.md#ups-shutdown-coordinators)
+  also needs an [encryption key delivery procedure](../.worklog/todo/1-planned/design-piraeus-storage.md).
+- [Define service credentials](../.worklog/todo/1-planned/design-ups-shutdown.md) for [UPS shutdown](../docs/layout.md#ups-shutdown-coordinators)
   separately from administrator access.
-- YubiKey programming access codes remain [deferred](../docs/future.md).
+- [YubiKey programming access codes][recovery-work] remain [deferred](../docs/future.md).
+
+[recovery-work]: ../.worklog/todo/1-planned/prepare-independent-recovery.md

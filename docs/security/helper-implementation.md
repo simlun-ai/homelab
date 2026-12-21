@@ -8,13 +8,13 @@
 
 The `homelab_secrets` library exposes bytes-based `wrap`/`unwrap` with an injectable HMAC response callback and no parent-repository or manifest dependency. The implemented CLI wraps and verifies before exclusive ciphertext creation; unwrap requires explicit expected context and either confirmed escaped terminal reveal or explicit stdout to a pipe/socket. Plaintext file redirection is rejected. See the [package README](../../tools/homelab-hsm/homelab_secrets/README.md) for installation and usage.
 
-Parent helpers reuse the library. Existing and planned consumers cover:
+Parent helpers reuse the library for the following tasks.
 
 - Wrap and verify credential records.
 - Unseal OpenBao over verified TLS.
 - Deliver ZFS keys directly to the unlock command.
 - Authorize the coordinator over SSH.
-- Perform explicit software recovery using the golden key from Level 1.
+- [Rehearse software recovery][recovery-work] using the golden key from Level 1.
 
 Pin dependencies and compatible hardware tools. Validate records and
 expected identifiers before querying a token. Bound input sizes and
@@ -23,7 +23,8 @@ output.
 
 Keep secrets out of arguments, environment variables, disk-backed temporary files,
 and logs. Follow the
-[memory-only policy](security.md#secret-handling-boundary).
+[memory-only policy](security.md#secret-handling-boundary). Review the
+[OpenTofu DNS token handoff](../../.worklog/todo/1-planned/review-tofu-secret-handling.md) against this rule.
 Package recovery dependencies for use without downloads.
 
 ## Coordinator password helper
@@ -37,7 +38,7 @@ are in the [runbook](../../runbooks/coordinator-passwords.md).
 `root_key`, and `file` (path relative to `secrets/`, starting with `wrapped/`). The helper fixes
 expected contexts independently in code. Manifest/code agreement is tested;
 entries do not attest to existence, deployment, or freshness. Initial records
-use revision 1. No checksums are maintained. Overwriting and rotation are not implemented.
+use revision 1. No checksums are maintained. Overwriting and [rotation][recovery-work] are not implemented.
 Both credential helpers require an initialized Git submodule at `secrets/wrapped`
 before reading or generating records; missing checkout errors precede token access.
 Public documentation and agent-only checks do not require private access. The full helper test suite requires the installed code package, not the private records checkout.
@@ -137,11 +138,11 @@ a new random key cannot decrypt existing payloads.
 
 ## Remaining implementation work
 
-- The [KMS software core](trust-bootstrap-kms.md#implemented-software-core-and-its-limits) implements envelope/session logic with disposable tests; resolve open deployment choices and implement the daemon/process/transport boundary next.
-- Extend dependency pins and offline recovery packaging for the service helpers.
-- Implement memory handling, consumer delivery, and failure cleanup.
-- Test malformed/tampered records, identifier and node substitution,
-  touch enforcement, session expiry, and independent recovery.
+- Review the deployed daemon against the [KMS software core](trust-bootstrap-kms.md#implemented-software-core-and-its-limits).
+  [Verify authorization, expiry, process isolation and failure cleanup](../../.worklog/todo/1-planned/finish-trust-coordinator-authorization.md).
+- [Package service helpers for offline recovery][recovery-work] and rehearse
+  recovery with the pinned dependencies. Preserve checks for tampered
+  records, identifier and node substitution, and touch enforcement.
 
 Python object deletion alone does not guarantee secret zeroization;
 verify process isolation and cleanup against the memory-only policy.
@@ -151,3 +152,5 @@ verify process isolation and cleanup against the memory-only policy.
 - [Talos KMS protocol](https://github.com/siderolabs/kms-client/blob/v0.2.0/api/kms/kms.proto).
 - [Wrapped-record storage](encrypted-record-storage.md).
 - [YubiKey setup](yubikey-setup.md).
+
+[recovery-work]: ../../.worklog/todo/1-planned/prepare-independent-recovery.md

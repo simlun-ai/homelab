@@ -9,7 +9,7 @@ you are managing.
 - For an existing cluster, [check the adapter on Trust](#deploy-the-adapter)
   and [verify Backup unlock after recovery](backup-recovery.md#verify-backup-kms-after-trust-recovery).
   Preserve the original Transit key and versions.
-- Pi and Metal are planned clients. Reuse the image and chart once each
+- [Pi](../.worklog/todo/1-planned/prepare-pi-bootstrap.md) and [Metal](../.worklog/todo/3-deferred/prepare-metal-bootstrap.md) are planned clients. Reuse the image and chart once each
   cluster has its own registration.
 - Trust boots through a [separate KMS on `ups-aux`](main-coordinator.md).
 

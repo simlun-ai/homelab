@@ -4,6 +4,7 @@ Trust runs scheduled OpenBao backups and isolated restores. The
 [production restore](../runbooks/trust-recovery.md#clean-reinstall-and-openbao-recovery)
 from a scheduled backup passed on 2026-12-08. After the tools volume limit
 increased, a one-off backup and isolated restore passed on 2026-12-11.
+[Verify the scheduled pair][backups-work] after that change.
 
 ## Recovery goals
 
@@ -50,12 +51,12 @@ up to 34 completed snapshots per backup set. That counts up to 8 daily,
 Use a bucket-scoped credential to copy all R2 data, including the complete
 encrypted restic repository and its metadata. Keep the drive offline between
 copies and retain a previous usable copy so deletions cannot propagate to
-every recovery point. [Tooling, schedule and restore verification](../.worklog/todo/verify-openbao-scheduled-backups.md)
+every recovery point. [Tooling, schedule and restore verification][backups-work]
 remain open.
 
 ## Independent recovery material
 
-Use the [YubiKey or offline golden-key path](security/security.md#core-secret-foundation). For wrapped secrets, also recover the encrypted payload, root-key generation, and exact identifier/public protocol parameters. Track revisions and explicitly select recovery records under the [rotation policy](security/rotation-and-rollback.md); strong rollback enforcement is deferred. Preserve any independently trusted freshness metadata if introduced later. The [v1 record and rotation rules](security/security.md#updates-rotation-and-recovery) apply.
+Use the [YubiKey or offline golden-key path](security/security.md#core-secret-foundation). For wrapped secrets, also recover the encrypted payload, root-key generation, and exact identifier/public protocol parameters. Track revisions and explicitly select recovery records under the [rotation policy](security/rotation-and-rollback.md); [strong rollback enforcement][recovery-work] is deferred. Preserve any independently trusted freshness metadata if introduced later. The [v1 record and rotation rules](security/security.md#updates-rotation-and-recovery) apply.
 
 | Material | Needed for / independence requirement |
 | --- | --- |
@@ -66,7 +67,7 @@ Use the [YubiKey or offline golden-key path](security/security.md#core-secret-fo
 | OpenBao transit key versions and Talos sealed payloads | Restore KMS unlock for Backup, Pi, and Metal; retain every key version needed by surviving disks. |
 | [Wrapped Transit test ciphertexts](../secrets/yubikey.md#transit-recovery-checks) | Keep one per required Talos key version in the private records repository, independent of the snapshot being checked. |
 | Trust-hosted KMS adapter deployment configuration | Re-establish each endpoint, TLS, and authorization through its Trust service account before dependent nodes unlock. |
-| Trust coordinator KMS configuration, wrapped credentials, and sealed disk payloads | Rebuild Trust's independent unlock service without its original coordinator or OpenBao; exact recovery copies/locations and procedure TBD. |
+| Trust coordinator KMS configuration, wrapped credentials, and sealed disk payloads | Rebuild Trust's independent unlock service without its original coordinator or OpenBao; [recovery copies, locations and procedure][recovery-work] remain open. |
 | Talos bootstrap/administration material | Rebuild Trust before its control plane or OpenBao is usable. |
 | Helpers, protocol metadata, compatible tools | Obtainable without the failed homelab. |
 
@@ -75,8 +76,7 @@ files in the private `homelab-secrets` submodule. Only the coordinator
 stores its wrapped ACME/TLS state and archives. After SD-card loss,
 [recreate that state](security/encrypted-record-storage.md#acme-state-replacement)
 using the preserved Cloudflare credential. See [YubiKey recovery dependencies](../secrets/yubikey.md)
-and the [secret handling policy](security/security.md). Other recovery
-artifact locations remain TBD.
+and the [secret handling policy](security/security.md). Other [recovery artifact locations][recovery-work] remain TBD.
 
 ## OpenBao disaster recovery rehearsal
 
@@ -95,7 +95,7 @@ This tested key recovery separately from the daily import and from
 
 ## Trust restore outline
 
-Recover/verify the [coordinator bootstrap KMS](security/security.md#trust-bootstrap-kms) before Trust system-volume unlock. Router/network, DNS, and public NTP must work independently; Internet is an accepted cold-start dependency. Coordinator-loss recovery and expired-certificate renewal must be tested without OpenBao or workstation-disk plaintext secrets. The [draft KMS recovery gate](security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate) proposes rebuilding from preserved wrapped node-key generations and lists the still-unresolved recovery copies, locations, UUID-change and LUKS-header requirements; it does not establish a working restore procedure.
+Recover/verify the [coordinator bootstrap KMS](security/security.md#trust-bootstrap-kms) before Trust system-volume unlock. Router/network, DNS, and public NTP must work independently; Internet is an accepted cold-start dependency. [Coordinator-loss recovery][recovery-work] and [expired-certificate renewal](../.worklog/todo/1-planned/finish-trust-coordinator-authorization.md) must be tested without OpenBao or workstation-disk plaintext secrets. The [draft KMS recovery gate](security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate) proposes rebuilding from preserved wrapped node-key generations and lists the still-unresolved recovery copies, locations, UUID-change and LUKS-header requirements; it does not establish a working restore procedure.
 
 For an intact coordinator, [check the locked listener](../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
 Before reinstalling Trust, start with [independent OpenBao recovery](../runbooks/trust-openbao-restore.md#prepare-independent-recovery).
@@ -113,7 +113,7 @@ must not depend on an encrypted Backup, Pi, or Metal node.
 
 ## Wrapped-record backups
 
-Backup storage and procedures for wrapped credential records are deferred until there is material worth backing up. The [Emergency Recovery Guide](emergency-recovery-guide.md) remains a draft; its recovery commands and metadata still need completion and testing.
+[Backup planning][coverage-work] must establish where to keep independent copies of wrapped records and how to restore them. The [Emergency Recovery Guide](emergency-recovery-guide.md) remains a draft until its [commands and metadata are tested][recovery-work].
 
 ## Other backup coverage
 
@@ -124,18 +124,18 @@ over HTTPS](../runbooks/backup.md#verify-garage-https) with disposable
 data. Before relying on Garage, verify each backup client's network path
 and restore representative data, including multipart objects. Check for
 the [multipart checksum issue](../runbooks/backup.md#verify-garage-https)
-when using a single GET. Coverage, schedules and retention remain open.
+when using a single GET. [Coverage, schedules and retention][coverage-work] remain open.
 [Rebinding the original Garage volumes](../runbooks/backup-recovery.md#recover-garage-bindings)
-after an OS reinstall requires an intact mirror. Both that procedure and
-recovery after losing the mirror remain untested.
+after an OS reinstall requires an intact mirror. Both the [reinstall rehearsal][recovery-work] and
+[recovery after losing the mirror][coverage-work] remain untested.
 
-Trust's OpenBao Raft snapshots use Cloudflare R2 as described above. Manual pools, cluster state, and supporting hosts still need explicit coverage. The inventory's restore disk does not establish a backup policy.
+Trust's OpenBao Raft snapshots use Cloudflare R2 as described above. [Manual pools, cluster state and supporting hosts][coverage-work] still need explicit coverage. The inventory's restore disk does not establish a backup policy.
 
 ## Planned work
 
 Required drill scenarios and completion evidence belong in [recovery procedures](security/recovery-procedures.md). Recovery is verified only after successful testing on the required target.
 
-Settle the open decisions above and test independent coordinator recovery.
+Test [independent coordinator recovery][recovery-work] and [rebuilding Trust after total hardware loss](../.worklog/todo/2-nice-to-have/recover-trust-hardware-loss.md).
 Complete, test and distribute the recovery guide. See [YubiKey setup](security/security.md#yubikey-configuration-runbook)
 and the [runbook index](layout.md#central-runbooks).
 
@@ -146,3 +146,7 @@ and the [runbook index](layout.md#central-runbooks).
 - [OpenBao security model](https://openbao.org/docs/internals/security/).
 - [OpenBao Raft storage configuration](https://openbao.org/docs/configuration/storage/raft/).
 - [Docker tmpfs mounts](https://docs.docker.com/engine/storage/tmpfs/) (including host swap caveats).
+
+[recovery-work]: ../.worklog/todo/1-planned/prepare-independent-recovery.md
+[coverage-work]: ../.worklog/todo/1-planned/plan-other-backup-coverage.md
+[backups-work]: ../.worklog/todo/1-planned/verify-openbao-scheduled-backups.md

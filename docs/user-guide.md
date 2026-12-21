@@ -115,13 +115,13 @@ credentials and the following settings.
 
 Opening the endpoint in a browser without credentials returns HTTP 403
 (`AccessDenied`). [Signed transfers](backup-and-restore.md#other-backup-coverage)
-have been verified with temporary keys. A standard process for issuing
-long-term client credentials is still pending.
+have been verified with temporary keys. A [standard process for issuing long-term client credentials](../.worklog/todo/1-planned/plan-other-backup-coverage.md)
+is still pending.
 
 ## Pi
 
-Planned. No services are available yet.
+[Planned](../.worklog/todo/1-planned/prepare-pi-bootstrap.md). No services are available yet.
 
 ## Metal
 
-Planned. No services are available yet.
+[Planned](../.worklog/todo/3-deferred/prepare-metal-bootstrap.md). No services are available yet.

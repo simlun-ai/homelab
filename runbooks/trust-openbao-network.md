@@ -27,7 +27,7 @@ In UniFi point `bao.k8s-aux.simlun.se` to `10.10.0.200` and allow TCP 443
 from Pi and Metal clients and their coordinators. Verify [DNS and production
 HTTPS](#verify-https-and-publish-state) from each
 [client network](../docs/network.md#openbao-client-access), including Backup
-and `ups-aux` on VLAN 10. Pi and Metal client checks remain deferred.
+and `ups-aux` on VLAN 10. [Pi][pi-work] and [Metal][metal-work] client checks remain deferred.
 
 ## Wait for the replacement and unseal
 
@@ -66,7 +66,7 @@ getent ahostsv4 bao.k8s-aux.simlun.se &&
 
 To isolate DNS failures, add `--resolve bao.k8s-aux.simlun.se:443:10.10.0.200`
 to curl. This keeps TLS hostname verification enabled. Repeat from permitted
-Pi and Metal clients once their VLANs are ready. On first installation,
+[Pi][pi-work] and [Metal][metal-work] clients once their VLANs are ready. On first installation,
 continue with [R2 and snapshot access](trust-openbao-backup-operations.md#configure-the-backup-repository).
 For an update, return to [workload verification](trust-workloads.md#verify-and-publish)
 before publishing state.
@@ -84,3 +84,6 @@ make -s --no-print-directory -C clusters/trust openbao-ui-token | pbcopy
 At [the OpenBao UI](https://bao.k8s-aux.simlun.se/ui/), choose **Token** and
 paste the clipboard into the sign-in form. The command keeps the recovered
 root token in memory and streams the temporary token to the clipboard.
+
+[pi-work]: ../.worklog/todo/1-planned/prepare-pi-bootstrap.md
+[metal-work]: ../.worklog/todo/3-deferred/prepare-metal-bootstrap.md

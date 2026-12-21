@@ -179,7 +179,7 @@ metadata to force regeneration.
 
 For [Zot's password and verifier](trust-zot.md#enroll-the-publisher),
 coordinate both KV paths and their consumers. These are planning steps.
-Live rotation remains untested.
+[Live rotation](../.worklog/todo/1-planned/prepare-independent-recovery.md) remains untested.
 
 1. Use `make -C secrets list VERBOSE=1` to identify password users,
    derived verifiers and delivery configuration. Plan how to recover
