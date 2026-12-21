@@ -48,9 +48,9 @@ keeping the running systems unchanged.
   maintenance from imaging and first SSH access. Combine bootstrap and
   hardening where possible. Keep initial sudo, manual reboot, access and
   credential recovery explicit. Check the commands, links and CI.
-- [ ] Trim the installation index and runbooks to the steps needed today.
-  Correct stale status claims and keep prerequisites, verification,
-  failure recovery and genuinely outstanding work easy to find.
+- [x] Simplify the installation index. Keep the installation order,
+  verified status and open work. Link to the consolidated runbooks,
+  archive completed milestones and check the links and archived text.
 - [ ] Trace each installation sequence against the Make targets and
   OpenTofu roots. Replace repeated per-component instructions with one
   command per independent phase wherever possible. Keep real bootstrap
@@ -73,6 +73,7 @@ results here. Repeat the full set at handoff.
   Do not apply a plan to clear drift.
 - Check affected links, tests, rendered configuration and smoke coverage.
   Run `make ci` before review. Record any untested install or recovery paths.
+  The operator waived GitHub Actions checks for documentation-only pushes.
 
 ## Baseline on 2026-12-20
 
@@ -342,8 +343,28 @@ words. The dated verification results remain in the guides.
   syntax and lint. Only Markdown changed. No live coordinator operations,
   smoke tests or OpenTofu plans were run for this edit.
 
+Pushed `9608ede` to draft PR #98.
+
+## Installation index on 2026-12-21
+
+The [index](../../docs/installation/README.md) now links directly to the
+four installation steps and the Trust and Backup recovery procedures.
+The [TODO list](../../docs/installation/README.md#main-todo-list) separates
+work on installed systems from the planned Pi and Metal deployments.
+The index went from 773 to 338 words.
+
+- The [archived table and nine completed milestones](../../.archive/2026-12-21/docs/installation/README.md)
+  match `9608ede` after adjusting 26 relative links. All 35 links in the
+  current index stay in the active tree. Active and archived links passed.
+  The two stale links in completed worklogs remain unchanged.
+- Checked the installation order and smoke counts against the runbooks.
+  Local `CI_MOCK_SWAP=1 make ci` passed all 490 tests. Only Markdown changed.
+  The index reports the 2026-12-20 smoke tests and four unchanged plans.
+  No live operations were repeated.
+
 ## Next step
 
-After staged review and an approved push, check hosted CI. Next, simplify
-the [installation index](../../docs/installation/README.md). Link to the
-coordinator, Trust and Backup procedures and keep unfinished work visible.
+After staged review and an approved push, trace the Trust and Backup
+installation steps across the Make targets and all four OpenTofu roots.
+Check the order for fresh installs, updates and recovery. Flag any
+remaining duplicate commands or missing prerequisites before editing.
