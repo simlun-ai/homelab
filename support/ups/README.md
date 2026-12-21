@@ -31,7 +31,8 @@ uses the shared workstation Python environment and runs outside Ansible.
 
 The [pinned Ansible tools](requirements.txt) run from the scope's
 `.venv` on [supported Python versions](https://docs.ansible.com/projects/ansible/latest/reference_appendices/release_and_maintenance.html).
-Check them and all playbooks offline after setup.
+[Workstation setup](../../README.md#workstation-setup) checks the inventory and
+playbook syntax. To repeat those checks offline after edits, run
 
 ```zsh
 make -C support/ups inventory syntax

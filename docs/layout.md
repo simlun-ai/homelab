@@ -133,6 +133,11 @@ Backup's [workload root](../clusters/backup/tofu-workload/) uses
 `backup-workload.tfstate` in the same checkout with its own wrapped key.
 Trust and Backup share the [OpenTofu Make targets](../clusters/common/tofu.mk).
 Use `tofu-*` for infrastructure and `tofu-workload-*` for workloads.
+Go straight to the plan for deployment. For development or CI, use
+`tofu-validate` or `tofu-workload-validate` to check a root without cluster
+access or a state key. These checks still fetch charts and initialize
+providers, work that the plan repeats.
+
 Make derives the cluster from its directory and passes an explicit
 `<cluster>/<root>` scope to all OpenTofu helpers. Each root needs a
 [manifest entry](../secrets/manifest.json) for its key and a
@@ -144,28 +149,17 @@ is selected by default.
 
 ### Public secret inventory
 
-From the repository root, initialize the public code submodule and install
-the shared Python environment. The tools target also installs `htpasswd`
-from `apache2-utils` on Debian or Ubuntu if missing. Only `seed` requires it.
+[Workstation setup](../README.md#workstation-setup) includes `make -C secrets tools`.
+For inventory work alone, that target installs the shared Python environment
+and `htpasswd` from `apache2-utils` if missing. Only `seed` needs `htpasswd`.
 
-```sh
-git submodule update --init --recursive -- tools/homelab-hsm
-make -C secrets tools
-```
-
-Use `list` to see which store owns each entry and how to provision and
+Use `make -C secrets list` to see which store owns each entry and how to provision and
 recover it. Add `VERBOSE=1` to see each OpenBao description and the
 repository files listed in `usedBy`. The [wrapped manifest](../secrets/manifest.json)
 has no descriptions or consumer lists, so its rows stay compact.
 
-```sh
-make -C secrets list
-make -C secrets list VERBOSE=1
-make -C secrets validate
-```
-
 Both views validate the whole inventory before printing any rows. Use
-`validate` after edits when you only need a pass count or a diagnostic.
+`make -C secrets validate` after edits when you only need a pass count or a diagnostic.
 The [loader](../scripts/homelab/secret_inventory.py) checks wrapped record
 identifiers and filenames, declaration paths, provisioning and recovery
 methods, derivation dependencies, ownership, reader grants and both
@@ -394,7 +388,9 @@ Make verifies pins, uses absolute executable paths, and prepends the scope's `bi
 
 ### Workstation Python
 
-The [root Makefile](../Makefile) owns the [operator setup](../README.md#workstation-python).
+The [root Makefile](../Makefile) sets up all three environments through
+[`make workstation-tools`](../README.md#workstation-setup). Use the targets
+below to update individual environments.
 Only installation needs the network. The public HSM submodule supplies its
 verified offline bundle, including the wrapping library and CLIs. Pip installs
 PyYAML, boto3 and their additional dependencies from the root requirements.
@@ -414,7 +410,7 @@ wheel can cover both versions. Keep the wheels outside the repository.
 installed workstation versions with the root and HSM pins and runs
 `pip check` offline. It does not rehash installed files.
 
-| Purpose | Default path | Setup from the repository root |
+| Purpose | Default path | Individual setup from the repository root |
 | --- | --- | --- |
 | Cluster, secret and coordinator administration | `~/.local/share/homelab/venvs/homelab` | `make python-tools` |
 | [KMS probes and rehearsals](../support/hsm/README.md#trust-kms-loopback-rehearsal) | `~/.local/share/homelab/venvs/kms-rehearsal` | `make -C support/hsm kms-rehearsal-tools` |

@@ -2,21 +2,21 @@
 
 Run `make -C support/hsm system-dependencies` on Debian or Ubuntu for
 system prerequisites. Select Python 3.13 or 3.14 before running the
-[workstation setup](../../README.md#workstation-python) from the root.
+[workstation setup](../../README.md#workstation-setup) from the root.
 The standalone [YubiKey setup](../../docs/installation/00-yubikey-setup.md)
 uses the HSM project's own offline installer.
 
 ## Trust KMS loopback rehearsal
 
-Install the optional [pinned packages](kms-rehearsal-requirements.txt) online
-into a separate virtualenv. The installer uses the same
+Workstation setup installs the [pinned packages](kms-rehearsal-requirements.txt)
+in a separate virtualenv. To update just that environment, run
+`make -C support/hsm kms-rehearsal-tools` online. The installer uses the same
 [wheel hash checks](../../docs/layout.md#workstation-python) as the root
 environment. The Trust seal and unseal probes and the UPS
 `kms-tls-check` target also use this interpreter. Override `KMS_VENV` for
 a custom path. The default is `~/.local/share/homelab/venvs/kms-rehearsal`.
 
 ```sh
-make -C support/hsm kms-rehearsal-tools
 make -C support/hsm kms-tls-rehearse
 ```
 

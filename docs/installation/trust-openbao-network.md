@@ -23,7 +23,7 @@ existing Raft claim and waits for the new container to start.
 
 ```zsh
 make -C clusters/trust openbao-restart &&
-  make -C clusters/trust openbao-unseal openbao-status
+  make -C clusters/trust openbao-unseal
 ```
 
 If replacement times out, inspect `kubectl -n openbao get pod/openbao-0`

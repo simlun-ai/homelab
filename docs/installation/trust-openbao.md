@@ -5,17 +5,17 @@ releases in one apply. Choose the path before changing anything.
 
 | Situation | Start here |
 | --- | --- |
-| Running Trust | Check [OpenBao status](trust-openbao-initialize.md#unseal-and-verify). Unseal a restarted server with the original share. For configuration changes, review the plan below. |
+| Running Trust | After a restart, [unseal with the original share](trust-openbao-initialize.md#unseal-and-verify). For configuration changes, review the plan below. |
 | Rebuild, missing data or unexpectedly uninitialized OpenBao | Follow [production recovery](../../runbooks/trust-openbao-restore.md) from the start. Preserve the Raft dataset and register the retained Zot volume **before** the workload apply. The restore helper owns initialization and import. Skip seeding. |
 | First deployment with no existing data or credentials | Prepare the state key, DNS and access below. After applying, follow [first setup](#first-setup). |
 
 ## Prepare the operator workstation
 
 Finish [Trust infrastructure](../../runbooks/trust-opentofu-bootstrap.md)
-first. Use the same private state checkout on `main`, a YubiKey and a
-[Trust admin shell](02-trust.md#open-an-admin-shell) at the repository root.
+first. Reuse the private state checkout on `main` and the
+[Trust admin shell](02-trust.md#open-an-admin-shell). Keep the YubiKey ready.
 Resolve [pending recovery](#recover-workload-state) or unpublished state
-before pulling. Install inventory tooling once with `make -C secrets tools`.
+before pulling.
 
 For first setup, confirm the addresses are free on VLAN 10. Add the UniFi
 A records below and restrict TCP 443 to the intended clients. Check
@@ -50,7 +50,7 @@ before relying on it.
 ```zsh
 git -C ../homelab-opentofu-state pull --ff-only &&
   make -C secrets validate &&
-  make -C clusters/trust tofu-workload-validate tofu-workload-plan
+  make -C clusters/trust tofu-workload-plan
 ```
 
 Plan and apply each need a YubiKey touch for the workload key. Outside a
@@ -97,12 +97,11 @@ sealed and dependent services are waiting. Both CronJobs are enabled.
 kubectl -n openbao wait --for=condition=Ready certificate/openbao-api --timeout=10m &&
   kubectl -n openbao wait --for=jsonpath='{.status.phase}'=Bound pvc/data-openbao-0 --timeout=2m &&
   kubectl -n openbao wait --for=jsonpath='{.status.containerStatuses[0].state.running.startedAt}' pod/openbao-0 --timeout=2m &&
-  kubectl -n openbao get pod/openbao-0 pvc/data-openbao-0 service/openbao-https -o wide &&
-  make -C clusters/trust openbao-status
+  kubectl -n openbao get pod/openbao-0 pvc/data-openbao-0 service/openbao-https -o wide
 ```
 
-1. Confirm the new retained claim, `trust-cp1`, `10.10.0.200` and
-   `Initialized: False. Sealed: True.` [Initialize once, publish both
+1. Confirm the new retained claim, `trust-cp1` and `10.10.0.200`.
+   [Check initialization status, initialize once, publish both
    wrapped records and unseal](trust-openbao-initialize.md). Verify
    [production HTTPS](trust-openbao-network.md#verify-https-and-publish-state).
 2. [Configure R2 and snapshot access](trust-openbao-backup-operations.md#configure-the-backup-repository).

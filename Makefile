@@ -8,11 +8,22 @@ HSM_PROJECT := $(HSM_REPO)/homelab_secrets
 .PHONY: help yubikey-help ups-help ci lint format typecheck ansible-lint
 help:
 	@printf '%s\n' 'Available scopes: make yubikey-help; make ups-help' \
+	  'workstation-tools  Set up local tools for UPS coordinators, Trust and Backup' \
 	  'python-tools  Install or update workstation Python dependencies' \
 	  'python-check  Verify the environment offline' \
 	  'python        Run a Python prompt or read a script from stdin' \
 	  'python-test   Run the shared helper and HSM tests' \
 	  'Checks: make ci; make lint; make format; make typecheck; make ansible-lint'
+
+.PHONY: workstation-tools
+# The secrets installer already sets up and checks the shared Python environment.
+workstation-tools:
+	@$(MAKE) --no-print-directory -C "$(ROOT)/secrets" tools
+	@$(MAKE) --no-print-directory -C "$(ROOT)/support/hsm" kms-rehearsal-tools
+	@$(MAKE) --no-print-directory -C "$(ROOT)/support/ups" tools
+	@$(MAKE) --no-print-directory -C "$(ROOT)/support/ups" inventory syntax
+	@$(MAKE) --no-print-directory -C "$(ROOT)/clusters/trust" tools tofu-tools
+	@$(MAKE) --no-print-directory -C "$(ROOT)/clusters/backup" tools tofu-tools
 
 .PHONY: python-tools python-check python python-test require-python
 python-tools: check-python-setup

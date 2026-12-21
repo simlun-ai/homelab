@@ -8,6 +8,9 @@ or [Backup recovery](03-backup.md). Preserve the original keys, state and data m
 
 ## Installation order
 
+Step 00 runs offline. Before step 01, complete [workstation setup](../../README.md#workstation-setup)
+once for the coordinator, Trust and Backup.
+
 | Step | Procedures | Verified on hardware |
 | --- | --- | --- |
 | [00 YubiKeys](00-yubikey-setup.md) | [Offline setup](00-yubikey-setup.md#1-enter-the-offline-workspace-and-prepare-tools) · [Verify the set](00-yubikey-setup.md#4-verify-the-complete-set-and-stored-entry) | All four tokens and independent replica retrieval passed. |
@@ -25,12 +28,11 @@ with one apply per root remains untested.
 
 - [ ] Match the [scheduled OpenBao backup and restore receipts](trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
   and test [offline recovery](trust-openbao-backups.md#offline-copy-of-r2).
-- [ ] Correct the [Trust enrollment address](01-main-coordinator.md#first-enrollment-only)
-  before enrolling a new node.
 - [ ] Test independent coordinator startup and
   [automate KMS certificate renewal and reload](01-main-coordinator.md#additional-kms-setup--todo).
 - [ ] Verify [Trust Headlamp certificate renewal](trust-headlamp.md#certificate-renewal).
-- [ ] Verify a Backup OS reinstall [with the existing data mirror](03-backup.md#reuse-the-existing-backup-data-mirror).
+- [ ] Verify a Backup OS reinstall with the [existing mirror](03-backup.md#reuse-the-existing-backup-data-mirror)
+  and [retained Garage volumes](03-backup.md#recover-garage-bindings).
 - [ ] Implement and test [UPS shutdown and manual startup](../layout.md#power-loss-shutdown-and-manual-startup).
 
 ### Pi and Metal

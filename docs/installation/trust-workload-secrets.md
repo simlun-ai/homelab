@@ -14,7 +14,7 @@ or when grants change, use the unsealed production OpenBao instance.
 Run from the homelab root on the operator workstation.
 
 ```zsh
-make -C secrets validate list VERBOSE=1 &&
+make -C secrets list VERBOSE=1 &&
   make -C clusters/trust openbao-eso-preview
 ```
 
@@ -26,12 +26,12 @@ readers. Bootstrap uses the wrapped root credential to reconcile the KV
 mount, policies and roles. It preserves existing KV entries.
 
 ```zsh
-make -C clusters/trust openbao-secrets-bootstrap &&
-  make -C clusters/trust openbao-eso-preview
+make -C clusters/trust openbao-secrets-bootstrap
 ```
 
-Expect zero reader operations on repeat preview. [Check the inventory](#check-and-seed)
-before creating any missing entries.
+Bootstrap reads the grants back. Expect
+`PASS: Backup ESO issuer, roles and policies match the inventory.`
+[Check the inventory](#check-and-seed) before creating any missing entries.
 
 ## Inventory policies
 
@@ -105,14 +105,12 @@ Review and apply the [inventory policies](#inventory-policies) on Trust
 before the first live check and after changing the grants. For HTTP 403,
 compare the live policies with the generated grants.
 
-Start from the repository root on the operator workstation with the
-[public code submodule](../layout.md#public-secret-inventory) and private
-`secrets/wrapped` checkout initialized. OpenBao must be reachable and
+Start from the repository root on the [prepared workstation](../../README.md#workstation-setup)
+with the private records checkout. OpenBao must be reachable and
 unsealed. Each command that contacts OpenBao needs a YubiKey touch to
 authorize a five-minute token. No Kubernetes session is required.
 
 ```sh
-make -C secrets tools
 make -C secrets check
 ```
 

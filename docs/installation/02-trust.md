@@ -6,6 +6,11 @@ through the independent coordinator KMS on `ups-aux` (`10.10.0.5`).
 See the [hardware inventory](../inventory.md#trust) and the
 [coordinator runbook](01-main-coordinator.md).
 
+**Before KMS enrollment or installation**, check the Pi console for
+`10.10.0.10` in maintenance mode. If it shows the old DHCP address
+`10.10.0.246` or any other address, stop. Check VLAN 10 and boot the
+[pinned early-network ISO](#prepare-boot-media) before continuing.
+
 ## Current position
 
 - Trust runs Talos v1.14.6 on two OS SSDs in RAID1. A separate encrypted
@@ -20,8 +25,9 @@ See the [hardware inventory](../inventory.md#trust) and the
 
 ## Open an admin shell
 
-After [workstation setup](#prepare-the-operator-workstation), run directly
-in a terminal from the repository root.
+Reuse the Trust shell while its countdown is active. To start one after
+[workstation setup](#prepare-the-operator-workstation), run from the
+repository root in a regular terminal.
 
 ```zsh
 make -C clusters/trust admin-session
@@ -108,15 +114,8 @@ After a reboot, [verify automatic import and unlock](#verify-trust-data-storage-
 
 ### Prepare the operator workstation
 
-Run from the reviewed homelab checkout on Linux. Set up the [workstation
-tools](../../README.md#workstation-python) once with the pinned submodules.
-
-```zsh
-git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
-  make python-tools &&
-  make -C clusters/trust tools tofu-tools &&
-  make -C support/hsm kms-rehearsal-tools
-```
+Use the [workstation setup](../../README.md#workstation-setup) from step 01
+with the private records checkout at the reviewed pin.
 
 ### Prepare the coordinator
 
@@ -186,10 +185,10 @@ only if needed. Use a separate USB disk for the Talos maintenance ISO.
 
 The [early-network ISO](../../clusters/trust/talos/trust-cp1-early-network.schematic.yaml)
 and [installed OS](../../clusters/trust/talos/trust-cp1-zfs.schematic.yaml)
-share the Pi's early network settings. The installed image also includes
-ZFS. `make -C clusters/trust iso` verifies or downloads the pinned ARM64
-ISO alone. To write it, identify the whole USB device by model, size and
-serial on the workstation and unmount all its partitions.
+both set the Pi's static address. The installed image also includes ZFS.
+`make -C clusters/trust iso` verifies or downloads the pinned ARM64 ISO
+alone. To write it, identify the whole USB device by model, size and serial
+on the workstation and unmount all its partitions.
 
 ```zsh
 lsblk -p -o NAME,SIZE,MODEL,SERIAL,TRAN,FSTYPE,MOUNTPOINTS
@@ -212,8 +211,9 @@ and Patriot data SSDs disconnected. Select the USB in UEFI Boot Manager.
 
 ### Pi installation preflight
 
-Expect maintenance mode at `10.10.0.10`. Use the trusted management path.
-Maintenance traffic is encrypted without server authentication.
+Continue only when the console shows `10.10.0.10` in maintenance mode.
+Use the trusted management path. Maintenance traffic is encrypted without
+server authentication.
 
 ```zsh
 (
@@ -271,8 +271,7 @@ make -C clusters/trust bootstrap
 
 ### Verify the installed node
 
-Once the API is up, use the existing [Trust admin shell](#open-an-admin-shell)
-or start one with `make -C clusters/trust admin-session`.
+Once the API is up, use a [Trust admin shell](#open-an-admin-shell).
 
 ```zsh
 talosctl read /proc/mdstat &&

@@ -8,15 +8,9 @@ to protect retained volumes.
 
 ## 1. Prepare tools and the state checkout
 
-Run from the homelab root on the designated Linux operator workstation
+Run from the homelab root on the [prepared workstation](../docs/installation/02-trust.md#prepare-the-operator-workstation)
 with approved swap, a YubiKey and verified tmpfs for `RAM_ROOT` (default
-`/dev/shm`). Set up the tools once.
-
-```zsh
-git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
-  make python-tools &&
-  make -C clusters/trust tools tofu-tools
-```
+`/dev/shm`).
 
 Use a single writer on `main` in the private sibling checkout. Resolve any
 [failed apply](#recover-state) or unpublished revision **before pulling or
@@ -44,11 +38,13 @@ Plan and apply also need `secrets/wrapped/trust-cert-manager-cloudflare.json`.
 Reuse the existing record or [prepare the dedicated DNS token](../docs/installation/trust-cert-manager.md#prepare-the-wrapped-token)
 before the first plan.
 
-## 3. Validate, plan, and install
+<a name="3-validate-plan-and-install"></a>
 
-Open a [Trust admin shell](../docs/installation/02-trust.md#open-an-admin-shell)
-with `make -C clusters/trust admin-session`. Defer the full smoke suite until
-workloads are ready. Confirm `trust-cp1` is Ready and schedulable and
+## 3. Plan and install
+
+Use the [Trust admin shell](../docs/installation/02-trust.md#open-an-admin-shell).
+Defer the full smoke suite until workloads are ready.
+Confirm `trust-cp1` is Ready and schedulable and
 [`trust-data`](../docs/installation/02-trust.md#verify-trust-data-storage-after-a-reboot)
 is online and unlocked. If the control-plane `NoSchedule` taint remains,
 [reconcile Talos](../docs/installation/02-trust.md#reconcile-the-running-talos-configuration)
@@ -56,11 +52,10 @@ first. Check the preview for unrelated changes.
 
 ```zsh
 git -C ../homelab-opentofu-state pull --ff-only &&
-  make -C clusters/trust tofu-validate tofu-plan
+  make -C clusters/trust tofu-plan
 ```
 
-Validation checks pinned charts and locked providers without contacting
-the cluster. Each plan and apply needs separate YubiKey touches for the state
+Each plan and apply needs separate YubiKey touches for the state
 key and DNS token. Outside an admin session, the Talos identity also needs
 a touch. Keep your finger off during each no-touch check, tap when prompted
 and lift after confirmation.

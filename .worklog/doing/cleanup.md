@@ -51,11 +51,16 @@ keeping the running systems unchanged.
 - [x] Simplify the installation index. Keep the installation order,
   verified status and open work. Link to the consolidated runbooks,
   archive completed milestones and check the links and archived text.
-- [ ] Trace each installation sequence against the Make targets and
-  OpenTofu roots. Replace repeated per-component instructions with one
-  command per independent phase wherever possible. Keep real bootstrap
-  dependencies, plan review, hardware touches and destructive confirmations
-  explicit. Test first-install ordering separately from repeat runs.
+- [x] Trace fresh installations, updates and recovery against the Make
+  targets and four OpenTofu roots. Check dependencies and smoke coverage.
+- [x] Outline how Garage could reuse the original datasets after losing
+  Kubernetes state. Keep the untested recovery path separate from setup.
+- [x] Reuse the Trust installer address and UUID check for KMS enrollment.
+  Document the maintenance IP check before enrollment and test it offline.
+- [x] Consolidate operator workstation setup for the coordinator, Trust
+  and Backup. Reuse admin sessions and remove redundant OpenBao checks
+  and standalone validation before routine OpenTofu plans. Keep smoke
+  checks, human review and post-apply checks. Test the shorter workflows.
 - [ ] Consolidate duplicate helpers and remove unused tooling as each
   workflow is reviewed. Keep equivalent commands consistent across clusters.
 - [ ] Repeat the full verification, record results and unresolved issues,
@@ -299,8 +304,8 @@ bootstraps the host. The recovery notes distinguish private workstation
 records from coordinator-local Certbot state.
 
 The [first enrollment helper](../../scripts/trust_kms_node_operator.py)
-still queries the old discovery address `10.10.0.246`. The current Trust
-ISO uses `10.10.0.10`. Reconcile these before any future first enrollment.
+still queried the old discovery address `10.10.0.246` during this review.
+The Trust ISO used `10.10.0.10`. The December 21 change below resolves this.
 Existing boots and rebuilds use the original wrapped key. Scheduled
 renewal, reload and independent recovery drills remain open.
 
@@ -362,9 +367,62 @@ The index went from 773 to 338 words.
   The index reports the 2026-12-20 smoke tests and four unchanged plans.
   No live operations were repeated.
 
+Pushed `d5f4dbb` to draft PR #98.
+
+## Installation review on 2026-12-21
+
+Dry-ran 141 distinct Make targets from 22 guides. Checked the dependency
+order, state key mappings and expected resource counts for Trust (12
+infrastructure, 16 workload) and Backup (13 infrastructure, 8 workload).
+The smoke suites match the documented splits. The operator accepts
+failures from undeployed components during installation. Leave the smoke
+commands unchanged.
+
+## Garage recovery and Trust enrollment on 2026-12-21
+
+The [Garage recovery overview](../../docs/installation/03-backup.md#recover-garage-bindings)
+assumes the original mirror survives. Keep Garage stopped until both claims
+bind to the original datasets and the workload plan agrees. This remains
+untested. No recovery commands were added.
+
+[First KMS enrollment](../../docs/installation/01-main-coordinator.md#first-enrollment-only)
+now calls the installer’s maintenance UUID check before generating the key.
+Both paths use `10.10.0.10`. The [Trust guide](../../docs/installation/02-trust.md)
+calls out the old DHCP address before installation.
+
+- The new test reproduced the old address before the fix. All 11 focused
+  tests passed afterwards, including rejection of a wrong UUID before key
+  generation and refusal to contact the Pi when a record already exists.
+- Checked both image schematics, rendered network, upgrade profile and
+  retained Garage volume identities. Active and archived links passed.
+  The two stale links in completed worklogs remain unchanged.
+- Local `CI_MOCK_SWAP=1 make ci` passed all 493 tests. No live enrollment,
+  restore, smoke tests or OpenTofu plans were run.
+
+## Shorter installation commands on 2026-12-21
+
+[`make workstation-tools`](../../README.md#workstation-setup) sets up Python
+once through the secrets installer. It includes the isolated KMS and Ansible
+environments, coordinator checks and both clusters' pinned clients. Private
+records remain a separate checkout.
+
+Reuse one admin terminal per cluster. Trust's unseal and ESO bootstrap
+helpers already verify the result. Keep the initial reader preview and
+the independent restore checks. All four deployment paths now go straight
+to plan, with review before apply and a zero-change plan before publication.
+Standalone validation remains available.
+
+- Local `CI_MOCK_SWAP=1 make ci` passed all 494 tests. Stub installers
+  confirmed setup order and that each failed stage stops the sequence.
+- Simulated initial plans requested 16 chart downloads across four roots,
+  down from 32 with separate validation. Mocked OpenBao checks covered
+  unseal, read-only preview and rejection of incorrect grant readback.
+- Dry-ran 134 Make targets. All 136 shell blocks in the changed guides
+  passed Bash and Zsh syntax checks. Smoke commands are unchanged.
+- No live installs, smoke tests, OpenTofu plans or recovery drills ran.
+
 ## Next step
 
-After staged review and an approved push, trace the Trust and Backup
-installation steps across the Make targets and all four OpenTofu roots.
-Check the order for fresh installs, updates and recovery. Flag any
-remaining duplicate commands or missing prerequisites before editing.
+Review the staged Garage, Trust enrollment and installation changes together.
+After approval, commit and push to [draft PR #98](https://github.com/simlun-ai/homelab/pull/98)
+and verify CI before continuing the helper review.

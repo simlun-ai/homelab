@@ -94,7 +94,9 @@ data. Before relying on Garage, verify each backup client's network path
 and restore representative data, including multipart objects. Check for
 the [multipart checksum issue](installation/03-backup.md#verify-garage-https)
 when using a single GET. Coverage, schedules and retention remain open.
-Recovery after losing the mirror remains untested.
+[Rebinding the original Garage volumes](installation/03-backup.md#recover-garage-bindings)
+after an OS reinstall requires an intact mirror. Both that procedure and
+recovery after losing the mirror remain untested.
 
 Trust's OpenBao Raft snapshots use Cloudflare R2 as described above. Manual pools, cluster state, and supporting hosts still need explicit coverage. The inventory's restore disk does not establish a backup policy.
 

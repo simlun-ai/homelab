@@ -9,9 +9,11 @@ node (`trust-cp1`, `10.10.0.10`). See the
 Requires Linux amd64 or arm64, GNU Make, Python 3.13–3.14, CA certificates,
 and HTTPS access to GitHub releases and `dl.k8s.io` for initial acquisition.
 Tools follow the **operator** architecture, independently of the Pi node.
+[Workstation setup](../../README.md#workstation-setup) installs the clients.
+Use `make -C clusters/trust tools` to update Trust's `talosctl` and `kubectl`.
+Validate the rendered configuration with the installed clients.
 
 ```sh
-make -C clusters/trust tools
 make -C clusters/trust validate
 ```
 
@@ -66,9 +68,9 @@ Keep the resulting configuration off workstation disk.
 
 This repository already has a wrapped Trust identity. Recover it for
 ordinary installs, repairs and administration. If deliberately enrolling
-a new identity, install the scoped clients and [workstation Python](../../README.md#workstation-python), then
-initialize the private wrapped-record submodule first. From the checkout
-root, run the following command.
+a new identity, complete [workstation setup](../../README.md#workstation-setup)
+including the private records checkout first. From the checkout root, run
+the following command.
 
 ```sh
 venv="${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}"

@@ -29,38 +29,37 @@ cd homelab
 git submodule update --init --recursive -- tools/homelab-hsm
 ```
 
-Installation and tests do not require the private records checkout. Operators initialize
-`secrets/wrapped` separately; see [checkout and record updates](docs/security/encrypted-record-storage.md#checkout-and-updates).
+## Workstation setup
+
+Use Debian or Ubuntu with Git, Make, the OpenSSH client, CA certificates
+and Python 3.13 or 3.14 with `venv`. On Ubuntu 22.04+,
+`bash support/ups/install-system-dependencies.sh` installs missing base
+packages. If needed, use [pyenv](https://github.com/pyenv/pyenv/wiki#suggested-build-environment)
+and `pyenv install -s "$(cat .python-version)"` for the repository's Python.
+
+After [checkout](#checkout), run once from the repository root with network
+access independent of the clusters.
+
+```sh
+make workstation-tools
+```
+
+This sets up the shared Python tools, separate KMS probe and Ansible
+environments, and pinned Talos, Kubernetes and OpenTofu clients for Trust
+and Backup. It checks the coordinator inventory and playbook syntax locally.
+Installing missing system packages such as `apache2-utils` may require sudo.
+
+Setup and tests use only public code. Before handling credentials, initialize
+[the private records checkout](docs/security/encrypted-record-storage.md#checkout-and-updates)
+with `git submodule update --init -- secrets/wrapped`.
 
 ## Workstation Python
 
-Use Python 3.13 or 3.14 on Linux. Run these commands from the repository root
-after initializing the public submodule. Installation requires network access.
-
-```sh
-make python-tools
-make python-check
-```
-
-Use `make python` for an interactive interpreter or a script on standard input.
-For example, check the installed SDK without contacting a service.
-
-```sh
-make python <<'PY'
-import boto3
-print(boto3.__version__)
-PY
-```
-
 Make selects the [shared environment](docs/layout.md#workstation-python)
-for administration, including inside cluster admin sessions. No shell
-activation is needed. Rerun `make python-tools` after changing the
-[requirements](requirements.txt) or the pinned HSM submodule. When upgrading,
-start a fresh admin session after setup. The old virtualenv is left untouched.
-
-The optional [Trust KMS probes and rehearsals](support/hsm/README.md#trust-kms-loopback-rehearsal)
-have a separate setup. Run `make -C support/hsm kms-rehearsal-tools` once
-before using them, even if the old environment included gRPC.
+automatically, including in admin sessions. Use `make python` for a prompt
+or a script on standard input. After changing [requirements](requirements.txt)
+or the HSM pin, run `make python-tools` and start a fresh admin session.
+Setup includes `make python-check`, which also works offline on its own.
 
 ## Checks
 

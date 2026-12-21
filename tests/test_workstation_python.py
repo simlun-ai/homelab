@@ -12,6 +12,34 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class WorkstationPython(unittest.TestCase):
+    def test_workstation_tools_share_setup_and_keep_cluster_pins_separate(self) -> None:
+        plan = subprocess.check_output(
+            ["make", "-n", "workstation-tools"], cwd=ROOT, text=True
+        )
+        for step in (
+            "/offline.py",
+            "/scripts/check_python.py",
+            "install --scope . --tool htpasswd",
+            "/kms-rehearsal-requirements.txt",
+            "/support/ups/requirements.txt",
+            "/ansible-inventory",
+        ):
+            with self.subTest(step=step):
+                self.assertEqual(plan.count(step), 1)
+        self.assertLess(
+            plan.index("/support/ups/requirements.txt"),
+            plan.index("/ansible-inventory"),
+        )
+        self.assertIn("--syntax-check", plan)
+        for cluster in ("trust", "backup"):
+            scope = ROOT / "clusters" / cluster
+            with self.subTest(cluster=cluster):
+                self.assertEqual(plan.count(f'-C "{scope}" tools tofu-tools'), 1)
+                self.assertEqual(
+                    plan.count(f'install --tool tofu --scope "{scope}"'), 1
+                )
+        self.assertNotIn("secrets/wrapped", plan)
+
     def test_smoke_targets_run_one_scoped_process(self) -> None:
         for cluster, runner in (
             ("trust", "run_smoke_tests.py"),

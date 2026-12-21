@@ -130,9 +130,8 @@ git -C secrets/wrapped add -- trust-openbao-r2-repository-r1.json &&
 
 ### Configure snapshot access
 
-After pinning the records for a new deployment, run the
-[credential setup above](#configure-the-backup-repository) and bootstrap
-the snapshot-only OpenBao identity.
+Once the [repository credentials](#configure-the-backup-repository) are in
+place on a new deployment, bootstrap the snapshot-only OpenBao identity.
 
 ```sh
 make -C clusters/trust openbao-backup-auth
@@ -154,12 +153,8 @@ covers restoring a completed scheduled backup after rebuilding Trust.
 
 Capture each receipt as soon as its Job completes. The 03:00 backup and
 05:00 restore run in Europe/Stockholm. Kubernetes can retain a completed
-Job after its pod and logs disappear. Open a [Trust admin shell](02-trust.md#open-an-admin-shell)
-from the repository root.
-
-```sh
-make -C clusters/trust admin-session
-```
+Job after its pod and logs disappear. Reuse the [Trust admin shell](02-trust.md#open-an-admin-shell)
+or start a new one if it expired.
 
 Inside the session, enter the backup Job's name from the listing. Check
 that its status is `Complete`.

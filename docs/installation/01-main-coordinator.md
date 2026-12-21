@@ -56,12 +56,8 @@ Locking leaves TLS active. See [coordinator sessions](../security/coordinator-se
 
 ## Prepare the workstation
 
-Complete the [shared workstation setup](../../runbooks/ups-coordinator-base-setup.md#workstation-setup)
-first. Add the separate gRPC environment once while online.
-
-```zsh
-make -C support/hsm kms-rehearsal-tools
-```
+Complete the [coordinator workstation checks](../../runbooks/ups-coordinator-base-setup.md#workstation-setup).
+The shared setup includes the gRPC probes and Trust clients.
 
 Preserve independent access to the wrapped SSH key, Cloudflare token,
 Trust node key and Talos identity. Confirm the [recovery inputs](../security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate)
@@ -111,16 +107,13 @@ A new key cannot unlock existing disks. For a different board, stop and
 
 ### First enrollment only
 
-The installed Pi is already enrolled. The [enrollment helper](../../scripts/trust_kms_node_operator.py)
-still checks the original maintenance address `10.10.0.246`. The current
-[installer](02-trust.md#pi-installation-preflight) uses `10.10.0.10`.
-**Stop if the helper address or registered UUID differs from the intended
-Pi.** Reconcile the helper with the verified maintenance target before use.
+The installed Pi is already enrolled. Skip this step unless the registration
+is new and no disks depend on an existing key.
 
-Only for a new registration with no dependent disks, prepare the [private
-checkout](../security/encrypted-record-storage.md#checkout-and-updates),
-install the pinned tools with `make -C clusters/trust tools` and use the
-trusted maintenance network.
+With the [workstation ready](#prepare-the-workstation), boot the
+[Trust maintenance ISO](02-trust.md#prepare-boot-media) and
+[confirm the Pi is at `10.10.0.10`](02-trust.md#pi-installation-preflight)
+before continuing. Enrollment and installation both check the registered UUID.
 
 ```zsh
 make -C clusters/trust kms-enroll

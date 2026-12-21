@@ -55,14 +55,17 @@ the private revision](../security/encrypted-record-storage.md#checkout-and-updat
 
 ## Unseal and verify
 
-Check `make -C clusters/trust openbao-status`. For `Initialized: True. Sealed: True.`
-submit the original share with the YubiKey. Skip unseal if already open.
+After initialization or a normal restart, run the following command. It
+refuses an uninitialized server and returns if OpenBao is already open.
+If sealed, touch the YubiKey to recover the original share.
 
 ```zsh
-make -C clusters/trust openbao-unseal openbao-status
+make -C clusters/trust openbao-unseal
 ```
 
-Expect `Initialized: True. Sealed: False.` Verify [HTTPS](trust-openbao-network.md#verify-https-and-publish-state).
+The helper verifies that OpenBao is unsealed before reporting `PASS`.
+Use `make -C clusters/trust openbao-status` for a read-only check.
+After a normal unseal, verify [HTTPS](trust-openbao-network.md#verify-https-and-publish-state).
 During production recovery, keep Services held and follow the
 [restore verification sequence](../../runbooks/trust-openbao-restore.md#import-and-unseal)
 before admitting traffic.

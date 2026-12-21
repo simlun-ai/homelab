@@ -13,14 +13,13 @@ for Garage. [Garage and Headlamp](#backup-workload-results) are deployed.
 | First installation with blank data disks | [Install Talos](#review-and-validate-the-config), bootstrap Kubernetes and [commission new storage](#commission-new-backup-storage). |
 | Unknown data disks | Keep them disconnected from Backup and [identify the pool](#identify-the-existing-zfs-pool) before booting with them. |
 
-Run commands from the repository root on the Linux operator workstation
-on the Backup LAN. Use the initialized private `secrets/wrapped` checkout
-and touch the YubiKey when prompted.
+Run from the repository root on the Backup LAN. Use the [prepared workstation](../../README.md#workstation-setup)
+with the private `secrets/wrapped` checkout and touch the YubiKey when prompted.
 
 ## Open an admin shell
 
-With the [workstation tools](#review-and-validate-the-config) installed,
-open a terminal for Backup.
+Reuse the Backup shell while its countdown is active. To start one, run
+from the repository root in a regular terminal.
 
 ```zsh
 make -C clusters/backup admin-session
@@ -79,14 +78,11 @@ For an intact installation, continue with the [smoke suite](#smoke-test-the-runn
 
 ## Review and validate the config
 
-Install the [workstation Python tools](../../README.md#workstation-python)
-and pinned clients. Validate the [rendered bundle](../../clusters/backup/talos/rendered/backup-cp1.yaml)
+Validate the [rendered bundle](../../clusters/backup/talos/rendered/backup-cp1.yaml)
 with disposable credentials and the recorded installer.
 
 ```zsh
-make python-tools &&
-  make -C clusters/backup tools &&
-  make -C clusters/backup validate
+make -C clusters/backup validate
 ```
 
 Expect strict metal validation to pass. Match the [disk identities](../inventory.md#disk-identities)
@@ -251,10 +247,9 @@ missing, stop and capture the console, inventory and report before any
 manual import or unlock. Preserve the disks and original key.
 
 A controlled reboot on 2026-12-13 verified automatic import and key
-availability on the installed node. Before restarting Garage after a
-rebuild, [match its original datasets and recover the bindings](#garage-storage-design).
-If the Kubernetes objects were lost, review the plan for each root
-against its recovered state. Stop if it proposes new claims for existing data.
+availability on the installed node. If the rebuild lost Kubernetes state,
+restore [infrastructure](#deploy-backup-infrastructure) first, then
+[recover the Garage bindings](#recover-garage-bindings) before applying workloads.
 
 ## Deploy Backup infrastructure
 
@@ -272,7 +267,6 @@ first.
 Use the [private state checkout](../../runbooks/trust-opentofu-bootstrap.md#1-prepare-tools-and-the-state-checkout)
 `../homelab-opentofu-state` on `main` with a single writer. Resolve pending
 recovery or unpublished state before pulling. Keep plaintext in RAM.
-Install OpenTofu once with `make -C clusters/backup tofu-tools`.
 
 Backup already has a [wrapped state key](../security/yubikey.md#opentofu-state-keys)
 in `secrets/wrapped/backup-opentofu-state-r1.json`. On rebuild, recover the
@@ -289,7 +283,7 @@ submodule, then commit and push the updated parent pin before using the key.
 
 ```zsh
 git -C ../homelab-opentofu-state pull --ff-only &&
-  make -C clusters/backup tofu-validate tofu-plan
+  make -C clusters/backup tofu-plan
 ```
 
 Plan and apply each require a YubiKey touch for the state key, even in an
@@ -431,18 +425,24 @@ measure metadata performance under a backup workload.
 
 Scaling down or uninstalling the Garage release leaves both claims in place.
 OpenTofu's `prevent_destroy` guards each PVC while its resource block remains
-in the configuration. Preserve those blocks and the namespace. If a PVC
-is deleted, the StorageClass reclaim policy
-retains the PV and its dataset for manual recovery. Record
-the claim, PV, CSI volume handle, and backing dataset for each mount. Use
-those records to recover and bind the original datasets before starting a
-replacement Garage instance. Stop if a previously used claim is missing
-or points at a fresh dataset. Starting with empty metadata can initialize
-a different Garage node.
-[PersistentVolume reclaim policy](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#retain)
+in the configuration. Preserve those blocks and the namespace. The
+[Retain policy](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#retain)
+keeps the PV and dataset after claim deletion.
 
-Follow the [server checks](#verify-the-garage-server) before relying on
-the storage.
+### Recover Garage bindings
+
+**Untested after loss of Kubernetes state.** Keep Garage stopped. With
+`backup-data` unlocked and ZFS LocalPV running, match both datasets to
+the [recorded PV names and CSI handles](#garage-deployment-and-persistence-results).
+Recreate only missing OpenEBS `ZFSVolume` and retained PV objects for those
+datasets. Pre-bind the `garage-meta` and `garage-data` claims in the
+`garage` namespace to their respective original PVs.
+
+Confirm both claims are bound and reconcile them with the recovered
+OpenTofu workload state. Stop if either dataset is uncertain or the plan
+would provision fresh storage. Empty metadata can create a different
+Garage node. After restart,
+[verify the original node ID and data](#verify-the-garage-server).
 
 ### Growing Garage storage
 
@@ -475,7 +475,7 @@ recovery or unpublished state before pulling.
 On a rebuild, recover `backup-workload.tfstate` and its [wrapped key](../security/yubikey.md#opentofu-state-keys)
 `secrets/wrapped/backup-opentofu-workload-state-r1.json`. Check the key
 with `make -C clusters/backup tofu-workload-key-verify`. Restore [OpenBao](../../runbooks/trust-openbao-restore.md)
-after data loss and [recover the original Garage volumes](#garage-storage-design)
+after data loss and [recover the original Garage volumes](#recover-garage-bindings)
 before starting Garage. Stop if existing state, keys or bindings are missing.
 
 **First enrollment only.** For a new root without previous state or key,
@@ -528,17 +528,10 @@ new valid keys overlapping during rotation.
 
 ### Review Backup reader access
 
-Exit the Backup shell. Use a [Trust admin shell](02-trust.md#open-an-admin-shell)
-with OpenBao unsealed. For first-time workstation setup, run
-`make -C clusters/trust tofu-tools && make -C secrets tools`.
-Review the [consumer inventory](../../clusters/backup/openbao/consumers.json)
-and Trust's [operator policies](trust-workload-secrets.md#inventory-policies).
-The preview covers only the Backup readers.
-
-```zsh
-make -C secrets validate list VERBOSE=1 &&
-  make -C clusters/trust openbao-eso-preview
-```
+Keep the Backup shell open. In a separate [Trust admin shell](02-trust.md#open-an-admin-shell)
+with OpenBao unsealed, [list the inventory and preview reader changes](trust-workload-secrets.md#deploy-and-bootstrap).
+Pause before bootstrap to compare the preview with the
+[consumer inventory](../../clusters/backup/openbao/consumers.json).
 
 | SecretStore and JWT role | Service account | Read access under `workload-kv/backup/` |
 | --- | --- | --- |
@@ -558,9 +551,10 @@ on a current installation. Stop on unrelated changes, replacements or deletions.
 
 ### Publish both certificates from Trust
 
-On first setup, after a restore or when grants change, [reconcile access](trust-workload-secrets.md#reconcile-reviewed-grants)
-and require zero operations on repeat preview. Review the operator and
-publisher policies even with an empty reader preview.
+Review the [operator policies](trust-workload-secrets.md#inventory-policies)
+and publisher policies even with an empty reader preview.
+On first setup, after a restore or when grants change, [reconcile access](trust-workload-secrets.md#reconcile-reviewed-grants).
+Bootstrap verifies the resulting reader grants against the inventory.
 
 [Apply once](trust-openbao.md#apply-the-reviewed-changes) if the publishers
 need deployment or changes. Skip apply and state publication for an empty
@@ -600,13 +594,13 @@ the repeat plan and publish Trust state](trust-openbao.md#publish-encrypted-work
 
 ## Deploy Backup workloads
 
-After [preparing both workloads](#prepare-the-backup-workload-root), exit
-the Trust shell and open a [Backup admin shell](#open-an-admin-shell).
+After [preparing both workloads](#prepare-the-backup-workload-root), return
+to the [Backup admin shell](#open-an-admin-shell). Start a new one if it expired.
 Plan and apply each require a YubiKey touch for the workload state key.
 
 ```zsh
 git -C ../homelab-opentofu-state pull --ff-only &&
-  make -C clusters/backup tofu-workload-validate tofu-workload-plan
+  make -C clusters/backup tofu-workload-plan
 ```
 
 For a first deployment with new workload state, expect **eight additions**. Review

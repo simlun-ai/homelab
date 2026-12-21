@@ -44,23 +44,10 @@ For a Trust KMS restart, use [step 01](../docs/installation/01-main-coordinator.
 
 ## Workstation setup
 
-Use Ubuntu 22.04+ with Git, [pyenv and its build dependencies](https://github.com/pyenv/pyenv/wiki#suggested-build-environment)
-and a [verified YubiKey](../docs/installation/00-yubikey-setup.md).
-Run once in a pyenv-enabled shell with network access independent of the
-clusters. Only the package installer uses sudo.
-
-```zsh
-bash support/ups/install-system-dependencies.sh &&
-  pyenv install -s "$(cat .python-version)" &&
-  git submodule update --init -- tools/homelab-hsm secrets/wrapped &&
-  make python-tools &&
-  make -C support/ups -j1 tools inventory syntax
-```
-
-The [repository pin](../.python-version) selects Python 3.13.18. Both
-environments support Python 3.13–3.14.
-Ansible uses `support/ups/.venv`. Token helpers use the [shared environment](../README.md#workstation-python).
-Confirm local OTP access and [workstation memory protections](../docs/security/security.md#secret-handling-boundary)
+Complete [workstation setup](../README.md#workstation-setup) once, including
+the private records checkout. Confirm local OTP access to a
+[verified YubiKey](../docs/installation/00-yubikey-setup.md) and check
+[workstation memory protections](../docs/security/security.md#secret-handling-boundary)
 before handling credentials.
 
 ## Image a new or replacement card
