@@ -16,6 +16,7 @@ from homelab.talos import authority, bootstrap, credentials
 
 DRIVER = "zfs.csi.openebs.io"
 GARAGE_HOST = "s3.k8s-aux.simlun.se"
+GARAGE_ADMIN_HOST = "garage.k8s-aux.simlun.se"
 HEADLAMP_HOST = "headlamp-backup.k8s-aux.simlun.se"
 
 VIEWER_ARGS = (
@@ -374,7 +375,10 @@ class BackupWorkloads(BackupKubernetes):
             )
 
     def test_garage_service_internal_s3_only(self) -> None:
-        service = self.read("-n", "garage", "service/garage")
+        self.check_garage_service("garage", 3900, "s3")
+
+    def check_garage_service(self, name: str, number: int, target: str) -> None:
+        service = self.read("-n", "garage", f"service/{name}")
         spec = authority.field(service, "spec")
         self.assertEqual(authority.field(spec, "type"), "ClusterIP")
         self.assertFalse(cast(dict[str, object], spec).get("externalIPs"))
@@ -382,8 +386,8 @@ class BackupWorkloads(BackupKubernetes):
             authority.field(spec, "selector"), {"app.kubernetes.io/name": "garage"}
         )
         port = self.single_entry(spec, "ports")
-        self.assertEqual(authority.field(port, "port"), 3900)
-        self.assertEqual(authority.field(port, "targetPort"), "s3")
+        self.assertEqual(authority.field(port, "port"), number)
+        self.assertEqual(authority.field(port, "targetPort"), target)
         self.assertEqual(authority.field(port, "protocol"), "TCP")
 
     def test_garage_ingress_routes_https_to_s3_only(self) -> None:
@@ -392,8 +396,33 @@ class BackupWorkloads(BackupKubernetes):
     def test_headlamp_ingress_routes_https_to_headlamp(self) -> None:
         self.check_https_ingress("headlamp", HEADLAMP_HOST, 80)
 
-    def check_https_ingress(self, name: str, host: str, port: int) -> None:
-        ingress = self.read("-n", name, f"ingress/{name}")
+    def test_garage_admin_routes_only_ui_and_v2(self) -> None:
+        self.check_garage_service("garage-admin", 3903, "admin")
+        self.check_https_ingress(
+            "garage",
+            GARAGE_ADMIN_HOST,
+            3903,
+            name="garage-admin",
+            paths={
+                "/": "Exact",
+                "/favicon.ico": "Exact",
+                "/favicon.svg": "Exact",
+                "/ui/": "Prefix",
+                "/v2/": "Prefix",
+            },
+        )
+
+    def check_https_ingress(
+        self,
+        namespace: str,
+        host: str,
+        port: int,
+        *,
+        name: str | None = None,
+        paths: dict[str, str] | None = None,
+    ) -> None:
+        name = name or namespace
+        ingress = self.read("-n", namespace, f"ingress/{name}")
         metadata = authority.field(ingress, "metadata")
         annotations = authority.field(metadata, "annotations")
         for key, value in (("entrypoints", "websecure"), ("tls", "true")):
@@ -404,17 +433,56 @@ class BackupWorkloads(BackupKubernetes):
         self.assertNotIn("defaultBackend", cast(dict[str, object], spec))
         self.assertEqual(
             self.single_entry(spec, "tls"),
-            {"hosts": [host], "secretName": f"{name}-tls"},
+            {"hosts": [host], "secretName": f"{namespace}-tls"},
         )
         rule = self.single_entry(spec, "rules")
         self.assertEqual(authority.field(rule, "host"), host)
-        path = self.single_entry(authority.field(rule, "http"), "paths")
-        self.assertEqual(authority.field(path, "path"), "/")
-        self.assertEqual(authority.field(path, "pathType"), "Prefix")
-        self.assertEqual(
-            authority.field(path, "backend"),
-            {"service": {"name": name, "port": {"number": port}}},
+        actual = authority.field(authority.field(rule, "http"), "paths")
+        self.assertIsInstance(actual, list)
+        self.assertCountEqual(
+            cast(list[object], actual),
+            [
+                {
+                    "path": path,
+                    "pathType": kind,
+                    "backend": {"service": {"name": name, "port": {"number": port}}},
+                }
+                for path, kind in (paths or {"/": "Prefix"}).items()
+            ],
         )
+
+    def test_garage_admin_https_requires_login_and_excludes_internal_routes(
+        self,
+    ) -> None:
+        for path, status in (
+            ("/", 302),
+            ("/ui/", 200),
+            ("/v2/GetClusterStatus", 403),
+            ("/health", 404),
+            ("/metrics", 404),
+            ("/v1/status", 404),
+            ("/v0/status", 404),
+        ):
+            connection = http.client.HTTPSConnection(GARAGE_ADMIN_HOST, timeout=10)
+            try:
+                connection.request("GET", path)
+                with connection.getresponse() as response:
+                    self.assertEqual(
+                        response.status, status, f"Unexpected response for {path}"
+                    )
+                    if path == "/":
+                        self.assertEqual(response.getheader("Location"), "/ui/")
+                    elif path == "/ui/":
+                        self.assertTrue(
+                            b"<title>Garage Web Admin</title>" in response.read(4096),
+                            "Expected Garage sign-in page",
+                        )
+            except (OSError, http.client.HTTPException):
+                raise AssertionError(
+                    f"https://{GARAGE_ADMIN_HOST}{path} failed DNS, TLS or HTTP validation"
+                ) from None
+            finally:
+                connection.close()
 
     def test_garage_https_denies_anonymous_s3_access(self) -> None:
         connection = http.client.HTTPSConnection(GARAGE_HOST, timeout=10)

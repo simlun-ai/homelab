@@ -180,6 +180,10 @@ def run_with(
     ingress_host: str = "s3.k8s-aux.simlun.se",
     ingress_secret: str = "garage-tls",
     ingress_port: int = 3900,
+    admin_service: str = "ClusterIP",
+    admin_root_type: str = "Exact",
+    admin_status: dict[str, int] | None = None,
+    admin_page: bytes = b"<title>Garage Web Admin</title>",
     https_status: int = 403,
     https_body: bytes = b"<Error><Code>AccessDenied</Code><Region>garage</Region></Error>",
     https_error: OSError | None = None,
@@ -323,6 +327,13 @@ def run_with(
             ],
         }
     }
+    kube_responses[*garage, "service/garage-admin"] = {
+        "spec": {
+            "type": admin_service,
+            "selector": {"app.kubernetes.io/name": "garage"},
+            "ports": [{"port": 3903, "targetPort": "admin", "protocol": "TCP"}],
+        }
+    }
     headlamp = ("-n", "headlamp")
     kube_responses[*headlamp, "deployment/headlamp"] = {
         "metadata": {"generation": 2},
@@ -367,21 +378,35 @@ def run_with(
                 "refreshTime": refresh_time,
             },
         }
-    for namespace, host, secret, port in (
-        ("garage", ingress_host, ingress_secret, ingress_port),
+    for namespace, name, host, secret, port in (
+        ("garage", "garage", ingress_host, ingress_secret, ingress_port),
+        ("garage", "garage-admin", "garage.k8s-aux.simlun.se", "garage-tls", 3903),
         (
+            "headlamp",
             "headlamp",
             "headlamp-backup.k8s-aux.simlun.se",
             "headlamp-tls",
             headlamp_ingress_port,
         ),
     ):
-        path = {
-            "path": "/",
-            "pathType": "Prefix",
-            "backend": {"service": {"name": namespace, "port": {"number": port}}},
-        }
-        kube_responses["-n", namespace, f"ingress/{namespace}"] = {
+        routes = {"/": "Prefix"}
+        if name == "garage-admin":
+            routes = {
+                "/": admin_root_type,
+                "/ui/": "Prefix",
+                "/v2/": "Prefix",
+                "/favicon.ico": "Exact",
+                "/favicon.svg": "Exact",
+            }
+        paths = [
+            {
+                "path": path,
+                "pathType": kind,
+                "backend": {"service": {"name": name, "port": {"number": port}}},
+            }
+            for path, kind in routes.items()
+        ]
+        kube_responses["-n", namespace, f"ingress/{name}"] = {
             "metadata": {
                 "annotations": {
                     "traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
@@ -391,7 +416,7 @@ def run_with(
             "spec": {
                 "ingressClassName": "traefik",
                 "tls": [{"hosts": [host], "secretName": secret}],
-                "rules": [{"host": host, "http": {"paths": [path]}}],
+                "rules": [{"host": host, "http": {"paths": paths}}],
             },
         }
     for namespace, store, status in (
@@ -513,10 +538,32 @@ def run_with(
         connection = MagicMock()
         ui = MagicMock()
 
+        admin = MagicMock()
+        statuses = {
+            "/": 302,
+            "/ui/": 200,
+            "/v2/GetClusterStatus": 403,
+            "/metrics": 404,
+            "/health": 404,
+            "/v0/status": 404,
+            "/v1/status": 404,
+        }
+        statuses.update(admin_status or {})
+
+        def request_admin(method: str, path: str) -> None:
+            assert method == "GET"
+            reply = admin.getresponse.return_value.__enter__.return_value
+            reply.status = statuses[path]
+            reply.getheader.return_value = "/ui/"
+            reply.read.return_value = admin_page
+
+        admin.request.side_effect = request_admin
+
         def connect(host: str, timeout: int) -> MagicMock:
             assert timeout == 10
             return {
                 "s3.k8s-aux.simlun.se": connection,
+                "garage.k8s-aux.simlun.se": admin,
                 "headlamp-backup.k8s-aux.simlun.se": ui,
             }[host]
 
@@ -544,6 +591,11 @@ def run_with(
             ],
             any_order=True,
         )
+        if not admin_status and admin_page.startswith(b"<title>"):
+            admin.request.assert_has_calls(
+                [call("GET", path) for path in statuses], any_order=True
+            )
+            assert admin.close.call_count == len(statuses)
         ui.request.assert_called_once_with("GET", "/")
         ui.close.assert_called_once()
         connection.request.assert_called_once_with("GET", "/")
@@ -555,8 +607,8 @@ class BackupSmokeTests(unittest.TestCase):
     def test_running_installation_passes_all_checks(self) -> None:
         result, output = run_with(responses())
         self.assertTrue(result.wasSuccessful(), output)
-        self.assertEqual(result.testsRun, 34)
-        self.assertEqual(output.count("PASS"), 34)
+        self.assertEqual(result.testsRun, 36)
+        self.assertEqual(output.count("PASS"), 36)
 
     def test_suites_are_independent_and_cover_each_check_once(self) -> None:
         infra, first = run_with(
@@ -566,13 +618,14 @@ class BackupSmokeTests(unittest.TestCase):
         _, combined = run_with(responses())
         for result, output in ((infra, first), (workload, second)):
             self.assertTrue(result.wasSuccessful(), output)
-            self.assertEqual(result.testsRun, 17)
+        self.assertEqual(infra.testsRun, 17)
+        self.assertEqual(workload.testsRun, 19)
         self.assertIn("external secrets ready", first)
         self.assertIn("metrics server api available", first)
         self.assertIn("metrics server reports node usage to viewer", second)
         self.assertIn("openbao stores ready", second)
         self.assertEqual(combined, first + second)
-        self.assertEqual(len(set(combined.splitlines())), 34)
+        self.assertEqual(len(set(combined.splitlines())), 36)
 
     def test_combined_run_reports_both_failures_and_one_summary(self) -> None:
         result, output = run_with(responses(), eso_webhook=0, garage_ready=0)
@@ -580,7 +633,7 @@ class BackupSmokeTests(unittest.TestCase):
         self.assertIn("FAIL  BackupKubernetes / garage server ready", output)
         with redirect_stdout(StringIO()) as summary:
             self.assertEqual(smoke.exit_status(result), 1)
-        self.assertEqual(summary.getvalue(), "32/34 checks passed\n")
+        self.assertEqual(summary.getvalue(), "34/36 checks passed\n")
 
     def test_cert_manager_requires_all_deployments_and_internal_apis(self) -> None:
         for deployment in (
@@ -661,6 +714,26 @@ class BackupSmokeTests(unittest.TestCase):
         ):
             self.assertEqual(len(result.failures), 1)
             self.assertIn("FAIL  BackupKubernetes / garage ingress", output)
+
+    def test_garage_admin_rejects_broad_routes_and_unprotected_endpoints(self) -> None:
+        for result, output in (
+            run_with(responses(), admin_service="LoadBalancer"),
+            run_with(responses(), admin_root_type="Prefix"),
+            run_with(responses(), admin_page=b"private error"),
+            *(
+                run_with(responses(), admin_status={path: 200})
+                for path in (
+                    "/v2/GetClusterStatus",
+                    "/health",
+                    "/metrics",
+                    "/v1/status",
+                    "/v0/status",
+                )
+            ),
+        ):
+            self.assertEqual(len(result.failures), 1, output)
+            self.assertIn("FAIL  BackupKubernetes / garage admin", output)
+            self.assertNotIn("private error", output)
 
     def test_garage_requires_trusted_https_and_s3_denial(self) -> None:
         for result, output in (

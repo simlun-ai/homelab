@@ -30,19 +30,21 @@ if needed. Let cert-manager reissue lost certificates. Seeding skips them.
 In a [Backup admin shell](backup.md#open-an-admin-shell), check the
 [reader grants and sync status](backup.md#troubleshoot-workload-delivery)
 if either Secret is missing or stale. ESO refreshes every five minutes.
-Compare each public leaf in the synced Secret with the certificate Traefik
-serves. Stop on a chain, hostname or fingerprint mismatch.
+After the [Garage UI rollout](../.worklog/doing/garage-web-ui.md), compare
+each public leaf in the synced Secret with the certificate Traefik serves.
+Stop on a chain, hostname or fingerprint mismatch.
 
 ```zsh
 (
   set -e -o pipefail
-  for app in garage headlamp
+  for ingress in garage garage-admin headlamp
   do
-    case "$app" in
-      garage) host=s3.k8s-aux.simlun.se ;;
-      headlamp) host=headlamp-backup.k8s-aux.simlun.se ;;
+    case "$ingress" in
+      garage) app=garage host=s3.k8s-aux.simlun.se ;;
+      garage-admin) app=garage host=garage.k8s-aux.simlun.se ;;
+      headlamp) app=headlamp host=headlamp-backup.k8s-aux.simlun.se ;;
     esac
-    kubectl -n "$app" get ingress "$app"
+    kubectl -n "$app" get ingress "$ingress"
     synced=$(kubectl -n "$app" get secret "$app-tls" -o 'jsonpath={.data.tls\.crt}' |
       base64 --decode | openssl x509 -noout -fingerprint -sha256)
     served=$(openssl s_client -connect "$host:443" -servername "$host" \
@@ -77,7 +79,8 @@ namespace, release and role is named `cert-<cluster>-<service>` (at most
 
 The [Trust workload root](../clusters/trust/tofu-workload/certificate-factory.tf)
 creates one namespace and Helm release per publisher. For example,
-`cert-backup-garage` requests `s3.k8s-aux.simlun.se`. The [Headlamp declaration](../secrets/openbao/workload-kv/backup/headlamp/tls.yaml)
+`cert-backup-garage` requests `s3.k8s-aux.simlun.se` and `garage.k8s-aux.simlun.se`
+on one certificate. The [Headlamp declaration](../secrets/openbao/workload-kv/backup/headlamp/tls.yaml)
 uses `cert-backup-headlamp`. Only cert-manager and ESO handle TLS contents
 during publication. OpenTofu manages the resource definitions.
 

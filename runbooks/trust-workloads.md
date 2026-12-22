@@ -28,7 +28,7 @@ under `.k8s-aux.simlun.se` before confirming.
 | [`zot`](../clusters/trust/tofu-workload/zot.tf) | Retained 20 GiB claim. Waits for TLS and the ESO publisher verifier. | `registry` → `10.10.0.201` |
 | [`talos-backup`](../clusters/trust/tofu-workload/talos-kms.tf) | One adapter per registered cluster with nodes. Helm creates `talos-kms`. | `kms-backup` → `10.10.0.202` |
 | [`headlamp`](../clusters/trust/tofu-workload/headlamp.tf) | Trust viewer, production TLS. | `headlamp-trust` → `10.10.0.203` |
-| [`cert-backup-garage` and `cert-backup-headlamp`](../clusters/trust/tofu-workload/certificate-factory.tf) | One namespace and release per certificate publisher. | Backup serves both endpoints |
+| [`cert-backup-garage` and `cert-backup-headlamp`](../clusters/trust/tofu-workload/certificate-factory.tf) | One namespace and release per certificate publisher. | Backup serves both certificates through Traefik |
 
 ### Apply the reviewed changes
 

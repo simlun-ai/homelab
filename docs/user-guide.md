@@ -89,6 +89,7 @@ to pass its password from OpenBao to the container client.
 | Service | What you can do | Access |
 | --- | --- | --- |
 | [Headlamp](https://headlamp-backup.k8s-aux.simlun.se/) | Check Garage workloads and node resource usage | [Viewer token](#backup-headlamp) |
+| [Garage administration](https://garage.k8s-aux.simlun.se/) · [rollout pending](../.worklog/doing/garage-web-ui.md) | Manage Garage, buckets and keys | [Full admin token](#garage-administration) |
 | [Garage S3 API](https://s3.k8s-aux.simlun.se) | Store and retrieve objects in a bucket | [S3 access keys](#garage) |
 
 ### Backup Headlamp
@@ -99,6 +100,28 @@ Paste this read-only token into Headlamp. The Nodes page should show
 ```zsh
 make -s --no-print-directory -C clusters/backup headlamp-login-token | pbcopy
 ```
+
+### Garage administration
+
+**Operators only.** After [rollout](../.worklog/doing/garage-web-ui.md),
+open [Garage](https://garage.k8s-aux.simlun.se/) on the trusted LAN in
+a fresh private browser window. Check the hostname and HTTPS certificate.
+This one-hour token grants **full Garage administration**. It can expose
+S3 secrets, delete data and issue credentials that outlive the session.
+
+Disable clipboard history and sync. In a Backup admin shell or regular
+terminal, run the following command and keep the printed token name for
+[revocation](../runbooks/backup.md#verify-garage-administration).
+
+```zsh
+make -s --no-print-directory -C clusters/backup garage-login-token | pbcopy
+```
+
+Paste into the admin token field, decline password saving and clear the
+clipboard immediately. Never use the permanent server token. Garage stores
+the login in browser local storage. Choose **Sign Out**, close all private
+windows and revoke the token when finished. Signing out alone leaves it
+valid until expiry.
 
 ### Garage
 

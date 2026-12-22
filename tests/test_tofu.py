@@ -195,7 +195,7 @@ class TofuTests(unittest.TestCase):
                 publisher["cert-backup-garage"],
                 {
                     "remoteKey": "backup/garage/tls",
-                    "dnsNames": ["s3.k8s-aux.simlun.se"],
+                    "dnsNames": ["s3.k8s-aux.simlun.se", "garage.k8s-aux.simlun.se"],
                 },
             )
             self.assertEqual(

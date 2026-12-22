@@ -42,11 +42,12 @@ The suite reuses an active Backup session or prompts for a YubiKey touch.
 | When to run | Command | Coverage |
 | --- | --- | --- |
 | After the infrastructure root is ready | `make -C clusters/backup smoke-test-infrastructure` | 17 checks covering Talos, Kubernetes, encrypted storage, LocalPV, MetalLB, Traefik, ESO, cert-manager and Metrics Server. |
-| After the workload root is ready | `make -C clusters/backup smoke-test-workload` | 17 checks covering OpenBao readers, secret delivery, Garage, Headlamp and viewer access to metrics. |
-| Routine verification | `make -C clusters/backup smoke-test` | All 34 checks in one session with one summary. |
+| After the workload root is ready | `make -C clusters/backup smoke-test-workload` | 19 checks covering OpenBao readers, secret delivery, Garage S3 and administration, Headlamp and viewer access to metrics. |
+| Routine verification | `make -C clusters/backup smoke-test` | All 36 checks in one session with one summary. |
 
 Each read-only check reports pass or fail. A failure returns a nonzero exit
 status. Both Garage and Headlamp must be deployed for the workload suite.
+Two workload checks require the [pending Garage UI rollout](../.worklog/doing/garage-web-ui.md).
 Run the [Garage system test](#verify-garage-https) separately to exercise writes.
 
 ## Inspect ZFS storage
@@ -125,6 +126,7 @@ waits for readiness with automatic rollback disabled.
 
 In a [Backup admin shell](#open-an-admin-shell), [check the server](#verify-the-garage-server).
 Require a healthy node, layout version 1 and the [original bindings](backup-recovery.md#original-garage-bindings).
+Before using chart 0.6.0, complete the [network and certificate checks](#check-the-garage-network-boundary).
 Keep clients idle. Review the workload plan with a YubiKey touch.
 
 ```zsh
@@ -143,10 +145,61 @@ make -C clusters/backup tofu-workload-apply &&
 ```
 
 On failure, [inspect state and delivery](#troubleshoot-workload-delivery).
-After all 34 checks pass, compare the node ID, layout and both PVs with
+After all checks pass, compare the node ID, layout and both PVs with
 the pre-upgrade results. Verify [signed transfers over HTTPS](#verify-garage-https)
 before resuming clients. [Repeat the plan and publish changed state](../docs/installation/03-backup.md#publish-backup-workload-state)
 only after a zero-change plan.
+
+## Enable Garage administration
+
+### Check the Garage network boundary
+
+[Rollout is pending](../.worklog/doing/garage-web-ui.md). Garage shares the
+Headlamp and S3 listener at `10.10.0.210:443`. Anyone who can reach that
+address can request the UI and v2 API by hostname. Before rollout and again
+afterwards, run this from a trusted LAN client and an untrusted network.
+
+```zsh
+nc -vz -w 5 10.10.0.210 443
+```
+
+Require a connection only from the trusted LAN. Check the firewall if the
+untrusted client connects. Stop until access is restricted. Add the
+[local DNS record](../docs/network.md#configure-on-the-unifi-gateway) and
+[check resolution](../docs/installation/03-backup.md#check-dns-and-openbao-from-backup).
+Traefik forwards HTTP to the internal Service. Cluster clients can connect
+directly to port 3903, including unauthenticated health. Metrics require a token.
+
+### Update an existing Garage v2.6.0 deployment
+
+1. Review the [Trust workload plan and apply](trust-workloads.md#plan-and-apply).
+   Expect only the `cert-backup-garage` Helm release to add the UI name to
+   the existing certificate. [Check publication](certificate-delivery.md#check-publication-on-trust),
+   run the Trust workload checks and [repeat the plan before publishing](opentofu.md#review-and-publish-changes).
+2. Allow five minutes for Backup ESO to refresh. In the Backup admin shell,
+   check the certificate served by the existing S3 route against both names.
+   Require successful chain and hostname verification for each connection.
+
+```zsh
+(
+  set -e
+  for host in s3.k8s-aux.simlun.se garage.k8s-aux.simlun.se
+  do
+    openssl s_client -connect 10.10.0.210:443 -servername s3.k8s-aux.simlun.se \
+      -verify_hostname "$host" -verify_return_error -brief </dev/null
+  done
+)
+```
+
+3. Review the [Backup workload plan and apply](../docs/installation/03-backup.md#deploy-backup-workloads).
+   Expect only `helm_release.garage` to change in place from chart 0.5.0
+   to 0.6.0 with a new digest. Keep automatic rollback disabled. Allow for
+   a short S3 interruption while the single pod restarts.
+4. [Verify the server](#verify-the-garage-server), original bindings and
+   layout. Run [all smoke checks](#smoke-test-the-running-installation),
+   [signed transfers](#verify-garage-https) and [browser checks](#verify-garage-administration).
+   [Publish Backup workload state](../docs/installation/03-backup.md#publish-backup-workload-state)
+   after the repeat plan shows zero changes.
 
 ## Growing Garage storage
 
@@ -240,6 +293,29 @@ Avoid buffering middleware on signed requests.
   Avoid repeated slashes and standalone `.` or `..` path segments in keys.
   [Path sanitization](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/#sanitizepath)
   can change the signed path.
+
+### Verify Garage administration
+
+[Compare the served and synced certificates](certificate-delivery.md#verify-both-https-certificates).
+The workload checks require the root redirect and Garage sign-in page,
+HTTP 403 on anonymous cluster status and HTTP 404 on health, metrics and
+legacy routes. [Sign in with a fresh token](../docs/user-guide.md#garage-administration).
+Confirm one healthy node, layout version 1 and access to the bucket list.
+Avoid layout changes on the single-node deployment.
+
+Sign out and close all private windows. To revoke access before expiry,
+run this in a [Backup admin shell](#open-an-admin-shell). Enter only
+the public `garage-ui-…` name printed by the helper. Check the name
+carefully before pressing Enter. Revoke the named token even if clipboard delivery
+failed after issuance.
+
+```zsh
+(
+  read -r 'token_name?Garage UI token name: ' &&
+    [[ "$token_name" =~ ^garage-ui-[0-9a-f]{20}$ ]] &&
+    kubectl -n garage exec garage-0 -- /garage admin-token delete --yes "$token_name"
+)
+```
 
 ## Troubleshoot deployments
 

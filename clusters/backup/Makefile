@@ -15,6 +15,7 @@ help:
 	  'check-tools / check-kubectl: verify the pinned Backup clients' \
 	  'admin-session [ADMIN_SHELL=bash|zsh]: open an eight-hour admin shell' \
 	  'kubectl KUBECTL_ARGS=...: run pinned kubectl with in-memory cluster credentials' \
+	  'garage-login-token: stream a one-hour full Garage admin token to a pipe' \
 	  'headlamp-login-token: stream a one-hour Headlamp viewer token to a pipe' \
 	  'render: regenerate committed public Talos YAML' \
 	  'check-rendered: verify committed YAML is current' \
@@ -104,6 +105,11 @@ include $(SCOPE)/../common/upgrade.mk
 include $(SCOPE)/../common/kubectl.mk
 override SMOKE_RUNNER := run_backup_smoke_tests.py
 include $(SCOPE)/../common/smoke.mk
+
+.PHONY: garage-login-token
+garage-login-token: check-talosctl check-kubectl
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/login_token.py" \
+	  --service garage --scope backup --ram-root "$(RAM_ROOT)"
 
 .PHONY: system-test-garage
 system-test-garage: check-talosctl check-kubectl

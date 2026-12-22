@@ -72,8 +72,8 @@ hold metadata (`64Gi`) and object data (`5Ti`) on the encrypted mirror.
 [Internal S3 verification](../runbooks/backup.md#verify-the-garage-server)
 on TCP 3900 confirmed that the node identity and object survived pod replacement.
 The [upgrade](../runbooks/backup.md#upgrade-garage-to-v260) preserved the
-node ID, layout and both volume bindings. RPC and administration use pod
-loopback. [Browser access](../.worklog/doing/garage-web-ui.md) is pending.
+node ID, layout and both volume bindings. Deployed chart 0.5.0 keeps
+RPC and administration on pod loopback.
 Backup's [Garage server reader](installation/03-backup.md#provision-garage-server-secrets)
 synced the RPC secret and administration token into separate Kubernetes
 Secrets. The TLS reader keeps its certificate-only grant.
@@ -83,6 +83,13 @@ at `10.10.0.210:443` terminates TLS using the certificate from Trust's
 [certificate factory](#certificate-factory). The Garage Ingress routes
 `s3.k8s-aux.simlun.se` to S3 only. The operator workstation
 [verified signed transfers over HTTPS](../runbooks/backup.md#verify-garage-https).
+[Chart 0.6.0 awaits rollout](../.worklog/doing/garage-web-ui.md). It adds
+`garage.k8s-aux.simlun.se` to the same Garage certificate and routes the
+UI and v2 admin API through shared Traefik to `garage-admin:3903` over HTTP.
+RPC stays on loopback. The LAN firewall controls access to the shared
+listener. Clients on the cluster network can reach the admin port directly.
+[Operator logins](user-guide.md#garage-administration) grant full Garage
+access for one hour.
 The [backup plan](backup-and-restore.md#other-backup-coverage) leaves [clients and retention schedules](../.worklog/todo/1-planned/plan-other-backup-coverage.md) open.
 
 [Backup Headlamp](../runbooks/headlamp.md#backup) shares

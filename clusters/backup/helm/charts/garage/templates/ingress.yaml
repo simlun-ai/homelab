@@ -23,3 +23,31 @@ spec:
                 name: garage
                 port:
                   number: 3900
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: garage-admin
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - garage.k8s-aux.simlun.se
+      # OpenBao declaration: secrets/openbao/workload-kv/backup/garage/tls.yaml
+      secretName: garage-tls
+  rules:
+    - host: garage.k8s-aux.simlun.se
+      http:
+        paths:
+          {{- range $path, $type := dict "/" "Exact" "/favicon.ico" "Exact" "/favicon.svg" "Exact" "/ui/" "Prefix" "/v2/" "Prefix" }}
+          - path: {{ $path | quote }}
+            pathType: {{ $type }}
+            backend:
+              service:
+                name: garage-admin
+                port:
+                  number: 3903
+          {{- end }}

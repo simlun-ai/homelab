@@ -50,6 +50,8 @@ spec:
           ports:
             - name: s3
               containerPort: 3900
+            - name: admin
+              containerPort: 3903
           readinessProbe:
             exec:
               command: ["/garage", "health", "--quiet"]

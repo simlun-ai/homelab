@@ -18,4 +18,5 @@ data:
     s3_region = "garage"
 
     [admin]
-    api_bind_addr = "127.0.0.1:3903"
+    api_bind_addr = "0.0.0.0:3903"
+    metrics_require_token = true
