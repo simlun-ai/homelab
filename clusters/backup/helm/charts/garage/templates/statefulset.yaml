@@ -27,7 +27,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: garage
-          image: docker.io/dxflrs/garage:{{ .Chart.AppVersion }}@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020
+          image: docker.io/dxflrs/garage:{{ .Chart.AppVersion }}@{{ required "imageDigest is required" .Values.imageDigest }}
           command: ["/garage", "server", "--single-node"]
           securityContext:
             allowPrivilegeEscalation: false

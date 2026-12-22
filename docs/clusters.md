@@ -71,8 +71,10 @@ as one replica. Its [retained volumes](garage-storage.md#garage-storage-design)
 hold metadata (`64Gi`) and object data (`5Ti`) on the encrypted mirror.
 [Internal S3 verification](../runbooks/backup.md#verify-the-garage-server)
 on TCP 3900 confirmed that the node identity and object survived pod replacement.
-RPC and administration use pod loopback. A [Garage upgrade and web UI](../.worklog/todo/1-planned/garage-web-ui.md)
-are planned. Backup's [Garage server reader](installation/03-backup.md#provision-garage-server-secrets)
+The [chart](../clusters/backup/helm/charts/garage/Chart.yaml) now pins v2.6.0.
+RPC and administration stay on pod loopback through the [upgrade](../runbooks/backup.md#upgrade-garage-to-v260).
+[Rollout and browser access](../.worklog/doing/garage-web-ui.md) are pending.
+Backup's [Garage server reader](installation/03-backup.md#provision-garage-server-secrets)
 synced the RPC secret and administration token into separate Kubernetes
 Secrets. The TLS reader keeps its certificate-only grant.
 

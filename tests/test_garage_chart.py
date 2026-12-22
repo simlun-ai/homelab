@@ -64,7 +64,7 @@ class GarageChartTests(unittest.TestCase):
         container = self.container
         self.assertRegex(
             container["image"],
-            r"^docker\.io/dxflrs/garage:v2\.4\.1@sha256:[a-f0-9]{64}$",
+            r"^docker\.io/dxflrs/garage:v2\.6\.0@sha256:[a-f0-9]{64}$",
         )
         self.assertEqual(container["command"], ["/garage", "server", "--single-node"])
         self.assertEqual(

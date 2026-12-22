@@ -38,6 +38,7 @@ Trust and Backup.
 
 ## Backup services
 
-- [Check Garage](backup.md#verify-applications),
+- [Upgrade Garage](backup.md#upgrade-garage-to-v260),
+  [check Garage](backup.md#verify-applications),
   [grow storage](backup.md#growing-garage-storage) or
   [troubleshoot a deployment](backup.md#troubleshoot-deployments).

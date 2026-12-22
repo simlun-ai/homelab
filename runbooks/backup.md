@@ -113,6 +113,40 @@ Commit the regenerated `.id` and `.amd64.image` files and refresh the
 [ISO checksum](../clusters/backup/talos/backup-cp1.schematic.amd64.iso.sha256).
 The maintenance media and installed release have separate pins.
 
+## Upgrade Garage to v2.6.0
+
+This [pending rollout](../.worklog/doing/garage-web-ui.md) assumes the
+operator-confirmed v2.4.1 installation has only disposable data. Stop if
+that changes. Expect a brief S3 outage while the single replica restarts.
+[Garage v2.5.0](https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.5.0)
+rules out downgrading an upgraded node. The [Garage release](../clusters/backup/tofu-workload/garage.tf)
+waits for readiness with automatic rollback disabled.
+
+In a [Backup admin shell](#open-an-admin-shell), [check the server](#verify-the-garage-server).
+Require a healthy node, layout version 1 and the [original bindings](backup-recovery.md#original-garage-bindings).
+Keep clients idle. Review the workload plan with a YubiKey touch.
+
+```zsh
+git -C ../homelab-opentofu-state pull --ff-only &&
+  make -C clusters/backup tofu-workload-plan
+```
+
+Expect only an in-place update to `helm_release.garage` with `atomic`
+changing to `false` and a new chart digest. Stop on any other resource
+change, replacement or deletion. Review the fresh plan again at apply.
+
+```zsh
+make -C clusters/backup tofu-workload-apply &&
+  kubectl -n garage rollout status statefulset/garage --timeout=5m &&
+  make -C clusters/backup smoke-test
+```
+
+On failure, [inspect state and delivery](#troubleshoot-workload-delivery).
+After all 34 checks pass, compare the node ID, layout and both PVs with
+the pre-upgrade results. Verify [signed transfers over HTTPS](#verify-garage-https)
+before resuming clients. [Repeat the plan and publish changed state](../docs/installation/03-backup.md#publish-backup-workload-state)
+only after a zero-change plan.
+
 ## Growing Garage storage
 
 [Live PVC expansion](../.worklog/todo/3-deferred/verify-garage-expansion.md) remains untested. The infrastructure root sets `allow_volume_expansion = true` on
@@ -130,8 +164,8 @@ does not allocate space or resize any claim.
 4. Check `/garage layout show` inside the pod. Expanding a PVC does not
    update the initial Garage layout. Before applying a new layout version,
    remove `--single-node` from the StatefulSet command and roll out that
-   change with the existing metadata. [Garage v2.4.1 refuses to start in
-   single-node mode after layout version 1](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/src/garage/server.rs#L184-L221).
+   change with the existing metadata. [Garage v2.6.0 refuses to start in
+   single-node mode after layout version 1](https://github.com/deuxfleurs-org/garage/blob/v2.6.0/src/garage/server.rs#L246-L270).
 
 ## Verify applications
 
@@ -185,8 +219,10 @@ of each download to its original. Remove the objects, key and bucket.
 - Use `upload_fileobj` and `download_fileobj` with an 8 MiB multipart
   threshold and chunk size for this test. A single boto3 1.45.5 `get_object` read of a
   Garage v2.4.1 multipart object can raise `FlexibleChecksumError` with
-  the composite CRC32. Keep checksum verification enabled and use ranged
-  downloads. Test each backup client's upload and restore behavior before use.
+  the composite CRC32. A fresh v2.6.0 upload passed that check in the
+  [isolated rehearsal](../.worklog/doing/garage-web-ui.md#isolated-rehearsal).
+  Keep checksum verification enabled and use ranged downloads. Test each
+  backup client's upload and restore behavior before use.
 - Allow each part to finish within Traefik's default
   [60-second request read timeout](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/#opt-transport-respondingTimeouts-readTimeout).
   Avoid repeated slashes and standalone `.` or `..` path segments in keys.
@@ -227,9 +263,13 @@ kubectl -n kube-system get deployment,service -l app.kubernetes.io/instance=metr
 
 **Partial apply.** [Check the affected workload state](opentofu.md#recover-state)
 before retrying. If a session expired after apply, open a fresh
-shell and resume verification. If Helm rolled Garage back, inspect pod
-events and [check the retained claims](backup-recovery.md#original-garage-bindings)
-before retrying. They may already contain data.
+shell and resume verification.
+
+**Failed Garage upgrade.** Leave the namespace and both claims intact.
+Once v2.6.0 has started, never run v2.4.1 against those volumes, including
+via Helm rollback or an older checkout. Inspect pod events below and
+[check the retained claims](backup-recovery.md#original-garage-bindings).
+Correct the failure on v2.6.0 and review a fresh workload plan before retrying.
 
 **Sync or routing failure.** In the Backup shell, inspect the rollout,
 stores, ExternalSecrets and routing without printing Secret contents.

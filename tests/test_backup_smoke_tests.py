@@ -170,6 +170,10 @@ def run_with(
     token_target: str = "garage-tls-reader",
     token_requester: str = "external-secrets",
     garage_ready: int = 1,
+    garage_image: str = (
+        "docker.io/dxflrs/garage:v2.6.0@sha256:"
+        "4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013"
+    ),
     garage_phase: str = "Bound",
     data_capacity: str = "5Ti",
     service_ports: tuple[str, ...] = ("s3",),
@@ -291,6 +295,9 @@ def run_with(
             "currentRevision": "garage-1",
             "updateRevision": "garage-1",
         },
+    }
+    kube_responses[*garage, "pod/garage-0"] = {
+        "spec": {"containers": [{"name": "garage", "image": garage_image}]}
     }
     for name, size in (("garage-meta", "64Gi"), ("garage-data", "5Ti")):
         kube_responses[*garage, f"pvc/{name}"] = {
@@ -670,6 +677,17 @@ class BackupSmokeTests(unittest.TestCase):
     def test_garage_requires_ready_server_and_bound_storage(self) -> None:
         for (result, output), message in (
             (run_with(responses(), garage_ready=0), "one ready replica"),
+            (
+                run_with(responses(), garage_image="docker.io/dxflrs/garage:v2.4.1"),
+                "Garage pod image differs",
+            ),
+            (
+                run_with(
+                    responses(),
+                    garage_image="docker.io/dxflrs/garage:v2.6.0@sha256:" + "0" * 64,
+                ),
+                "Garage pod image differs",
+            ),
             (run_with(responses(), garage_phase="Pending"), "garage-meta"),
             (run_with(responses(), data_capacity="4Ti"), "garage-data capacity"),
         ):

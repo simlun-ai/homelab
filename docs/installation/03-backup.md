@@ -430,6 +430,8 @@ require every entry `PRESENT`. Never reseed during recovery.
 
 ## Deploy Backup workloads
 
+For an existing v2.4.1 installation, follow the [Garage upgrade procedure](../../runbooks/backup.md#upgrade-garage-to-v260).
+
 After [preparing both workloads](#prepare-the-backup-workload-root), return
 to the [Backup admin shell](../../runbooks/backup.md#open-an-admin-shell). Start a new one if it expired.
 Plan and apply each require a YubiKey touch for the workload state key.
@@ -474,7 +476,8 @@ kubectl -n garage wait --for=condition=Ready --timeout=5m \
 ```
 
 Expect 17/17 checks. The suite inspects reader grants, stores and sync
-status without retrieving Secret values. It checks Garage storage, both
+status without retrieving Secret values. It checks the Garage pod image
+against the chart version and digest, Garage storage, both
 rollouts, Services, HTTPS routes and viewer permissions including node
 metrics. Expect anonymous S3 `GET /` to return 403 with `AccessDenied`
 and region `garage`, and Headlamp to return 200.

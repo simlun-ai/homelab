@@ -6,6 +6,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 from typing import cast
 
+import yaml
 from backup_session import BackupSession
 
 import backup_talos_install as install
@@ -341,6 +342,16 @@ class BackupWorkloads(BackupKubernetes):
             authority.field(status, "currentRevision"),
             authority.field(status, "updateRevision"),
             "Garage rollout is incomplete",
+        )
+        chart = install.SCOPE / "helm/charts/garage"
+        version = yaml.safe_load((chart / "Chart.yaml").read_text())["appVersion"]
+        digest = yaml.safe_load((chart / "values.yaml").read_text())["imageDigest"]
+        pod = self.read("-n", "garage", "pod/garage-0")
+        container = self.single_entry(authority.field(pod, "spec"), "containers")
+        self.assertEqual(
+            authority.field(container, "image"),
+            f"docker.io/dxflrs/garage:{version}@{digest}",
+            "Garage pod image differs from the chart pin",
         )
 
     def test_garage_storage_bound(self) -> None:
