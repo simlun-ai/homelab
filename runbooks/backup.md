@@ -47,7 +47,7 @@ The suite reuses an active Backup session or prompts for a YubiKey touch.
 
 Each read-only check reports pass or fail. A failure returns a nonzero exit
 status. Both Garage and Headlamp must be deployed for the workload suite.
-Two workload checks require the [pending Garage UI rollout](../.worklog/doing/garage-web-ui.md).
+Two workload checks verify the Garage administration routes and anonymous access restrictions.
 Run the [Garage system test](#verify-garage-https) separately to exercise writes.
 
 ## Inspect ZFS storage
@@ -117,7 +117,7 @@ The maintenance media and installed release have separate pins.
 
 ## Upgrade Garage to v2.6.0
 
-Backup completed this [upgrade](../.worklog/doing/garage-web-ui.md#live-upgrade-on-2026-12-22)
+Backup completed this [upgrade](../.worklog/done/0020-garage-web-ui.md#live-upgrade-on-2026-12-22)
 on 2026-12-22. Use this procedure only for a v2.4.1 installation with
 disposable data. Expect a brief S3 outage while the single replica restarts.
 [Garage v2.5.0](https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.5.0)
@@ -154,8 +154,7 @@ only after a zero-change plan.
 
 ### Check the Garage network boundary
 
-[Rollout is pending](../.worklog/doing/garage-web-ui.md). Garage shares the
-Headlamp and S3 listener at `10.10.0.210:443`. Anyone who can reach that
+Garage administration shares the Headlamp and S3 listener at `10.10.0.210:443`. Anyone who can reach that
 address can request the UI and v2 API by hostname. Before rollout and again
 afterwards, run this from a trusted LAN client and an untrusted network.
 

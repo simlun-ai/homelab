@@ -29,9 +29,14 @@ if needed. Let cert-manager reissue lost certificates. Seeding skips them.
 
 In a [Backup admin shell](backup.md#open-an-admin-shell), check the
 [reader grants and sync status](backup.md#troubleshoot-workload-delivery)
-if either Secret is missing or stale. ESO refreshes every five minutes.
-After the [Garage UI rollout](../.worklog/doing/garage-web-ui.md), compare
-each public leaf in the synced Secret with the certificate Traefik serves.
+if either Secret is missing or stale. Trust's PushSecret and Backup's
+ExternalSecret each refresh every five minutes. If a certificate still
+shows the previous names, compare the last sync times with issuance.
+Check that Backup refreshed after Trust published the new revision.
+
+Compare the certificate Traefik serves for each hostname with the leaf
+in its synced Secret. Both Garage hosts use `garage-tls`. Headlamp uses
+`headlamp-tls`.
 Stop on a chain, hostname or fingerprint mismatch.
 
 ```zsh

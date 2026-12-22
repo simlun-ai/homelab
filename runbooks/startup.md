@@ -152,8 +152,7 @@ kubectl wait --for=condition=Ready node/backup-cp1 --timeout=5m &&
   make -C clusters/backup smoke-test
 ```
 
-After the [Garage UI rollout](../.worklog/doing/garage-web-ui.md), expect
-**36/36**, including both encrypted volumes, the unlocked
+Expect **36/36**, including both encrypted volumes, the unlocked
 `backup-data` mirror and [both applications](backup.md#verify-applications).
 Exit the Backup shell.
 

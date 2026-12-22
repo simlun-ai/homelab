@@ -1,8 +1,8 @@
 # Homelab user guide
 
 Connect to the homelab network and use its [local DNS](network.md). Open
-Headlamp and OpenBao in a browser. Use a container client for Zot and an
-S3 client for Garage.
+Headlamp, OpenBao and Garage administration in a browser. Use a container
+client for Zot and an S3 client for Garage object storage.
 
 Run commands from the repository root on a [prepared workstation](../README.md#workstation-setup)
 with the private records and a YubiKey.
@@ -89,7 +89,7 @@ to pass its password from OpenBao to the container client.
 | Service | What you can do | Access |
 | --- | --- | --- |
 | [Headlamp](https://headlamp-backup.k8s-aux.simlun.se/) | Check Garage workloads and node resource usage | [Viewer token](#backup-headlamp) |
-| [Garage administration](https://garage.k8s-aux.simlun.se/) · [rollout pending](../.worklog/doing/garage-web-ui.md) | Manage Garage, buckets and keys | [Full admin token](#garage-administration) |
+| [Garage administration](https://garage.k8s-aux.simlun.se/) | Manage Garage, buckets and keys | [Full admin token](#garage-administration) |
 | [Garage S3 API](https://s3.k8s-aux.simlun.se) | Store and retrieve objects in a bucket | [S3 access keys](#garage) |
 
 ### Backup Headlamp
@@ -103,8 +103,7 @@ make -s --no-print-directory -C clusters/backup headlamp-login-token | pbcopy
 
 ### Garage administration
 
-**Operators only.** After [rollout](../.worklog/doing/garage-web-ui.md),
-open [Garage](https://garage.k8s-aux.simlun.se/) on the trusted LAN in
+**Operators only.** Open [Garage](https://garage.k8s-aux.simlun.se/) on the trusted LAN in
 a fresh private browser window. Check the hostname and HTTPS certificate.
 This one-hour token grants **full Garage administration**. It can expose
 S3 secrets, delete data and issue credentials that outlive the session.

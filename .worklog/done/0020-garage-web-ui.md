@@ -3,15 +3,14 @@
 Give authorized operators HTTPS access to the [built-in administration UI](https://github.com/deuxfleurs-org/garage/blob/main-v2/doc/book/quick-start/_index.md#accessing-the-garage-web-administration-gui).
 Keep `s3.k8s-aux.simlun.se` dedicated to S3.
 
-## Next step
+## Outcome
 
-Review the staged chart, certificate change and login helper for
-[PR #100](https://github.com/simlun-ai/homelab/pull/100). After approval
-and push, [check LAN isolation and DNS](../../runbooks/backup.md#check-the-garage-network-boundary),
-then [update Trust before Backup](../../runbooks/backup.md#update-an-existing-garage-v260-deployment).
-Backup still runs chart 0.5.0 with administration on pod loopback.
+Completed on 2026-12-22 in [PR #100](https://github.com/simlun-ai/homelab/pull/100).
+Backup runs Garage v2.6.0 on chart 0.6.0. Operators can [sign in to Garage](../../docs/user-guide.md#garage-administration)
+over HTTPS on the trusted LAN. The [S3 endpoint](../../docs/user-guide.md#garage)
+and both original volume bindings remain unchanged.
 
-## Plan
+## Completed work
 
 - [x] Check the current deployment configuration. The [StatefulSet](../../clusters/backup/helm/charts/garage/templates/statefulset.yaml)
       uses a digest-pinned image and two [retained volumes](../../docs/garage-storage.md).
@@ -37,15 +36,15 @@ Backup still runs chart 0.5.0 with administration on pod loopback.
 - [x] Agree on the trusted LAN, shared Traefik and full Garage administration.
 - [x] Configure the two-name certificate, separate HTTPS route, login helper,
       [smoke checks](../../clusters/backup/smoke-tests/) and operational guides.
-- [ ] Verify the network boundary and local DNS. Apply the Trust workload
+- [x] Verify the network boundary and local DNS. Apply the Trust workload
       change and confirm the new certificate reaches Backup before routing.
-- [ ] Apply [chart 0.6.0](../../clusters/backup/helm/charts/garage/Chart.yaml) on Backup and verify the original node and claims.
-- [ ] Verify HTTPS, sign-in, sign-out and denied access from outside the
+- [x] Apply [chart 0.6.0](../../clusters/backup/helm/charts/garage/Chart.yaml) on Backup and verify the original node and claims.
+- [x] Verify HTTPS, sign-in, sign-out and denied access from outside the
       approved scope. Repeat the smoke tests and signed S3 transfers using
       `make -C clusters/backup system-test-garage`.
 - [x] Update the [user guide](../../docs/user-guide.md#garage-administration) for full admin access.
-- [ ] Verify the live service link, privileges and sign-in instructions.
-- [ ] After each rollout, confirm [repeat plans show zero changes](../../runbooks/opentofu.md#review-and-publish-changes)
+- [x] Verify the live service link, privileges and sign-in instructions.
+- [x] After each rollout, confirm [repeat plans show zero changes](../../runbooks/opentofu.md#review-and-publish-changes)
       before publishing each affected state. Record results and follow-ups for handoff.
 
 ## Live upgrade on 2026-12-22
@@ -63,10 +62,42 @@ The repeat Backup workload plan reported zero changes. The operator
 published encrypted `backup-workload.tfstate` serial 8 to the private
 state repository's `main` at `61c62bac3b9c79f489562b1ebf8dbf0b24a5a334`.
 
+## Live UI rollout on 2026-12-22
+
+UniFi and the workstation resolved `garage.k8s-aux.simlun.se` to
+`10.10.0.210`. The operator confirmed trusted LAN connectivity and blocked
+access from an untrusted network before enabling the route.
+
+Trust updated only `cert-backup-garage`. Certificate revision 2 covered
+both Garage hostnames. All 11 Trust workload checks passed. After a
+zero-change plan, the operator published encrypted `trust-workload.tfstate`
+serial 23 at `224fef6dc873c17e53431fafd7accf4ba8c6c3bf`.
+
+Backup initially served the previous S3 certificate. Its last ESO refresh
+preceded issuance. After automatic synchronization, the certificate served
+through the existing S3 route matched Trust's SHA-256 fingerprint and
+passed chain and hostname verification for both names.
+
+Backup updated only `helm_release.garage` in place. The update took five
+seconds. The healthy v2.6.0 node retained its ID, layout version 1, 5.0 TiB
+usable capacity and both original PV bindings. The resync queue was empty.
+
+- All 36 Backup checks passed, including separate HTTPS routes, denial of
+  anonymous cluster status and exclusion of health, metrics and legacy routes.
+- `make -C clusters/backup system-test-garage` passed against live S3.
+  The 1 MiB and 17 MiB downloads matched their checksums. The multipart
+  single GET and cleanup passed.
+- The operator signed in with the one-hour full admin token, verified the
+  dashboard and returned to the login page with Sign Out. Garage confirmed
+  deletion of the temporary token.
+
+The repeat Backup workload plan showed zero changes. The operator published
+encrypted `backup-workload.tfstate` serial 9 at `0bbef0bc910132d8d015afdf9252467a19829337`.
+
 ## Browser access review
 
 Garage v2.6.0 [embeds webadmin v0.2.2](https://github.com/deuxfleurs-org/garage/blob/v2.6.0/nix/webadmin.nix).
-In isolated Chromium with the chart configuration, `/` redirected to
+In isolated Chromium with chart 0.5.0, `/` redirected to
 `/ui/`. Anonymous requests to the UI, `/health` and `/metrics` returned
 200. `/v2/GetClusterStatus` returned 403 without a token.
 
@@ -82,7 +113,7 @@ These checks used loopback in a disposable environment.
 - Use the existing Headlamp network boundary. Point the UniFi A record for
   `garage.k8s-aux.simlun.se` at shared Traefik on `10.10.0.210:443`.
   Verify the firewall blocks untrusted clients even with a forced address.
-  No additional MetalLB address or per-host source filter is planned.
+  The deployment uses no extra MetalLB address or per-host source filter.
 - Extend the [Garage certificate](../../secrets/openbao/workload-kv/backup/garage/tls.yaml)
   through the existing Trust publisher and Backup reader. Check both names
   and compare the synced and served leaves. S3 retains its own host and Service.
@@ -94,8 +125,8 @@ These checks used loopback in a disposable environment.
   one-hour full admin token. Keep the [permanent server token](../../secrets/openbao/workload-kv/backup/garage/admin-token.yaml)
   out of the browser. Full administration can change layout, create more
   tokens and [reveal S3 secrets](https://github.com/deuxfleurs-org/garage/blob/v2.6.0/src/api/admin/key.rs#L97-L138).
-  Verify private browsing, clipboard handling, sign-out, expiry and explicit
-  revocation with the [operator instructions](../../docs/user-guide.md#garage-administration).
+  The [operator instructions](../../docs/user-guide.md#garage-administration) cover
+  private browsing, clipboard handling, sign-out and explicit revocation.
 
 ## Release review
 
@@ -126,7 +157,7 @@ configuration worked in rehearsal. Keep the S3 configuration unchanged.
   workload roots validated with their backends disabled. The Backup mock
   plan kept Garage rollback disabled. Only the existing ConfigMap and
   StatefulSet changed in the rendered Garage manifests. The new resources
-  are the administration Service and Ingress. No live UI plan or apply ran.
+  are the administration Service and Ingress.
 - In isolated BuildKit, Traefik v3.8.1 used equivalent file routes and
   disposable TLS with Garage v2.6.0. Chromium loaded the dashboard using
   a one-hour token with scope `*`. Sign Out cleared local storage. Server
@@ -139,8 +170,7 @@ configuration worked in rehearsal. Keep the S3 configuration unchanged.
 - Helm lint, secrets validation, 79 focused tests and `CI_MOCK_SWAP=1 make ci`
   passed. The Backup workload suite now has 19 checks, 36 with infrastructure.
   Local documentation links, zsh examples and simulated token deletion
-  passed. The live UI, network boundary and repeatable S3 target remain
-  unverified.
+  passed. GitHub Actions passed on the push and PR for commit `42d49a6`.
 
 ## Upgrade and system test checks
 
@@ -149,11 +179,11 @@ configuration worked in rehearsal. Keep the S3 configuration unchanged.
   The rehearsal called Garage locally in place of Kubernetes exec. No test
   buckets or keys remained after success or an injected verification failure.
   All [seven offline tests](../../tests/test_backup_garage_system_test.py) passed.
-  The live operator run above used the original one-off script.
+  The initial upgrade check used the original one-off script.
 - `CI_MOCK_SWAP=1 make ci` passed, including the chart and smoke tests in
   the filtered build context. The upgrade commands passed `zsh -n`.
 - Helm lint and 49 focused tests passed. Comparing the eight resources
-  rendered from the previous and current charts showed only the pod image
+  rendered from charts 0.4.0 and 0.5.0 showed only the pod image
   changed. The new smoke assertion rejects a stale tag or incorrect digest.
 - OpenTofu formatting passed. The workstation validation target stopped
   because this host could not verify swap protection. A separate offline
