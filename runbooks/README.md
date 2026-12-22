@@ -40,5 +40,6 @@ Trust and Backup.
 
 - [Upgrade Garage](backup.md#upgrade-garage-to-v260),
   [check Garage](backup.md#verify-applications),
+  [test signed S3 transfers](backup.md#verify-garage-https),
   [grow storage](backup.md#growing-garage-storage) or
   [troubleshoot a deployment](backup.md#troubleshoot-deployments).

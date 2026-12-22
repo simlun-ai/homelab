@@ -5,10 +5,9 @@ Keep `s3.k8s-aux.simlun.se` dedicated to S3.
 
 ## Next step
 
-Review the [v2.4.1 to v2.6.0 upgrade](../../runbooks/backup.md#upgrade-garage-to-v260)
-on the operator workstation. Expect one in-place change to
-`helm_release.garage`. Review the plan before applying. Backup still runs
-v2.4.1 and browser access remains on hold until S3 verification passes.
+On the operator workstation, [repeat the Backup workload plan](../../docs/installation/03-backup.md#publish-backup-workload-state).
+Require zero changes before publishing the encrypted state. Continue the
+browser access review on [PR #100](https://github.com/simlun-ai/homelab/pull/100).
 
 ## Plan
 
@@ -23,23 +22,37 @@ v2.4.1 and browser access remains on hold until S3 verification passes.
 - [x] Pin v2.6.0 in [chart 0.5.0](../../clusters/backup/helm/charts/garage/Chart.yaml).
       Update version references, run the [chart tests](../../tests/test_garage_chart.py)
       and check the live pod image against the chart in the smoke suite.
-- [ ] Confirm the node ID, layout and original claims. Review the live
+- [x] Confirm the node ID, layout and original claims. Review the live
       Backup workload plan and apply the approved upgrade.
-- [ ] After the approved rollout, verify [node identity, layout and volume bindings](../../runbooks/backup.md#verify-the-garage-server).
+- [x] After the approved rollout, verify [node identity, layout and volume bindings](../../runbooks/backup.md#verify-the-garage-server).
       Run Backup smoke tests and [signed S3 transfers](../../runbooks/backup.md#verify-garage-https)
       for both single-part and multipart objects before changing browser access.
+- [x] Add an opt-in [Garage system test](../../runbooks/backup.md#verify-garage-https) with scoped credentials,
+      checksum checks, cleanup, offline tests and runbook instructions.
 - [ ] Agree on who needs access and how to handle the admin token. The UI
       shares port `3903` with the admin API. Restrict access to both.
 - [ ] Configure local DNS, TLS and restricted routing for the proposed
       `https://garage.k8s-aux.simlun.se` endpoint. Update the operational
       guides and add read-only [Backup smoke checks](../../clusters/backup/smoke-tests/).
 - [ ] Verify HTTPS, sign-in, sign-out and denied access from outside the
-      approved scope. Repeat the smoke tests and signed S3 transfers.
+      approved scope. Repeat the smoke tests and signed S3 transfers using
+      `make -C clusters/backup system-test-garage`.
 - [ ] Update the [user guide](../../docs/user-guide.md#garage) and verify
       the service link, required privileges and sign-in instructions.
 - [ ] Confirm [repeat plans show zero changes](../../runbooks/opentofu.md#review-and-publish-changes)
       before publishing each affected state. Record results and follow-ups
       for handoff.
+
+## Live upgrade on 2026-12-22
+
+The operator's plan and apply changed only `helm_release.garage` in place.
+The upgrade took nine seconds. v2.6.0 reported one healthy node, layout
+version 1, 5.0 TiB usable and an empty resync queue. The original node ID
+and both PV bindings matched. All 34 Backup smoke checks passed.
+
+The operator ran a one-off boto3 check over HTTPS. Both signed transfers
+matched the original byte count and SHA-256. A single GET of the fresh
+multipart object passed checksum validation. Cleanup succeeded.
 
 ## Release review
 
@@ -68,6 +81,12 @@ correct S3 address.
 
 ## Local checks
 
+- The [system test](../../scripts/backup_garage_system_test.py) passed through
+  Traefik v3.8.1 over HTTPS with disposable Garage v2.6.0 storage in BuildKit.
+  The rehearsal called Garage locally in place of Kubernetes exec. No test
+  buckets or keys remained after success or an injected verification failure.
+  All [seven offline tests](../../tests/test_backup_garage_system_test.py) passed.
+  The live operator run above used the original one-off script.
 - `CI_MOCK_SWAP=1 make ci` passed, including the chart and smoke tests in
   the filtered build context. The upgrade commands passed `zsh -n`.
 - Helm lint and 49 focused tests passed. Comparing the eight resources
@@ -92,5 +111,4 @@ Signed boto3 1.45.5 transfers passed on both versions over loopback HTTP.
 Byte counts and SHA-256 matched for 1 MiB and 17 MiB objects with an 8 MiB
 multipart threshold and part size. A separate single GET of a fresh
 multipart upload reproduced `FlexibleChecksumError` on v2.4.1 and passed
-on v2.6.0. Live ZFS recovery, HTTPS transfers and browser access remain
-unverified for the upgrade.
+on v2.6.0. This rehearsal did not exercise live ZFS recovery or browser login.

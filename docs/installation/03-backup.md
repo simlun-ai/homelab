@@ -493,8 +493,8 @@ before retrying. Complete these checks in the Backup shell.
    with the synced leaves.
 2. [Verify Garage](../../runbooks/backup.md#verify-the-garage-server), record the
    node ID and volume bindings, and check a disposable object survives pod replacement.
-3. [Test signed S3 requests](../../runbooks/backup.md#verify-garage-https)
-   including multipart upload and ranged download.
+3. Run the [Garage system test](../../runbooks/backup.md#verify-garage-https)
+   for signed uploads, ranged downloads and a single GET of a multipart object.
 4. [Sign in to Headlamp](../../runbooks/headlamp.md#backup)
    and check workloads and node metrics.
 

@@ -31,6 +31,7 @@ help:
 	  'smoke-test: run both read-only suites in one session' \
 	  'smoke-test-infrastructure: check the node, storage and infrastructure services' \
 	  'smoke-test-workload: check deployed workloads and their integrations' \
+	  'system-test-garage: test signed S3 transfers over HTTPS with a temporary bucket and key' \
 	  'bootstrap: initialize etcd on the fresh Backup installation' \
 	  'reboot: power-cycle backup-cp1 and wait for Talos to verify the new boot' \
 	  'cluster-health: check Backup Kubernetes readiness' \
@@ -103,6 +104,11 @@ include $(SCOPE)/../common/upgrade.mk
 include $(SCOPE)/../common/kubectl.mk
 override SMOKE_RUNNER := run_backup_smoke_tests.py
 include $(SCOPE)/../common/smoke.mk
+
+.PHONY: system-test-garage
+system-test-garage: check-talosctl check-kubectl
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/backup_garage_system_test.py" --ram-root "$(RAM_ROOT)"
+
 include $(SCOPE)/../common/headlamp.mk
 include $(SCOPE)/../common/admin-session.mk
 include $(SCOPE)/../common/zfs.mk

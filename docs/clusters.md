@@ -66,14 +66,14 @@ to troubleshoot certificate delivery.
 
 Single-node cluster on the [Lenovo ThinkCentre M93p Tiny](inventory.md#backup). Its installed RAID1 OS mirror passed the [encrypted boot check after Trust recovery](../runbooks/backup-recovery.md#verify-backup-kms-after-trust-recovery). [Kubernetes bootstrap and readiness](installation/03-backup.md#bootstrap-kubernetes) passed on 2026-12-11. The [encrypted `backup-data` ZFS mirror](installation/03-backup.md#verify-the-backup-data-mirror-after-reboot) imported and unlocked automatically after reboot on 2026-12-13. [ZFS LocalPV](installation/03-backup.md#plan-and-apply-backup-infrastructure) is ready on `backup-data`. Smoke checks confirmed the `Retain` policy and volume expansion setting on `backup-zfs-retain`.
 
-[Garage v2.4.1](installation/03-backup.md#deploy-backup-workloads) runs
+[Garage v2.6.0](installation/03-backup.md#deploy-backup-workloads) runs
 as one replica. Its [retained volumes](garage-storage.md#garage-storage-design)
 hold metadata (`64Gi`) and object data (`5Ti`) on the encrypted mirror.
 [Internal S3 verification](../runbooks/backup.md#verify-the-garage-server)
 on TCP 3900 confirmed that the node identity and object survived pod replacement.
-The [chart](../clusters/backup/helm/charts/garage/Chart.yaml) now pins v2.6.0.
-RPC and administration stay on pod loopback through the [upgrade](../runbooks/backup.md#upgrade-garage-to-v260).
-[Rollout and browser access](../.worklog/doing/garage-web-ui.md) are pending.
+The [upgrade](../runbooks/backup.md#upgrade-garage-to-v260) preserved the
+node ID, layout and both volume bindings. RPC and administration use pod
+loopback. [Browser access](../.worklog/doing/garage-web-ui.md) is pending.
 Backup's [Garage server reader](installation/03-backup.md#provision-garage-server-secrets)
 synced the RPC secret and administration token into separate Kubernetes
 Secrets. The TLS reader keeps its certificate-only grant.

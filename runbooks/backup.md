@@ -47,6 +47,7 @@ The suite reuses an active Backup session or prompts for a YubiKey touch.
 
 Each read-only check reports pass or fail. A failure returns a nonzero exit
 status. Both Garage and Headlamp must be deployed for the workload suite.
+Run the [Garage system test](#verify-garage-https) separately to exercise writes.
 
 ## Inspect ZFS storage
 
@@ -115,9 +116,9 @@ The maintenance media and installed release have separate pins.
 
 ## Upgrade Garage to v2.6.0
 
-This [pending rollout](../.worklog/doing/garage-web-ui.md) assumes the
-operator-confirmed v2.4.1 installation has only disposable data. Stop if
-that changes. Expect a brief S3 outage while the single replica restarts.
+Backup completed this [upgrade](../.worklog/doing/garage-web-ui.md#live-upgrade-on-2026-12-22)
+on 2026-12-22. Use this procedure only for a v2.4.1 installation with
+disposable data. Expect a brief S3 outage while the single replica restarts.
 [Garage v2.5.0](https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.5.0)
 rules out downgrading an upgraded node. The [Garage release](../clusters/backup/tofu-workload/garage.tf)
 waits for readiness with automatic rollback disabled.
@@ -204,25 +205,36 @@ Remove the object, key and bucket and close the port-forward.
 
 ### Verify Garage HTTPS
 
-If you haven't already, [check both certificates](certificate-delivery.md#verify-both-https-certificates).
+From the repository root on the Backup LAN, run the [system test](../scripts/backup_garage_system_test.py).
+It reuses a [Backup admin shell](#open-an-admin-shell) or prompts for a
+YubiKey touch. It creates a temporary bucket and a one-hour key with read
+and write access only to that bucket. Credentials stay in memory.
+
+```zsh
+make -C clusters/backup system-test-garage
+```
+
+Expect four `PASS` lines. The test signs path-style requests to
+`https://s3.k8s-aux.simlun.se` with SigV4 in region `garage`. It keeps
+TLS and checksum verification enabled and uses nested keys containing
+a space, a plus sign and non-ASCII text.
+
+1. The 1 MiB download matches the original byte count and SHA-256.
+2. The 17 MiB multipart upload uses 8 MiB parts. The ranged download matches.
+3. A single GET of the same multipart object also matches. This caught a
+   composite CRC32 `FlexibleChecksumError` on v2.4.1. A fresh upload passed
+   on v2.6.0 with boto3 1.45.5.
+4. Cleanup removes both objects, the key and the bucket.
+
+On failure the test attempts cleanup and exits nonzero. After an interruption
+or cleanup error, check the printed `garage-check-…` name for leftover
+resources before retrying. Key expiry alone leaves stored objects in place.
+
+For troubleshooting, [check both certificates](certificate-delivery.md#verify-both-https-certificates).
 Preserve the Host header and request path through [Traefik](../clusters/backup/helm/charts/garage/templates/ingress.yaml).
 Avoid buffering middleware on signed requests.
 
-For signed acceptance, use `make python` with boto3 and a disposable bucket
-and short-lived read/write key as in the [internal test](#verify-the-garage-server).
-Use `https://s3.k8s-aux.simlun.se`, SigV4, path-style addressing and region
-`garage`. Keep TLS and checksum verification enabled. Verify a 1 MiB object
-and a 17 MiB multipart object with 8 MiB parts. Include a nested key with
-a space, plus sign and non-ASCII text. Compare the byte count and SHA-256
-of each download to its original. Remove the objects, key and bucket.
-
-- Use `upload_fileobj` and `download_fileobj` with an 8 MiB multipart
-  threshold and chunk size for this test. A single boto3 1.45.5 `get_object` read of a
-  Garage v2.4.1 multipart object can raise `FlexibleChecksumError` with
-  the composite CRC32. A fresh v2.6.0 upload passed that check in the
-  [isolated rehearsal](../.worklog/doing/garage-web-ui.md#isolated-rehearsal).
-  Keep checksum verification enabled and use ranged downloads. Test each
-  backup client's upload and restore behavior before use.
+- Test each backup client's upload and restore behavior before use.
 - Allow each part to finish within Traefik's default
   [60-second request read timeout](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/#opt-transport-respondingTimeouts-readTimeout).
   Avoid repeated slashes and standalone `.` or `..` path segments in keys.
