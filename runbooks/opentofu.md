@@ -38,6 +38,21 @@ AES-GCM for state and plans. The runner keeps the kubeconfig, provider
 diagnostics, key socket and recovery files in private tmpfs. Avoid provider
 tracing and `tofu state pull`, which prints plaintext.
 
+## Local download cache
+
+From the repository root, `.cache/helm/` holds public chart archives and OCI
+manifests shared by all four roots. The runner verifies the pinned SHA-256
+digest and size limit on every use. OCI archives also have to match the layer
+digest and exact size in the verified manifest. Each release's filename in
+the temporary workspace is a symlink to the verified archive. Keep the cache
+in place until the command finishes. A warm run makes zero chart requests.
+
+OpenTofu uses `.cache/tofu-providers/<cluster>/` on an executable filesystem.
+The first init populates the new path using the committed provider lock file.
+Existing downloads under `clusters/<cluster>/bin/tofu-provider-cache/` remain
+available. Between runs you can delete either new cache or the entire
+repository-root `.cache/`. The next run downloads the required files again.
+
 ## Review and publish changes
 
 Use `tofu-plan` for infrastructure or `tofu-workload-plan` for workloads.

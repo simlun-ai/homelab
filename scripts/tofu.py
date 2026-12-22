@@ -1,7 +1,6 @@
 """Run a homelab OpenTofu root from a verified RAM workspace."""
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -32,6 +31,16 @@ HELM_CONFIG = "application/vnd.cncf.helm.config.v1+json"
 HELM_CHART = "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
 SHA256_DIGEST = r"sha256:[0-9a-f]{64}"
 MAX_CHART_BYTES = helm.MAX_CHART_BYTES
+
+
+def cache_directory(*parts: str) -> Path:
+    directory = ROOT
+    for part in (".cache", *parts):
+        directory /= part
+        if directory.is_symlink():
+            raise ValueError(f"Cache directory must not be a symlink: {directory}")
+        directory.mkdir(mode=0o700, exist_ok=True)
+    return directory
 
 
 def state_path(scope: tofu_key.StateScope) -> Path:
@@ -65,7 +74,7 @@ def state_path(scope: tofu_key.StateScope) -> Path:
     return path
 
 
-def fetch_oci_chart(repository: str, manifest_digest: str) -> bytes:
+def fetch_oci_chart(repository: str, manifest_digest: str) -> Path:
     location = re.fullmatch(r"oci://([a-z0-9.-]+)/([a-z0-9_./-]+)", repository)
     if not location or not re.fullmatch(SHA256_DIGEST, manifest_digest):
         raise ValueError("Invalid OCI chart pin")
@@ -75,10 +84,14 @@ def fetch_oci_chart(repository: str, manifest_digest: str) -> bytes:
         f"{endpoint}/manifests/{manifest_digest}",
         headers={"Accept": OCI_MANIFEST},
     )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        manifest = response.read(64 * 1024 + 1)
-    if f"sha256:{hashlib.sha256(manifest).hexdigest()}" != manifest_digest:
-        raise ValueError("OCI chart manifest digest mismatch")
+    cache = cache_directory("helm")
+    _, manifest = helm.verified_download(
+        cache,
+        request,
+        manifest_digest.removeprefix("sha256:"),
+        64 * 1024,
+        label="OCI chart manifest",
+    )
 
     data: object = json.loads(manifest)
     match data:
@@ -109,15 +122,14 @@ def fetch_oci_chart(repository: str, manifest_digest: str) -> bytes:
         re.fullmatch(SHA256_DIGEST, chart_digest) and 0 < chart_size <= MAX_CHART_BYTES
     ):
         raise ValueError("Invalid OCI Helm chart content descriptor")
-    with urllib.request.urlopen(
-        f"{endpoint}/blobs/{chart_digest}", timeout=30
-    ) as response:
-        archive = response.read(chart_size + 1)
-    if (
-        len(archive) != chart_size
-        or f"sha256:{hashlib.sha256(archive).hexdigest()}" != chart_digest
-    ):
-        raise ValueError("OCI Helm chart content digest or size mismatch")
+    archive, _ = helm.verified_download(
+        cache,
+        f"{endpoint}/blobs/{chart_digest}",
+        chart_digest.removeprefix("sha256:"),
+        chart_size,
+        size=chart_size,
+        label="OCI Helm chart content",
+    )
     return archive
 
 
@@ -131,14 +143,17 @@ def acquire_chart(work: Path, chart: str) -> None:
     if not re.fullmatch(r"[a-z][a-z0-9-]*", upstream):
         raise ValueError(f"Invalid {chart} archive name")
     if repository.startswith("oci://"):
-        print(f"Fetching digest-pinned {chart} {release} OCI chart.", flush=True)
+        print(f"Staging digest-pinned {chart} {release} OCI chart.", flush=True)
         archive = fetch_oci_chart(repository, str(pin.get("manifest_digest", "")))
     else:
-        print(f"Fetching checksum-pinned {chart} {release} chart.", flush=True)
-        archive = helm.download_chart(
-            f"{repository}/{upstream}-{release}.tgz", str(pin.get("sha256", ""))
+        print(f"Staging checksum-pinned {chart} {release} chart.", flush=True)
+        archive, _ = helm.verified_download(
+            cache_directory("helm"),
+            f"{repository}/{upstream}-{release}.tgz",
+            str(pin.get("sha256", "")),
+            MAX_CHART_BYTES,
         )
-    (work / name).write_bytes(archive)
+    (work / name).symlink_to(archive)
 
 
 @contextmanager
@@ -263,12 +278,7 @@ def run(
     if needs_cluster and profile.check_credentials:
         profile.check_credentials()
 
-    provider_cache = cluster_path / "bin/tofu-provider-cache"
-    if provider_cache.parent.is_symlink() or provider_cache.is_symlink():
-        raise bootstrap.PreflightError(
-            "The scoped provider cache must not be a symlink"
-        )
-    provider_cache.mkdir(mode=0o700, exist_ok=True)
+    provider_cache = cache_directory("tofu-providers", scope.cluster)
 
     with credentials.ram_directory(ram_root) as (anchored, _):
         work = Path(os.readlink(anchored))

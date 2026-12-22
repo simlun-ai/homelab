@@ -3,7 +3,10 @@
 import argparse
 import hashlib
 import json
+import shutil
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext, redirect_stdout
 from io import BytesIO, StringIO
 from pathlib import Path
@@ -353,7 +356,107 @@ class TofuTests(unittest.TestCase):
         ):
             tofu.tofu_key.provide(Path("/unused.sock"), backup)
 
+    def test_archive_cache_links_across_roots_and_names(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.enterContext(patch.object(tofu, "ROOT", root))
+            cache = root / ".cache/helm"
+            first, second = root / "first", root / "second"
+            first.mkdir()
+            second.mkdir()
+            data = b"chart"
+            pin = {
+                "version": "1.0.0",
+                "repository": "https://example.test",
+                "archive": "openbao",
+                "sha256": hashlib.sha256(data).hexdigest(),
+            }
+            (first / "openbao.json").write_text(json.dumps(pin))
+            alias = second / "openbao-restore.json"
+            alias.write_text(json.dumps(pin))
+            with patch("tofu.urllib.request.urlopen", return_value=BytesIO(data)):
+                tofu.acquire_chart(first, "openbao")
+            with patch("tofu.urllib.request.urlopen") as warm:
+                tofu.acquire_chart(second, "openbao-restore")
+                warm.assert_not_called()
+            original = first / "openbao-1.0.0.tgz"
+            restore = second / "openbao-restore-1.0.0.tgz"
+            self.assertEqual(original.readlink(), cache / pin["sha256"])
+            self.assertEqual(restore.readlink(), original.readlink())
+            self.assertEqual(restore.read_bytes(), data)
+            original.unlink()
+            (cache / pin["sha256"]).write_bytes(b"bad")
+            with patch("tofu.urllib.request.urlopen", return_value=BytesIO(data)):
+                tofu.acquire_chart(first, "openbao")
+            self.assertEqual((cache / pin["sha256"]).read_bytes(), data)
+            updated = b"updated"
+            pin["sha256"] = hashlib.sha256(updated).hexdigest()
+            alias.write_text(json.dumps(pin))
+            for clear in (False, True):
+                restore.unlink()
+                if clear:
+                    shutil.rmtree(cache.parent)
+                with patch(
+                    "tofu.urllib.request.urlopen", return_value=BytesIO(updated)
+                ) as fetch:
+                    tofu.acquire_chart(second, "openbao-restore")
+                    fetch.assert_called_once()
+                self.assertEqual(restore.readlink(), cache / pin["sha256"])
+                self.assertEqual(restore.read_bytes(), updated)
+
+    def test_concurrent_misses_publish_a_complete_archive(self) -> None:
+        data = b"concurrent"
+        digest = hashlib.sha256(data).hexdigest()
+        ready = threading.Barrier(2)
+
+        def download(*_args: object, **_kwargs: object) -> BytesIO:
+            ready.wait(timeout=5)
+            return BytesIO(data)
+
+        with (
+            TemporaryDirectory() as directory,
+            patch("tofu.urllib.request.urlopen", side_effect=download),
+        ):
+            cache = Path(directory)
+            with ThreadPoolExecutor(2) as pool:
+                futures = [
+                    pool.submit(
+                        tofu.helm.verified_download,
+                        cache,
+                        "https://example.test/chart",
+                        digest,
+                        len(data),
+                    )
+                    for _ in range(2)
+                ]
+                for future in futures:
+                    self.assertEqual(future.result(), (cache / digest, data))
+            self.assertEqual(list(cache.iterdir()), [cache / digest])
+            self.assertEqual((cache / digest).read_bytes(), data)
+
+    def test_cache_size_limit_and_symlink_checks(self) -> None:
+        data = b"oversized"
+        digest = hashlib.sha256(data).hexdigest()
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.enterContext(patch.object(tofu, "ROOT", root))
+            cache = tofu.cache_directory("helm")
+            with (
+                patch("tofu.urllib.request.urlopen", return_value=BytesIO(data)),
+                self.assertRaises(ValueError),
+            ):
+                tofu.helm.verified_download(
+                    cache, "https://example.test/chart", digest, len(data) - 1
+                )
+            self.assertEqual(list(cache.iterdir()), [])
+            (root / ".cache/tofu-providers").symlink_to(root)
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                tofu.cache_directory("tofu-providers", "backup")
+
     def test_oci_chart_verifies_manifest_and_layer(self) -> None:
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.enterContext(patch.object(tofu, "ROOT", Path(directory.name)))
         repository = "oci://registry.example/charts/test"
         archive = b"valid chart bytes"
         digest = f"sha256:{hashlib.sha256(archive).hexdigest()}"
@@ -372,11 +475,13 @@ class TofuTests(unittest.TestCase):
             }
         ).encode()
         manifest_digest = f"sha256:{hashlib.sha256(manifest).hexdigest()}"
+        cache = Path(directory.name) / ".cache/helm"
+        layer = cache / digest.removeprefix("sha256:")
         with patch(
             "tofu.urllib.request.urlopen",
             side_effect=(BytesIO(manifest), BytesIO(archive)),
         ) as fetch:
-            self.assertEqual(tofu.fetch_oci_chart(repository, manifest_digest), archive)
+            self.assertEqual(tofu.fetch_oci_chart(repository, manifest_digest), layer)
             self.assertEqual(
                 fetch.call_args_list[0].args[0].full_url,
                 f"https://registry.example/v2/charts/test/manifests/{manifest_digest}",
@@ -386,10 +491,28 @@ class TofuTests(unittest.TestCase):
                 f"https://registry.example/v2/charts/test/blobs/{digest}",
             )
 
+        work = Path(directory.name)
+        (work / "test.json").write_text(
+            json.dumps(
+                {
+                    "version": "1.0.0",
+                    "repository": repository,
+                    "manifest_digest": manifest_digest,
+                }
+            )
+        )
+        with patch("tofu.urllib.request.urlopen") as warm:
+            tofu.acquire_chart(work, "test")
+            warm.assert_not_called()
+        link = work / "test-1.0.0.tgz"
+        self.assertEqual(link.readlink(), layer)
+        self.assertEqual(link.read_bytes(), archive)
+        (cache / manifest_digest[7:]).write_bytes(b"corrupt")
+        layer.write_bytes(b"corrupt")
         with patch(
             "tofu.urllib.request.urlopen", return_value=BytesIO(manifest + b" ")
         ) as fetch:
-            with self.assertRaisesRegex(ValueError, "manifest digest mismatch"):
+            with self.assertRaisesRegex(ValueError, "manifest digest or size mismatch"):
                 tofu.fetch_oci_chart(repository, manifest_digest)
             fetch.assert_called_once()
 
