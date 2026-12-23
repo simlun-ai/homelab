@@ -105,7 +105,8 @@ The shared [OpenTofu runner](../scripts/tofu.py) stages each
 The [shared chart pins](../clusters/common/helm/pins/) cover LocalPV,
 MetalLB, External Secrets Operator, Headlamp, cert-manager and Metrics Server.
 Each infrastructure root owns its local cert-manager installation. Only
-Trust stages the ACME issuer chart and recovers the Cloudflare DNS token.
+Trust stages the ACME issuer chart. Its [DNS token helper](../runbooks/trust-cert-manager.md#deliver-the-dns-token)
+manages the Cloudflare Secret separately from OpenTofu.
 Trust manages ESO and its CRDs alongside OpenBao in its workload root.
 All other clusters use their infrastructure root for ESO and its CRDs.
 Each cluster owns its Helm values and local charts.

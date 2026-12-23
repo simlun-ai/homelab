@@ -47,28 +47,45 @@ git -C secrets/wrapped add -- trust-cert-manager-cloudflare.json &&
   git -C secrets/wrapped push origin main
 ```
 
-The [infrastructure apply](opentofu.md#trust-infrastructure)
-receives the token in its process environment and writes it to the
-`trust-cert-manager-cloudflare` Secret in `cert-manager`. Protect access
-to that Secret and to encrypted state, including older revisions.
+## Deliver the DNS token
 
-**Ownership transfer pending.** OpenTofu still manages this Secret. Wait
-for the [state migration](../.worklog/doing/review-tofu-secret-handling.md)
-before using `make -C clusters/trust cert-manager-dns-token`. The
-[helper](../scripts/trust_cert_manager.py) takes ownership of the
-`api-token` field through server-side apply. An infrastructure apply
-could overwrite that field while the Secret remains in state.
+**Existing Trust installation.** Complete the [ownership transfer](../.worklog/doing/review-tofu-secret-handling.md#next-step)
+before rotating the token. Older encrypted infrastructure state revisions
+still contain the original token. Protect access to that history.
 
-**Rotation.** Wrap the replacement under the same key ID to a new local
-ciphertext filename. Replace the current file with the verified ciphertext,
-push the record and parent pin, then apply, verify staging issuance and
-publish state before revoking the old token.
+On first install or a rebuild, wait for the [infrastructure apply](opentofu.md#trust-infrastructure)
+to create the `cert-manager` namespace. From the repository root in a
+[Trust admin shell](trust.md#open-an-admin-shell), run this once before
+requesting certificates and again whenever the wrapped token changes.
+
+```zsh
+make -C clusters/trust cert-manager-dns-token
+```
+
+Touch the YubiKey to recover the wrapped token. The [helper](../scripts/trust_cert_manager.py)
+streams it to the pinned kubectl and takes ownership of the `api-token`
+field through server-side apply. Expect
+`Configured cert-manager/trust-cert-manager-cloudflare.` Verify issuance
+below. Routine infrastructure plans and applies need only the Secret name.
+
+## Rotate the DNS token
+
+Create a separate token with the [same zone and permissions](#prepare-the-wrapped-token).
+Keep the old token valid and its wrapped record available for rollback.
+Use the enrollment command with the same key ID and an unused ciphertext
+filename. Replace the local record with the verified ciphertext, then
+[deliver it](#deliver-the-dns-token) and [verify staging DNS-01](#verify-staging-dns-01).
+If verification fails, restore the previous wrapped record and deliver it
+again. On success, push the wrapped record and update the parent pin as
+above before revoking the old token. Rotation needs no OpenTofu apply.
 
 ## Verify staging DNS-01
 
 The Trust infrastructure smoke test checks that the DNS token field is
 populated and both issuers are ready. To prove the DNS solver works, request a
 staging certificate from a [Trust admin shell](trust.md#open-an-admin-shell).
+Use the generated namespace as a fresh hostname label so an earlier
+authorization cannot satisfy the test.
 No public A record or inbound HTTP access is required.
 
 ```zsh
@@ -85,14 +102,14 @@ YAML
   [[ "$ns" == trust-acme-check-?* ]] || exit 1
   trap 'kubectl delete namespace "$ns" --timeout=90s || exit 1' EXIT
   echo "Testing DNS-01 in $ns"
-  kubectl -n "$ns" create -f - <<'YAML' || exit 1
+  kubectl -n "$ns" create -f - <<YAML || exit 1
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
   name: dns01-check
 spec:
   secretName: dns01-check-tls
-  dnsNames: [trust-acme-check.k8s-aux.simlun.se]
+  dnsNames: [${ns}.k8s-aux.simlun.se]
   issuerRef: {kind: ClusterIssuer, name: letsencrypt-staging}
 YAML
   kubectl -n "$ns" wait --for=condition=Ready --timeout=300s certificate/dns01-check || {

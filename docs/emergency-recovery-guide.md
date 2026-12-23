@@ -136,7 +136,14 @@ For Trust infrastructure, restore the encrypted
 `secrets/wrapped/trust-opentofu-state-r1.json`. Recover both independently
 of Trust, OpenBao, and `ups-aux`. Review the state against the live cluster
 using the [Trust infrastructure checks](../runbooks/opentofu.md#trust-infrastructure)
-before applying. For the Trust workload root, restore
+before applying. On a rebuilt cluster, recover
+`secrets/wrapped/trust-cert-manager-cloudflare.json` independently.
+Once the `cert-manager` namespace exists, run
+`make -C clusters/trust cert-manager-dns-token` from the repository root
+in a Trust admin shell and [verify DNS-01 issuance](../runbooks/trust-cert-manager.md#verify-staging-dns-01)
+before restoring OpenBao.
+
+For the Trust workload root, restore
 `trust-workload.tfstate` from the same private checkout and recover
 `secrets/wrapped/trust-opentofu-workload-state-r1.json`. Review with
 `make -C clusters/trust tofu-workload-plan` on the designated workstation.

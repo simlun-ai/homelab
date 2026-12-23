@@ -75,8 +75,12 @@ commit and remote history before retrying the push.
 
 ## Trust infrastructure
 
-Trust's infrastructure plan and apply recover the [Cloudflare token](trust-cert-manager.md#prepare-the-wrapped-token).
-Use a [Trust admin shell](trust.md#open-an-admin-shell).
+Use a [Trust admin shell](trust.md#open-an-admin-shell). The infrastructure
+root passes the Cloudflare Secret name to the issuers. A separate
+[helper](trust-cert-manager.md#deliver-the-dns-token) supplies its value.
+For state that still tracks the Secret, review the
+[pending ownership transfer](../.worklog/doing/review-tofu-secret-handling.md#next-step)
+before applying or rotating the token.
 
 Confirm `trust-cp1` is schedulable and the [data mirror](trust.md#verify-trust-data-storage-after-a-reboot)
 is healthy. Run the [infrastructure plan](../docs/installation/02-trust.md#plan-and-apply-infrastructure)
@@ -85,7 +89,7 @@ with the existing key and state. Review the resources below before applying.
 | Component | Expected configuration |
 | --- | --- |
 | [ZFS LocalPV](../clusters/trust/tofu/zfs-localpv.tf) | `zfs-localpv` in `openebs-zfs`, then the non-default `trust-zfs-rehearsal` and `trust-zfs-retain` classes on the existing `trust-data` pool. |
-| [cert-manager](../clusters/trust/tofu/cert-manager.tf) | `cert-manager` and the `trust-cert-manager-cloudflare` Secret in `cert-manager`, then `trust-acme-issuers` for staging and production. |
+| [cert-manager](../clusters/trust/tofu/cert-manager.tf) | `cert-manager`, then `trust-acme-issuers` for staging and production. Both issuers reference `trust-cert-manager-cloudflare`. |
 | [MetalLB](../clusters/trust/tofu/metallb.tf) | `metallb` in `metallb-system`, then `trust-metallb-config` for the VLAN 10 pool and Layer 2 advertisement. |
 | [Metrics Server](../clusters/trust/tofu/metrics-server.tf) | `metrics-server` in `kube-system` after cert-manager. [TLS settings](../clusters/trust/helm/values/infrastructure/metrics-server.yaml) enable APIService verification and disable verification only on the kubelet connection. |
 

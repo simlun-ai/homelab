@@ -275,9 +275,6 @@ def run(
                 f"Enroll the wrapped {scope.cluster.title()} {scope.kind} OpenTofu key first"
             )
 
-    if needs_cluster and profile.check_credentials:
-        profile.check_credentials()
-
     provider_cache = cache_directory("tofu-providers", scope.cluster)
 
     with credentials.ram_directory(ram_root) as (anchored, _):
@@ -332,8 +329,6 @@ def run(
                     credential = cluster_clients.get_kubeconfig(scope.cluster, ram_root)
                     with (work / "kubeconfig").open("xb") as destination:
                         destination.write(credential)
-                    if profile.load_environment:
-                        env.update(profile.load_environment())
                 subprocess.run([tofu, action], cwd=work, env=env, check=True)
         finally:
             # OpenTofu can emit a state recovery file after a failed write.

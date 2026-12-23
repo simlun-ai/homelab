@@ -7,7 +7,7 @@ import shutil
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext, redirect_stdout
+from contextlib import redirect_stdout
 from io import BytesIO, StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,7 +18,7 @@ import yaml
 import cluster_clients
 import tofu
 import tofu_roots
-import trust_clients
+import trust_cert_manager
 from tofu_key import StateScope
 
 
@@ -268,9 +268,6 @@ class TofuTests(unittest.TestCase):
                 self.assertEqual(values["crds"], {"enabled": True, "keep": True})
                 self.assertEqual((root / "trust-acme-issuers").exists(), root == trust)
                 config = (root / "cert-manager.tf").read_text()
-                self.assertEqual(
-                    "cert_manager_cloudflare_token" in config, root == trust
-                )
                 if root == backup:
                     self.assertEqual(
                         values["extraArgs"],
@@ -280,6 +277,14 @@ class TofuTests(unittest.TestCase):
                     )
                 else:
                     self.assertNotIn("extraArgs", values)
+                    issuer = root / "trust-acme-issuers/values.yaml"
+                    name = yaml.safe_load(issuer.read_text())["cloudflareTokenSecret"]
+                    self.assertEqual(name, trust_cert_manager.SECRET)
+                    self.assertIn(f'cloudflareTokenSecret = "{name}"', config)
+                    self.assertIn(
+                        "from = kubernetes_secret_v1.cert_manager_cloudflare", config
+                    )
+                    self.assertIn("destroy = false", config)
 
     def test_metrics_server_uses_shared_pin_and_local_certificate(self) -> None:
         for cluster in ("trust", "backup"):
@@ -307,12 +312,18 @@ class TofuTests(unittest.TestCase):
                     config,
                 )
 
-    def test_only_trust_infrastructure_loads_cert_manager_credentials(self) -> None:
+    def test_no_root_manages_the_cloudflare_token(self) -> None:
         for scope in tofu_roots.PROFILES:
-            profile = tofu_roots.PROFILES[scope]
-            needs_token = scope == StateScope("trust", "infrastructure")
-            self.assertEqual(profile.check_credentials is not None, needs_token)
-            self.assertEqual(profile.load_environment is not None, needs_token)
+            with self.subTest(scope=scope), TemporaryDirectory() as directory:
+                root = Path(directory)
+                tofu_roots.stage_inputs(scope, root)
+                for source in root.glob("*.tf"):
+                    config = source.read_text()
+                    self.assertNotIn("cert_manager_cloudflare_token", config)
+                    self.assertNotIn(
+                        'resource "kubernetes_secret_v1" "cert_manager_cloudflare"',
+                        config,
+                    )
 
     def test_backup_state_key_matches_manifest_and_uses_its_own_state_file(
         self,
@@ -592,33 +603,3 @@ class TofuTests(unittest.TestCase):
         self.assertEqual(
             response["keys"]["encryption_key"], response["keys"]["decryption_key"]
         )
-
-    def test_cert_manager_token_recovery_uses_dedicated_record(self) -> None:
-        with (
-            patch.object(
-                trust_clients.secrets,
-                "executable",
-                return_value="/disposable/homelab-unwrap",
-            ),
-            patch.object(
-                trust_clients.secrets,
-                "hsm_progress_terminal",
-                return_value=nullcontext(2),
-            ),
-            patch.object(
-                trust_clients.secrets,
-                "recover_bundle",
-                side_effect=(b"disposable-token", b"malformed\nrecord"),
-            ) as recover,
-        ):
-            self.assertEqual(
-                trust_clients.recover_cloudflare_token(), "disposable-token"
-            )
-            recover.assert_called_once_with(
-                "/disposable/homelab-unwrap",
-                record=tofu.ROOT / "secrets/wrapped/trust-cert-manager-cloudflare.json",
-                key_id="homelab/v1/trust/cert-manager/dns-api/cloudflare/r1",
-                stderr=2,
-            )
-            with self.assertRaises(trust_clients.secrets.PreflightError):
-                trust_clients.recover_cloudflare_token()

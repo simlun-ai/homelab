@@ -246,19 +246,21 @@ class SessionTests(unittest.TestCase):
                 private.assert_not_called()
                 recover.assert_not_called()
 
-    def test_tofu_reuses_kubeconfig_but_recovers_state_and_provider_secrets(
-        self,
-    ) -> None:
+    def test_tofu_reuses_kubeconfig_and_only_recovers_the_state_key(self) -> None:
         def run(
             command: list[str], *, cwd: Path, env: dict[str, str], check: bool
         ) -> None:
             self.assertTrue(check)
-            self.assertEqual(command[-1], "plan")
+            self.assertNotIn("TF_VAR_cert_manager_cloudflare_token", env)
+            self.assertNotIn("stale-token", env.values())
+            self.assertNotIn("stale-token", " ".join(command))
             self.assertEqual(
                 Path(env["TF_PLUGIN_CACHE_DIR"]),
                 self.root / ".cache/tofu-providers/trust",
             )
-            self.assertEqual(env["TF_VAR_cert_manager_cloudflare_token"], "fixture")
+            if command[1] == "init":
+                self.assertFalse((cwd / "kubeconfig").exists())
+                return
             self.assertEqual(Path(env["TF_VAR_kubeconfig_path"]), cwd / "kubeconfig")
             self.assertEqual((cwd / "kubeconfig").read_bytes(), kubeconfig("trust"))
 
@@ -269,24 +271,27 @@ class SessionTests(unittest.TestCase):
             patch.object(tofu, "state_path", return_value=self.root / "state"),
             patch.object(bootstrap, "executable", return_value="/fixture"),
             patch.object(bootstrap, "require_private_repository"),
-            patch.object(trust_clients, "CLOUDFLARE_RECORD", self.root / "cloudflare"),
-            patch.object(
-                trust_clients, "recover_cloudflare_token", return_value="fixture"
-            ) as token,
+            patch.dict(os.environ, TF_VAR_cert_manager_cloudflare_token="stale-token"),
+            patch.object(trust_clients, "recover_cloudflare_token") as token,
             patch.object(tofu.tofu_key, "recover", return_value=bytes(32)) as recover,
             patch.object(tofu.tofu_roots, "stage_inputs"),
             patch.object(tofu, "acquire_chart"),
-            patch.object(tofu, "init_backend"),
-            patch.object(tofu.subprocess, "run", side_effect=run) as plan,
+            patch.object(tofu.subprocess, "run", side_effect=run) as invoke,
         ):
             (self.root / "clusters/trust/bin").mkdir(parents=True)
             scope.record.parent.mkdir(parents=True)
             scope.record.touch()
-            trust_clients.CLOUDFLARE_RECORD.touch()
-            tofu.run("plan", self.root, scope=scope)
-            recover.assert_called_once_with("/fixture", scope)
-            token.assert_called_once()
-            plan.assert_called_once()
+            for action in ("plan", "apply"):
+                with self.subTest(action=action):
+                    tofu.run(action, self.root, scope=scope)
+                    recover.assert_called_once_with("/fixture", scope)
+                    token.assert_not_called()
+                    self.assertEqual(
+                        [call.args[0][1] for call in invoke.call_args_list],
+                        ["init", action],
+                    )
+                    recover.reset_mock()
+                    invoke.reset_mock()
         self.assertEqual((self.path / "kubeconfig").read_bytes(), kubeconfig("trust"))
 
     def test_earlier_certificate_ends_reuse_of_both_clients(self) -> None:

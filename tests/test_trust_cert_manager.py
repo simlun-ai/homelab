@@ -5,7 +5,7 @@ import os
 import subprocess
 import sys
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -39,6 +39,39 @@ for secret in (token, value, "test-kubeconfig"):
 assert "TF_VAR_cert_manager_cloudflare_token" not in os.environ
 assert token in ("first-fixture", "second-fixture")
 """
+
+
+class TokenRecoveryTests(unittest.TestCase):
+    def test_cert_manager_token_recovery_uses_dedicated_record(self) -> None:
+        with (
+            patch.object(
+                trust_clients.secrets,
+                "executable",
+                return_value="/disposable/homelab-unwrap",
+            ),
+            patch.object(
+                trust_clients.secrets,
+                "hsm_progress_terminal",
+                return_value=nullcontext(2),
+            ),
+            patch.object(
+                trust_clients.secrets,
+                "recover_bundle",
+                side_effect=(b"disposable-token", b"malformed\nrecord"),
+            ) as recover,
+        ):
+            self.assertEqual(
+                trust_clients.recover_cloudflare_token(), "disposable-token"
+            )
+            recover.assert_called_once_with(
+                "/disposable/homelab-unwrap",
+                record=trust_clients.ROOT
+                / "secrets/wrapped/trust-cert-manager-cloudflare.json",
+                key_id="homelab/v1/trust/cert-manager/dns-api/cloudflare/r1",
+                stderr=2,
+            )
+            with self.assertRaises(trust_clients.secrets.PreflightError):
+                trust_clients.recover_cloudflare_token()
 
 
 class TrustCertManagerTests(unittest.TestCase):

@@ -2,12 +2,6 @@ locals {
   cert_manager = jsondecode(file("${path.module}/cert-manager.json"))
 }
 
-variable "cert_manager_cloudflare_token" {
-  type      = string
-  sensitive = true
-  nullable  = false
-}
-
 resource "kubernetes_namespace_v1" "cert_manager" {
   metadata {
     name = "cert-manager"
@@ -24,15 +18,12 @@ resource "helm_release" "cert_manager" {
   timeout       = 300
 }
 
-resource "kubernetes_secret_v1" "cert_manager_cloudflare" {
-  metadata {
-    name      = "trust-cert-manager-cloudflare"
-    namespace = kubernetes_namespace_v1.cert_manager.metadata[0].name
-  }
+# Hand the existing Secret to the Trust DNS token helper without deleting it.
+removed {
+  from = kubernetes_secret_v1.cert_manager_cloudflare
 
-  type = "Opaque"
-  data = {
-    api-token = var.cert_manager_cloudflare_token
+  lifecycle {
+    destroy = false
   }
 }
 
@@ -43,7 +34,7 @@ resource "helm_release" "trust_acme_issuers" {
   namespace = kubernetes_namespace_v1.cert_manager.metadata[0].name
   chart     = "./trust-acme-issuers"
   values = [yamlencode({
-    cloudflareTokenSecret = kubernetes_secret_v1.cert_manager_cloudflare.metadata[0].name
+    cloudflareTokenSecret = "trust-cert-manager-cloudflare"
   })]
   atomic  = true
   timeout = 300
