@@ -24,7 +24,7 @@ output.
 Keep secrets out of arguments, environment variables, disk-backed temporary files,
 and logs. Follow the
 [memory-only policy](security.md#secret-handling-boundary). Review the
-[OpenTofu DNS token handoff](../../.worklog/todo/1-planned/review-tofu-secret-handling.md) against this rule.
+[OpenTofu DNS token handoff](../../.worklog/doing/review-tofu-secret-handling.md) against this rule.
 Package recovery dependencies for use without downloads.
 
 ## Coordinator password helper

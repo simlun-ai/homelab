@@ -51,7 +51,7 @@ The [infrastructure apply](opentofu.md#trust-infrastructure)
 receives the token in its process environment and writes it to the
 `trust-cert-manager-cloudflare` Secret in `cert-manager`. Protect access
 to that Secret and to encrypted state, including older revisions.
-The [secret handling review](../.worklog/todo/1-planned/review-tofu-secret-handling.md) covers how OpenTofu receives the token.
+The [secret handling review](../.worklog/doing/review-tofu-secret-handling.md) covers how OpenTofu receives the token.
 
 **Rotation.** Wrap the replacement under the same key ID to a new local
 ciphertext filename. Replace the current file with the verified ciphertext,
