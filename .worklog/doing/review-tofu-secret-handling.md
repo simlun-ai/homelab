@@ -38,6 +38,10 @@ input unchanged. The live ownership transfer and rotation are pending.
       cleanup with disposable credentials. Check Trust smoke coverage.
 - [x] Rehearse the ownership change with pinned OpenTofu and run local CI
       after removing the token input.
+- [x] Pin [homelab-hsm c26d94f](https://github.com/simlun-ai/homelab-hsm/commit/c26d94ff3166049f38fd445c5db158fe88b8ab80)
+      and test the [rotation procedure](../../runbooks/trust-cert-manager.md#rotate-the-dns-token).
+      Use `homelab-wrap --rotate` to increment the revision in place
+      while keeping the `r1` key ID.
 - [ ] With the operator, review the Trust infrastructure plan. Expect
       only the Secret to leave state. Stop on deletion or unrelated
       changes. Apply, verify the live Secret remains, repeat the plan
@@ -63,6 +67,14 @@ suppressed diagnostics and cleanup on failure. The pinned kubectl sent
 two updates to a loopback API fixture. The [smoke check](../../clusters/trust/smoke-tests/cluster_services.py)
 returned only a presence marker. `CI_MOCK_SWAP=1 make ci` passed.
 Live field ownership and DNS-01 issuance remain unverified.
+
+After `make python-tools`, the runbook's Zsh command advanced disposable
+records from revision 1 to 2 and 17 to 18. The test used a software
+responder and mocked the hidden prompt and swap check. A mismatched key
+ID and the maximum revision each left the original record intact.
+The [upstream HSM workflow](https://github.com/simlun-ai/homelab-hsm/actions/runs/51443452936)
+passed with hosted runner swap disabled. Local `CI_MOCK_SWAP=1 make ci`
+passed with the updated pin.
 
 ## OpenTofu rehearsal
 
