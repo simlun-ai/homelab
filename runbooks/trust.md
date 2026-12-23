@@ -49,6 +49,10 @@ All checks must pass. Any failure returns a nonzero exit status.
 The infrastructure suite checks the [eight-hour Kubernetes admin
 certificate policy](../docs/security/security.md#kubernetes-admin-certificates).
 
+After changing the cert-manager DNS token, run the separate
+[DNS-01 integration test](trust-cert-manager.md#verify-staging-dns-01).
+It creates a temporary namespace and requests a staging certificate.
+
 ## Reconcile the running Talos configuration
 
 On the operator workstation, preview the full configuration for the

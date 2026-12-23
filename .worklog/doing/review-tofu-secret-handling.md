@@ -2,7 +2,7 @@
 
 Keep the Cloudflare token independently recoverable before OpenBao starts.
 OpenTofu continues to manage cert-manager and both ACME issuers. A
-Trust helper will own the `api-token` field of the existing
+Trust helper manages the `api-token` field of the existing
 `cert-manager/trust-cert-manager-cloudflare` Kubernetes Secret. Leave the
 separate `ups-aux` Certbot token alone.
 
@@ -12,8 +12,9 @@ separate `ups-aux` Certbot token alone.
 Secret resource. This branch replaces it with a
 [non-destructive removal](../../clusters/trust/tofu/cert-manager.tf) and
 keeps the [issuer chart](../../clusters/trust/helm/charts/trust-acme-issuers/values.yaml)
-input unchanged. OpenTofu has forgotten the live Secret. The first
-helper delivery and DNS-01 verification are pending.
+input unchanged. OpenTofu has forgotten the live Secret. The operator
+reported completing token rotation and delivery. Live DNS-01 verification
+and publication of the rotated record are pending.
 
 ## Plan
 
@@ -46,9 +47,11 @@ helper delivery and DNS-01 verification are pending.
 - [x] Review and apply the Trust infrastructure plan with the operator,
       verify the live Secret remains, repeat the plan for zero changes
       and [publish encrypted state](../../runbooks/opentofu.md#review-and-publish-changes).
-- [ ] [Roll the Cloudflare token](../../runbooks/trust-cert-manager.md#rotate-the-dns-token)
+- [x] [Roll the Cloudflare token](../../runbooks/trust-cert-manager.md#rotate-the-dns-token)
       at the first hidden prompt. Wrap and deliver the new value immediately.
-      Verify [staging DNS-01 issuance](../../runbooks/trust-cert-manager.md#verify-staging-dns-01)
+- [x] Add an opt-in Trust DNS-01 integration test with failure diagnostics
+      and namespace cleanup. Keep the smoke suites read-only.
+- [ ] Verify [staging DNS-01 issuance](../../runbooks/trust-cert-manager.md#verify-staging-dns-01)
       with a fresh hostname, push the private record and update the parent pin.
 - [ ] Run the affected smoke suites and confirm zero changes on all four
       roots. Record operator results, review the temporary migration block,
@@ -64,7 +67,14 @@ covered disposable inputs, invalid records, child arguments and environment,
 suppressed diagnostics and cleanup on failure. The pinned kubectl sent
 two updates to a loopback API fixture. The [smoke check](../../clusters/trust/smoke-tests/cluster_services.py)
 returned only a presence marker. `CI_MOCK_SWAP=1 make ci` passed.
-Live field ownership and DNS-01 issuance remain unverified.
+We have not inspected live field ownership independently.
+
+The [DNS-01 integration test](../../scripts/trust_dns01.py) uses the pinned
+Trust client. Against a loopback API fixture it requested a fresh staging
+certificate and deleted its namespace on success and on simulated issuance
+failure. The [offline tests](../../tests/test_trust_dns01.py) also covered
+timeouts, interruptions, failed diagnostics and cleanup errors.
+`CI_MOCK_SWAP=1 make ci` passed.
 
 After `make python-tools`, the runbook's Zsh command advanced disposable
 records from revision 1 to 2 and 17 to 18. The test used a software
@@ -100,9 +110,13 @@ Earlier encrypted revisions still contain the original token.
 [Branch CI](https://github.com/simlun-ai/homelab/actions/runs/51445020970)
 passed at `a0a297d`.
 
+The operator reported rolling `homelab-trust-cert-manager-dns`, wrapping
+the new value and delivering it to Trust. The previous token is revoked.
+Keep the local rotated record until it is published.
+
 ## Next step
 
-Prepare the private checkout and Trust admin shell. Start `homelab-wrap --rotate`
-and authenticate the existing record before rolling `homelab-trust-cert-manager-dns`.
-The operator accepts a brief DNS-01 interruption. Cloudflare immediately
-revokes the old value, so recovery requires delivering a valid replacement.
+Run `make -C clusters/trust integration-test-dns01` on the operator
+workstation. Confirm staging issuance and namespace cleanup, then
+publish the rotated record in the private repository before updating
+the parent pin.

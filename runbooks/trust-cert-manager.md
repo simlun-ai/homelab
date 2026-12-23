@@ -104,47 +104,24 @@ revoked token.
 
 ## Verify staging DNS-01
 
-The Trust infrastructure smoke test checks that the DNS token field is
-populated and both issuers are ready. To prove the DNS solver works, request a
-staging certificate from a [Trust admin shell](trust.md#open-an-admin-shell).
-Use the generated namespace as a fresh hostname label so an earlier
-authorization cannot satisfy the test.
-No public A record or inbound HTTP access is required.
+The [read-only smoke test](trust.md#smoke-test-the-running-installation)
+checks that both issuers are ready and the token field is populated.
+After initial setup or a token change, run the integration test from the
+repository root in a [Trust admin shell](trust.md#open-an-admin-shell).
 
 ```zsh
-(
-  kubectl wait --for=condition=Ready --timeout=120s \
-    clusterissuer/letsencrypt-staging clusterissuer/letsencrypt-production || exit 1
-  ns=$(kubectl create -f - -o jsonpath='{.metadata.name}' <<'YAML'
-apiVersion: v1
-kind: Namespace
-metadata:
-  generateName: trust-acme-check-
-YAML
-  ) || exit 1
-  [[ "$ns" == trust-acme-check-?* ]] || exit 1
-  trap 'kubectl delete namespace "$ns" --timeout=90s || exit 1' EXIT
-  echo "Testing DNS-01 in $ns"
-  kubectl -n "$ns" create -f - <<YAML || exit 1
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: dns01-check
-spec:
-  secretName: dns01-check-tls
-  dnsNames: [${ns}.k8s-aux.simlun.se]
-  issuerRef: {kind: ClusterIssuer, name: letsencrypt-staging}
-YAML
-  kubectl -n "$ns" wait --for=condition=Ready --timeout=300s certificate/dns01-check || {
-    kubectl -n "$ns" get certificate,certificaterequest,order,challenge
-    exit 1
-  }
-)
+make -C clusters/trust integration-test-dns01
 ```
 
-Expect a Ready Certificate followed by deletion of the generated namespace
-and TLS Secret. If interrupted, check for the printed namespace and remove
-only that test namespace.
+The [test](../scripts/trust_dns01.py) waits for both issuers, then requests
+one certificate from `letsencrypt-staging` for a fresh hostname under
+`k8s-aux.simlun.se`. This exercises Cloudflare DNS-01 without a public
+address record or inbound HTTP access. Allow up to five minutes for issuance.
+
+Expect a Ready certificate followed by deletion of the temporary
+`trust-acme-check-…` namespace and its TLS Secret. On failure, review the
+reported stage and ACME status. If interrupted or cleanup fails, check
+for the namespace printed by this run and remove only that test namespace.
 
 For the OpenBao listener, [check MetalLB and DNS](trust-openbao-network.md#metallb-and-dns).
 For services outside Trust, [verify certificate delivery](certificate-delivery.md).
