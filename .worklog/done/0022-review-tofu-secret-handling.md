@@ -1,22 +1,19 @@
 # Move Trust's cert-manager DNS token out of OpenTofu state
 
-Keep the Cloudflare token independently recoverable before OpenBao starts.
-OpenTofu continues to manage cert-manager and both ACME issuers. A
-Trust helper manages the `api-token` field of the existing
-`cert-manager/trust-cert-manager-cloudflare` Kubernetes Secret. Leave the
-separate `ups-aux` Certbot token alone.
+## Outcome
 
-## Current state
+[PR #101](https://github.com/simlun-ai/homelab/pull/101) moves the Trust
+cert-manager Cloudflare token out of OpenTofu state. OpenTofu still manages
+cert-manager and both ACME issuers. The [Trust helper](../../scripts/trust_cert_manager.py)
+can populate the `api-token` field of the existing Secret without OpenBao.
+The separate `ups-aux` Certbot token is unchanged.
 
-[PR #46](https://github.com/simlun-ai/homelab/pull/46) introduced the
-Secret resource. This branch replaces it with a
-[non-destructive removal](../../clusters/trust/tofu/cert-manager.tf) and
-keeps the [issuer chart](../../clusters/trust/helm/charts/trust-acme-issuers/values.yaml)
-input unchanged. OpenTofu has forgotten the live Secret. Trust issued a
-staging certificate with the rotated token. The remaining checks are
-tracked in [draft PR #101](https://github.com/simlun-ai/homelab/pull/101).
+[PR #46](https://github.com/simlun-ai/homelab/pull/46) introduced the Secret
+resource. The [migration](../../clusters/trust/tofu/cert-manager.tf) preserved
+the live Secret and the [issuer chart](../../clusters/trust/helm/charts/trust-acme-issuers/values.yaml)
+still references `trust-cert-manager-cloudflare`.
 
-## Plan
+## Completed work
 
 - [x] Review the [four roots](../../scripts/tofu_roots.py) against the
       [workstation policy](../../docs/security/security.md#secret-handling-boundary).
@@ -54,7 +51,7 @@ tracked in [draft PR #101](https://github.com/simlun-ai/homelab/pull/101).
 - [x] Verify [staging DNS-01 issuance](../../runbooks/trust-cert-manager.md#verify-staging-dns-01)
       with a fresh hostname, push the private record and update the parent pin.
 - [x] Review the migration safeguard and retain the `removed` block for recovery.
-- [ ] Run the affected smoke suites and confirm zero changes on all four
+- [x] Run the affected smoke suites and confirm zero changes on all four
       roots. Record operator results, verify hosted CI and close the worklog
       with the final PR.
 
@@ -125,7 +122,16 @@ Keep the [removed block](../../clusters/trust/tofu/cert-manager.tf) with
 OpenTofu to plan deletion of the live Secret. The block has no effect
 when the state no longer tracks that resource.
 
-## Next step
+## Final verification
 
-Run the affected smoke suites and confirm empty infrastructure and
-workload plans on Trust and Backup. Stop on unexpected changes.
+After rotation, the operator ran the combined smoke suites and both
+OpenTofu plans on each cluster.
+
+| Cluster | Smoke checks | Infrastructure plan | Workload plan |
+| --- | --- | --- | --- |
+| Trust | 25/25 passed | No changes | No changes |
+| Backup | 36/36 passed | No changes | No changes |
+
+[Branch CI](https://github.com/simlun-ai/homelab/actions/runs/51452289031)
+and [PR CI](https://github.com/simlun-ai/homelab/actions/runs/51452303253)
+passed at `dba8de3`, including the rotated record pin and the recovery decision.
