@@ -13,8 +13,7 @@ components. Leave genuinely unknown versions explicit.
 - [ ] Clarify Trust's direct MetalLB Services and Backup's Traefik ingress.
       Check both clusters' CNI, load balancer pools and pod and service
       CIDRs against their Talos and OpenTofu configuration.
-- [ ] Reconcile the [KMS implementation checklist](../../../docs/security/helper-implementation.md#remaining-implementation-work)
-      with the deployed daemon. Decide whether [coordinator-local copies](../../../docs/security/encrypted-record-storage.md#coordinator-deployment)
+- [ ] Decide whether [coordinator-local copies](../../../docs/security/encrypted-record-storage.md#coordinator-deployment)
       of wrapped DNS and node records are still intended under workstation
       authorization.
 - [ ] Replace the obsolete rationale for deferring [wrapped-record backups](../../../docs/backup-and-restore.md#wrapped-record-backups).

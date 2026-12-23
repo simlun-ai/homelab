@@ -138,16 +138,15 @@ Retain older KMS-key generations while disks or retained recovery
 material depend on them. Replacing a KMS key requires migration;
 a new random key cannot decrypt existing payloads.
 
+The [KMS daemon](trust-bootstrap-kms.md#implemented-software-core-and-its-limits)
+isolates node keys in a disposable worker for each boot window.
+Python object deletion alone does not guarantee secret zeroization.
+
 ## Remaining implementation work
 
-- Review the deployed daemon against the [KMS software core](trust-bootstrap-kms.md#implemented-software-core-and-its-limits).
-  [Verify authorization, expiry, process isolation and failure cleanup](../../.worklog/todo/1-planned/finish-trust-coordinator-authorization.md).
 - [Package service helpers for offline recovery][recovery-work] and rehearse
   recovery with the pinned dependencies. Preserve checks for tampered
   records, identifier and node substitution, and touch enforcement.
-
-Python object deletion alone does not guarantee secret zeroization;
-verify process isolation and cleanup against the memory-only policy.
 
 ## References
 

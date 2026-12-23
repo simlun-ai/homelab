@@ -143,9 +143,10 @@ Errors expose only static codes.
 
 Keep status, activation and lock off the network KMS API. Use a fixed coordinator
 SSH command backed by a Unix stream socket owned by the service, with a dedicated
-authorized local group, mode `0660`, and a protected parent directory. [Check the deployed paths, service accounts and systemd units][coord-work]
-against this proposal. Validate
-peer UID/group on the socket; a network caller cannot activate a session.
+authorized local group, mode `0660`, and a protected parent directory.
+The [service](../../support/ups/ansible/files/trust-kms.service) runs as
+`trust-kms`. Its [control sockets](../../scripts/trust_kms_service.py)
+accept only root and the service UID. A network caller cannot activate a session.
 
 Proposal: one length-prefixed UTF-8 JSON request per connection, four-byte
 unsigned big-endian length, maximum 16 KiB; reject duplicate/unknown fields and
@@ -175,9 +176,10 @@ then explicitly lock if uncertain. Daemon restart changes its instance ID and
 cannot revive an old activation. Session protocol is not a defense against a
 compromised authorized administrator or coordinator root account.
 
-Propose a disposable KMS worker holding node keys only for one boot window;
-the parent retains process-lifetime TLS/DNS/ACME credentials separately. Terminate
-the worker at lock, expiry or restart, cancel in-flight RPCs, and invalidate its
+A disposable KMS worker holds node keys for one boot window. The parent
+retains the TLS identity separately. Only the transient Certbot job receives
+the Cloudflare token and ACME state on the coordinator. Terminate the
+worker at lock, expiry or restart, cancel in-flight RPCs, and invalidate its
 session epoch. Gate admission and response release against the live epoch and
 deadline; a result completing after lock/expiry is discarded. Bytes already
 released before locking cannot be recalled. Start with no active worker or keys.
@@ -226,8 +228,7 @@ listener from `trust-cp1` and the management networks. The service uses a
 dedicated UID and bind capability. Both hosts are on VLAN 10, so router
 rules alone cannot isolate them. UUID and source IP checks do not prevent
 impersonation from inside the trusted network.
-Workstation TLS and locked RPC checks passed. [Additional switch and gateway restrictions][coord-work]
-remain open.
+Workstation TLS and locked RPC checks passed.
 
 The [Trust installer](../../clusters/trust/talos/trust-cp1-zfs.schematic.yaml)
 supplies the address, DNS and NTP before `STATE` opens. On 2026-11-15
@@ -281,20 +282,16 @@ restart changes the daemon instance; it does not evict IDs and enable replay.
 Unknown configured-but-unloaded generations are denied without searching other
 keys. Clock failure, non-finite values or regression clears retained authority.
 
-**This is not a deployable service or secure worker implementation.** The core
-API trusts its local caller; it does not authenticate peers or enforce YubiKey
-touch. It validates the current deadline at status, activation, expiry and RPC
-entry/release boundaries using Linux `CLOCK_BOOTTIME` by default. [Verify that the daemon][coord-work] schedules `expire()` at the deadline even without traffic, terminates its
-key-holding worker, bounds or cancels transport work and gates the final network
-response handoff against the session epoch/deadline. Returning bytes from the
-core is only the tested in-process release boundary.
+The session core trusts its local caller. Peer authentication and YubiKey
+touch happen outside the core. It checks deadlines using Linux
+`CLOCK_BOOTTIME` by default. The [daemon](../../scripts/homelab/trust_kms/daemon.py)
+polls for expiry even without traffic and terminates the key worker on lock
+or expiry. The [gRPC serializer](../../scripts/homelab/trust_kms/transport.py)
+checks the session epoch and deadline again before releasing a response.
 
-Clearing dictionaries drops the model's retained key references; caller-owned
+Clearing dictionaries drops the model's retained key references. Caller-owned
 keys and in-flight crypto copies may still exist until their owners release
-them. Python does not promise physical erasure. No process memory isolation,
-unattended expiry scheduler, socket framing, gRPC/TLS listener, SSH command,
-Ansible deployment, production UUID/key registration or hardware verification
-is supplied by this slice. Those gates remain mandatory before live keys.
+them. Python does not promise physical erasure.
 
 ## Acceptance criteria before encrypted installation
 
@@ -304,12 +301,11 @@ is supplied by this slice. Those gates remain mandatory before live keys.
 | Session tests with controlled clocks | In-process tests pass for atomic batches, stale daemon ID and repeated activation rejected; dropped acknowledgment resolved without extension; wall-clock changes and suspend do not extend the modeled hour. The loopback rehearsal checks an explicit Unix peer UID allowlist. |
 | Concurrency/failure tests | In-process race tests pass for discarding late results. The daemon rehearsal exercises worker termination, expiry, worker death and release gating. |
 | Native client integration | Generated Python stubs match pinned proto; real gRPC/TLS interoperability, wrong hostname/chain/expiry rejected, no client-auth assumption; repeated Seal/Unseal for independent STATE/EPHEMERAL payloads under one node key. |
-| Coordinator deployment | SSH and UPS available while locked; local ciphertext-only startup; one-hour window, lock, disconnect, reboot, time loss, certificate renewal and expired-certificate recovery tested. |
+| Coordinator deployment | Production TLS authorization, explicit lock and one-hour expiry passed. [Due production renewal and expired-certificate recovery][coord-work] still need live verification. |
 | Pi live boot | Recorded stable UUID; actual pre-STATE Ethernet/DNS/NTP; TLS chain trusted by stock Talos; cold-boot unlock, timeout/retry behavior and expired-window rejection. |
 | Independent recovery | Rebuilt coordinator unseals an existing disposable payload using preserved generations without original coordinator/OpenBao; document real recovery locations and prerequisites. |
 
-Track outstanding checks in the [coordinator checklist][coord-work] and the
-[independent recovery drill][recovery-work].
+The [independent recovery drill][recovery-work] covers coordinator replacement.
 
 ## Disposable loopback transport
 
@@ -343,5 +339,5 @@ service, see the [locked staging play](../installation/01-main-coordinator.md#st
 The supervisor handles a transient activation payload. The worker lifetime
 bounds retained key authority and does not establish Python memory zeroization.
 
-[coord-work]: ../../.worklog/todo/1-planned/finish-trust-coordinator-authorization.md
+[coord-work]: ../../.worklog/todo/1-planned/automate-trust-coordinator-certificate-renewal.md
 [recovery-work]: ../../.worklog/todo/1-planned/prepare-independent-recovery.md

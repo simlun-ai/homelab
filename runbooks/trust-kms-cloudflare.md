@@ -149,4 +149,4 @@ It disappears even on failure. Issuance may have succeeded before a
 verification or publication failure. Check the last completed stage and
 recover existing state before considering another issuance.
 
-[coord-work]: ../.worklog/todo/1-planned/finish-trust-coordinator-authorization.md
+[coord-work]: ../.worklog/todo/1-planned/automate-trust-coordinator-certificate-renewal.md

@@ -62,7 +62,7 @@ The [pinned installer](installation/03-backup.md#prepare-the-boot-assets) includ
 | Ansible | ansible-core and dependencies pinned in [requirements.txt](../support/ups/requirements.txt). Base bootstrap verified on `ups-aux`. |
 | nftables, unattended-upgrades | Raspberry Pi OS repository versions. [Shared hardening](security/coordinator-hardening.md) verified on `ups-aux`. |
 | [Trust bootstrap KMS](security/security.md#trust-bootstrap-kms) (repository-owned Python gRPC service) | Deployed on the Trust/Backup coordinator. Production TLS authorization, locked RPCs, restart and reauthorization verified from the workstation. Debian APT supplies runtime grpcio/protobuf, cryptography and OpenSSL. |
-| Certbot, Cloudflare DNS plugin, OpenSSL, ca-certificates | Raspberry Pi OS/Debian APT versions, installed by the [ACME tools play](../support/ups/ansible/playbooks/kms-acme-tools.yaml). Staging lifecycle and production initialization/certificate-reuse recovery verified; TLS listener integration verified; [production renewal and expiry tests](../.worklog/todo/1-planned/finish-trust-coordinator-authorization.md) pending. |
+| Certbot, Cloudflare DNS plugin, OpenSSL, ca-certificates | Raspberry Pi OS/Debian APT versions, installed by the [ACME tools play](../support/ups/ansible/playbooks/kms-acme-tools.yaml). Staging lifecycle and production initialization/certificate-reuse recovery verified; TLS listener integration verified; [production renewal and expiry tests](../.worklog/todo/1-planned/automate-trust-coordinator-certificate-renewal.md) pending. |
 
 [pi-work]: ../.worklog/todo/1-planned/prepare-pi-bootstrap.md
 [metal-work]: ../.worklog/todo/3-deferred/prepare-metal-bootstrap.md

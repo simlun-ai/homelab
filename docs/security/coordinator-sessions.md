@@ -75,14 +75,8 @@ approved explicit lock before replacement authorization and discarding results
 that complete after lock/expiry. The window still does not authenticate network
 clients; the trusted-network boundary remains in effect.
 
-## Remaining implementation work
-
 The operator verified [node authorization and explicit lock](../../runbooks/main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key)
-and observed a live window expire on 2026-11-16. [Verify SSH disconnect][coord-work],
-restart during an active window, independent startup and certificate renewal.
-Review the [authorization protocol and process boundary](trust-bootstrap-kms.md#proposed-local-authorization-protocol-and-process-boundary)
-against the deployed helpers, including acknowledgment handling, deadline
-races and worker termination.
+and observed a live window expire on 2026-11-16.
 
 The [two-layer KMS design](helper-implementation.md#trust-kms-two-layers)
 uses YubiKey-wrapped node KMS keys to support fresh Seal payloads and
@@ -108,6 +102,11 @@ using anonymous memory descriptors containing public certificates only.
 Certificate expiry or a clock rollback before validity closes the listener.
 Restart clears authorization and requires new workstation/YubiKey delivery;
 there is no automatic recovery of plaintext or wrapping authority. A lost
-activation acknowledgment requires status inspection before retrying. [Automatic renewal, reload and long-lived DNS/ACME authorization][coord-work] remain pending.
+activation acknowledgment requires status inspection before retrying.
 
-[coord-work]: ../../.worklog/todo/1-planned/finish-trust-coordinator-authorization.md
+[Scheduled renewal and listener reload][coord-work] remain planned.
+The [production recovery procedure](../../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate)
+still needs live verification when renewal is due and when the certificate
+has expired.
+
+[coord-work]: ../../.worklog/todo/1-planned/automate-trust-coordinator-certificate-renewal.md

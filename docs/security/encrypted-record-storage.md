@@ -135,4 +135,4 @@ is deployed. [Scheduled renewal and reload][coord-work] remain pending. Each sta
 publication requires fresh workstation/YubiKey operations. Never retain
 a raw HMAC response or wrapping key for unattended updates.
 
-[coord-work]: ../../.worklog/todo/1-planned/finish-trust-coordinator-authorization.md
+[coord-work]: ../../.worklog/todo/1-planned/automate-trust-coordinator-certificate-renewal.md
