@@ -6,6 +6,7 @@ These instructions apply to the entire homelab repository.
 
 - Treat the current GitHub repository as the source of truth for the homelab. Read the relevant files before editing; do not rely solely on prior conversation or assumptions about the current state.
 - Make focused, minimal changes that preserve existing content and conventions unless the user requests a broader reorganization.
+- Revisit temporary migration safeguards after a successful deployment. Restore normal operating defaults once you verify that doing so is safe.
 - Keep operator commands, workflows, and design patterns consistent across clusters wherever their requirements align. Reuse the established deployment tool and state layout when adding an existing component to another cluster. Use the same Make target names and arguments for equivalent operations.
 - Share helpers and configuration where they serve multiple clusters. Make focused refactors across affected clusters as part of the current task when they improve consistency. Preserve cluster-specific requirements and verify the affected workflows.
 - Support Debian and Ubuntu on operator workstations. Use `apt-get` for distribution packages.
@@ -63,6 +64,13 @@ These instructions apply to the entire homelab repository.
 - For a Talos release change, reconcile the cluster's `talos/release.json` reinstall record, `versions.yaml` tool and maintenance ISO pin, `toolchain.toml` client hashes, and committed ISO checksum where present. Check the component catalog and operational docs for the Talos version, bundled components, and version-specific upstream references. Keep deliberate pin differences documented and preserve dated verification records.
 - When hardware, disks, pools, or assignments change, update `docs/inventory.md` and any affected architectural descriptions in `docs/clusters.md`.
 - Resolve contradictions rather than leaving documents with competing descriptions. If the correct value cannot be established, identify the discrepancy instead of guessing.
+
+### Keep documentation maintainable
+
+- **Describe current state.** Explain how the deployed system works in architecture documents under `docs/`. Keep deployment history, migration results and dated verification records in `.worklog/` or `.archive/`.
+- **Document repeatable procedures.** Keep installation guides and runbooks focused on supported procedures for the current configuration. Remove obsolete one-time migration steps.
+- **Minimize version duplication.** Keep software versions in `docs/components.md` and authoritative configuration pins. Mention versions elsewhere only when they affect a procedure or compatibility requirement.
+- **Avoid volatile test counts.** When stating that for example 17/17 tests should pass, prefer to simply write that all tests should pass.
 
 ## Documentation responsibilities
 
