@@ -2,6 +2,7 @@
 
 from smoke_support import CLUSTER_NODE, TrustCase, condition, mapping, objects
 
+import trust_cert_manager
 import trust_certificates
 from homelab.secret_inventory import Certificate, load_inventory
 
@@ -60,6 +61,15 @@ class InfrastructureServices(ClusterServices):
             "deployment/cert-manager-cainjector",
             "deployment/cert-manager-webhook",
         )
+        present = self.session.kubectl(
+            "get",
+            "-n",
+            trust_cert_manager.NAMESPACE,
+            f"secret/{trust_cert_manager.SECRET}",
+            "-o",
+            'go-template={{if index .data "api-token"}}present{{end}}',
+        )
+        self.assertTrue(present == b"present", "Missing cert-manager DNS token")
         for issuer in ("letsencrypt-production", "letsencrypt-staging"):
             self.assertTrue(
                 condition(self.session.get("clusterissuer", issuer), "Ready"),

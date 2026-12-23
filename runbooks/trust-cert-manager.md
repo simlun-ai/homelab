@@ -51,7 +51,13 @@ The [infrastructure apply](opentofu.md#trust-infrastructure)
 receives the token in its process environment and writes it to the
 `trust-cert-manager-cloudflare` Secret in `cert-manager`. Protect access
 to that Secret and to encrypted state, including older revisions.
-The [secret handling review](../.worklog/doing/review-tofu-secret-handling.md) covers how OpenTofu receives the token.
+
+**Ownership transfer pending.** OpenTofu still manages this Secret. Wait
+for the [state migration](../.worklog/doing/review-tofu-secret-handling.md)
+before using `make -C clusters/trust cert-manager-dns-token`. The
+[helper](../scripts/trust_cert_manager.py) takes ownership of the
+`api-token` field through server-side apply. An infrastructure apply
+could overwrite that field while the Secret remains in state.
 
 **Rotation.** Wrap the replacement under the same key ID to a new local
 ciphertext filename. Replace the current file with the verified ciphertext,
@@ -60,7 +66,8 @@ publish state before revoking the old token.
 
 ## Verify staging DNS-01
 
-Both issuers must register. To prove the DNS solver works, request a
+The Trust infrastructure smoke test checks that the DNS token field is
+populated and both issuers are ready. To prove the DNS solver works, request a
 staging certificate from a [Trust admin shell](trust.md#open-an-admin-shell).
 No public A record or inbound HTTP access is required.
 

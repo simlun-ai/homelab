@@ -77,6 +77,29 @@ class ScheduledJobTests(unittest.TestCase):
 
 
 class RuntimeSmokeTests(unittest.TestCase):
+    def test_cert_manager_requires_a_populated_dns_token(self) -> None:
+        check = cluster_services.InfrastructureServices(
+            "test_cert_manager_ready", TrustSession()
+        )
+        ready = {"status": {"conditions": [{"type": "Ready", "status": "True"}]}}
+        with (
+            patch.object(check, "workloads_ready"),
+            patch.object(TrustSession, "get", return_value=ready),
+            patch.object(TrustSession, "kubectl", return_value=b"present") as query,
+        ):
+            check.test_cert_manager_ready()
+            query.assert_called_once_with(
+                "get",
+                "-n",
+                "cert-manager",
+                "secret/trust-cert-manager-cloudflare",
+                "-o",
+                'go-template={{if index .data "api-token"}}present{{end}}',
+            )
+            query.return_value = b""
+            with self.assertRaisesRegex(AssertionError, "Missing cert-manager"):
+                check.test_cert_manager_ready()
+
     def test_one_talos_client_supplies_kubernetes_credentials(self) -> None:
         with (
             ExitStack() as stack,

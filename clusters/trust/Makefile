@@ -41,6 +41,7 @@ help:
 	  'tofu-workload-validate / tofu-workload-plan / tofu-workload-apply: operate Trust workloads' \
 	  'tofu-workload-state-publish [MESSAGE=...]: verify, commit and push encrypted workload state' \
 	  'tofu-workload-state-recover TOFU_RECOVERY_FILE=path: recover retained workload RAM state' \
+	  'cert-manager-dns-token: install or rotate the wrapped Cloudflare token in Trust' \
 	  'openbao-status / openbao-initialize / openbao-unseal: operate Trust OpenBao' \
 	  'openbao-restart: replace the production pod and wait for its container' \
 	  'openbao-restore-unseal / openbao-restore-shell: inspect a restored backup' \
@@ -119,6 +120,11 @@ include $(SCOPE)/../common/admin-session.mk
 include $(SCOPE)/../common/zfs.mk
 
 include $(SCOPE)/../common/tofu.mk
+
+.PHONY: cert-manager-dns-token
+cert-manager-dns-token: check-tools
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_cert_manager.py" \
+	  --ram-root "$(RAM_ROOT)"
 
 .PHONY: bootstrap reboot shutdown config-preview config-apply
 bootstrap reboot shutdown: check-tools

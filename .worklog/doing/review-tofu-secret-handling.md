@@ -22,7 +22,7 @@ infrastructure state. No live ownership change or rotation has been made.
       `TF_VAR_cert_manager_cloudflare_token` during plan and apply. Child
       processes can inherit it. Keep the existing state key socket and
       private tmpfs kubeconfig handling.
-- [ ] Add a Trust Make target to recover the wrapped token and create or
+- [x] Add a Trust Make target to recover the wrapped token and create or
       update the Secret through the authenticated Kubernetes client.
       Stream the value in memory. Keep it out of arguments, environment
       variables, workstation disk, logs and error output.
@@ -34,9 +34,10 @@ infrastructure state. No live ownership change or rotation has been made.
       [cert-manager runbook](../../runbooks/trust-cert-manager.md), OpenTofu
       and recovery docs. On fresh installs, deliver the Secret after the
       namespace exists and before requesting certificates.
-- [ ] Test creation, rotation, subprocess inheritance, output and failure
-      cleanup with disposable credentials. Rehearse the ownership change
-      with pinned OpenTofu, review smoke coverage and run local CI.
+- [x] Test helper delivery, subprocess inheritance, output and failure
+      cleanup with disposable credentials. Check Trust smoke coverage.
+- [ ] Rehearse the ownership change with pinned OpenTofu and run local CI
+      after removing the token input.
 - [ ] With the operator, review the Trust infrastructure plan. Expect
       only the Secret to leave state. Stop on deletion or unrelated
       changes. Apply, verify the live Secret remains, repeat the plan
@@ -51,7 +52,20 @@ infrastructure state. No live ownership change or rotation has been made.
       roots. Record operator results, review the temporary migration block,
       verify hosted CI and close the worklog with the final PR.
 
+## Helper verification
+
+`make -C clusters/trust cert-manager-dns-token` selects the pinned
+Trust client. The [helper](../../scripts/trust_cert_manager.py) uses
+server-side apply with a dedicated field manager to take over only
+`data.api-token`. The [offline tests](../../tests/test_trust_cert_manager.py)
+covered disposable inputs, invalid records, child arguments and environment,
+suppressed diagnostics and cleanup on failure. The pinned kubectl sent
+two updates to a loopback API fixture. The [smoke check](../../clusters/trust/smoke-tests/cluster_services.py)
+returned only a presence marker. `CI_MOCK_SWAP=1 make ci` passed.
+Live field ownership and DNS-01 issuance remain unverified.
+
 ## Next step
 
-Implement and test the Trust Secret helper with disposable inputs.
-Keep the existing Cloudflare token active during development.
+Remove the token input and Secret resource from Trust infrastructure.
+Rehearse the non-destructive state change with disposable data before
+using the helper on Trust. Keep the existing Cloudflare token active.
