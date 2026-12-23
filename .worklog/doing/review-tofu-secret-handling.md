@@ -1,7 +1,7 @@
 # Move Trust's cert-manager DNS token out of OpenTofu state
 
 Keep the Cloudflare token independently recoverable before OpenBao starts.
-OpenTofu will continue to manage cert-manager and both ACME issuers. A
+OpenTofu continues to manage cert-manager and both ACME issuers. A
 Trust helper will own the `api-token` field of the existing
 `cert-manager/trust-cert-manager-cloudflare` Kubernetes Secret. Leave the
 separate `ups-aux` Certbot token alone.
@@ -12,7 +12,8 @@ separate `ups-aux` Certbot token alone.
 Secret resource. This branch replaces it with a
 [non-destructive removal](../../clusters/trust/tofu/cert-manager.tf) and
 keeps the [issuer chart](../../clusters/trust/helm/charts/trust-acme-issuers/values.yaml)
-input unchanged. The live ownership transfer and rotation are pending.
+input unchanged. OpenTofu has forgotten the live Secret. The first
+helper delivery and DNS-01 verification are pending.
 
 ## Plan
 
@@ -42,16 +43,13 @@ input unchanged. The live ownership transfer and rotation are pending.
       and test the [rotation procedure](../../runbooks/trust-cert-manager.md#rotate-the-dns-token).
       Use `homelab-wrap --rotate` to increment the revision in place
       while keeping the `r1` key ID.
-- [ ] With the operator, review the Trust infrastructure plan. Expect
-      only the Secret to leave state. Stop on deletion or unrelated
-      changes. Apply, verify the live Secret remains, repeat the plan
-      for zero changes and [publish encrypted state](../../runbooks/opentofu.md#review-and-publish-changes).
-- [ ] Create a separate replacement Cloudflare token scoped to `simlun.se`.
-      Wrap it with the YubiKey and deliver it through the new helper.
+- [x] Review and apply the Trust infrastructure plan with the operator,
+      verify the live Secret remains, repeat the plan for zero changes
+      and [publish encrypted state](../../runbooks/opentofu.md#review-and-publish-changes).
+- [ ] [Roll the Cloudflare token](../../runbooks/trust-cert-manager.md#rotate-the-dns-token)
+      at the first hidden prompt. Wrap and deliver the new value immediately.
       Verify [staging DNS-01 issuance](../../runbooks/trust-cert-manager.md#verify-staging-dns-01)
-      with a fresh hostname. Keep the old token available for rollback
-      until issuance passes and the replacement record and pin are saved.
-      Then revoke the old token. Historical encrypted state still contains it.
+      with a fresh hostname, push the private record and update the parent pin.
 - [ ] Run the affected smoke suites and confirm zero changes on all four
       roots. Record operator results, review the temporary migration block,
       verify hosted CI and close the worklog with the final PR.
@@ -70,7 +68,8 @@ Live field ownership and DNS-01 issuance remain unverified.
 
 After `make python-tools`, the runbook's Zsh command advanced disposable
 records from revision 1 to 2 and 17 to 18. The test used a software
-responder and mocked the hidden prompt and swap check. A mismatched key
+responder and mocked the hidden prompts and swap check. It confirmed one
+touch before the two prompts and two touches afterward. A mismatched key
 ID and the maximum revision each left the original record intact.
 The [upstream HSM workflow](https://github.com/simlun-ai/homelab-hsm/actions/runs/51443452936)
 passed with hosted runner swap disabled. Local `CI_MOCK_SWAP=1 make ci`
@@ -90,10 +89,20 @@ providers. The runner tests checked that Trust init, plan and apply
 exclude the legacy environment variable and skip DNS token recovery.
 `CI_MOCK_SWAP=1 make ci` passed.
 
+## Live Trust migration
+
+The operator reviewed a plan with only `kubernetes_secret_v1.cert_manager_cloudflare`
+to forget. After apply, the Secret retained its UID and resource version,
+and `api-token` was populated. Trust infrastructure smoke tests passed and
+the repeat plan showed no changes. The operator published encrypted Trust
+infrastructure state serial 14 to the private state repository at `d2d71c2`.
+Earlier encrypted revisions still contain the original token.
+[Branch CI](https://github.com/simlun-ai/homelab/actions/runs/51445020970)
+passed at `a0a297d`.
+
 ## Next step
 
-Review the live Trust infrastructure plan with the operator. Expect
-`0 to add, 0 to change, 0 to destroy, 1 to forget` for
-`kubernetes_secret_v1.cert_manager_cloudflare`. Stop on any other result.
-Keep the current token active. Verify the Secret survives the approved
-apply and publish the verified state before delivering a replacement.
+Prepare the private checkout and Trust admin shell. Start `homelab-wrap --rotate`
+and authenticate the existing record before rolling `homelab-trust-cert-manager-dns`.
+The operator accepts a brief DNS-01 interruption. Cloudflare immediately
+revokes the old value, so recovery requires delivering a valid replacement.

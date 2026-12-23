@@ -49,10 +49,6 @@ git -C secrets/wrapped add -- trust-cert-manager-cloudflare.json &&
 
 ## Deliver the DNS token
 
-**Existing Trust installation.** Complete the [ownership transfer](../.worklog/doing/review-tofu-secret-handling.md#next-step)
-before rotating the token. Older encrypted infrastructure state revisions
-still contain the original token. Protect access to that history.
-
 On first install or a rebuild, wait for the [infrastructure apply](opentofu.md#trust-infrastructure)
 to create the `cert-manager` namespace. From the repository root in a
 [Trust admin shell](trust.md#open-an-admin-shell), run this once before
@@ -70,12 +66,16 @@ below. Routine infrastructure plans and applies need only the Secret name.
 
 ## Rotate the DNS token
 
-Create a separate token with the [same zone and permissions](#prepare-the-wrapped-token).
-Keep the old token valid and its wrapped record available for rollback.
+Cloudflare's [Roll action](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/)
+keeps the [zone and permissions](#prepare-the-wrapped-token) and immediately
+revokes the old value. DNS-01 issuance and renewal can fail until Trust
+receives the new value. Existing certificates remain valid.
+
 From the homelab root, [update the private checkout](../docs/security/encrypted-record-storage.md#checkout-and-updates)
 and confirm the current record is committed. If the HSM pin changed,
 [refresh the workstation tools](../README.md#workstation-python) with
-`make python-tools` before rotating.
+`make python-tools`. Start the wrapper in a [Trust admin shell](trust.md#open-an-admin-shell)
+**before rolling the token**.
 
 ```zsh
 "${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}/bin/homelab-wrap" \
@@ -84,17 +84,23 @@ and confirm the current record is committed. If the HSM pin changed,
   --rotate secrets/wrapped/trust-cert-manager-cloudflare.json
 ```
 
-Touch the YubiKey when prompted to authenticate the current record.
-Enter the new token twice at the hidden prompts, then touch twice more
-to wrap and verify it. `--rotate` replaces the file atomically and increments
-the [record revision](../docs/security/security.md#updates-rotation-and-recovery)
-while keeping the `r1` wrapping generation.
+1. Touch the YubiKey when prompted to authenticate the existing record.
+   Wait for the first hidden input prompt.
+2. In Cloudflare, select **Roll** for `homelab-trust-cert-manager-dns`
+   and confirm. Leave the separate `ups-aux` Certbot token alone.
+3. Enter the new value twice at the hidden prompts. Touch twice more to
+   wrap and verify it. The wrapper atomically replaces the file and
+   increments the [record revision](../docs/security/security.md#updates-rotation-and-recovery)
+   while keeping the `r1` wrapping generation.
+4. [Deliver the token](#deliver-the-dns-token) immediately, then
+   [verify staging DNS-01](#verify-staging-dns-01). After issuance succeeds,
+   [push the wrapped record and update the parent pin](../docs/security/encrypted-record-storage.md#checkout-and-updates).
+   Rotation needs no OpenTofu apply.
 
-After the command succeeds, [deliver the token](#deliver-the-dns-token)
-and [verify staging DNS-01](#verify-staging-dns-01).
-If verification fails, restore the previous wrapped record and deliver it
-again. On success, push the wrapped record and update the parent pin as
-above before revoking the old token. Rotation needs no OpenTofu apply.
+If delivery fails, keep the new record and retry delivery after correcting
+the error. If the new value was lost before wrapping, repeat the procedure
+and roll again. Restoring the previous ciphertext cannot reactivate a
+revoked token.
 
 ## Verify staging DNS-01
 

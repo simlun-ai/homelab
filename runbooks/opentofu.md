@@ -78,9 +78,9 @@ commit and remote history before retrying the push.
 Use a [Trust admin shell](trust.md#open-an-admin-shell). The infrastructure
 root passes the Cloudflare Secret name to the issuers. A separate
 [helper](trust-cert-manager.md#deliver-the-dns-token) supplies its value.
-For state that still tracks the Secret, review the
-[pending ownership transfer](../.worklog/doing/review-tofu-secret-handling.md#next-step)
-before applying or rotating the token.
+Protect older encrypted state revisions that contain the original token.
+Use the [rotation procedure](trust-cert-manager.md#rotate-the-dns-token)
+to update the token independently of OpenTofu.
 
 Confirm `trust-cp1` is schedulable and the [data mirror](trust.md#verify-trust-data-storage-after-a-reboot)
 is healthy. Run the [infrastructure plan](../docs/installation/02-trust.md#plan-and-apply-infrastructure)
