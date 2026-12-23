@@ -302,9 +302,9 @@ run `make -C clusters/trust tofu-key-enroll`. Touch once to wrap the 32-byte
 key and again for independent recovery. Push the record to the private
 submodule, then [update and push the parent pin](../security/encrypted-record-storage.md#checkout-and-updates).
 
-Plan and apply also need `secrets/wrapped/trust-cert-manager-cloudflare.json`.
-Reuse the existing record or [prepare the dedicated DNS token](../../runbooks/trust-cert-manager.md#prepare-the-wrapped-token)
-before the first plan.
+For first install or a rebuild, [prepare the dedicated DNS token](../../runbooks/trust-cert-manager.md#prepare-the-wrapped-token)
+or recover its existing wrapped record. Deliver it separately once the
+`cert-manager` namespace exists.
 
 <a name="reconcile-the-running-talos-configuration"></a>
 
@@ -322,13 +322,13 @@ git -C ../homelab-opentofu-state pull --ff-only &&
   make -C clusters/trust tofu-plan
 ```
 
-Each plan and apply needs separate YubiKey touches for the state
-key and DNS token. Outside an admin session, the Talos identity also needs
+Each plan and apply needs one YubiKey touch for the state
+key. Outside an admin session, the Talos identity also needs
 a touch. Keep your finger off during each no-touch check, tap when prompted
 and lift after confirmation.
 
-On an empty cluster with new state, expect **12 additions** across three
-namespaces, six Helm releases, two StorageClasses and one Secret.
+On an empty cluster with new state, expect **11 additions** across three
+namespaces, six Helm releases and two StorageClasses.
 
 Review [ZFS LocalPV, cert-manager, MetalLB and Metrics Server](../../runbooks/opentofu.md#trust-infrastructure).
 Stop on unexpected changes, replacements or deletions. If the plan is empty,
@@ -339,6 +339,9 @@ make -C clusters/trust tofu-apply
 ```
 
 ### Verify and publish infrastructure
+
+On first install or a rebuild, [deliver the DNS token](../../runbooks/trust-cert-manager.md#deliver-the-dns-token)
+before running the checks, even if the infrastructure plan was empty.
 
 Allow time for issuer registration and the first metrics sample. In the
 Trust admin shell, all [infrastructure checks](../../runbooks/trust.md#smoke-test-the-running-installation) must pass,

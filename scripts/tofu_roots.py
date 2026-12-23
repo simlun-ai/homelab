@@ -1,4 +1,4 @@
-"""Select cluster credentials and stage the public inputs for each OpenTofu root."""
+"""Stage the public inputs for each OpenTofu root."""
 
 import json
 import shutil
@@ -11,7 +11,6 @@ from textwrap import indent
 import yaml
 
 import trust_certificates
-import trust_clients
 from homelab.openbao_consumers import load_consumers
 from homelab.secret_inventory import load_inventory
 from homelab.secret_references import DECLARATION_COMMENT
@@ -30,25 +29,10 @@ SHARED_CHARTS = (
 )
 
 
-def check_cert_manager_record() -> None:
-    record = trust_clients.CLOUDFLARE_RECORD
-    bootstrap.require_private_repository(root=ROOT, record=record)
-    if record.is_symlink() or not record.is_file():
-        raise bootstrap.PreflightError("Enroll the Trust cert-manager DNS token first")
-
-
-def cert_manager_environment() -> dict[str, str]:
-    return {
-        "TF_VAR_cert_manager_cloudflare_token": trust_clients.recover_cloudflare_token()
-    }
-
-
 @dataclass(frozen=True)
 class RootProfile:
     charts: tuple[str, ...]
     local_charts: tuple[str, ...]
-    check_credentials: Callable[[], None] | None = None
-    load_environment: Callable[[], dict[str, str]] | None = None
     stage_extra: Callable[[Path, Path, Path], None] | None = None
 
 
@@ -118,8 +102,6 @@ PROFILES = {
     StateScope("trust", "infrastructure"): RootProfile(
         ("zfs-localpv", "cert-manager", "metallb", "metrics-server"),
         ("trust-acme-issuers", "trust-metallb-config"),
-        check_credentials=check_cert_manager_record,
-        load_environment=cert_manager_environment,
     ),
     StateScope("trust", "workload"): RootProfile(
         ("openbao", "openbao-restore", "external-secrets", "zot", "headlamp"),

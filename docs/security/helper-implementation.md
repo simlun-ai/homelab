@@ -23,8 +23,10 @@ output.
 
 Keep secrets out of arguments, environment variables, disk-backed temporary files,
 and logs. Follow the
-[memory-only policy](security.md#secret-handling-boundary). Review the
-[OpenTofu DNS token handoff](../../.worklog/todo/1-planned/review-tofu-secret-handling.md) against this rule.
+[memory-only policy](security.md#secret-handling-boundary). The
+[Trust DNS token helper](../../runbooks/trust-cert-manager.md#deliver-the-dns-token)
+streams the Secret to the pinned Kubernetes client through standard input.
+OpenTofu receives only the Secret name as an issuer chart input.
 Package recovery dependencies for use without downloads.
 
 ## Coordinator password helper

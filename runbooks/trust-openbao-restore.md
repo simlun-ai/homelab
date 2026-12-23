@@ -90,7 +90,9 @@ With the pool online, [plan, apply, verify and publish
 Trust infrastructure](opentofu.md#trust-infrastructure)
 using the existing encrypted state and wrapped records. Review the plan
 against the rebuilt API. Stop on any unexpected replacement or destroy.
-Return here before applying workloads.
+Include [DNS token delivery](trust-cert-manager.md#deliver-the-dns-token)
+in infrastructure verification. OpenBao needs a certificate before it
+can serve HTTPS. Return here before applying workloads.
 
 Verify the node label and the retained datasets using the handles in the
 reviewed manifests.

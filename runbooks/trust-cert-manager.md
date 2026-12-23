@@ -47,57 +47,81 @@ git -C secrets/wrapped add -- trust-cert-manager-cloudflare.json &&
   git -C secrets/wrapped push origin main
 ```
 
-The [infrastructure apply](opentofu.md#trust-infrastructure)
-receives the token in its process environment and writes it to the
-`trust-cert-manager-cloudflare` Secret in `cert-manager`. Protect access
-to that Secret and to encrypted state, including older revisions.
-The [secret handling review](../.worklog/todo/1-planned/review-tofu-secret-handling.md) covers how OpenTofu receives the token.
+## Deliver the DNS token
 
-**Rotation.** Wrap the replacement under the same key ID to a new local
-ciphertext filename. Replace the current file with the verified ciphertext,
-push the record and parent pin, then apply, verify staging issuance and
-publish state before revoking the old token.
+On first install or a rebuild, wait for the [infrastructure apply](opentofu.md#trust-infrastructure)
+to create the `cert-manager` namespace. From the repository root in a
+[Trust admin shell](trust.md#open-an-admin-shell), run this once before
+requesting certificates and again whenever the wrapped token changes.
+
+```zsh
+make -C clusters/trust cert-manager-dns-token
+```
+
+Touch the YubiKey to recover the wrapped token. The [helper](../scripts/trust_cert_manager.py)
+streams it to the pinned kubectl and takes ownership of the `api-token`
+field through server-side apply. Expect
+`Configured cert-manager/trust-cert-manager-cloudflare.` Verify issuance
+below. Routine infrastructure plans and applies need only the Secret name.
+
+## Rotate the DNS token
+
+Cloudflare's [Roll action](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/)
+keeps the [zone and permissions](#prepare-the-wrapped-token) and immediately
+revokes the old value. DNS-01 issuance and renewal can fail until Trust
+receives the new value. Existing certificates remain valid.
+
+From the homelab root, [update the private checkout](../docs/security/encrypted-record-storage.md#checkout-and-updates)
+and confirm the current record is committed. If the HSM pin changed,
+[refresh the workstation tools](../README.md#workstation-python) with
+`make python-tools`. Start the wrapper in a [Trust admin shell](trust.md#open-an-admin-shell)
+**before rolling the token**.
+
+```zsh
+"${HOMELAB_VENV:-$HOME/.local/share/homelab/venvs/homelab}/bin/homelab-wrap" \
+  --key-id homelab/v1/trust/cert-manager/dns-api/cloudflare/r1 \
+  --root-key golden-1 \
+  --rotate secrets/wrapped/trust-cert-manager-cloudflare.json
+```
+
+1. Touch the YubiKey when prompted to authenticate the existing record.
+   Wait for the first hidden input prompt.
+2. In Cloudflare, select **Roll** for `homelab-trust-cert-manager-dns`
+   and confirm. Leave the separate `ups-aux` Certbot token alone.
+3. Enter the new value twice at the hidden prompts. Touch twice more to
+   wrap and verify it. The wrapper atomically replaces the file and
+   increments the [record revision](../docs/security/security.md#updates-rotation-and-recovery)
+   while keeping the `r1` wrapping generation.
+4. [Deliver the token](#deliver-the-dns-token) immediately, then
+   [verify staging DNS-01](#verify-staging-dns-01). After issuance succeeds,
+   [push the wrapped record and update the parent pin](../docs/security/encrypted-record-storage.md#checkout-and-updates).
+   Rotation needs no OpenTofu apply.
+
+If delivery fails, keep the new record and retry delivery after correcting
+the error. If the new value was lost before wrapping, repeat the procedure
+and roll again. Restoring the previous ciphertext cannot reactivate a
+revoked token.
 
 ## Verify staging DNS-01
 
-Both issuers must register. To prove the DNS solver works, request a
-staging certificate from a [Trust admin shell](trust.md#open-an-admin-shell).
-No public A record or inbound HTTP access is required.
+The [read-only smoke test](trust.md#smoke-test-the-running-installation)
+checks that both issuers are ready and the token field is populated.
+After initial setup or a token change, run the integration test from the
+repository root in a [Trust admin shell](trust.md#open-an-admin-shell).
 
 ```zsh
-(
-  kubectl wait --for=condition=Ready --timeout=120s \
-    clusterissuer/letsencrypt-staging clusterissuer/letsencrypt-production || exit 1
-  ns=$(kubectl create -f - -o jsonpath='{.metadata.name}' <<'YAML'
-apiVersion: v1
-kind: Namespace
-metadata:
-  generateName: trust-acme-check-
-YAML
-  ) || exit 1
-  [[ "$ns" == trust-acme-check-?* ]] || exit 1
-  trap 'kubectl delete namespace "$ns" --timeout=90s || exit 1' EXIT
-  echo "Testing DNS-01 in $ns"
-  kubectl -n "$ns" create -f - <<'YAML' || exit 1
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: dns01-check
-spec:
-  secretName: dns01-check-tls
-  dnsNames: [trust-acme-check.k8s-aux.simlun.se]
-  issuerRef: {kind: ClusterIssuer, name: letsencrypt-staging}
-YAML
-  kubectl -n "$ns" wait --for=condition=Ready --timeout=300s certificate/dns01-check || {
-    kubectl -n "$ns" get certificate,certificaterequest,order,challenge
-    exit 1
-  }
-)
+make -C clusters/trust integration-test-dns01
 ```
 
-Expect a Ready Certificate followed by deletion of the generated namespace
-and TLS Secret. If interrupted, check for the printed namespace and remove
-only that test namespace.
+The [test](../scripts/trust_dns01.py) waits for both issuers, then requests
+one certificate from `letsencrypt-staging` for a fresh hostname under
+`k8s-aux.simlun.se`. This exercises Cloudflare DNS-01 without a public
+address record or inbound HTTP access. Allow up to five minutes for issuance.
+
+Expect a Ready certificate followed by deletion of the temporary
+`trust-acme-check-…` namespace and its TLS Secret. On failure, review the
+reported stage and ACME status. If interrupted or cleanup fails, check
+for the namespace printed by this run and remove only that test namespace.
 
 For the OpenBao listener, [check MetalLB and DNS](trust-openbao-network.md#metallb-and-dns).
 For services outside Trust, [verify certificate delivery](certificate-delivery.md).
