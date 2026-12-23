@@ -300,7 +300,8 @@ make -C clusters/backup tofu-apply
 ### Verify and publish Backup infrastructure
 
 Wait for certificate issuance and API registration. Expect CPU and memory
-values for `backup-cp1`, 17/17 checks and a successful LAN connection.
+values for `backup-cp1` and a successful LAN connection. All infrastructure
+checks must pass.
 
 ```zsh
 kubectl -n kube-system wait --for=condition=Ready --timeout=120s \
@@ -409,7 +410,7 @@ Bootstrap verifies the resulting reader grants against the inventory.
 
 Step 02 deploys both publishers on Trust. The Garage certificate covers
 both S3 and administration. Wait for [DNS-01 and ESO publication](../../runbooks/certificate-delivery.md#check-publication-on-trust).
-In the Trust shell, expect an empty plan and 11/11 workload checks. Stop
+In the Trust shell, expect an empty plan. All workload checks must pass. Stop
 and [review any changes](../../runbooks/trust-workloads.md#plan-and-apply) separately.
 
 ```zsh
@@ -433,7 +434,8 @@ require every entry `PRESENT`. Never reseed during recovery.
 
 ## Deploy Backup workloads
 
-For an existing v2.4.1 installation, follow the [Garage upgrade procedure](../../runbooks/backup.md#upgrade-garage-to-v260).
+For a reinstall, [recover the original Garage bindings](../../runbooks/backup-recovery.md#restore-infrastructure-and-workloads)
+before applying. For an image change, [check rollback compatibility](../../runbooks/backup.md#review-a-garage-upgrade).
 
 After [preparing both workloads](#prepare-the-backup-workload-root), return
 to the [Backup admin shell](../../runbooks/backup.md#open-an-admin-shell). Start a new one if it expired.
@@ -478,7 +480,7 @@ kubectl -n garage wait --for=condition=Ready --timeout=5m \
   make -C clusters/backup smoke-test-workload
 ```
 
-Expect 19/19 checks. The suite inspects reader grants, stores and sync
+All Backup workload checks must pass. The suite inspects reader grants, stores and sync
 status without retrieving Secret values. It checks the Garage pod image
 against the chart version and digest, Garage storage, both
 rollouts, Services, HTTPS routes and viewer permissions including node
@@ -498,7 +500,7 @@ before retrying. Complete these checks in the Backup shell.
 2. [Verify Garage](../../runbooks/backup.md#verify-the-garage-server), record the
    node ID and volume bindings, and check a disposable object survives pod replacement.
 3. Run the [Garage system test](../../runbooks/backup.md#verify-garage-https)
-   for signed uploads, ranged downloads and a single GET of a multipart object.
+   to verify signed uploads, managed downloads and single GETs for both object sizes.
 4. [Verify Garage administration](../../runbooks/backup.md#verify-garage-administration)
    including sign-in and revocation.
 5. [Sign in to Headlamp](../../runbooks/headlamp.md#backup)

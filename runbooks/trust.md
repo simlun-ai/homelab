@@ -37,16 +37,16 @@ session or prompts for a YubiKey touch.
 
 | When to run | Command | Coverage |
 | --- | --- | --- |
-| After the infrastructure root is ready | `make -C clusters/trust smoke-test-infrastructure` | 14 checks covering Talos, Kubernetes, ZFS, LocalPV, MetalLB, cert-manager, Metrics Server and coordinator KMS TLS. The boot window can stay locked. |
-| After the workload root is ready | `make -C clusters/trust smoke-test-workload` | 11 checks covering OpenBao, scheduled backup and restore, ESO, certificate publication, Zot, Headlamp and the Backup KMS adapter. |
-| Routine verification | `make -C clusters/trust smoke-test` | All 25 checks in one session with one summary. |
+| After the infrastructure root is ready | `make -C clusters/trust smoke-test-infrastructure` | Talos, Kubernetes, ZFS, LocalPV, MetalLB, cert-manager, Metrics Server and coordinator KMS TLS. The boot window can stay locked. |
+| After the workload root is ready | `make -C clusters/trust smoke-test-workload` | OpenBao, scheduled backup and restore, ESO, certificate publication, Zot, Headlamp and the Backup KMS adapter. |
+| Routine verification | `make -C clusters/trust smoke-test` | Both suites in one session with one summary. |
 
 On a fresh install the workload checks require a successful scheduled
 backup and isolated restore. A manual Job does not count. See
 [verify a scheduled backup and restore](trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore).
 
-Each read-only check reports pass or fail. A failure returns a nonzero exit
-status. The infrastructure suite checks the [eight-hour Kubernetes admin
+All checks must pass. Any failure returns a nonzero exit status.
+The infrastructure suite checks the [eight-hour Kubernetes admin
 certificate policy](../docs/security/security.md#kubernetes-admin-certificates).
 
 ## Reconcile the running Talos configuration

@@ -56,7 +56,7 @@ make -C secrets check &&
   make -C clusters/trust smoke-test-workload
 ```
 
-Expect every inventory entry `PRESENT` and 11/11 checks. The KMS probe
+Every inventory entry must be `PRESENT` and all workload checks must pass. The KMS probe
 checks TLS. Verify [actual Backup unlock](backup-recovery.md#verify-backup-kms-after-trust-recovery)
 separately after recovery.
 

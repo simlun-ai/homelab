@@ -87,7 +87,7 @@ kubectl wait --for=condition=Ready node/trust-cp1 --timeout=5m &&
   make -C clusters/trust smoke-test-infrastructure
 ```
 
-Expect **14/14**, including both encrypted volumes and the
+All Trust infrastructure checks must pass, including both encrypted volumes and the
 [unlocked `trust-data` mirror](trust.md#verify-trust-data-storage-after-a-reboot).
 
 ## 3. Unseal OpenBao and check Backup KMS
@@ -118,7 +118,7 @@ kubectl -n openbao wait --for=condition=Ready pod/openbao-0 --timeout=5m &&
   make -C clusters/trust smoke-test-workload
 ```
 
-Expect **11/11**. After a long outage, [scheduled backup and restore checks](trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
+All Trust workload checks must pass. After a long outage, [scheduled backup and restore checks](trust-openbao-backup-operations.md#verify-a-scheduled-backup-and-restore)
 can be stale until the next successful runs. Before starting Backup,
 require a healthy OpenBao HTTPS endpoint and a reachable
 [Backup KMS adapter](talos-kms-adapter.md#deploy-the-adapter).
@@ -152,7 +152,7 @@ kubectl wait --for=condition=Ready node/backup-cp1 --timeout=5m &&
   make -C clusters/backup smoke-test
 ```
 
-Expect **36/36**, including both encrypted volumes, the unlocked
+All Backup checks must pass, including both encrypted volumes, the unlocked
 `backup-data` mirror and [both applications](backup.md#verify-applications).
 Exit the Backup shell.
 

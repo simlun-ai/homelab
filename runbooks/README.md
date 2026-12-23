@@ -38,7 +38,8 @@ Trust and Backup.
 
 ## Backup services
 
-- [Upgrade Garage](backup.md#upgrade-garage-to-v260),
+- [Deploy Garage](../docs/installation/03-backup.md#deploy-backup-workloads),
+  [review an upgrade](backup.md#review-a-garage-upgrade),
   [check Garage](backup.md#verify-applications),
   [verify Garage administration](backup.md#verify-garage-administration),
   [test signed S3 transfers](backup.md#verify-garage-https),

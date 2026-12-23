@@ -106,14 +106,10 @@ def check(kubectl: str, fd: int) -> bool:
                 s3.download_fileobj(bucket, path, dest, Config=transfer)
                 verify(stage, data, dest.getvalue())
 
-                # This single GET failed CRC32 validation on v2.4.1.
-                if size == 17:
-                    stage = "multipart single GET"
-                    result = s3.get_object(
-                        Bucket=bucket, Key=path, ChecksumMode="ENABLED"
-                    )
-                    with closing(result["Body"]) as body:
-                        verify(stage, data, body.read())
+                stage = f"{size} MiB single GET"
+                result = s3.get_object(Bucket=bucket, Key=path, ChecksumMode="ENABLED")
+                with closing(result["Body"]) as body:
+                    verify(stage, data, body.read())
             stage = "cleanup"
     except (Exception, KeyboardInterrupt) as exc:
         # Neither the key response nor SDK and kubectl diagnostics are safe to log.

@@ -26,18 +26,30 @@ class GarageSystemTest(unittest.TestCase):
             patch.object(garage.secrets, "token_bytes", side_effect=bytes)
         )
         self.s3.download_fileobj.side_effect = self.download
-        self.s3.get_object.return_value = {"Body": io.BytesIO(bytes(17 << 20))}
+        self.s3.get_object.side_effect = self.get_object
 
-    @staticmethod
-    def download(bucket: str, path: str, dest: io.BytesIO, **kwargs: object) -> None:
-        dest.write(bytes((17 if "17.bin" in path else 1) << 20))
+    def uploaded(self, bucket: str, key: str) -> bytes:
+        stream, target, path = self.s3.upload_fileobj.call_args.args
+        self.assertEqual((bucket, key), (target, path))
+        return stream.getvalue()
+
+    def download(
+        self, bucket: str, path: str, dest: io.BytesIO, **kwargs: object
+    ) -> None:
+        dest.write(self.uploaded(bucket, path))
+
+    def get_object(
+        self, *, Bucket: str, Key: str, ChecksumMode: str
+    ) -> dict[str, io.BytesIO]:
+        self.assertEqual(ChecksumMode, "ENABLED")
+        return {"Body": io.BytesIO(self.uploaded(Bucket, Key))}
 
     def tearDown(self) -> None:
         for secret in ("fake-id", "private"):
             self.assertNotIn(secret, self.output.getvalue())
             self.assertNotIn(secret, str(self.cli.call_args_list))
 
-    def check_cleanup(self) -> None:
+    def check_cleanup(self, sizes: tuple[int, ...] = (17, 1)) -> None:
         commands = [c.args[0][9:] for c in self.cli.call_args_list]
         bucket = commands[0][-1]
         self.assertEqual(
@@ -49,10 +61,7 @@ class GarageSystemTest(unittest.TestCase):
         )
         self.assertEqual(
             self.s3.delete_object.call_args_list,
-            [
-                call(Bucket=bucket, Key=f"nested/check + å {size}.bin")
-                for size in (17, 1)
-            ],
+            [call(Bucket=bucket, Key=f"nested/check + å {size}.bin") for size in sizes],
         )
 
     def test_runner_uses_backup_session_and_propagates_failure(self) -> None:
@@ -130,22 +139,35 @@ class GarageSystemTest(unittest.TestCase):
             self.assertEqual(upload.args[1:], (bucket, f"nested/check + å {size}.bin"))
             self.assertEqual(upload.kwargs["Config"].multipart_threshold, 8 << 20)
             self.assertEqual(upload.kwargs["Config"].multipart_chunksize, 8 << 20)
-        self.s3.get_object.assert_called_once_with(
-            Bucket=bucket, Key="nested/check + å 17.bin", ChecksumMode="ENABLED"
+        self.assertEqual(self.s3.download_fileobj.call_count, 2)
+        self.assertEqual(
+            self.s3.get_object.call_args_list,
+            [
+                call(
+                    Bucket=bucket,
+                    Key=f"nested/check + å {size}.bin",
+                    ChecksumMode="ENABLED",
+                )
+                for size in (1, 17)
+            ],
         )
         self.check_cleanup()
-        self.assertEqual(self.output.getvalue().count("PASS"), 4)
+        self.assertIn("PASS cleanup", self.output.getvalue())
 
     def test_wrong_content_fails_even_when_length_matches(self) -> None:
-        self.s3.get_object.return_value = {"Body": io.BytesIO(b"x" * (17 << 20))}
+        self.s3.get_object.side_effect = [
+            {"Body": io.BytesIO(bytes(1 << 20))},
+            {"Body": io.BytesIO(b"x" * (17 << 20))},
+        ]
         self.assertFalse(garage.check("kubectl", 7))
-        self.assertIn("FAIL at multipart single GET", self.output.getvalue())
+        self.assertIn("FAIL at 17 MiB single GET", self.output.getvalue())
         self.check_cleanup()
 
     def test_sdk_error_does_not_disclose_credentials(self) -> None:
         self.s3.get_object.side_effect = RuntimeError("private")
         self.assertFalse(garage.check("kubectl", 7))
-        self.check_cleanup()
+        self.assertIn("FAIL at 1 MiB single GET", self.output.getvalue())
+        self.check_cleanup((1,))
 
     def test_cleanup_continues_after_object_deletion_fails(self) -> None:
         self.s3.delete_object.side_effect = [RuntimeError("private"), None]
