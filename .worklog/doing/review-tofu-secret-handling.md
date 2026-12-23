@@ -53,9 +53,10 @@ tracked in [draft PR #101](https://github.com/simlun-ai/homelab/pull/101).
       and namespace cleanup. Keep the smoke suites read-only.
 - [x] Verify [staging DNS-01 issuance](../../runbooks/trust-cert-manager.md#verify-staging-dns-01)
       with a fresh hostname, push the private record and update the parent pin.
+- [x] Review the migration safeguard and retain the `removed` block for recovery.
 - [ ] Run the affected smoke suites and confirm zero changes on all four
-      roots. Record operator results, review the temporary migration block,
-      verify hosted CI and close the worklog with the final PR.
+      roots. Record operator results, verify hosted CI and close the worklog
+      with the final PR.
 
 ## Helper verification
 
@@ -117,9 +118,14 @@ for a fresh hostname and deleted the temporary namespace. The operator
 pushed the rotated record to `homelab-secrets` on `main`. The parent pin
 matches the verified private commit `5e9a13e`.
 
+## Recovery decision
+
+Keep the [removed block](../../clusters/trust/tofu/cert-manager.tf) with
+`destroy = false`. Restoring pre-migration state could otherwise cause
+OpenTofu to plan deletion of the live Secret. The block has no effect
+when the state no longer tracks that resource.
+
 ## Next step
 
-Review the temporary `removed` block now that Trust state no longer
-tracks the Secret. Run the affected smoke suites and confirm empty
-infrastructure and workload plans on Trust and Backup before closing
-the worklog.
+Run the affected smoke suites and confirm empty infrastructure and
+workload plans on Trust and Backup. Stop on unexpected changes.

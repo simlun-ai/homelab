@@ -18,7 +18,8 @@ resource "helm_release" "cert_manager" {
   timeout       = 300
 }
 
-# Hand the existing Secret to the Trust DNS token helper without deleting it.
+# Keep this block for recovery. If restored state still tracks the Secret,
+# OpenTofu must forget it without deleting the live token managed by the helper.
 removed {
   from = kubernetes_secret_v1.cert_manager_cloudflare
 
