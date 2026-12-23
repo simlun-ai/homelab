@@ -12,9 +12,9 @@ separate `ups-aux` Certbot token alone.
 Secret resource. This branch replaces it with a
 [non-destructive removal](../../clusters/trust/tofu/cert-manager.tf) and
 keeps the [issuer chart](../../clusters/trust/helm/charts/trust-acme-issuers/values.yaml)
-input unchanged. OpenTofu has forgotten the live Secret. The operator
-reported completing token rotation and delivery. Live DNS-01 verification
-and publication of the rotated record are pending.
+input unchanged. OpenTofu has forgotten the live Secret. Trust issued a
+staging certificate with the rotated token. The remaining checks are
+tracked in [draft PR #101](https://github.com/simlun-ai/homelab/pull/101).
 
 ## Plan
 
@@ -51,7 +51,7 @@ and publication of the rotated record are pending.
       at the first hidden prompt. Wrap and deliver the new value immediately.
 - [x] Add an opt-in Trust DNS-01 integration test with failure diagnostics
       and namespace cleanup. Keep the smoke suites read-only.
-- [ ] Verify [staging DNS-01 issuance](../../runbooks/trust-cert-manager.md#verify-staging-dns-01)
+- [x] Verify [staging DNS-01 issuance](../../runbooks/trust-cert-manager.md#verify-staging-dns-01)
       with a fresh hostname, push the private record and update the parent pin.
 - [ ] Run the affected smoke suites and confirm zero changes on all four
       roots. Record operator results, review the temporary migration block,
@@ -110,13 +110,16 @@ Earlier encrypted revisions still contain the original token.
 [Branch CI](https://github.com/simlun-ai/homelab/actions/runs/51445020970)
 passed at `a0a297d`.
 
-The operator reported rolling `homelab-trust-cert-manager-dns`, wrapping
-the new value and delivering it to Trust. The previous token is revoked.
-Keep the local rotated record until it is published.
+The operator rolled `homelab-trust-cert-manager-dns`, wrapped the new
+value and delivered it to Trust. The previous token is revoked.
+`make -C clusters/trust integration-test-dns01` issued a staging certificate
+for a fresh hostname and deleted the temporary namespace. The operator
+pushed the rotated record to `homelab-secrets` on `main`. The parent pin
+matches the verified private commit `5e9a13e`.
 
 ## Next step
 
-Run `make -C clusters/trust integration-test-dns01` on the operator
-workstation. Confirm staging issuance and namespace cleanup, then
-publish the rotated record in the private repository before updating
-the parent pin.
+Review the temporary `removed` block now that Trust state no longer
+tracks the Secret. Run the affected smoke suites and confirm empty
+infrastructure and workload plans on Trust and Backup before closing
+the worklog.
