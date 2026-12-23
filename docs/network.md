@@ -138,10 +138,13 @@ The Pi verified this path on an encrypted cold boot. Gateway rules alone
 cannot isolate VLAN 10 peers. See [KMS admission](security/trust-bootstrap-kms.md#proposed-readiness-tls-and-admission-behavior).
 
 Trust Kubernetes hosts [Backup's KMS adapter](../runbooks/talos-kms-adapter.md)
-at `kms-backup.k8s-aux.simlun.se` (`10.10.0.202:443`). The adapter admits configured pairs
-of Talos node UUIDs and boot source IPs. [Pi][pi-work] and [Metal][metal-work] endpoint names and
-addresses remain pending. See the
-[adapter design](security/security.md#talos-kms-adapter).
+at `kms-backup.k8s-aux.simlun.se` (`10.10.0.202:443`). Its
+[client authorization policy](security/security.md#talos-kms-adapter)
+relies on trusted access to VLAN 10 and preservation of Backup's boot
+source IP (`10.10.0.15`). The same policy applies to the planned
+[Pi][pi-work] and [Metal][metal-work] adapters. Routing from VLANs 11
+and 12 must preserve each node's boot source IP. Endpoint names and
+addresses for those adapters remain pending.
 
 ### Trust KMS listener admission
 

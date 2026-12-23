@@ -353,7 +353,20 @@ the coordinator's KMS before Trust can run OpenBao.
 
 - `Seal`: pass the Talos-generated unlock material to transit `encrypt`; return its ciphertext in the protocol's response bytes.
 - `Unseal`: pass the stored ciphertext to transit `decrypt`; return the decoded unlock material. Preserve a versioned payload format and the necessary transit key versions.
-- Use TLS and scoped transit permissions. The adapter checks registered UUID and source IP pairs. A UUID alone cannot authenticate a node. [Stronger client authorization compatible with Talos](../../.worklog/todo/1-planned/review-kms-adapter-authorization.md) remains open. Fail closed on backend or decryption errors.
+- Fail closed on backend or decryption errors.
+
+As with [Trust's bootstrap KMS](#trust-bootstrap-kms), we accept the
+**trusted network** as the client authorization boundary for Backup
+and the planned Pi and Metal adapters.
+TLS authenticates the adapter to Talos. The stock Talos client presents
+no client credentials. The adapter checks the connection's
+[source IP](../network.md#trust-kms-endpoint-readiness) against the
+registered address for the UUID supplied by the caller.
+
+The adapter has no operator-controlled boot window. While OpenBao is
+available and unsealed, a peer that can connect from a node's registered
+address and supply its UUID and sealed disk payload could obtain the
+unlock material.
 
 Host the Backup, [Pi][pi-work] and [Metal][metal-work] adapters in Trust Kubernetes. Use one image
 and Helm chart with a separate deployment for each cluster. Give each

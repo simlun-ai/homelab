@@ -23,7 +23,10 @@ For an empty registry or an image change, [publish from the workstation](trust-z
 and review the reported digest against `image` before applying a changed pin.
 
 For a new client, map actual Talos hardware UUIDs to static early-boot
-IPs under `nodes`. An empty map skips deployment. Point `declaredIn` to its
+IPs under `nodes`. An empty map skips deployment. Check that the
+[trusted network path](../docs/network.md#trust-kms-endpoint-readiness)
+preserves each node's source IP through to the adapter.
+Point `declaredIn` to its
 [Transit declaration](../secrets/openbao/transit/talos-backup.yaml).
 Backup requires version 1 for existing disks. Reserve a
 [wrapped test record](../secrets/yubikey.md#transit-recovery-checks) per
