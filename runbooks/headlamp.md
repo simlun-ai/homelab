@@ -1,7 +1,7 @@
 # Sign in to Headlamp
 
 Use the admin shell for the cluster you want to view. Check its HTTPS
-endpoint before signing in. The [login helper](../scripts/headlamp.py)
+endpoint before signing in. The [login helper](../scripts/login_token.py)
 reuses the matching session or prompts for a YubiKey touch outside a
 session. Each command copies a one-hour viewer token directly to the
 clipboard. Keep it out of terminal output and logs.

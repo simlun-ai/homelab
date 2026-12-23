@@ -16,12 +16,12 @@ Trust runs workloads on its single control-plane node, `trust-cp1`. All other cl
 
 | Function | Components |
 | --- | --- |
-| Ingress | Traefik. Trust's [MetalLB Layer 2 configuration](../runbooks/trust-openbao-network.md#metallb-and-dns) covers `10.10.0.200`–`10.10.0.209`. The [OpenBao workload](../runbooks/trust-workloads.md) requests `10.10.0.200` for its HTTPS Service. The [HTTPS listener](../runbooks/trust-openbao-network.md) passed the client test from the operator workstation. [Pi][pi-work] and [Metal][metal-work] client checks are deferred until their VLANs are set up. |
+| Ingress | Traefik. Trust's [MetalLB Layer 2 configuration](../runbooks/trust-openbao-network.md#metallb-and-dns) covers `10.10.0.200`–`10.10.0.209`. The [OpenBao workload](../runbooks/trust-workloads.md) requests `10.10.0.200` for its [HTTPS Service](../runbooks/trust-openbao-network.md). [Pi][pi-work] and [Metal][metal-work] client checks are deferred until their VLANs are set up. |
 | Storage | Talos boots from MD RAID1. ZFS LocalPV uses the separate encrypted [`trust-data` mirror](../runbooks/trust-recovery.md#reuse-the-encrypted-trust-data-mirror). The [inventory](inventory.md#mirror-assignments) identifies all four SSDs. |
 | Observability | The [Pi rollout][pi-work] includes sending Trust metrics to the [central monitoring stack](#central-monitoring). |
 | Secrets | OpenBao for application/service secrets and Transit-backed disk-key wrapping through the deployed Backup Talos KMS adapter. |
 | Image registry | [Zot](../runbooks/trust-zot.md) is deployed on Trust's encrypted ZFS data mirror and serves the ARM64 KMS adapter. [Registry mirroring](../.worklog/todo/3-deferred/evaluate-registry-mirrors.md) is under consideration. |
-| Certificates | [cert-manager with Let's Encrypt and Cloudflare DNS-01](../runbooks/trust-cert-manager.md) is installed in Trust infrastructure, with both issuers ready and staging DNS-01 issuance verified. The [certificate factory](#certificate-factory) published the production Garage certificate to OpenBao. |
+| Certificates | [cert-manager with Let's Encrypt and Cloudflare DNS-01](../runbooks/trust-cert-manager.md) provides staging and production issuers. The [certificate factory](#certificate-factory) publishes Garage and Headlamp certificates to OpenBao for Backup. |
 
 Trust Kubernetes hosts the [Backup Talos KMS adapter](../runbooks/talos-kms-adapter.md).
 Separate [adapters](security/security.md#talos-kms-adapter) for [Pi][pi-work] and [Metal][metal-work]
@@ -33,9 +33,8 @@ OpenBao storage, backups, and recovery are specified in [backup-and-restore.md](
 
 ### Certificate factory
 
-Trust is the central DNS-01 certificate issuer for the homelab. Trust
-[verified production publication](../runbooks/certificate-delivery.md#check-publication-on-trust)
-for `s3.k8s-aux.simlun.se` on 2026-12-13. Each cross-cluster certificate
+Trust is the central DNS-01 certificate issuer for the homelab.
+Each cross-cluster certificate
 has one [OpenBao declaration](../runbooks/certificate-delivery.md#add-a-publisher)
 that supplies the publisher configuration, scoped write policy and
 Trust smoke checks. Delivery works in three steps.
@@ -49,38 +48,45 @@ Trust smoke checks. Delivery works in three steps.
    `ExternalSecret` to read that entry and maintain a local Kubernetes TLS
    Secret for the service.
 
-Garage's HTTPS endpoint on Backup is the first consumer. OpenBao's own
+Garage and Headlamp on Backup use this delivery path. OpenBao's own
 HTTPS certificate comes directly from cert-manager in Trust so that bringing
 up OpenBao does not depend on reading from it. The coordinator KMS certificate
 continues to use its independent [Certbot flow](../runbooks/trust-kms-cloudflare.md).
 
 The Garage publisher has its own role scoped to `workload-kv/backup/garage/tls`.
-Trust verified the [Backup reader role](../runbooks/workload-secrets.md#backup-eso-reader-access)
-and its read-only policy for this entry. [ESO is ready on Backup](installation/03-backup.md#plan-and-apply-backup-infrastructure).
-Backup's [reader and TLS sync](installation/03-backup.md#verify-backup-workloads)
-passed the initial smoke checks. The leaf certificate fingerprints matched
-on Trust, Backup and Traefik. See the [delivery checks](../runbooks/backup.md#troubleshoot-workload-delivery)
-to troubleshoot certificate delivery.
+The [Backup reader role](../runbooks/workload-secrets.md#backup-eso-reader-access)
+has read-only access to that entry. See [certificate delivery](../runbooks/certificate-delivery.md)
+for publication and sync checks.
 
 ## Backup
 
-Single-node cluster on the [Lenovo ThinkCentre M93p Tiny](inventory.md#backup). Its installed RAID1 OS mirror passed the [encrypted boot check after Trust recovery](../runbooks/backup-recovery.md#verify-backup-kms-after-trust-recovery). [Kubernetes bootstrap and readiness](installation/03-backup.md#bootstrap-kubernetes) passed on 2026-12-11. The [encrypted `backup-data` ZFS mirror](installation/03-backup.md#verify-the-backup-data-mirror-after-reboot) imported and unlocked automatically after reboot on 2026-12-13. [ZFS LocalPV](installation/03-backup.md#plan-and-apply-backup-infrastructure) is ready on `backup-data`. Smoke checks confirmed the `Retain` policy and volume expansion setting on `backup-zfs-retain`.
+Backup runs on a single [Lenovo ThinkCentre M93p Tiny](inventory.md#backup).
+The node, `backup-cp1`, boots from a RAID1 mirror and uses
+[Trust's KMS adapter](../runbooks/backup-recovery.md#verify-backup-kms-after-trust-recovery)
+to unlock its system volumes. [ZFS LocalPV](installation/03-backup.md#plan-and-apply-backup-infrastructure)
+uses the [encrypted `backup-data` mirror](installation/03-backup.md#verify-the-backup-data-mirror-after-reboot).
+The `backup-zfs-retain` storage class retains volumes and allows expansion.
 
-[Garage v2.4.1](installation/03-backup.md#deploy-backup-workloads) runs
-as one replica. Its [retained volumes](garage-storage.md#garage-storage-design)
-hold metadata (`64Gi`) and object data (`5Ti`) on the encrypted mirror.
-[Internal S3 verification](../runbooks/backup.md#verify-the-garage-server)
-on TCP 3900 confirmed that the node identity and object survived pod replacement.
-RPC and administration use pod loopback. A [Garage upgrade and web UI](../.worklog/todo/1-planned/garage-web-ui.md)
-are planned. Backup's [Garage server reader](installation/03-backup.md#provision-garage-server-secrets)
-synced the RPC secret and administration token into separate Kubernetes
-Secrets. The TLS reader keeps its certificate-only grant.
+[Garage](installation/03-backup.md#deploy-backup-workloads) runs as one
+replica with [retained volumes](garage-storage.md#garage-storage-design)
+for metadata (`64Gi`) and object data (`5Ti`). RPC stays on pod loopback.
+The [Garage server reader](installation/03-backup.md#provision-garage-server-secrets)
+syncs the RPC secret and administration token to separate Kubernetes
+Secrets. See the [component catalog](components.md#infrastructure) for
+Garage and chart versions.
 
-The [Traefik listener](installation/03-backup.md#plan-and-apply-backup-infrastructure)
-at `10.10.0.210:443` terminates TLS using the certificate from Trust's
-[certificate factory](#certificate-factory). The Garage Ingress routes
-`s3.k8s-aux.simlun.se` to S3 only. The operator workstation
-[verified signed transfers over HTTPS](../runbooks/backup.md#verify-garage-https).
+[Traefik](installation/03-backup.md#plan-and-apply-backup-infrastructure)
+terminates TLS at `10.10.0.210:443`. Both Garage hosts use one certificate
+from Trust's [certificate factory](#certificate-factory).
+
+| Hostname | Backend | Access |
+| --- | --- | --- |
+| `s3.k8s-aux.simlun.se` | `garage:3900` | [S3 API](user-guide.md#garage) with bucket-scoped credentials |
+| `garage.k8s-aux.simlun.se` | `garage-admin:3903` | UI and v2 admin API with [one-hour full admin tokens](user-guide.md#garage-administration) |
+
+The LAN firewall controls access to the shared listener. Traefik forwards
+HTTP inside the cluster. Cluster clients can reach the admin port directly.
+
 The [backup plan](backup-and-restore.md#other-backup-coverage) leaves [clients and retention schedules](../.worklog/todo/1-planned/plan-other-backup-coverage.md) open.
 
 [Backup Headlamp](../runbooks/headlamp.md#backup) shares
@@ -88,14 +94,14 @@ the Traefik listener with Garage. Traefik terminates HTTPS for
 `headlamp-backup.k8s-aux.simlun.se` and forwards HTTP to `headlamp:80`.
 ESO uses a dedicated reader in the `headlamp` namespace to synchronize the
 [certificate published by Trust](../secrets/openbao/workload-kv/backup/headlamp/tls.yaml).
-The operator verified viewer access to the node and workloads.
+The viewer has read-only access to the node and workloads.
 
 [Backup cert-manager](installation/03-backup.md#plan-and-apply-backup-infrastructure)
 is running without ACME issuers. Garage and Headlamp receive their HTTPS
 certificates from Trust through OpenBao. The Kubernetes API server verifies
 [Metrics Server](installation/03-backup.md#verify-and-publish-backup-infrastructure)
-using the local CA bundle. The operator verified CPU and memory usage for
-`backup-cp1` in Headlamp.
+using the local CA bundle. Headlamp displays CPU and memory usage for
+`backup-cp1`.
 
 ## Shared infrastructure
 

@@ -50,7 +50,9 @@ class GarageChartTests(unittest.TestCase):
         self.assertCountEqual(
             (kind for kind, _ in self.resources),
             ["ExternalSecret"] * 3
-            + ["ConfigMap", "StatefulSet", "Service", "Service", "Ingress"],
+            + ["ConfigMap", "StatefulSet"]
+            + ["Service"] * 3
+            + ["Ingress"] * 2,
         )
         self.assertEqual(self.server["replicas"], 1)
         self.assertNotIn("volumeClaimTemplates", self.server)
@@ -64,14 +66,20 @@ class GarageChartTests(unittest.TestCase):
         container = self.container
         self.assertRegex(
             container["image"],
-            r"^docker\.io/dxflrs/garage:v2\.4\.1@sha256:[a-f0-9]{64}$",
+            r"^docker\.io/dxflrs/garage:v2\.6\.0@sha256:[a-f0-9]{64}$",
         )
         self.assertEqual(container["command"], ["/garage", "server", "--single-node"])
         self.assertEqual(
             container["readinessProbe"]["exec"]["command"],
             ["/garage", "health", "--quiet"],
         )
-        self.assertEqual(container["ports"], [{"name": "s3", "containerPort": 3900}])
+        self.assertEqual(
+            container["ports"],
+            [
+                {"name": "s3", "containerPort": 3900},
+                {"name": "admin", "containerPort": 3903},
+            ],
+        )
 
     def test_config_uses_the_supplied_claims(self) -> None:
         volumes = {v["name"]: v for v in self.pod["volumes"]}
@@ -90,7 +98,10 @@ class GarageChartTests(unittest.TestCase):
         self.assertIs(config["data_fsync"], True)
         self.assertNotIn("rpc_secret", config)
         self.assertEqual(config["rpc_bind_addr"], "127.0.0.1:3901")
-        self.assertEqual(config["admin"], {"api_bind_addr": "127.0.0.1:3903"})
+        self.assertEqual(
+            config["admin"],
+            {"api_bind_addr": "0.0.0.0:3903", "metrics_require_token": True},
+        )
         self.assertEqual(
             config["s3_api"], {"api_bind_addr": "0.0.0.0:3900", "s3_region": "garage"}
         )
@@ -108,7 +119,7 @@ class GarageChartTests(unittest.TestCase):
             },
         )
 
-    def test_services_route_only_s3(self) -> None:
+    def test_s3_and_headless_services_route_only_s3(self) -> None:
         headless = self.server["serviceName"]
         labels = self.server["template"]["metadata"]["labels"]
         for name in ("garage", headless):
@@ -147,4 +158,46 @@ class GarageChartTests(unittest.TestCase):
         self.assertEqual(path["pathType"], "Prefix")
         self.assertEqual(
             path["backend"], {"service": {"name": "garage", "port": {"number": 3900}}}
+        )
+
+    def test_admin_ingress_only_forwards_ui_and_v2_to_internal_admin_port(self) -> None:
+        service = self.resources["Service", "garage-admin"]["spec"]
+        self.assertEqual(
+            service,
+            {
+                "type": "ClusterIP",
+                "selector": self.server["template"]["metadata"]["labels"],
+                "ports": [{"name": "admin", "port": 3903, "targetPort": "admin"}],
+            },
+        )
+        ingress = self.resources["Ingress", "garage-admin"]
+        self.assertEqual(
+            ingress["metadata"]["annotations"],
+            self.resources["Ingress", "garage"]["metadata"]["annotations"],
+        )
+        spec = ingress["spec"]
+        self.assertNotIn("defaultBackend", spec)
+        self.assertEqual(spec["ingressClassName"], "traefik")
+        host = "garage.k8s-aux.simlun.se"
+        self.assertEqual(spec["tls"], [{"hosts": [host], "secretName": "garage-tls"}])
+        (rule,) = spec["rules"]
+        self.assertEqual(rule["host"], host)
+        self.assertCountEqual(
+            rule["http"]["paths"],
+            [
+                {
+                    "path": path,
+                    "pathType": kind,
+                    "backend": {
+                        "service": {"name": "garage-admin", "port": {"number": 3903}}
+                    },
+                }
+                for path, kind in (
+                    ("/", "Exact"),
+                    ("/favicon.ico", "Exact"),
+                    ("/favicon.svg", "Exact"),
+                    ("/ui/", "Prefix"),
+                    ("/v2/", "Prefix"),
+                )
+            ],
         )

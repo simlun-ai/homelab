@@ -13,7 +13,7 @@ from unittest.mock import patch
 import yaml
 
 import cluster_clients as clients
-import headlamp
+import login_token
 import tofu_roots
 from tofu_key import StateScope
 
@@ -163,7 +163,8 @@ class HeadlampLogin(unittest.TestCase):
             )
             self.assertIn("check --tool talosctl", command)
             self.assertIn("check --tool kubectl", command)
-            self.assertIn("/scripts/headlamp.py", command)
+            self.assertIn("/scripts/login_token.py", command)
+            self.assertIn("--service headlamp", command)
             self.assertIn(f'--scope "{cluster}"', command)
 
     def test_scoped_login_streams_only_the_viewer_token(self) -> None:
@@ -191,12 +192,16 @@ class HeadlampLogin(unittest.TestCase):
                     os.fdopen(write, "w") as pipe,
                     redirect_stdout(pipe),
                     redirect_stderr(StringIO()) as progress,
-                    patch.object(sys, "argv", ["headlamp", "--scope", cluster]),
+                    patch.object(
+                        sys,
+                        "argv",
+                        ["login_token", "--service", "headlamp", "--scope", cluster],
+                    ),
                     patch.object(clients, "CLUSTERS", root),
                     patch.object(clients, "get_kubeconfig", side_effect=load),
                     patch.object(clients.bootstrap, "harden") as harden,
                 ):
-                    self.assertEqual(headlamp.main(), 0)
+                    self.assertEqual(login_token.main(), 0)
                     harden.assert_called_once()
                     self.assertIn("credential progress", progress.getvalue())
                     pipe.close()
@@ -207,8 +212,12 @@ class HeadlampLogin(unittest.TestCase):
             open(os.devnull, "w") as output,
             redirect_stdout(output),
             redirect_stderr(StringIO()),
-            patch.object(sys, "argv", ["headlamp", "--scope", "trust"]),
+            patch.object(
+                sys,
+                "argv",
+                ["login_token", "--service", "headlamp", "--scope", "trust"],
+            ),
             patch.object(clients, "get_kubeconfig") as recover,
         ):
-            self.assertEqual(headlamp.main(), 1)
+            self.assertEqual(login_token.main(), 1)
             recover.assert_not_called()

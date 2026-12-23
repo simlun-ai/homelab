@@ -341,7 +341,7 @@ make -C clusters/trust tofu-apply
 ### Verify and publish infrastructure
 
 Allow time for issuer registration and the first metrics sample. In the
-Trust admin shell, expect [14/14 checks](../../runbooks/trust.md#smoke-test-the-running-installation),
+Trust admin shell, all [infrastructure checks](../../runbooks/trust.md#smoke-test-the-running-installation) must pass,
 including both issuers, MetalLB controller and speaker readiness, and node
 metrics. The coordinator KMS window can stay locked.
 
@@ -470,7 +470,7 @@ make -C secrets check &&
   make -C clusters/trust smoke-test-workload
 ```
 
-Require every entry `PRESENT` and 11/11 workload checks. After a changed
+Every entry must be `PRESENT` and all workload checks must pass. After a changed
 apply, repeat the plan. Only publish encrypted state if it reports no changes.
 
 ```zsh

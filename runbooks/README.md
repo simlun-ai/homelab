@@ -38,6 +38,10 @@ Trust and Backup.
 
 ## Backup services
 
-- [Check Garage](backup.md#verify-applications),
+- [Deploy Garage](../docs/installation/03-backup.md#deploy-backup-workloads),
+  [review an upgrade](backup.md#review-a-garage-upgrade),
+  [check Garage](backup.md#verify-applications),
+  [verify Garage administration](backup.md#verify-garage-administration),
+  [test signed S3 transfers](backup.md#verify-garage-https),
   [grow storage](backup.md#growing-garage-storage) or
   [troubleshoot a deployment](backup.md#troubleshoot-deployments).

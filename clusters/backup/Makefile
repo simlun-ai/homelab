@@ -15,6 +15,7 @@ help:
 	  'check-tools / check-kubectl: verify the pinned Backup clients' \
 	  'admin-session [ADMIN_SHELL=bash|zsh]: open an eight-hour admin shell' \
 	  'kubectl KUBECTL_ARGS=...: run pinned kubectl with in-memory cluster credentials' \
+	  'garage-login-token: stream a one-hour full Garage admin token to a pipe' \
 	  'headlamp-login-token: stream a one-hour Headlamp viewer token to a pipe' \
 	  'render: regenerate committed public Talos YAML' \
 	  'check-rendered: verify committed YAML is current' \
@@ -31,6 +32,7 @@ help:
 	  'smoke-test: run both read-only suites in one session' \
 	  'smoke-test-infrastructure: check the node, storage and infrastructure services' \
 	  'smoke-test-workload: check deployed workloads and their integrations' \
+	  'system-test-garage: test signed S3 transfers over HTTPS with a temporary bucket and key' \
 	  'bootstrap: initialize etcd on the fresh Backup installation' \
 	  'reboot: power-cycle backup-cp1 and wait for Talos to verify the new boot' \
 	  'cluster-health: check Backup Kubernetes readiness' \
@@ -103,6 +105,16 @@ include $(SCOPE)/../common/upgrade.mk
 include $(SCOPE)/../common/kubectl.mk
 override SMOKE_RUNNER := run_backup_smoke_tests.py
 include $(SCOPE)/../common/smoke.mk
+
+.PHONY: garage-login-token
+garage-login-token: check-talosctl check-kubectl
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/login_token.py" \
+	  --service garage --scope backup --ram-root "$(RAM_ROOT)"
+
+.PHONY: system-test-garage
+system-test-garage: check-talosctl check-kubectl
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/backup_garage_system_test.py" --ram-root "$(RAM_ROOT)"
+
 include $(SCOPE)/../common/headlamp.mk
 include $(SCOPE)/../common/admin-session.mk
 include $(SCOPE)/../common/zfs.mk

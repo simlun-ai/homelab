@@ -27,7 +27,7 @@ The [pinned installer](installation/03-backup.md#prepare-the-boot-assets) includ
 | OpenTofu | v1.13.9 | v1.13.9 (infrastructure and workload roots) | v1.13.9 (infrastructure and workload roots) |  |  |
 | External Secrets Operator | v2.11.0 | [v2.11.0, OpenBao sync verified](../runbooks/workload-secrets.md) | [v2.11.0, Garage secret sync verified](../runbooks/workload-secrets.md#backup-eso-reader-access) | v2.11.0 | v2.11.0 |
 | [cert-manager](../runbooks/trust-cert-manager.md) | v1.21.2 | v1.21.2 | [v1.21.2, readiness verified](installation/03-backup.md#plan-and-apply-backup-infrastructure) | [v1.21.2 planned][pi-work] | [v1.21.2 planned][metal-work] |
-| Garage | v2.4.1 |  | v2.4.1, chart 0.4.0. [Persistence](../runbooks/backup-recovery.md#original-garage-bindings) and [S3 over HTTPS](../runbooks/backup.md#verify-garage-https) verified |  |  |
+| Garage | [v2.6.0](https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.6.0) |  | v2.6.0 on [chart 0.6.0](../clusters/backup/helm/charts/garage/Chart.yaml). [Browser administration](user-guide.md#garage-administration), [original volume bindings](../runbooks/backup-recovery.md#original-garage-bindings) and [S3 over HTTPS](../runbooks/backup.md#verify-garage-https) verified |  |  |
 | PostgreSQL | v18.6 |  |  |  |  |
 | Headlamp | v0.45.0 | [v0.45.0, viewer login verified](../runbooks/headlamp.md#trust) | [v0.45.0, viewer login verified](../runbooks/headlamp.md#backup) | v0.45.0 | v0.45.0 |
 | Metrics Server | v0.9.1 | v0.9.1 | [v0.9.1, Headlamp metrics verified](installation/03-backup.md#verify-and-publish-backup-infrastructure) | — | — |

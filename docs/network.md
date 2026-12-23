@@ -56,6 +56,7 @@ Node and coordinator addresses are still open for [Pi and `ups-pi`][pi-work] and
 | A | `headlamp-trust.k8s-aux.simlun.se` | `10.10.0.203` | Trust Headlamp HTTPS endpoint using Let's Encrypt DNS-01 | Local UniFi record resolved to `10.10.0.203` and HTTPS returned HTTP 200 from `simlun-x1` on 2026-11-28. |
 | A | `registry.k8s-aux.simlun.se` | `10.10.0.201` | Trust Zot HTTPS endpoint using Let's Encrypt DNS-01 | Verified from the operator workstation on 2026-11-22. |
 | A | `s3.k8s-aux.simlun.se` | `10.10.0.210` | Garage S3 HTTPS via Traefik on Backup | UniFi resolver `10.10.0.1` and the operator workstation returned `10.10.0.210`. The workstation [verified TLS and signed S3 transfers](../runbooks/backup.md#verify-garage-https) on 2026-12-19. |
+| A | `garage.k8s-aux.simlun.se` | `10.10.0.210` | Garage administration via shared Traefik | [UniFi and workstation DNS, trusted LAN access and untrusted network denial verified on 2026-12-22](../.worklog/done/0020-garage-web-ui.md#live-ui-rollout-on-2026-12-22). |
 | A | `headlamp-backup.k8s-aux.simlun.se` | `10.10.0.210` | Backup Headlamp HTTPS via Traefik | UniFi and workstation DNS resolved to `10.10.0.210` on 2026-12-19. [HTTPS returned HTTP 200 and the served certificate matched the synchronized Secret](../runbooks/certificate-delivery.md#verify-both-https-certificates). |
 
 ### Configure on the UniFi gateway

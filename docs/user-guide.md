@@ -1,8 +1,8 @@
 # Homelab user guide
 
 Connect to the homelab network and use its [local DNS](network.md). Open
-Headlamp and OpenBao in a browser. Use a container client for Zot and an
-S3 client for Garage.
+Headlamp, OpenBao and Garage administration in a browser. Use a container
+client for Zot and an S3 client for Garage object storage.
 
 Run commands from the repository root on a [prepared workstation](../README.md#workstation-setup)
 with the private records and a YubiKey.
@@ -89,6 +89,7 @@ to pass its password from OpenBao to the container client.
 | Service | What you can do | Access |
 | --- | --- | --- |
 | [Headlamp](https://headlamp-backup.k8s-aux.simlun.se/) | Check Garage workloads and node resource usage | [Viewer token](#backup-headlamp) |
+| [Garage administration](https://garage.k8s-aux.simlun.se/) | Manage Garage, buckets and keys | [Full admin token](#garage-administration) |
 | [Garage S3 API](https://s3.k8s-aux.simlun.se) | Store and retrieve objects in a bucket | [S3 access keys](#garage) |
 
 ### Backup Headlamp
@@ -99,6 +100,27 @@ Paste this read-only token into Headlamp. The Nodes page should show
 ```zsh
 make -s --no-print-directory -C clusters/backup headlamp-login-token | pbcopy
 ```
+
+### Garage administration
+
+**Operators only.** Open [Garage](https://garage.k8s-aux.simlun.se/) on the trusted LAN in
+a fresh private browser window. Check the hostname and HTTPS certificate.
+This one-hour token grants **full Garage administration**. It can expose
+S3 secrets, delete data and issue credentials that outlive the session.
+
+Disable clipboard history and sync. In a Backup admin shell or regular
+terminal, run the following command and keep the printed token name for
+[revocation](../runbooks/backup.md#verify-garage-administration).
+
+```zsh
+make -s --no-print-directory -C clusters/backup garage-login-token | pbcopy
+```
+
+Paste into the admin token field, decline password saving and clear the
+clipboard immediately. Never use the permanent server token. Garage stores
+the login in browser local storage. Choose **Sign Out**, close all private
+windows and revoke the token when finished. Signing out alone leaves it
+valid until expiry.
 
 ### Garage
 

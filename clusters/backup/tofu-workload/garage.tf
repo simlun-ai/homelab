@@ -43,7 +43,9 @@ resource "helm_release" "garage" {
   name      = "garage"
   namespace = kubernetes_namespace_v1.workload["garage"].metadata[0].name
   chart     = "./garage"
-  atomic    = true
+  # Disable automatic rollback before an incompatible on-disk migration.
+  atomic = true
+  wait   = true
   values = [yamlencode({
     metaClaim = kubernetes_persistent_volume_claim_v1.garage_meta.metadata[0].name
     dataClaim = kubernetes_persistent_volume_claim_v1.garage_data.metadata[0].name

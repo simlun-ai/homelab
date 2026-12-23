@@ -118,11 +118,17 @@ class RuntimeSmokeTests(unittest.TestCase):
         )
 
         def publication(
-            host: str, path: str, issuer: str = "letsencrypt-production"
+            host: str,
+            path: str,
+            issuer: str = "letsencrypt-production",
+            *extra_names: str,
         ) -> list[object]:
             return [
                 {
-                    "spec": {"dnsNames": [host], "issuerRef": {"name": issuer}},
+                    "spec": {
+                        "dnsNames": [host, *extra_names],
+                        "issuerRef": {"name": issuer},
+                    },
                     "status": ready,
                 },
                 {"status": ready},
@@ -134,7 +140,20 @@ class RuntimeSmokeTests(unittest.TestCase):
                 },
             ]
 
-        garage = publication("s3.k8s-aux.simlun.se", "backup/garage/tls")
+        s3 = "s3.k8s-aux.simlun.se"
+        garage = publication(
+            s3,
+            "backup/garage/tls",
+            "letsencrypt-production",
+            "garage.k8s-aux.simlun.se",
+        )
+        with (
+            patch.object(
+                TrustSession, "get", side_effect=publication(s3, "backup/garage/tls")
+            ),
+            self.assertRaises(AssertionError),
+        ):
+            check.test_certificates_published()
         host, path = "headlamp-backup.k8s-aux.simlun.se", "backup/headlamp/tls"
         with patch.object(
             TrustSession, "get", side_effect=garage + publication(host, path)

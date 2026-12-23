@@ -41,12 +41,14 @@ The suite reuses an active Backup session or prompts for a YubiKey touch.
 
 | When to run | Command | Coverage |
 | --- | --- | --- |
-| After the infrastructure root is ready | `make -C clusters/backup smoke-test-infrastructure` | 17 checks covering Talos, Kubernetes, encrypted storage, LocalPV, MetalLB, Traefik, ESO, cert-manager and Metrics Server. |
-| After the workload root is ready | `make -C clusters/backup smoke-test-workload` | 17 checks covering OpenBao readers, secret delivery, Garage, Headlamp and viewer access to metrics. |
-| Routine verification | `make -C clusters/backup smoke-test` | All 34 checks in one session with one summary. |
+| After the infrastructure root is ready | `make -C clusters/backup smoke-test-infrastructure` | Talos, Kubernetes, encrypted storage, LocalPV, MetalLB, Traefik, ESO, cert-manager and Metrics Server. |
+| After the workload root is ready | `make -C clusters/backup smoke-test-workload` | OpenBao readers, secret delivery, Garage S3 and administration, Headlamp and viewer access to metrics. |
+| Routine verification | `make -C clusters/backup smoke-test` | Both suites in one session with one summary. |
 
-Each read-only check reports pass or fail. A failure returns a nonzero exit
-status. Both Garage and Headlamp must be deployed for the workload suite.
+All checks must pass. Any failure returns a nonzero exit status.
+Both Garage and Headlamp must be deployed for the workload suite.
+The workload suite checks Garage routing and anonymous access restrictions.
+Run the [Garage system test](#verify-garage-https) separately to exercise writes.
 
 ## Inspect ZFS storage
 
@@ -113,6 +115,64 @@ Commit the regenerated `.id` and `.amd64.image` files and refresh the
 [ISO checksum](../clusters/backup/talos/backup-cp1.schematic.amd64.iso.sha256).
 The maintenance media and installed release have separate pins.
 
+## Review a Garage upgrade
+
+Before changing the [pinned image](../clusters/backup/helm/charts/garage/Chart.yaml),
+check the upstream upgrade notes for every intervening release. Confirm
+whether the previous image can read both volumes after the new image starts.
+The [Garage release configuration](../clusters/backup/tofu-workload/garage.tf) enables
+automatic Helm rollback and waits for readiness. Helm rollback cannot undo
+an on-disk migration.
+
+If downgrade compatibility is uncertain or the migration is one-way,
+stop and establish a recovery plan. Set `atomic = false` for the migration
+and keep `wait = true`. Restore automatic rollback only when the last
+successful release is a safe rollback target.
+
+[Check the node, layout and bindings](#verify-the-garage-server) before
+and after the [workload update](../docs/installation/03-backup.md#deploy-backup-workloads).
+Allow for a brief S3 interruption if the single pod restarts.
+On failure, [inspect the rollout and retained volumes](#troubleshoot-workload-delivery).
+
+## Check the Garage network boundary
+
+Garage administration shares the Headlamp and S3 listener at `10.10.0.210:443`. Anyone who can reach that
+address can request the UI and v2 API by hostname. Before rollout and again
+afterwards, run this from a trusted LAN client and an untrusted network.
+
+```zsh
+nc -vz -w 5 10.10.0.210 443
+```
+
+Require a connection only from the trusted LAN. Check the firewall if the
+untrusted client connects. Stop until access is restricted. Add the
+[local DNS record](../docs/network.md#configure-on-the-unifi-gateway) and
+[check resolution](../docs/installation/03-backup.md#check-dns-and-openbao-from-backup).
+Traefik forwards HTTP to the internal Service. Cluster clients can connect
+directly to port 3903, including unauthenticated health. Metrics require a token.
+
+### Check the Garage certificate through S3
+
+When changing the certificate on a running installation,
+[apply the Trust workload change](trust-workloads.md#plan-and-apply) first. Check
+[publication and delivery](certificate-delivery.md#check-publication-on-trust).
+Allow time for both ESO refreshes. From the Backup LAN, use S3 as the
+existing TLS server name to verify the chain and both hostnames.
+
+```zsh
+(
+  set -e
+  for host in s3.k8s-aux.simlun.se garage.k8s-aux.simlun.se
+  do
+    openssl s_client -connect 10.10.0.210:443 -servername s3.k8s-aux.simlun.se \
+      -verify_hostname "$host" -verify_return_error -brief </dev/null
+  done
+)
+```
+
+Stop on any verification failure. After [deploying the Backup workloads](../docs/installation/03-backup.md#deploy-backup-workloads),
+[compare the served certificates](certificate-delivery.md#verify-both-https-certificates).
+
 ## Growing Garage storage
 
 [Live PVC expansion](../.worklog/todo/3-deferred/verify-garage-expansion.md) remains untested. The infrastructure root sets `allow_volume_expansion = true` on
@@ -127,11 +187,18 @@ does not allocate space or resize any claim.
    workload plan for an in-place increase. Stop if it would replace a claim.
 3. After applying, verify the PVC capacity and available space at the
    corresponding mount. Confirm the original PV and dataset are still in use.
-4. Check `/garage layout show` inside the pod. Expanding a PVC does not
-   update the initial Garage layout. Before applying a new layout version,
-   remove `--single-node` from the StatefulSet command and roll out that
-   change with the existing metadata. [Garage v2.4.1 refuses to start in
-   single-node mode after layout version 1](https://github.com/deuxfleurs-org/garage/blob/v2.4.1/src/garage/server.rs#L184-L221).
+4. Check `/garage layout show` inside the pod. A PVC resize alone leaves
+   the Garage layout unchanged. The layout version counts revisions of
+   storage assignments. Version 0 is unconfigured. On first startup,
+   `--single-node` creates version 1. Each [applied layout change](https://github.com/deuxfleurs-org/garage/blob/v2.6.0/src/rpc/layout/history.rs#L273-L280)
+   advances the version by one.
+5. Before applying a new capacity in Garage, remove `--single-node` from
+   the [StatefulSet command](../clusters/backup/helm/charts/garage/templates/statefulset.yaml).
+   Roll out and [verify the restart](#verify-the-garage-server) with the
+   original metadata first. The [startup check](https://github.com/deuxfleurs-org/garage/blob/v2.6.0/src/garage/server.rs#L246-L270)
+   rejects the flag above layout version 1. Keep one node and replication
+   factor 1. Avoid rolling back to a command with the flag once the layout
+   advances.
 
 ## Verify applications
 
@@ -170,28 +237,63 @@ Remove the object, key and bucket and close the port-forward.
 
 ### Verify Garage HTTPS
 
-If you haven't already, [check both certificates](certificate-delivery.md#verify-both-https-certificates).
+From the repository root on the Backup LAN, run the [system test](../scripts/backup_garage_system_test.py).
+It reuses a [Backup admin shell](#open-an-admin-shell) or prompts for a
+YubiKey touch. It creates a temporary bucket and a one-hour key with read
+and write access only to that bucket. Credentials stay in memory.
+
+```zsh
+make -C clusters/backup system-test-garage
+```
+
+All transfers and cleanup must pass. The test signs path-style requests to
+`https://s3.k8s-aux.simlun.se` with SigV4 in region `garage`. It keeps
+TLS and checksum verification enabled and uses nested keys containing
+a space, a plus sign and non-ASCII text.
+
+The test uploads a 1 MiB object in one part and a 17 MiB object in
+8 MiB parts. For each object it checks both an SDK-managed download and
+a single GET with checksum validation enabled. Both must match the
+original byte count and SHA-256. Cleanup removes both objects, the key
+and the bucket.
+
+On failure the test attempts cleanup and exits nonzero. After an interruption
+or cleanup error, check the printed `garage-check-…` name for leftover
+resources before retrying. Key expiry alone leaves stored objects in place.
+
+For troubleshooting, [check both certificates](certificate-delivery.md#verify-both-https-certificates).
 Preserve the Host header and request path through [Traefik](../clusters/backup/helm/charts/garage/templates/ingress.yaml).
 Avoid buffering middleware on signed requests.
 
-For signed acceptance, use `make python` with boto3 and a disposable bucket
-and short-lived read/write key as in the [internal test](#verify-the-garage-server).
-Use `https://s3.k8s-aux.simlun.se`, SigV4, path-style addressing and region
-`garage`. Keep TLS and checksum verification enabled. Verify a 1 MiB object
-and a 17 MiB multipart object with 8 MiB parts. Include a nested key with
-a space, plus sign and non-ASCII text. Compare the byte count and SHA-256
-of each download to its original. Remove the objects, key and bucket.
-
-- Use `upload_fileobj` and `download_fileobj` with an 8 MiB multipart
-  threshold and chunk size for this test. A single boto3 1.45.5 `get_object` read of a
-  Garage v2.4.1 multipart object can raise `FlexibleChecksumError` with
-  the composite CRC32. Keep checksum verification enabled and use ranged
-  downloads. Test each backup client's upload and restore behavior before use.
+- Test each backup client's upload and restore behavior before use.
 - Allow each part to finish within Traefik's default
   [60-second request read timeout](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/#opt-transport-respondingTimeouts-readTimeout).
   Avoid repeated slashes and standalone `.` or `..` path segments in keys.
   [Path sanitization](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/#sanitizepath)
   can change the signed path.
+
+### Verify Garage administration
+
+[Compare the served and synced certificates](certificate-delivery.md#verify-both-https-certificates).
+The workload checks require the root redirect and Garage sign-in page,
+HTTP 403 on anonymous cluster status and HTTP 404 on health, metrics and
+legacy routes. [Sign in with a fresh token](../docs/user-guide.md#garage-administration).
+Confirm one healthy node, the expected layout and access to the bucket list.
+Avoid layout changes on the single-node deployment.
+
+Sign out and close all private windows. To revoke access before expiry,
+run this in a [Backup admin shell](#open-an-admin-shell). Enter only
+the public `garage-ui-…` name printed by the helper. Check the name
+carefully before pressing Enter. Revoke the named token even if clipboard delivery
+failed after issuance.
+
+```zsh
+(
+  read -r 'token_name?Garage UI token name: ' &&
+    [[ "$token_name" =~ ^garage-ui-[0-9a-f]{20}$ ]] &&
+    kubectl -n garage exec garage-0 -- /garage admin-token delete --yes "$token_name"
+)
+```
 
 ## Troubleshoot deployments
 
@@ -227,9 +329,15 @@ kubectl -n kube-system get deployment,service -l app.kubernetes.io/instance=metr
 
 **Partial apply.** [Check the affected workload state](opentofu.md#recover-state)
 before retrying. If a session expired after apply, open a fresh
-shell and resume verification. If Helm rolled Garage back, inspect pod
-events and [check the retained claims](backup-recovery.md#original-garage-bindings)
-before retrying. They may already contain data.
+shell and resume verification.
+
+**Failed Garage rollout.** Preserve the namespace and both claims.
+Inspect pod events below and [verify the original bindings](backup-recovery.md#original-garage-bindings).
+Check which image started and whether it migrated data. Before any
+downgrade, [confirm compatibility](#review-a-garage-upgrade) with the
+current data and layout. If the previous image cannot read the volumes,
+correct the problem on the new release. Review a fresh workload plan
+before retrying.
 
 **Sync or routing failure.** In the Backup shell, inspect the rollout,
 stores, ExternalSecrets and routing without printing Secret contents.

@@ -300,7 +300,8 @@ make -C clusters/backup tofu-apply
 ### Verify and publish Backup infrastructure
 
 Wait for certificate issuance and API registration. Expect CPU and memory
-values for `backup-cp1`, 17/17 checks and a successful LAN connection.
+values for `backup-cp1` and a successful LAN connection. All infrastructure
+checks must pass.
 
 ```zsh
 kubectl -n kube-system wait --for=condition=Ready --timeout=120s \
@@ -346,13 +347,15 @@ writing the record, verify it with `tofu-workload-key-verify`.
 
 ### Check DNS and OpenBao from Backup
 
-Point both UniFi A records at `10.10.0.210`. In a [Backup admin shell](../../runbooks/backup.md#open-an-admin-shell),
+[Check the trusted LAN boundary](../../runbooks/backup.md#check-the-garage-network-boundary)
+before enabling administration. Point all three [UniFi A records](../network.md#configure-on-the-unifi-gateway)
+at `10.10.0.210`. In a [Backup admin shell](../../runbooks/backup.md#open-an-admin-shell),
 confirm the gateway and workstation return that address and TCP 443 connects.
 
 ```zsh
 (
   set -e
-  for host in s3.k8s-aux.simlun.se headlamp-backup.k8s-aux.simlun.se
+  for host in s3.k8s-aux.simlun.se garage.k8s-aux.simlun.se headlamp-backup.k8s-aux.simlun.se
   do
     dig +short @10.10.0.1 "$host" A
     getent ahostsv4 "$host"
@@ -405,8 +408,9 @@ and publisher policies even with an empty reader preview.
 On first setup, after a restore or when grants change, [reconcile access](../../runbooks/workload-secrets.md#reconcile-reviewed-grants).
 Bootstrap verifies the resulting reader grants against the inventory.
 
-Step 02 deploys both publishers on Trust. Wait for [DNS-01 and ESO publication](../../runbooks/certificate-delivery.md#check-publication-on-trust).
-In the Trust shell, expect an empty plan and 11/11 workload checks. Stop
+Step 02 deploys both publishers on Trust. The Garage certificate covers
+both S3 and administration. Wait for [DNS-01 and ESO publication](../../runbooks/certificate-delivery.md#check-publication-on-trust).
+In the Trust shell, expect an empty plan. All workload checks must pass. Stop
 and [review any changes](../../runbooks/trust-workloads.md#plan-and-apply) separately.
 
 ```zsh
@@ -430,6 +434,9 @@ require every entry `PRESENT`. Never reseed during recovery.
 
 ## Deploy Backup workloads
 
+For a reinstall, [recover the original Garage bindings](../../runbooks/backup-recovery.md#restore-infrastructure-and-workloads)
+before applying. For an image change, [check rollback compatibility](../../runbooks/backup.md#review-a-garage-upgrade).
+
 After [preparing both workloads](#prepare-the-backup-workload-root), return
 to the [Backup admin shell](../../runbooks/backup.md#open-an-admin-shell). Start a new one if it expired.
 Plan and apply each require a YubiKey touch for the workload state key.
@@ -445,7 +452,7 @@ the two [retained claims](../garage-storage.md#garage-storage-design) and both a
 
 | Release | What to check |
 | --- | --- |
-| [Garage](../../clusters/backup/tofu-workload/garage.tf) | One [StatefulSet replica](../../clusters/backup/helm/charts/garage/templates/statefulset.yaml) with `--single-node`, both expected mounts and the pinned image. Traefik routes S3 only to `garage:3900`. Keep RPC and administration on loopback. |
+| [Garage](../../clusters/backup/tofu-workload/garage.tf) | One [StatefulSet replica](../../clusters/backup/helm/charts/garage/templates/statefulset.yaml) with `--single-node`, both expected mounts and the pinned image. Traefik routes S3 to `garage:3900` and the separate UI and v2 API host to `garage-admin:3903`. Keep RPC on loopback. |
 | [Headlamp](../../clusters/backup/tofu-workload/headlamp.tf) | Pinned image, `backup` context and [viewer bindings](../../clusters/common/helm/values/headlamp-viewer.yaml). [Traefik terminates TLS](../../clusters/backup/helm/values/workloads/headlamp.yaml) and forwards HTTP to `headlamp:80`. |
 
 Stop on unexpected changes, replacements or deletions. Never accept new
@@ -473,11 +480,13 @@ kubectl -n garage wait --for=condition=Ready --timeout=5m \
   make -C clusters/backup smoke-test-workload
 ```
 
-Expect 17/17 checks. The suite inspects reader grants, stores and sync
-status without retrieving Secret values. It checks Garage storage, both
+All Backup workload checks must pass. The suite inspects reader grants, stores and sync
+status without retrieving Secret values. It checks the Garage pod image
+against the chart version and digest, Garage storage, both
 rollouts, Services, HTTPS routes and viewer permissions including node
 metrics. Expect anonymous S3 `GET /` to return 403 with `AccessDenied`
-and region `garage`, and Headlamp to return 200.
+and region `garage`, and Headlamp to return 200. The Garage UI must load,
+deny anonymous cluster status and exclude health, metrics and legacy routes.
 
 <a name="verify-both-https-certificates"></a><a name="verify-the-garage-server"></a>
 
@@ -490,9 +499,11 @@ before retrying. Complete these checks in the Backup shell.
    with the synced leaves.
 2. [Verify Garage](../../runbooks/backup.md#verify-the-garage-server), record the
    node ID and volume bindings, and check a disposable object survives pod replacement.
-3. [Test signed S3 requests](../../runbooks/backup.md#verify-garage-https)
-   including multipart upload and ranged download.
-4. [Sign in to Headlamp](../../runbooks/headlamp.md#backup)
+3. Run the [Garage system test](../../runbooks/backup.md#verify-garage-https)
+   to verify signed uploads, managed downloads and single GETs for both object sizes.
+4. [Verify Garage administration](../../runbooks/backup.md#verify-garage-administration)
+   including sign-in and revocation.
+5. [Sign in to Headlamp](../../runbooks/headlamp.md#backup)
    and check workloads and node metrics.
 
 ### Publish Backup workload state
