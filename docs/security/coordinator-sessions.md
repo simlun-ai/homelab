@@ -114,6 +114,12 @@ state and deadline are unchanged. Each check first reconciles the saved
 and served leaf and verifies a fresh TLS connection, so a failed reload
 can be retried without another issuance.
 
+The supervisor records the public listener instance and wrapped record
+digest in `/run/trustkmsrenew/last-check.json` after a successful check.
+The smoke probe reads those identifiers and checks the public chain and
+live endpoint. It never opens `credentials.json` or takes the renewal
+or storage lock.
+
 ## Operator controls
 
 Provide status, open-boot-window, and lock-KMS operations. Status reports

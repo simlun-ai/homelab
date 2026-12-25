@@ -544,6 +544,25 @@ class PublicChainTests(unittest.TestCase):
                 self.assertNotIn("public-dummy-token", errors.getvalue())
                 self.assertFalse(self.workspace.exists())
 
+    def test_observe_chain_uses_no_lock_and_requires_the_selected_identity(
+        self,
+    ) -> None:
+        self.access("save-chain", self.request(self.new, None))
+        record = str(records.digest(self.wrapped)).encode()
+        with patch.object(
+            records.fcntl, "flock", side_effect=AssertionError("reader took lock")
+        ):
+            self.assertEqual(self.access("observe-chain", record), self.new)
+            with self.assertRaises(ValueError):
+                self.access("observe-chain", b"wrong")
+            with patch.object(
+                records,
+                "current_bytes",
+                side_effect=[self.wrapped, self.new, b"changed"],
+            ):
+                with self.assertRaises(ValueError):
+                    self.access("observe-chain", record)
+
     def test_interrupted_publication_retries_without_another_order(self) -> None:
         self.access("save-chain", self.request(self.new, None))
         candidate = self.issue(0, 85)

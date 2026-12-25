@@ -33,6 +33,7 @@ MOUNT = "run-trustkmsrenew.mount"
 TIMER = "trust-kms-renew.timer"
 SERVICE = "trust-kms-renew.service"
 CREDENTIALS = "credentials.json"
+CHECK = "last-check.json"
 LOCK = Path("/run/trust-kms-renew.lock")
 
 
@@ -327,17 +328,44 @@ def status() -> dict[str, object]:
     }
 
 
-def smoke(data: dict[str, str]) -> None:
+def record_check(directory: int, data: dict[str, str]) -> None:
+    # Keep only public identifiers for the smoke probe. Use the same mount
+    # descriptor as the job even if authorization ends during this write.
+    result = {key: data[key] for key in ("instance", "record")}
+    fd = os.open(
+        CHECK,
+        os.O_CREAT | os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW,
+        0o600,
+        dir_fd=directory,
+    )
+    with os.fdopen(fd, "w") as stream:
+        json.dump(result, stream)
+
+
+def smoke() -> None:
     report = status()
     if (
-        report["timer"] != "active"
+        not report["mounted"]
+        or not report["credentials"]
+        or report["timer"] != "active"
         or not report["next_check"]
         or report["job"] != "inactive"
         or report["result"] != "success"
     ):
         raise ValueError()
-    target = fingerprint(acme.verify_chain(selected(data["record"])))
-    if active(data["instance"]) != target or served() != target:
+    check = records.current_bytes(ROOT / CHECK, 4096)
+    if not check:
+        raise ValueError("Missing renewal check")
+    data = json.loads(check)
+    chain = records.access(
+        "observe-chain", data["record"].encode(), environment="production"
+    )
+    target = fingerprint(acme.verify_chain(chain))
+    if (
+        active(data["instance"]) != target
+        or served() != target
+        or records.current_bytes(ROOT / CHECK, 4096) != check
+    ):
         raise ValueError()
     print("PASS: authorized renewal timer, last check and served certificate verified.")
     if acme.PRODUCTION_RENEWAL_PAUSED:
@@ -361,16 +389,16 @@ def main() -> int:
             tls.harden_process()
             arm(sys.stdin.buffer.read(2 * LIMIT + 1))
             print("ok")
-        elif sys.argv[1:] in (["run"], ["smoke"]):
+        elif sys.argv[1:] == ["smoke"]:
+            smoke()
+        elif sys.argv[1:] == ["run"]:
             acme.require_coordinator_hardening()
             with workspace() as directory:
                 fd = os.open(CREDENTIALS, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory)
                 with os.fdopen(fd, "rb") as stream:
                     data = inputs(stream.read(2 * LIMIT + 1))
-                if sys.argv[1] == "smoke":
-                    smoke(data)
-                else:
-                    renew(data)
+                renew(data)
+                record_check(directory, data)
         else:
             raise ValueError()
     except Exception:

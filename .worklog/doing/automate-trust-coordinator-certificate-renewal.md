@@ -185,7 +185,9 @@ The operator requested five separate local commits before rollout.
 - [x] Prepare the timer and activate TLS in one coordinator job. Test
       failed timer startup, lost replies and restoring missing renewal
       for the same locked listener.
-- [ ] Keep smoke checks independent of renewal locks and plaintext inputs.
+- [x] Keep smoke checks independent of renewal locks and plaintext inputs.
+      Test the CLI with unreadable credential data and a public chain
+      read that fails if it attempts to take the storage lock.
 - [ ] Require a successful check for the current authorization and policy.
 
 ## Plan

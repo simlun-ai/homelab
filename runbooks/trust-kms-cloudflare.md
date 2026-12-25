@@ -76,6 +76,8 @@ make -C support/ups -j1 kms-renewal-check kms-renewal-status kms-renewal-smoke c
 
 The smoke check requires a successful completed job and compares the
 saved leaf, listener status and a fresh trusted TLS handshake with HTTP/2.
+It reads public check metadata without opening the credentials or
+blocking a scheduled check. If a job is running, retry smoke after it ends.
 Expect `KMS saved + served`. While paused, success verifies the timer,
 credential recovery and live certificate. It does not test production issuance.
 
@@ -334,6 +336,9 @@ updated helpers. [Automatic renewal and reload await rollout][coord-work].
              |
              +--> public chain only via /run/trust-kms/tls.sock
                   --> same listener, same key, new certificate
+
+   successful check --> /run/trustkmsrenew/last-check.json
+                        public metadata for the smoke probe
 ```
 
 In the saved PEM filename, `<sha256>` is the digest of the wrapped JSON.

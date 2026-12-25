@@ -4,6 +4,7 @@ import base64
 import fcntl
 import io
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -225,8 +226,15 @@ class RenewalTests(unittest.TestCase):
     def test_smoke_checks_the_authorized_session_and_live_leaf_without_reload(
         self,
     ) -> None:
-        data = renewal.inputs(self.raw)
+        self.credential.write_bytes(b"unreadable as JSON")
+        fd = os.open(self.mount, os.O_DIRECTORY | os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+        renewal.record_check(fd, renewal.inputs(self.raw))
+        check = json.loads((self.mount / renewal.CHECK).read_bytes())
+        self.assertEqual(check, {"instance": "authorized", "record": "wrapped-id"})
         report = {
+            "mounted": True,
+            "credentials": True,
             "timer": "active",
             "next_check": "tomorrow",
             "job": "inactive",
@@ -234,23 +242,33 @@ class RenewalTests(unittest.TestCase):
         }
         with (
             patch.object(renewal, "status", return_value=report),
-            patch.object(renewal, "selected") as selected,
+            patch.object(renewal.records, "access") as observe,
+            patch.object(renewal, "workspace") as workspace,
+            patch.object(renewal, "inputs") as inputs,
+            patch.object(renewal.sys, "argv", ["renew", "smoke"]),
+            patch.object(renewal.os, "geteuid", return_value=0),
+            patch.object(renewal.os, "umask"),
+            patch.object(renewal.resource, "setrlimit"),
             patch.object(renewal.acme, "verify_chain"),
             patch.object(renewal, "fingerprint", return_value="expected"),
             patch.object(renewal, "active", return_value="expected") as active,
             patch.object(renewal, "served", return_value="expected") as served,
             patch("builtins.print"),
         ):
-            renewal.smoke(data)
-            selected.assert_called_once_with("wrapped-id")
+            self.assertEqual(renewal.main(), 0)
+            workspace.assert_not_called()
+            inputs.assert_not_called()
+            observe.assert_called_once_with(
+                "observe-chain", b"wrapped-id", environment="production"
+            )
             active.assert_called_once_with("authorized")
             served.return_value = "different"
             with self.assertRaises(ValueError):
-                renewal.smoke(data)
+                renewal.smoke()
             served.return_value = "expected"
             report["result"] = "exit-code"
             with self.assertRaises(ValueError):
-                renewal.smoke(data)
+                renewal.smoke()
 
     def test_tls_authorization_has_one_automatic_renewal_path(self) -> None:
         def command(target: str) -> str:

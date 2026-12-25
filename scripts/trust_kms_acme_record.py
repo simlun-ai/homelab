@@ -177,6 +177,17 @@ def access(action: str, request: bytes, *, environment: str = "staging") -> byte
         info = os.fstat(fd)
         if info.st_uid != 0 or stat.S_IMODE(info.st_mode) != 0o700:
             raise ValueError("Unexpected record directory permissions")
+        # A smoke probe must never take the writer's nonblocking lock.
+        # Both published files are replaced atomically. Check the selected
+        # identity again after reading its public chain to catch recreation.
+        if production and action == "observe-chain":
+            wrapped = current_bytes(record)
+            if wrapped is None or digest(wrapped) != request.decode():
+                raise ValueError("Production identity changed")
+            chain = current_bytes(chain_path(record, wrapped), acme.CHAIN_LIMIT)
+            if chain is None or current_bytes(record) != wrapped:
+                raise ValueError("No matching public chain")
+            return chain
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         previous = current_bytes(record)
         saved = None
