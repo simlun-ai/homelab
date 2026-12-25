@@ -167,7 +167,7 @@ arguments, environment variables, named files, or echoed payloads.
 Workstation expected identifiers/root generations come from independently
 selected local configuration, not solely the manifest offered by the remote
 host. TLS/DNS/ACME secret delivery is a separately validated action with its own
-schema; it cannot implicitly open a KMS window. The TLS-only implementation is described under [coordinator sessions](coordinator-sessions.md#tls-only-listener-authorization); it has its own peer-restricted socket and daemon-instance binding. [DNS/ACME lifetime integration][coord-work] remains pending.
+schema; it cannot implicitly open a KMS window. The TLS-only implementation is described under [coordinator sessions](coordinator-sessions.md#tls-only-listener-authorization); it has its own peer-restricted socket and daemon-instance binding. [Deployment of the renewal workspace][coord-work] remains pending.
 
 Propose rejecting activation while a session is active. To replace one, explicitly
 lock and authorize again with fresh touch. Repeating an activation after a lost
@@ -178,7 +178,7 @@ compromised authorized administrator or coordinator root account.
 
 A disposable KMS worker holds node keys for one boot window. The parent
 retains the TLS identity separately. Today only the transient Certbot job
-receives the Cloudflare token and ACME state on the coordinator. The planned
+receives the Cloudflare token and ACME state on the coordinator. The opt-in
 [renewal workspace](coordinator-sessions.md#production-renewal-workspace)
 follows TLS authorization independently of the boot window. Terminate the
 KMS worker at lock, expiry or restart, cancel in-flight RPCs, and invalidate its

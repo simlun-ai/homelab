@@ -132,7 +132,7 @@ be imported; no automatic deletion or history rewrite occurs.
 
 The [production listener](coordinator-sessions.md#tls-only-listener-authorization)
 and separate public certificate storage are deployed on `ups-aux`.
-[Scheduled renewal and listener reload][coord-work] remain pending. Every change to a wrapped record requires
+[Deployment of scheduled renewal and listener reload][coord-work] remains pending. Every change to a wrapped record requires
 fresh workstation and YubiKey operations. Never retain a raw HMAC response
 or wrapping key for unattended updates.
 

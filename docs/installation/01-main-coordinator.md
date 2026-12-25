@@ -72,7 +72,10 @@ Authorization checks renewal and saves the verified public chain before
 delivering the TLS key and chain. Same-key renewal leaves the wrapped
 record unchanged. If interrupted, [compare the saved and active certificates](../../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate)
 before retrying.
-An active listener refuses another authorization.
+An active listener refuses another authorization. This command uses
+manual renewal. To opt in to scheduled checks, follow the separate
+[staging and rollout procedure](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
+before authorizing TLS.
 
 Confirm active TLS at `10.10.0.5:443`, fingerprint, certificate expiry
 and locked KMS. From the [allowed management network](../network.md#trust-kms-listener-admission),

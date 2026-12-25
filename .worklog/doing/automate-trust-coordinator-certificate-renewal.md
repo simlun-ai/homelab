@@ -7,7 +7,7 @@ and reload the running listener without operator intervention after initial
 workstation authorization. Keep renewal independent of Trust, OpenBao and
 the one-hour KMS boot window.
 
-## Current behavior
+## Deployed behavior on ups-aux
 
 [TLS authorization](../../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
 checks for renewal. The transient Certbot job discards its credentials
@@ -104,20 +104,58 @@ On `ups-aux`, `cert-ttl` showed `KMS served` before the first recovery and
 
 The operator approved a [root-only production workspace](../../docs/security/coordinator-sessions.md#production-renewal-workspace)
 on verified `noswap` tmpfs for the lifetime of TLS authorization.
-A systemd timer will run `certbot renew` twice daily. Certbot decides
-when to renew. A deploy hook will publish the verified public chain
-and reload the same listener without restarting KMS. No additional
-long-running renewal daemon is needed. This design is not deployed.
+The [opt-in procedure](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
+keeps the existing manual path and transient staging jobs. The supervisor
+retains a fixed input snapshot and token between jobs. Certbot decides
+when to renew. The deploy hook validates a public candidate inside the
+isolated job. A root helper saves it and reloads the listener. There is
+no additional long-running renewal daemon. This is not deployed.
+
+## Offline renewal checkpoint
+
+The disposable [ACME tests](../../tests/test_trust_kms_acme_chain.py)
+covered due renewal, reuse, expired input, unchanged ciphertext, missing
+or mismatched hook output, account changes, invalid chains and retry
+after publication succeeded but reload failed. The [workspace tests](../../tests/test_trust_kms_renewal.py)
+covered failed enrollment, stale instances, permissions, overlap,
+status and operator commands. The [listener rehearsal](../../support/hsm/kms_tls_listener_rehearsal.py)
+used a real local control socket, gRPC and new TLS connections. It
+verified a changed leaf during an open window, unchanged deadline and
+normal locking at the original deadline.
+
+A disposable offline x86-64 Debian 13 VM ran systemd 257 with the mount,
+timer and isolated job launcher. With a stand-in service and a deliberately
+blocked worker, renewal stop, service restart and an unexpected service
+exit all removed the credentials and stopped the worker and timer.
+The first restart test exposed an empty remount with an active timer.
+The mount now requires an explicit authorization marker.
+
+A second VM rehearsal used the actual KMS service on loopback, disposable
+certificates and a simulated Certbot executable. Debian gRPC 1.51.1
+initially aborted on a missing root bundle. Supplying the public bundle
+fixed activation. The installed units passed `systemd-analyze verify`.
+A changed certificate passed the hook, publication, reload and smoke
+check on the original instance. A second check reused the certificate.
+Restart returned locked KMS, disabled TLS and inactive renewal with
+no workspace. These checks used no Cloudflare, ACME server or real keys.
+
+The coordinator smoke check covers timer state and compares saved,
+active and served leaf fingerprints. The [Trust LAN probe](../../clusters/trust/smoke-tests/lan_endpoints.py)
+continues to verify the same endpoint independently over HTTP/2. No
+new certificate was added to the TTL inventory.
+
+`CI_MOCK_SWAP=1 make ci` passed after the Debian compatibility fix,
+including the KMS rehearsals, Ansible checks and filtered build context.
+The renewal Make dry runs, launcher shell syntax checks and local
+documentation links and anchors passed.
 
 ## Next step
 
-Design and test the workspace lifecycle first. The current
-[launcher](../../support/ups/ansible/files/trust-kms-acme-state) creates a
-private mount for each job and the helper deletes its files on exit.
-Keep this behavior for staging and standalone recovery. For production
-TLS authorization, bind the workspace to the listener instance and test
-cleanup after failed activation, revocation and restart before enabling
-scheduled jobs.
+Review the local changes, then follow the [staging and rollout procedure](../../runbooks/trust-kms-cloudflare.md#rehearse-and-authorize)
+with the operator. Check the existing staging record before interrupting
+the listener. With KMS locked and no boot in progress, stage the service,
+opt in to renewal, run one due-only check and compare saved and served
+status. Keep the existing manual authorization path available.
 
 ## Plan
 
@@ -140,21 +178,22 @@ scheduled jobs.
 - [x] Verify first recovery and reuse with matching coordinator and
       workstation helpers on `ups-aux`. Compare saved and served status.
 - [x] Agree on the renewal workspace, credential lifetime and scheduler.
-- [ ] Manage the root-only `noswap` tmpfs for one TLS authorization and
+- [x] Manage the root-only `noswap` tmpfs for one TLS authorization and
       destroy it when authorization ends. Test cleanup with jobs in flight.
-- [ ] Add the twice-daily systemd timer. Prevent overlapping runs and
+- [x] Add the twice-daily systemd timer. Prevent overlapping runs and
       report status without secrets. Retry failed reloads even if Certbot
       has already renewed the certificate and skips the next issuance.
-- [ ] Use a trusted deploy hook to validate the renewed chain, hostname,
+- [x] Use a trusted deploy hook to validate the renewed chain, hostname,
       dates and key continuity before publication and listener reload.
       Preserve the KMS window and its deadline. Stop serving an expired
       certificate if renewal fails.
-- [ ] Exercise renewal, reuse, invalid results, retries, reload and restart
+- [x] Exercise renewal, reuse, invalid results, retries, reload and restart
       recovery offline with disposable fixtures. Check the certificate
       served to a new TLS connection and the KMS state across reload.
-- [ ] Update Ansible, operator commands, smoke checks and runbooks. Run
-      local CI and rehearse the rollout with staging credentials before
-      enabling production renewal.
+- [x] Update Ansible, operator commands, smoke checks and runbooks.
+- [x] Run local CI and verify Make targets, shell syntax and links.
+- [ ] Rehearse on `ups-aux` with staging credentials before enabling
+      production renewal. Verify the timer and smoke check with the operator.
 - [ ] Verify a naturally due production renewal on `ups-aux`. Compare the
       served fingerprint and expiry before and after reload.
 - [ ] Verify recovery from an expired certificate over SSH independently

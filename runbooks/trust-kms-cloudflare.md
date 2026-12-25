@@ -10,6 +10,90 @@ Use matching workstation and coordinator helpers. When updating the
 workstation helpers, run `make -C support/ups kms-acme-tools HOST=ups-aux`
 to update the coordinator. Preserve the existing wrapped record.
 
+## Automatic renewal on ups-aux
+
+The [rollout and live verification][coord-work] are pending. The units
+install inactive. For the existing manual procedure, keep using
+`kms-tls-authorize` and [check the certificate separately](#check-an-existing-certificate).
+The new authorization command also retains the DNS token and recovered
+production snapshot in [protected RAM](../docs/security/coordinator-sessions.md#production-renewal-workspace)
+until renewal stops or this listener instance ends.
+
+### Rehearse and authorize
+
+Use the management workstation with the YubiKey and trusted SSH agent.
+Confirm KMS is locked and no Trust boot is in progress. Preserve the
+wrapped records and saved public chain. Install the matching helpers,
+then exercise the separate staging account with its existing valid record.
+
+```zsh
+make -C support/ups -j1 verify-hardening kms-tls-status kms-acme-tools HOST=ups-aux
+make -C support/ups kms-acme-state HOST=ups-aux \
+  ACME_ENVIRONMENT=staging ACME_STATE_MODE=recover
+```
+
+Require successful staging renewal with unchanged keys and verified
+wrapped publication before proceeding. If the staging record is missing
+or expired, use the [staging procedure](#wrapped-staging-state-initialize-recover-and-recreate)
+first. This tests DNS-01 and the transient job. Staging never reaches
+the production listener or timer.
+
+Schedule a service interruption with KMS locked. [Stage the listener](../docs/installation/01-main-coordinator.md#stage-the-locked-service)
+and confirm `reload_supported` is true. Changed service code can restart
+the daemon. If TLS is still active, [restart once](main-coordinator.md#restart-or-revoke-tls).
+Expect locked KMS, disabled TLS, no mounted workspace and an inactive timer.
+
+```zsh
+make -C support/ups -j1 kms-stage kms-tls-status kms-renewal-status HOST=ups-aux
+```
+
+Once those checks pass, authorize this listener. Touch the YubiKey for
+the production snapshot and DNS token. The workstation arms renewal
+after successful TLS activation. SSH can disconnect afterwards.
+
+```zsh
+make -C support/ups -j1 kms-tls-authorize-renewal kms-tls-check kms-renewal-status HOST=ups-aux
+```
+
+Require locked RPCs, `mounted` and `credentials` true, timer `active` and
+a next check. Run one ordinary due-only check and verify its result.
+
+```zsh
+make -C support/ups -j1 kms-renewal-check kms-renewal-status kms-renewal-smoke cert-ttl HOST=ups-aux
+```
+
+The smoke check requires a successful completed job and compares the
+saved leaf, listener status and a fresh trusted TLS handshake with HTTP/2.
+Expect `KMS saved + served`. At the first naturally due renewal, compare
+`kms-acme-status` and `kms-tls-status` before and after the check. Require
+a new matching fingerprint, later expiry and the same listener instance.
+Never force production issuance for a test.
+
+### Scheduling and recovery
+
+The [timer](../support/ups/ansible/files/trust-kms-renew.timer) runs at
+midnight and noon UTC with up to an hour of jitter. Certbot decides
+when to renew. The timer and manual check start the same service.
+A second start cannot run another copy. The scheduled job and standalone
+Certbot jobs also share a single transient unit name.
+
+- `kms-renewal-status` reports the workspace, timer, next check and job
+  state. The last result can be empty before a first run. For a failure,
+  compare saved and served status and check DNS, time and system trust.
+  The next check retries automatically. Use `kms-renewal-check` to retry
+  sooner. If publication succeeded but reload failed, the job first
+  retries the saved chain, even when issuance is no longer due.
+- After an interrupted authorization, check both TLS and renewal status.
+  TLS can be active even if arming failed. To clear renewal alone, run
+  `make -C support/ups -j1 kms-renewal-stop kms-renewal-status HOST=ups-aux`.
+  Expect no mount, credentials or active timer. TLS and any authorized
+  boot window continue. Use this before replacing a production identity.
+- Restart, reboot or certificate expiry ends authorization. Wait for
+  locked KMS and disabled TLS before authorizing again. For an expired
+  certificate, [recover over SSH](#check-an-existing-certificate) without
+  the listener, Trust or OpenBao. Then authorize the listener again.
+  The timer cannot recover keys on its own.
+
 ## Production certificate provisioning and recovery
 
 | Situation | Action |
@@ -47,9 +131,10 @@ make -C support/ups -j1 kms-acme-status kms-tls-status HOST=ups-aux
 Compare `saved_fingerprint` and `saved_cert_not_after` with `fingerprint` and
 `cert_not_after`. Null saved fields indicate no separate chain for the
 current record. Null listener fields are expected while TLS is disabled.
-If a separate renewal changed the saved certificate, schedule a
-[restart and reauthorization](main-coordinator.md#restart-or-revoke-tls)
-with no boot in progress. [Automatic renewal and reload][coord-work] remain pending.
+If a separate renewal changed the saved certificate and the timer is
+authorized, run [the renewal check](#scheduling-and-recovery) to reload it.
+In manual mode, schedule a [restart and reauthorization](main-coordinator.md#restart-or-revoke-tls)
+with no boot in progress.
 
 [Due renewal and expired-certificate recovery][coord-work] still need live verification.
 Recovery allows an expired certificate as input for renewal after validating its
@@ -171,9 +256,10 @@ record before atomic replacement. Archive failure blocks replacement.
 After lost acknowledgment, inspect the current record and archive before
 retrying. See the [storage policy](../docs/security/encrypted-record-storage.md#acme-state-replacement).
 
-Only the Certbot configuration tree is wrapped. The DNS credential, logs
-and work files stay in the transient [protected RAM workspace](../docs/security/coordinator-sessions.md#workstation-authorization).
-It disappears even on failure. Issuance may have succeeded before a
+Only the Certbot configuration tree is wrapped. The per-job DNS file,
+logs and work files disappear with the transient job even on failure.
+[Automatic renewal](#automatic-renewal-on-ups-aux) retains a separate copy
+of the inputs in protected RAM. Issuance may have succeeded before a
 verification or publication failure. Check the last completed stage and
 recover existing state before considering another issuance.
 

@@ -1,7 +1,7 @@
 # Coordinator sessions
 
 The [main coordinator](../installation/01-main-coordinator.md) supports TLS
-authorization and one-hour Trust KMS windows. [Scheduled renewal and reload][coord-work] remain open.
+authorization and one-hour Trust KMS windows. [Live renewal and reload verification][coord-work] remains open.
 
 ## Workstation authorization
 
@@ -22,9 +22,10 @@ The coordinator starts with KMS locked and TLS disabled.
 4. Supply the DNS token and ACME state to the transient Certbot job
    over SSH. Deliver TLS material and, separately, the authorized node key
    over SSH to the daemon through restricted local sockets.
-5. The daemon acknowledges successful activation. The workstation
-   discards its secret material; SSH can disconnect and the token can
-   be removed.
+5. The daemon acknowledges successful activation. For automatic renewal
+   only, the workstation also supplies the [renewal inputs](#production-renewal-workspace)
+   to a separate root helper over SSH. The workstation discards its secret
+   material. SSH can disconnect and the token can be removed.
 
 Never transmit the golden key or raw HMAC responses to the coordinator.
 Keep secret payloads out of command arguments, persistent files, and logs.
@@ -42,7 +43,7 @@ unlock secrets continue to use memory or streams.
 | --- | --- |
 | Unwrapped random 32-byte KMS keys for explicitly authorized Trust nodes | One-hour boot window. |
 | TLS key and certificate chain | Listener process lifetime, subject to certificate validity. |
-| Cloudflare token and ACME account secrets | Currently limited to the transient Certbot job on the coordinator. The [approved renewal workspace](#production-renewal-workspace) is planned. |
+| Cloudflare token and ACME account secrets | One transient job by default. With [automatic renewal](#production-renewal-workspace), until renewal stops or TLS authorization ends. |
 
 Start the one-hour window on successful KMS activation, measured by the
 coordinator's monotonic clock. Requests and retries do not extend it.
@@ -67,27 +68,42 @@ retain HMAC responses or wrapping keys for unattended renewal.
 
 ## Production renewal workspace
 
-The operator approved the following design for `ups-aux`.
-[Implementation and deployment][coord-work] are pending. The deployed
-Certbot job still removes its workspace on exit.
+[Automatic renewal](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
+is opt-in on `ups-aux`. [Live deployment][coord-work] is pending.
+Staging, production recovery and manual TLS authorization retain the
+existing one-job credential lifetime.
 
-- After workstation authorization, the production Certbot configuration,
-  ACME account key, TLS private key and Cloudflare token may remain in a
-  dedicated root-only tmpfs for the lifetime of that TLS authorization.
-  Verify `noswap`, coordinator paging and core dump protection before
-  accepting secrets. Keep staging and standalone recovery workspaces
-  limited to one job. Never place node unlock keys in the Certbot workspace.
-- Bind the workspace to the authorized listener instance. If authorization
-  fails or ends, including revocation, expiry or listener restart, stop
-  renewal jobs and destroy the workspace. Require fresh workstation authorization
-  before reuse. SSH disconnect and KMS window expiry leave TLS authorization
-  intact. A timer must never recreate credentials on its own.
-- A systemd timer will run a short-lived `certbot renew` job twice daily
-  while authorized. Certbot decides when renewal is due. After successful
-  renewal, a deploy hook will validate the hostname, chain, validity and
-  key continuity, save the public chain and request a reload on the same
-  listener instance. Keep the Cloudflare token and ACME account key out
-  of the listener. Reload must preserve the KMS lock state and deadline.
+The [root helper](../../scripts/trust_kms_renewal.py) accepts the recovered
+production snapshot, Cloudflare token, email, listener instance ID and
+wrapped record digest after TLS activation. It checks paging and core
+dump protection before reading secrets. It verifies the active instance
+and saved certificate, then verifies a dedicated root-only `noswap`
+tmpfs before publishing a mode-0600 file at
+`/run/trustkmsrenew/credentials.json`. This file contains plaintext
+credentials. Never inspect it in logs or copy it to persistent storage.
+No node unlock key, YubiKey response or wrapping key belongs there.
+
+The [mount](../../support/ups/ansible/files/run-trustkmsrenew.mount)
+is bound to the listener service. Explicit renewal stop, revocation,
+restart, reboot and TLS expiry discard renewal credentials and stop
+in-flight jobs. A restart cannot mount a new workspace without fresh
+authorization. SSH disconnect and the end of the KMS boot window leave
+TLS and the timer alone.
+
+Twice daily the timer runs a single check. Each run restores a fresh
+private Certbot tree on a separate `noswap` tmpfs, overlays the selected
+public chain and invokes `certbot renew`. The [deploy hook](../../scripts/trust_kms_deploy_hook.py)
+verifies the lineage, name, key, validity and trust chain inside the job.
+The job checks the account and TLS keys again and returns only the public
+chain. Logs, DNS credential file and work files disappear with that job.
+
+The root helper verifies and atomically saves a changed chain before
+requesting reload. The listener checks the instance, previous fingerprint,
+current validity, key continuity and system trust. Only the public chain
+crosses the reload socket. New handshakes use the new chain. The KMS
+state and deadline are unchanged. Each check first reconciles the saved
+and served leaf and verifies a fresh TLS connection, so a failed reload
+can be retried without another issuance.
 
 ## Operator controls
 
@@ -129,7 +145,6 @@ Restart clears authorization and requires new workstation/YubiKey delivery;
 there is no automatic recovery of plaintext or wrapping authority. A lost
 activation acknowledgment requires status inspection before retrying.
 
-[Scheduled renewal and listener reload][coord-work] remain planned.
 The [production recovery procedure](../../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate)
 still needs live verification when renewal is due and when the certificate
 has expired.

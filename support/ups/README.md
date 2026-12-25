@@ -55,3 +55,6 @@ containerized safety profile. Neither check connects to a coordinator.
   the wrapped identity on the coordinator. Compare `kms-acme-status`
   (saved) with `kms-tls-status` (active). The workstation supplies the
   Cloudflare token and Trust key in separate operations.
+- [Rehearse and authorize automatic renewal](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
+  on `ups-aux`. The timer is opt-in. Use `kms-renewal-status` to inspect
+  it and `kms-renewal-smoke` after a successful check.

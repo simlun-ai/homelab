@@ -76,8 +76,10 @@ golden key or raw HMAC responses.
    Touch as prompted. Only the TLS key and chain stay in listener memory
    after the transient Certbot job exits. Use matching workstation and
    coordinator helpers. The updated helpers recover the saved public
-   certificate alongside the wrapped identity. [Scheduled renewal
-   and reload](../.worklog/doing/automate-trust-coordinator-certificate-renewal.md) remain pending.
+   certificate alongside the wrapped identity. This command leaves the
+   renewal timer off. To restore [automatic checks](../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
+   on a prepared coordinator, use `kms-tls-authorize-renewal` instead
+   when authorizing TLS.
 3. With TLS active, run `make -C support/ups kms-tls-check HOST=ups-aux`.
    Require trusted TLS and locked Seal and Unseal responses.
 4. Immediately before manually booting Trust, run
