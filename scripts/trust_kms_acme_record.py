@@ -7,6 +7,7 @@ import json
 import os
 import stat
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -113,6 +114,28 @@ def chain_path(record: Path, wrapped: bytes) -> Path:
     return record.parent / f"fullchain-{digest(wrapped)}.pem"
 
 
+def pending_path(identity: str, saved: bytes) -> Path:
+    # Bind an uncommitted renewal to both inputs of the compare-and-replace.
+    pair = hashlib.sha256(identity.encode() + b":" + saved).hexdigest()
+    return profile("production").directory / f"renewed-{pair}.pem"
+
+
+def promote_pending(record: Path, wrapped: bytes, saved: bytes) -> bytes:
+    """Finish an interrupted scheduled publication under the storage lock."""
+    pending = pending_path(hashlib.sha256(wrapped).hexdigest(), saved)
+    candidate = current_bytes(pending, acme.CHAIN_LIMIT)
+    if candidate is None:
+        return saved
+    validate_record(wrapped, environment="production")
+    leaf = acme.check_successor(saved, candidate)
+    if leaf.not_valid_after_utc <= datetime.now(UTC):
+        # Expired input must still be recoverable through the workstation.
+        return saved
+    acme.verify_chain(candidate)
+    replace_file(chain_path(record, wrapped), pending)
+    return candidate
+
+
 def save_chain(path: Path, data: bytes, previous: bytes | None) -> None:
     # The writer checks exactly what can reach disk, even for direct invocations.
     acme.verify_chain(data)
@@ -161,6 +184,12 @@ def access(action: str, request: bytes, *, environment: str = "staging") -> byte
             saved = current_bytes(chain_path(record, previous), acme.CHAIN_LIMIT)
         if production and action == "status":
             return chain_status(saved)
+        if production and action == "recover-current":
+            if request and request.decode() != digest(previous):
+                raise ValueError("Production identity changed")
+            if previous is not None and saved is not None:
+                saved = promote_pending(record, previous, saved)
+            action = "get-current"
         # Require upgraded clients on both ends before production recovery.
         if action == ("get-current" if production else "get"):
             result = {
@@ -216,6 +245,7 @@ def main() -> int:
         if len(sys.argv) not in (2, 3) or sys.argv[1] not in (
             "get",
             "get-current",
+            "recover-current",
             "put",
             "save-chain",
             "status",
@@ -225,7 +255,7 @@ def main() -> int:
         profile(environment)
         request = (
             b""
-            if sys.argv[1] in ("get", "get-current", "status")
+            if sys.argv[1] in ("get", "get-current", "recover-current", "status")
             else sys.stdin.buffer.read(3 * LIMIT + 1)
         )
         sys.stdout.buffer.write(access(sys.argv[1], request, environment=environment))

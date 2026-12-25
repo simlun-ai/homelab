@@ -220,6 +220,8 @@ def operate(
     store = require_store(secrets.ROOT)
     print(f"Fetching coordinator-local wrapped {environment} state.", flush=True)
     action = "get-current" if environment == "production" else "get"
+    if environment == "production" and mode == "recover":
+        action = "recover-current"
     response = json.loads(
         exchange(
             ["/usr/local/sbin/trust-kms-acme-record", action, environment],

@@ -108,7 +108,9 @@ Certbot jobs also share a single transient unit name.
   state. The last result can be empty before a first run. For a failure,
   compare saved and served status and check DNS, time and system trust.
   The next check retries automatically. Use `kms-renewal-check` to retry
-  sooner. If publication succeeded but reload failed, the job first
+  sooner. After a storage error, restore SD card writes and retry before
+  stopping renewal or restarting. The only copy of a renewed public
+  chain may be in the renewal tmpfs. If publication succeeded but reload failed, the job first
   retries the saved chain, even when issuance is no longer due.
 - After an interrupted authorization, check both TLS and renewal status.
   TLS can be active even if arming failed. To clear renewal alone, run
@@ -274,6 +276,7 @@ updated helpers. [Automatic renewal and reload await rollout][coord-work].
    /var/lib/trust-kms/acme-production/
    +-- ups-aux-acme-production.json    wrapped Certbot snapshot
    +-- fullchain-<sha256>.pem          saved leaf + issuers
+   +-- renewed-<pair>.pem              pending public chain, if any
    +-- archive/                        older wrapped identities, if any
 
    /var/lib/trust-kms/acme-staging/    separate staging account
@@ -312,7 +315,13 @@ updated helpers. [Automatic renewal and reload await rollout][coord-work].
                                     v
                              deployed.pem in job RAM
                                     |
-                             verify and save public chain
+                             verify public chain
+                                    |
+                             renewed-<pair>.pem on SD
+                             (SD write failed? keep under
+                              /run/trustkmsrenew/ until retry)
+                                    |
+                             recheck and rename under lock
                                     v
    /var/lib/trust-kms/acme-production/fullchain-<sha256>.pem
              |
@@ -321,6 +330,10 @@ updated helpers. [Automatic renewal and reload await rollout][coord-work].
 ```
 
 In the saved PEM filename, `<sha256>` is the digest of the wrapped JSON.
+The [pending filename](../docs/security/encrypted-record-storage.md#production-public-certificate)
+depends on both that digest and the previous saved chain. The next check
+or workstation recovery can finish a pending SD write before invoking
+Certbot. Only the scheduled job retries the RAM copy.
 The workstation supplies the TLS key from the unwrapped snapshot during
 authorization. The listener never reads Certbot files. Each scheduled
 check first compares the saved and served certificates. If a reload

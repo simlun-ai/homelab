@@ -1,8 +1,10 @@
 """Rehearse production recovery with disposable keys and a local test CA."""
 
 import base64
+import fcntl
 import io
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -36,6 +38,7 @@ class PublicChainTests(unittest.TestCase):
         self.store = self.root / "store"
         self.store.mkdir()
         self.workspace = self.root / "session"
+        self.enterContext(patch.object(renewal, "ROOT", self.root))
         self.now = datetime.now(UTC)
         self.ca_key = ec.generate_private_key(ec.SECP256R1())
         self.key = ec.generate_private_key(ec.SECP256R1())
@@ -525,6 +528,102 @@ class PublicChainTests(unittest.TestCase):
                 self.assertEqual(output.getvalue(), expected)
                 self.assertNotIn("public-dummy-token", errors.getvalue())
                 self.assertFalse(self.workspace.exists())
+
+    def test_interrupted_publication_retries_without_another_order(self) -> None:
+        self.access("save-chain", self.request(self.new, None))
+        candidate = self.issue(0, 85)
+        record = str(records.digest(self.wrapped))
+        pending = records.pending_path(record, self.new)
+        fallback = self.root / pending.name
+        data = dict(
+            instance="active",
+            record=record,
+            state="opaque",
+            email="test",
+            token="dummy",
+        )
+        lock = os.open(self.store, os.O_DIRECTORY | os.O_RDONLY)
+        self.addCleanup(os.close, lock)
+
+        def issue(command: list[str], **kwargs: object) -> SimpleNamespace:
+            # A status reader has the directory lock when the job finishes.
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return SimpleNamespace(stdout=candidate)
+
+        with (
+            patch.object(
+                records.os,
+                "fstat",
+                return_value=SimpleNamespace(st_uid=0, st_mode=0o40700),
+            ),
+            patch.object(renewal, "active"),
+            patch.object(renewal, "reconcile") as reconcile,
+            patch.object(renewal, "subprocess", Mock(wraps=subprocess)) as jobs,
+            patch.object(acme, "PRODUCTION_RENEWAL_PAUSED", False),
+            patch("builtins.print"),
+        ):
+            jobs.run.side_effect = issue
+            with self.assertRaises(BlockingIOError):
+                renewal.renew(data)
+            fcntl.flock(lock, fcntl.LOCK_UN)
+            self.assertEqual(pending.read_bytes(), candidate)
+            self.assertEqual(self.saved.read_bytes(), self.new)
+            renewal.renew(data)
+            self.assertFalse(pending.exists())
+            self.assertEqual(self.saved.read_bytes(), candidate)
+            reconcile.assert_called_with("active", candidate)
+            jobs.run.assert_called_once()
+
+            # If even the first SD write fails, preserve the public result
+            # for the next check in the same authorization's protected RAM.
+            self.saved.write_bytes(self.new)
+            store_chain = records.save_chain
+
+            def unavailable(path: Path, chain: bytes, previous: bytes | None) -> None:
+                if path == pending:
+                    raise OSError("SD unavailable")
+                store_chain(path, chain, previous)
+
+            jobs.run.reset_mock()
+            jobs.run.side_effect = None
+            jobs.run.return_value = SimpleNamespace(stdout=candidate)
+            with (
+                patch.object(records, "save_chain", side_effect=unavailable),
+                self.assertRaises(OSError),
+            ):
+                renewal.renew(data)
+            self.assertEqual(fallback.read_bytes(), candidate)
+            self.assertFalse(pending.exists())
+            renewal.renew(data)
+            self.assertFalse(fallback.exists())
+            self.assertEqual(self.saved.read_bytes(), candidate)
+            jobs.run.assert_called_once()
+
+    def test_recovery_promotes_only_a_valid_pending_chain_for_the_exact_pair(
+        self,
+    ) -> None:
+        self.access("save-chain", self.request(self.new, None))
+        record = str(records.digest(self.wrapped))
+        candidate = self.issue(0, 85)
+        for identity, saved in (("stale", self.new), (record, self.old)):
+            records.pending_path(identity, saved).write_bytes(candidate)
+        self.access("recover-current")
+        self.assertEqual(self.saved.read_bytes(), self.new)
+        pending = records.pending_path(record, self.new)
+        pending.write_bytes(self.issue(0, 85, other_key=True))
+        with self.assertRaises(ValueError):
+            self.access("recover-current")
+        self.assertEqual(self.saved.read_bytes(), self.new)
+        pending.write_bytes(candidate)
+        with self.assertRaisesRegex(ValueError, "identity changed"):
+            self.access("recover-current", b"superseded")
+        self.access("status")
+        self.access("get-current")
+        self.assertEqual(self.saved.read_bytes(), self.new)
+        self.access("recover-current")
+        self.assertEqual(self.saved.read_bytes(), candidate)
+        self.assertFalse(pending.exists())
+        self.assertEqual(self.record.read_bytes(), self.wrapped)
 
     def test_interrupted_reload_is_retried_before_certbot_reuse(self) -> None:
         self.access("save-chain", self.request(self.new, None))

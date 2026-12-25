@@ -157,6 +157,10 @@ class RenewalTests(unittest.TestCase):
         )
         self.assertIn(f"PropagatesStopTo={renewal.TIMER} {renewal.SERVICE}", mount)
         self.assertIn("mode=0700,uid=0,gid=0,noswap", mount)
+        self.assertIn(
+            f"ReadWritePaths=/var/lib/trust-kms/acme-production {self.root_path}",
+            (FILES / renewal.SERVICE).read_text(),
+        )
         for name in (renewal.TIMER, renewal.SERVICE):
             unit = (FILES / name).read_text()
             self.assertIn(f"Requisite={renewal.MOUNT} trust-kms.service", unit)

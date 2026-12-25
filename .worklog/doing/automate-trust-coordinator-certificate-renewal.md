@@ -179,7 +179,9 @@ The operator requested five separate local commits before rollout.
 
 - [x] Serialize stop with enrollment and cancel delayed requests using
       the generation captured before workstation recovery.
-- [ ] Preserve verified renewal results across publication failures.
+- [x] Preserve verified renewal results across publication failures.
+      Offline tests covered a busy lock, SD write failure, retries without
+      a second order and rejection of stale or mismatched candidates.
 - [ ] Prevent interrupted authorization from leaving TLS without renewal.
 - [ ] Keep smoke checks independent of renewal locks and plaintext inputs.
 - [ ] Require a successful check for the current authorization and policy.

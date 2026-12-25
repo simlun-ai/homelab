@@ -15,4 +15,4 @@ NoNewPrivileges=yes
 ProtectHome=yes
 PrivateTmp=yes
 ProtectSystem=strict
-ReadWritePaths=/var/lib/trust-kms/acme-production
+ReadWritePaths=/var/lib/trust-kms/acme-production /run/trustkmsrenew

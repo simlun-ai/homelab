@@ -64,8 +64,10 @@ def active(instance: str) -> str:
     return fingerprint
 
 
-def selected(expected: str) -> bytes:
-    current = json.loads(records.access("get-current", b"", environment="production"))
+def selected(expected: str, *, recover: bool = False) -> bytes:
+    action = "recover-current" if recover else "get-current"
+    request = expected.encode() if recover else b""
+    current = json.loads(records.access(action, request, environment="production"))
     if records.digest(base64.b64decode(current["record"], validate=True)) != expected:
         raise ValueError("Production identity changed")
     return base64.b64decode(current["fullchain"], validate=True)
@@ -205,9 +207,40 @@ def stop() -> None:
         LOCK.with_suffix(".generation").write_text(uuid4().hex)
 
 
+def publish_renewal(instance: str, record: str, saved: bytes, candidate: bytes) -> None:
+    pending = records.pending_path(record, saved)
+    fallback = ROOT / pending.name
+    # Stage a verified public chain before taking the storage lock. A busy
+    # reader or interrupted replacement then leaves a recoverable result.
+    try:
+        records.save_chain(pending, candidate, saved)
+    except OSError:
+        # A full or read-only SD card need not force another ACME order.
+        records.save_chain(fallback, candidate, saved)
+        raise
+    fallback.unlink(missing_ok=True)
+    active(instance)
+    if selected(record, recover=True) != candidate:
+        raise ValueError("Selected certificate changed")
+    print("Saved renewed public certificate. Checking listener reload.", flush=True)
+    reconcile(instance, candidate)
+
+
 def renew(data: dict[str, str]) -> None:
     instance, record = data["instance"], data["record"]
     saved = selected(record)
+    pending = records.pending_path(record, saved)
+    if pending.exists():
+        active(instance)
+        recovered = selected(record, recover=True)
+        if recovered != saved:
+            reconcile(instance, recovered)
+            return
+    fallback = records.current_bytes(ROOT / pending.name, acme.CHAIN_LIMIT)
+    if fallback is not None:
+        active(instance)
+        publish_renewal(instance, record, saved, fallback)
+        return
     # A previous deploy may have reached disk but not the listener.
     reconcile(instance, saved)
     request = {key: data[key] for key in ("state", "token", "email")}
@@ -227,22 +260,13 @@ def renew(data: dict[str, str]) -> None:
         timeout=240,
     ).stdout
     acme.check_successor(saved, candidate)
-    active(instance)
     if candidate == saved:
+        active(instance)
         if selected(record) != saved:
             raise ValueError("Selected certificate changed")
         print("Verified existing production certificate.", flush=True)
         return
-    message = {
-        "expected": record,
-        "expected_chain": records.digest(saved),
-        "fullchain": base64.b64encode(candidate).decode(),
-    }
-    # The storage helper independently verifies the chain, dates and key and
-    # compares both digests under its lock before replacing the public file.
-    records.access("save-chain", json.dumps(message).encode(), environment="production")
-    print("Saved renewed public certificate. Checking listener reload.", flush=True)
-    reconcile(instance, candidate)
+    publish_renewal(instance, record, saved, candidate)
 
 
 def status() -> dict[str, object]:

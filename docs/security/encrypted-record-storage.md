@@ -152,6 +152,14 @@ It rejects updates if the record or saved chain changed since retrieval.
 Recreation writes the new chain before switching the wrapped record, so a
 failed switch leaves the previous pair selected.
 
+Scheduled renewals stage the verified public chain as `renewed-<pair>.pem`
+in that directory. The name binds it to the wrapped record and the previous
+saved chain. Under the storage lock, scheduled checks and workstation
+recovery revalidate the matching candidate and rename it over the saved
+PEM. A different record or saved chain leaves that candidate unselected.
+If the SD card rejects staging, the same public file can survive in the
+renewal tmpfs until the next check or the end of authorization.
+
 During recovery the [Certbot job](../../scripts/trust_kms_acme_state_remote.py)
 uses the saved chain in its protected workspace before the renewal check.
 It checks key continuity and rejects older issuance dates. Expired input
