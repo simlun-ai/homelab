@@ -156,6 +156,7 @@ During recovery the [Certbot job](../../scripts/trust_kms_acme_state_remote.py)
 uses the saved chain in its protected workspace before the renewal check.
 It checks key continuity and rejects older issuance dates. Expired input
 is allowed only for recovery. A successful same-key renewal updates the
-public file without rewrapping the snapshot. See the [operator checks](../../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate).
+public file without rewrapping the snapshot. See the [certificate file flow on ups-aux](../../runbooks/trust-kms-cloudflare.md#certificate-file-flow-on-ups-aux)
+and [operator checks](../../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate).
 
 [coord-work]: ../../.worklog/doing/automate-trust-coordinator-certificate-renewal.md

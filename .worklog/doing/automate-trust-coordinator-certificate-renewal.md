@@ -207,6 +207,8 @@ in a follow-up commit after the rehearsal.
       recovery offline with disposable fixtures. Check the certificate
       served to a new TLS connection and the KMS state across reload.
 - [x] Update Ansible, operator commands, smoke checks and runbooks.
+- [x] Diagram the [certificate file flow on ups-aux](../../runbooks/trust-kms-cloudflare.md#certificate-file-flow-on-ups-aux)
+      across the SD card, private job filesystem, renewal workspace and listener.
 - [x] Run local CI and verify Make targets, shell syntax and links.
 - [x] Always arm renewal during TLS authorization. Pause production
       renewal while testing staging and expose the pause in status.

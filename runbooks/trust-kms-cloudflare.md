@@ -9,6 +9,8 @@ commands below from the homelab root with the SSH key loaded.
 Use matching workstation and coordinator helpers. When updating the
 workstation helpers, run `make -C support/ups kms-acme-tools HOST=ups-aux`
 to update the coordinator. Preserve the existing wrapped record.
+See the [certificate file flow](#certificate-file-flow-on-ups-aux) for
+what stays on the SD card and what disappears on restart.
 
 ## Automatic renewal on ups-aux
 
@@ -258,7 +260,115 @@ make -C support/ups kms-acme-state HOST=ups-aux \
 Verify staging recovery before retiring obsolete copies. Keep ACME
 ciphertext and archives out of Git.
 
-### Storage and failure handling
+## Certificate file flow on ups-aux
+
+**Saved** means the public chain on the SD card. **Served** means the
+certificate a new TLS connection receives from the listener in memory.
+Certbot's `live/` files exist only during a job. The diagram shows the
+updated helpers. [Automatic renewal and reload await rollout][coord-work].
+
+```text
+1. At rest or after reboot                          SD card
+   /var/lib/trust-kms/acme-production/
+   +-- ups-aux-acme-production.json    wrapped Certbot snapshot
+   +-- fullchain-<sha256>.pem          saved leaf + issuers
+   +-- archive/                        older wrapped identities, if any
+
+   /var/lib/trust-kms/acme-staging/    separate staging account
+   +-- ups-aux-acme-staging.json       wrapped snapshot only
+   +-- archive/                        previous wrapped snapshots
+
+2. kms-tls-authorize                                SSH + RAM
+   wrapped JSON + saved PEM --> workstation + YubiKey <-- wrapped DNS token
+                                      |
+                                      | snapshot + saved PEM + token via SSH
+                                      v
+                      /run/trust-kms-acme/session/    private job tmpfs
+                      restore keys, overlay saved chain, verify
+                                      |
+                                      v
+                      workstation receives verified public chain
+                          |
+                          +--> save public PEM on SD card if changed
+                          |
+                          +--> TLS key + chain via /run/trust-kms/tls.sock
+                          |    --> listener memory --> 10.10.0.5:443
+                          |
+                          +--> /run/trustkmsrenew/credentials.json
+                               root-only tmpfs, unwrapped snapshot + token
+
+3. Twice-daily check                                fresh job tmpfs
+   credentials.json + saved PEM
+             |
+             v
+   /run/trust-kms-acme/session/
+             |
+             +-- paused or unchanged --> discard job files
+             |
+             +-- renewed --> deploy hook verifies new fullchain.pem
+                                    |
+                                    v
+                             deployed.pem in job RAM
+                                    |
+                             verify and save public chain
+                                    v
+   /var/lib/trust-kms/acme-production/fullchain-<sha256>.pem
+             |
+             +--> public chain only via /run/trust-kms/tls.sock
+                  --> same listener, same key, new certificate
+```
+
+In the saved PEM filename, `<sha256>` is the digest of the wrapped JSON.
+The workstation supplies the TLS key from the unwrapped snapshot during
+authorization. The listener never reads Certbot files. Each scheduled
+check first compares the saved and served certificates. If a reload
+failed after the save, it retries the saved chain before checking renewal.
+[Compare the fingerprints](#check-an-existing-certificate) without opening
+any secret files.
+
+### Inside one Certbot job
+
+The [launcher](../support/ups/ansible/files/trust-kms-acme-state) mounts
+a private `noswap` tmpfs for each job. The host's `/etc/letsencrypt/` is
+inaccessible to the job. Below, `<host>` is `kms.k8s-aux.simlun.se` and
+`N` is the generation number in each archived filename. The server
+certificate (`cert.pem`) and issuers (`chain.pem`) together make up
+`fullchain.pem`. The TLS private key lives in `privkey.pem`.
+
+```text
+/run/trust-kms-acme/session/
++-- config/
+|   +-- accounts/.../private_key.json       ACME account key
+|   +-- renewal/<host>.conf                 renewal settings
+|   +-- live/<host>/                        symlinks into archive/<host>/
+|   |   +-- cert.pem      -> ../../archive/<host>/certN.pem
+|   |   +-- chain.pem     -> ../../archive/<host>/chainN.pem
+|   |   +-- fullchain.pem -> ../../archive/<host>/fullchainN.pem
+|   |   +-- privkey.pem   -> ../../archive/<host>/privkeyN.pem
+|   +-- archive/<host>/                     numbered PEM files in RAM
++-- cloudflare.ini                          DNS token when Certbot runs
++-- work/                                   Certbot working files
++-- logs/                                   Certbot logs
++-- previous.pem                            before scheduled renewal
++-- deployed.pem                            verified deploy hook output
+```
+
+During the [staging pause](#automatic-renewal-on-ups-aux), production
+checks finish before creating `cloudflare.ini`, `previous.pem` or
+`deployed.pem`. The entire job tree disappears on exit, including
+`config/archive/`. The SD card's `archive/` holds encrypted JSON records.
+
+| Event | What remains on `ups-aux` |
+| --- | --- |
+| First production issuance or recreation | The workstation wraps and verifies the new snapshot. The coordinator saves the public chain and wrapped JSON. TLS activation is a separate step. |
+| Staging issuance or renewal | Only wrapped state and any previous wrapped records under `/var/lib/trust-kms/acme-staging/`. Staging never feeds the listener. |
+| Standalone production recovery | The public PEM is saved if needed. The job leaves the running listener and timer alone. |
+| Same-key production renewal | The saved PEM changes at the same path. The wrapped JSON and `credentials.json` keep their original snapshot. The next job overlays the newer PEM. |
+| SSH disconnect or KMS boot window closes | The listener and renewal credentials stay in RAM. |
+| `kms-renewal-stop` | Renewal credentials and in-flight job files disappear. The listener keeps its key and chain. |
+| Listener restart, TLS expiry or reboot | Only the SD-card files survive. TLS and renewal need fresh workstation authorization. |
+
+## Storage and failure handling
 
 The [profiles](../scripts/trust_kms_acme_profile.py) use root `golden-1`.
 Only the coordinator stores these records, under `/var/lib/trust-kms/`.
