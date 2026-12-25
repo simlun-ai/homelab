@@ -74,7 +74,14 @@ class ServerIdentity:
     def __init__(self, key: bytes, chain: bytes) -> None:
         self.key = key
         self._lock = Lock()
-        self._configuration = grpc.ssl_server_certificate_configuration([(key, chain)])
+        self._configuration = self._build(chain)
+
+    def _build(self, chain: bytes) -> grpc.ServerCertificateConfiguration:
+        # Debian's gRPC 1.51.1 asserts pem_root_certs is non-null even with
+        # client authentication disabled. Supply the verified public chain.
+        return grpc.ssl_server_certificate_configuration(
+            [(self.key, chain)], root_certificates=chain
+        )
 
     def configuration(self) -> grpc.ServerCertificateConfiguration:
         # gRPC calls this during handshakes. Never wait for the listener's
@@ -83,7 +90,7 @@ class ServerIdentity:
             return self._configuration
 
     def replace_chain(self, chain: bytes) -> None:
-        candidate = grpc.ssl_server_certificate_configuration([(self.key, chain)])
+        candidate = self._build(chain)
         with self._lock:
             self._configuration = candidate
 
@@ -126,7 +133,9 @@ def listen_tls(
         )
         try:
             credentials = grpc.dynamic_ssl_server_credentials(
-                identity.configuration(), identity.configuration
+                identity.configuration(),
+                identity.configuration,
+                require_client_authentication=False,
             )
             port = server.add_secure_port(address, credentials)
             if port == 0:

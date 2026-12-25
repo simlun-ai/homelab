@@ -115,6 +115,20 @@ class IdentityTests(unittest.TestCase):
 
 
 class ListenerTests(unittest.TestCase):
+    def test_dynamic_configuration_supplies_roots_for_debian_grpc(self) -> None:
+        # gRPC 1.51.1 aborts the process if either configuration omits them.
+        key, chain = identity()
+        with patch.object(
+            grpc,
+            "ssl_server_certificate_configuration",
+            wraps=grpc.ssl_server_certificate_configuration,
+        ) as build:
+            server = transport.ServerIdentity(key, chain)
+            server.replace_chain(chain)
+        self.assertEqual(build.call_count, 2)
+        for invocation in build.call_args_list:
+            self.assertTrue(invocation.kwargs.get("root_certificates"))
+
     def test_real_locked_rpc_expiry_and_fresh_instance_rejects_old_authorization(
         self,
     ) -> None:
