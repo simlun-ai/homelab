@@ -73,7 +73,9 @@ Use the [YubiKey or offline golden-key path](security/security.md#core-secret-fo
 
 The [manifest](../secrets/manifest.json) maps durable wrapped records to
 files in the private `homelab-secrets` submodule. Only the coordinator
-stores its wrapped ACME/TLS state and archives. After SD-card loss,
+stores its wrapped ACME/TLS state, archives and any
+[separate public chain](security/encrypted-record-storage.md#production-public-certificate).
+After SD-card loss,
 [recreate that state](security/encrypted-record-storage.md#acme-state-replacement)
 using the preserved Cloudflare credential. See [YubiKey recovery dependencies](../secrets/yubikey.md)
 and the [secret handling policy](security/security.md). Other [recovery artifact locations][recovery-work] remain TBD.
@@ -95,7 +97,7 @@ This tested key recovery separately from the daily import and from
 
 ## Trust restore outline
 
-Recover/verify the [coordinator bootstrap KMS](security/security.md#trust-bootstrap-kms) before Trust system-volume unlock. Router/network, DNS, and public NTP must work independently; Internet is an accepted cold-start dependency. [Coordinator-loss recovery][recovery-work] and [expired-certificate renewal](../.worklog/todo/1-planned/automate-trust-coordinator-certificate-renewal.md) must be tested without OpenBao or workstation-disk plaintext secrets. The [draft KMS recovery gate](security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate) proposes rebuilding from preserved wrapped node-key generations and lists the still-unresolved recovery copies, locations, UUID-change and LUKS-header requirements; it does not establish a working restore procedure.
+Recover/verify the [coordinator bootstrap KMS](security/security.md#trust-bootstrap-kms) before Trust system-volume unlock. Router/network, DNS, and public NTP must work independently; Internet is an accepted cold-start dependency. [Coordinator-loss recovery][recovery-work] and [expired-certificate renewal](../.worklog/doing/automate-trust-coordinator-certificate-renewal.md) must be tested without OpenBao or workstation-disk plaintext secrets. The [draft KMS recovery gate](security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate) proposes rebuilding from preserved wrapped node-key generations and lists the still-unresolved recovery copies, locations, UUID-change and LUKS-header requirements; it does not establish a working restore procedure.
 
 For an intact coordinator, [check the locked listener](../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
 Before reinstalling Trust, start with [independent OpenBao recovery](../runbooks/trust-openbao-restore.md#prepare-independent-recovery).

@@ -13,7 +13,8 @@ The coordinator starts with KMS locked and TLS disabled.
 
 1. Verify the SSH host identity. Use the public manifest and the private
    checkout on the workstation for the Cloudflare token and Trust node key.
-   Fetch wrapped ACME/TLS state from the coordinator for TLS authorization.
+   Fetch wrapped ACME/TLS state and any [saved public certificate](encrypted-record-storage.md#production-public-certificate)
+   from the coordinator for TLS authorization.
 2. Validate identifiers and allowed golden-key generations against
    independently expected values before querying the token.
 3. Prompt for touch for each required HMAC operation and prepare the
@@ -59,7 +60,9 @@ SSH during authorization. The DNS token retains its private-repository recovery
 copy. Lost coordinator state is explicitly recreated; it never implicitly
 regenerates node KMS keys or Talos authority.
 
-[Scheduled renewal][coord-work] may use DNS and ACME credentials already in memory.
+The updated helpers can save the verified production chain separately
+without a YubiKey touch. [Rollout and scheduled renewal][coord-work] are
+pending. Renewal may use DNS and ACME credentials already in memory.
 Wrapping a newly generated private key or updating a secret record
 requires fresh token operations; do not retain HMAC responses for
 unattended rewrapping.
@@ -109,4 +112,4 @@ The [production recovery procedure](../../runbooks/trust-kms-cloudflare.md#check
 still needs live verification when renewal is due and when the certificate
 has expired.
 
-[coord-work]: ../../.worklog/todo/1-planned/automate-trust-coordinator-certificate-renewal.md
+[coord-work]: ../../.worklog/doing/automate-trust-coordinator-certificate-renewal.md

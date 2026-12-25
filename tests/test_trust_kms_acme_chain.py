@@ -1,0 +1,377 @@
+"""Rehearse production recovery with disposable keys and a local test CA."""
+
+import base64
+import io
+import json
+import subprocess
+import tempfile
+import unittest
+from datetime import UTC, datetime, timedelta
+from functools import partial
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, PropertyMock, patch
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+
+import trust_kms_acme_certbot as acme
+import trust_kms_acme_profile as profiles
+import trust_kms_acme_record as records
+import trust_kms_acme_state as state
+import trust_kms_acme_state_operator as operator
+import trust_kms_acme_state_remote as remote
+
+PEM = serialization.Encoding.PEM
+PRODUCTION = profiles.profile("production")
+
+
+class PublicChainTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.store = self.root / "store"
+        self.store.mkdir()
+        self.workspace = self.root / "session"
+        self.now = datetime.now(UTC)
+        self.ca_key = ec.generate_private_key(ec.SECP256R1())
+        self.key = ec.generate_private_key(ec.SECP256R1())
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Disposable CA")])
+        self.ca = (
+            x509.CertificateBuilder()
+            .subject_name(name)
+            .issuer_name(name)
+            .public_key(self.ca_key.public_key())
+            .serial_number(1)
+            .not_valid_before(self.now - timedelta(days=100))
+            .not_valid_after(self.now + timedelta(days=100))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+            .sign(self.ca_key, hashes.SHA256())
+        )
+        self.ca_file = self.root / "public-ca.pem"
+        self.ca_file.write_bytes(self.ca.public_bytes(PEM))
+        self.old = self.issue(-60, -1)
+        self.new = self.issue(-1, 60)
+        self.record = self.store / PRODUCTION.filename
+        self.wrapped = json.dumps(
+            {
+                "format": "homelab-wrap-v1",
+                "key_id": PRODUCTION.key_id,
+                "root_key": "golden-1",
+                "revision": 1,
+                "salt": base64.b64encode(b"s" * 32).decode(),
+                "nonce": base64.b64encode(b"n" * 12).decode(),
+                "ciphertext": base64.b64encode(b"public-test-data" * 2).decode(),
+            }
+        ).encode()
+        self.record.write_bytes(self.wrapped)
+        self.saved = records.chain_path(self.record, self.wrapped)
+        self.enterContext(
+            patch.object(
+                profiles.Profile,
+                "directory",
+                new_callable=PropertyMock,
+                return_value=self.store,
+            )
+        )
+        self.enterContext(
+            patch.object(
+                acme,
+                "verify_chain",
+                side_effect=partial(acme.verify_chain, ca_file=self.ca_file),
+            )
+        )
+        self.enterContext(
+            patch.object(
+                remote,
+                "verify_production",
+                side_effect=partial(remote.verify_production, ca_file=self.ca_file),
+            )
+        )
+
+    def issue(self, start: int, end: int, *, other_key: bool = False) -> bytes:
+        key = ec.generate_private_key(ec.SECP256R1()) if other_key else self.key
+        cert = (
+            x509.CertificateBuilder()
+            .subject_name(
+                x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, acme.HOSTNAME)])
+            )
+            .issuer_name(self.ca.subject)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(self.now + timedelta(days=start))
+            .not_valid_after(self.now + timedelta(days=end))
+            .add_extension(
+                x509.SubjectAlternativeName([x509.DNSName(acme.HOSTNAME)]),
+                critical=False,
+            )
+            .sign(self.ca_key, hashes.SHA256())
+        )
+        return cert.public_bytes(PEM) + self.ca.public_bytes(PEM)
+
+    def access(self, action: str, request: bytes = b"") -> bytes:
+        with patch.object(
+            records.os, "fstat", return_value=SimpleNamespace(st_uid=0, st_mode=0o40700)
+        ):
+            return records.access(action, request, environment="production")
+
+    def snapshot(self, certificate: bytes | None = None) -> bytes:
+        chain = self.old if certificate is None else certificate
+        source = self.root / "source"
+        config = source / "config"
+        account = config / "accounts/example"
+        account.mkdir(parents=True)
+        (account / "private_key.json").write_bytes(b"disposable-account")
+        (config / "renewal").mkdir()
+        (config / "renewal" / f"{acme.HOSTNAME}.conf").write_text(
+            f"[renewalparams]\nserver = {PRODUCTION.server}\nauthenticator = dns-cloudflare\n"
+            f"dns_cloudflare_credentials = {self.workspace / 'cloudflare.ini'}\n"
+        )
+        live = config / "live" / acme.HOSTNAME
+        archive = config / "archive" / acme.HOSTNAME
+        live.mkdir(parents=True)
+        archive.mkdir(parents=True)
+        for name, data in {
+            "privkey": self.key.private_bytes(
+                PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+            ),
+            "cert": acme.public_leaf(chain).public_bytes(PEM),
+            "chain": self.ca.public_bytes(PEM),
+            "fullchain": chain,
+        }.items():
+            (archive / f"{name}1.pem").write_bytes(data)
+            (live / f"{name}.pem").symlink_to(
+                f"../../archive/{acme.HOSTNAME}/{name}1.pem"
+            )
+        return state.snapshot(source, environment="production")
+
+    def test_due_renewal_and_restart_reuse_original_wrapped_identity(self) -> None:
+        seed = self.snapshot()
+        seen: list[bytes] = []
+        activated: list[bytes] = []
+
+        def certbot(command: list[str], **kwargs: object) -> None:
+            self.assertEqual(command[0], "/usr/bin/certbot")
+            self.assertIn("renew", command)
+            self.assertIn("--reuse-key", command)
+            self.assertNotIn("--force-renewal", command)
+            live = self.workspace / "config/live" / acme.HOSTNAME
+            self.assertTrue((live / "cert.pem").is_symlink())
+            seen.append((live / "fullchain.pem").read_bytes())
+            if seen[-1] == self.old:
+                (live / "cert.pem").write_bytes(
+                    acme.public_leaf(self.new).public_bytes(PEM)
+                )
+                (live / "fullchain.pem").write_bytes(self.new)
+
+        def exchange(
+            command: list[str], request: bytes, *, limit: int = state.LIMIT
+        ) -> bytes:
+            if command[0].endswith("-record"):
+                return self.access(command[1], request)
+            if command[0].endswith("-tls"):
+                if command[1] == "status":
+                    return b'{"instance":"test","tls_state":"disabled","kms_state":"locked"}'
+                delivery = json.loads(request)
+                activated.append(base64.b64decode(delivery["certificate"]))
+                self.assertEqual(
+                    base64.b64decode(delivery["private_key"]),
+                    operator.identity(seed)[0],
+                )
+                return b'{"instance":"test","tls_state":"active","kms_state":"locked"}'
+            self.assertEqual(
+                command, ["/usr/local/sbin/trust-kms-acme-state", "production"]
+            )
+            output = io.BytesIO()
+            with (
+                patch.object(remote.sys, "argv", ["remote", "production"]),
+                patch.object(remote.sys, "stdin", Mock(buffer=io.BytesIO(request))),
+                patch.object(remote.sys, "stdout", Mock(buffer=output)),
+                patch.object(remote, "WORKSPACE", self.workspace),
+                patch.object(acme, "RAM_ROOT", self.root),
+                patch.object(acme, "require_coordinator_hardening"),
+                patch.object(acme, "require_noswap_mount"),
+                patch.object(remote.resource, "setrlimit"),
+                patch.object(remote.os, "umask"),
+                patch.object(remote, "subprocess", Mock(wraps=subprocess, run=certbot)),
+            ):
+                self.assertEqual(remote.main(), 0)
+            self.assertFalse(self.workspace.exists())
+            self.assertEqual(output.getvalue(), self.new)
+            return output.getvalue()
+
+        with (
+            patch.object(operator, "require_store", return_value=self.root),
+            patch.object(operator, "exchange", side_effect=exchange),
+            patch.object(operator, "crypt", return_value=seed) as crypt,
+            patch.object(
+                operator.secrets, "recover_bundle", return_value=b"public-dummy-token"
+            ),
+            patch("builtins.print"),
+        ):
+            for _ in range(2):
+                operator.operate(
+                    "recover",
+                    "test@example.org",
+                    "/wrap",
+                    "/unwrap",
+                    environment="production",
+                    authorize_tls=True,
+                )
+                crypt.assert_called_once_with(
+                    "/unwrap", self.wrapped, wrap=False, environment="production"
+                )
+                crypt.reset_mock()
+                self.assertEqual(self.record.read_bytes(), self.wrapped)
+                self.assertEqual(self.saved.read_bytes(), self.new)
+                self.assertFalse((self.store / "archive").exists())
+        self.assertEqual(seen, [self.old, self.new])
+        self.assertEqual(activated, [self.new, self.new])
+        leaf = acme.public_leaf(self.new)
+        self.assertEqual(
+            json.loads(self.access("status")),
+            {
+                "saved_fingerprint": leaf.fingerprint(hashes.SHA256()).hex(),
+                "saved_cert_not_after": leaf.not_valid_after_utc.isoformat(),
+            },
+        )
+
+    def request(self, chain: bytes, previous: bytes | None) -> bytes:
+        return json.dumps(
+            {
+                "expected": records.digest(self.wrapped),
+                "expected_chain": records.digest(previous),
+                "fullchain": base64.b64encode(chain).decode(),
+            }
+        ).encode()
+
+    def test_validation_and_compare_and_replace_before_writing(self) -> None:
+        self.assertIsNone(json.loads(self.access("status"))["saved_fingerprint"])
+        first = self.request(self.new, None)
+        self.access("save-chain", first)
+        with self.assertRaises(ValueError):
+            self.access("save-chain", first)
+        with self.assertRaises(ValueError):
+            records.access("save-chain", first, environment="staging")
+        for bad in (
+            b"",
+            self.new + b"unexpected",
+            self.new + b"-----BEGIN PRIVATE KEY-----\n",
+            self.new + self.issue(-1, 60),
+            self.old,
+            self.issue(-2, 50),
+            self.issue(1, 60),
+            self.issue(-1, 60, other_key=True),
+            b"X" * (acme.CHAIN_LIMIT + 1),
+        ):
+            with self.assertRaises(ValueError):
+                self.access("save-chain", self.request(bad, self.new))
+            self.assertEqual(self.saved.read_bytes(), self.new)
+        with (
+            patch.object(records.os, "replace", side_effect=OSError()),
+            self.assertRaises(OSError),
+        ):
+            self.access("save-chain", self.request(self.issue(0, 75), self.new))
+        self.assertEqual(self.saved.read_bytes(), self.new)
+        self.assertFalse(list(self.store.glob(".pending-*")))
+        self.assertEqual(self.record.read_bytes(), self.wrapped)
+
+    def test_initial_publication_and_rejection_of_corrupt_saved_files(self) -> None:
+        self.record.unlink()
+        message = json.loads(self.request(self.new, None))
+        message["expected"] = None
+        message["record"] = base64.b64encode(self.wrapped).decode()
+        self.access("put", json.dumps(message).encode())
+        self.assertEqual(self.record.read_bytes(), self.wrapped)
+        self.assertEqual(self.saved.read_bytes(), self.new)
+        with patch.object(records.os, "replace") as replace:
+            self.access("save-chain", self.request(self.new, self.new))
+            replace.assert_not_called()
+        self.saved.write_bytes(self.new + b"unexpected")
+        with self.assertRaises(ValueError):
+            self.access("get-current")
+        self.saved.unlink()
+        self.saved.symlink_to(self.record)
+        with self.assertRaises(ValueError):
+            self.access("get-current")
+
+    def test_wrong_identity_cannot_replace_the_recovered_chain(self) -> None:
+        self.workspace.mkdir()
+        state.restore(self.workspace, self.snapshot(), environment="production")
+        with self.assertRaises(ValueError):
+            remote.restore_public_chain(
+                self.workspace, self.issue(-1, 60, other_key=True)
+            )
+        self.assertEqual(
+            (
+                self.workspace / "config/live" / acme.HOSTNAME / "fullchain.pem"
+            ).read_bytes(),
+            self.old,
+        )
+
+    def test_recreation_does_not_send_old_chain_to_new_issuance(self) -> None:
+        self.access("save-chain", self.request(self.new, None))
+        new_record = self.wrapped + b"\n"
+        self.key = ec.generate_private_key(ec.SECP256R1())
+        replacement = self.issue(-1, 75)
+        new_state = self.snapshot(replacement)
+
+        def exchange(
+            command: list[str], request: bytes, *, limit: int = state.LIMIT
+        ) -> bytes:
+            if command[0].endswith("-record"):
+                return self.access(command[1], request)
+            self.assertEqual(
+                command, ["/usr/local/sbin/trust-kms-acme-state", "production"]
+            )
+            self.assertIsNone(json.loads(request)["state"])
+            self.assertIsNone(json.loads(request)["fullchain"])
+            return new_state
+
+        with (
+            patch.object(operator, "require_store", return_value=self.root),
+            patch.object(operator, "exchange", side_effect=exchange),
+            patch.object(operator, "crypt", side_effect=[new_record, new_state]),
+            patch.object(
+                operator.secrets, "recover_bundle", return_value=b"public-dummy-token"
+            ),
+            patch("builtins.print"),
+        ):
+            operator.operate(
+                "recreate",
+                "test@example.org",
+                "/wrap",
+                "/unwrap",
+                environment="production",
+            )
+        self.assertEqual(self.record.read_bytes(), new_record)
+        self.assertEqual(
+            records.chain_path(self.record, new_record).read_bytes(), replacement
+        )
+        self.assertEqual(self.saved.read_bytes(), self.new)
+
+    def test_recreation_selects_new_chain_only_after_record_commit(self) -> None:
+        self.access("save-chain", self.request(self.new, None))
+        new_record = self.wrapped + b"\n"
+        other = self.issue(-1, 70, other_key=True)
+        message = json.loads(self.request(other, self.new))
+        message["record"] = base64.b64encode(new_record).decode()
+        request = json.dumps(message).encode()
+        with (
+            patch.object(records, "publish", side_effect=OSError()),
+            self.assertRaises(OSError),
+        ):
+            self.access("put", request)
+        self.assertEqual(self.record.read_bytes(), self.wrapped)
+        self.assertEqual(
+            base64.b64decode(json.loads(self.access("get-current"))["fullchain"]),
+            self.new,
+        )
+        self.access("put", request)
+        self.assertEqual(
+            base64.b64decode(json.loads(self.access("get-current"))["fullchain"]), other
+        )
+        with self.assertRaises(ValueError):
+            self.access("save-chain", self.request(self.new, self.new))
+        self.assertEqual(self.saved.read_bytes(), self.new)

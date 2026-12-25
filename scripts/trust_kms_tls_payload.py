@@ -9,7 +9,7 @@ from trust_kms_acme_profile import profile
 from trust_kms_acme_state import LIMIT
 
 
-def payload(encoded: bytes, instance: str) -> bytes:
+def identity(encoded: bytes) -> tuple[bytes, bytes]:
     if len(encoded) > LIMIT:
         raise ValueError()
     value = json.loads(encoded)
@@ -37,10 +37,17 @@ def payload(encoded: bytes, instance: str) -> bytes:
         raise ValueError()
 
     directory = "live/kms.k8s-aux.simlun.se/"
+    return read(directory + "privkey.pem"), read(directory + "fullchain.pem")
+
+
+def payload(encoded: bytes, instance: str, *, fullchain: bytes | None = None) -> bytes:
+    key, original = identity(encoded)
     return json.dumps(
         {
             "expected_instance": instance,
-            "private_key": base64.b64encode(read(directory + "privkey.pem")).decode(),
-            "certificate": base64.b64encode(read(directory + "fullchain.pem")).decode(),
+            "private_key": base64.b64encode(key).decode(),
+            "certificate": base64.b64encode(
+                original if fullchain is None else fullchain
+            ).decode(),
         }
     ).encode()

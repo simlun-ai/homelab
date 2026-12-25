@@ -10,52 +10,39 @@ import subprocess
 import sys
 from pathlib import Path
 
+from cryptography.hazmat.primitives import serialization
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import trust_kms_acme_certbot as acme  # noqa: E402
 from trust_kms_acme_profile import EMAIL, TOKEN, profile  # noqa: E402
 from trust_kms_acme_state import LIMIT, WORKSPACE, restore, snapshot  # noqa: E402
 
-CA_FILE = Path("/etc/ssl/certs/ca-certificates.crt")
-
 
 def verify_production(
-    workspace: Path, *, allow_expired: bool = False, ca_file: Path = CA_FILE
+    workspace: Path, *, allow_expired: bool = False, ca_file: Path = acme.CA_FILE
 ) -> None:
     lineage = workspace / "config/live" / acme.HOSTNAME
-    if (lineage / "fullchain.pem").read_bytes() != (
-        lineage / "cert.pem"
-    ).read_bytes() + (lineage / "chain.pem").read_bytes():
+    fullchain = (lineage / "fullchain.pem").read_bytes()
+    if (
+        fullchain
+        != (lineage / "cert.pem").read_bytes() + (lineage / "chain.pem").read_bytes()
+    ):
         raise ValueError("Full chain does not match the certificate and chain")
-    try:
-        subprocess.run(
-            [
-                "/usr/bin/openssl",
-                "verify",
-                "-CAfile",
-                str(ca_file),
-                "-no-CApath",
-                "-no-CAstore",
-                "-purpose",
-                "sslserver",
-                "-verify_hostname",
-                acme.HOSTNAME,
-                *(["-no_check_time"] if allow_expired else []),
-                "-untrusted",
-                str(lineage / "chain.pem"),
-                str(lineage / "cert.pem"),
-            ],
-            env={"PATH": "/usr/bin:/bin", "OPENSSL_CONF": "/dev/null"},
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=True,
-            timeout=15,
-        )
-    except (OSError, subprocess.SubprocessError):
-        raise acme.AcmeError(
-            "Production certificate chain verification failed against system trust."
-        ) from None
+    acme.verify_chain(fullchain, allow_expired=allow_expired, ca_file=ca_file)
+
+
+def restore_public_chain(workspace: Path, fullchain: bytes) -> None:
+    """Replace only the active certificate files inside the disposable workspace."""
+    lineage = workspace / "config/live" / acme.HOSTNAME
+    certificate = acme.check_successor(
+        (lineage / "fullchain.pem").read_bytes(), fullchain
+    )
+    leaf = certificate.public_bytes(serialization.Encoding.PEM)
+    # Write through Certbot's existing live links, preserving the lineage layout.
+    (lineage / "cert.pem").write_bytes(leaf)
+    (lineage / "chain.pem").write_bytes(fullchain[len(leaf) :])
+    (lineage / "fullchain.pem").write_bytes(fullchain)
 
 
 def check_renewal_config(workspace: Path, environment: str) -> None:
@@ -105,6 +92,9 @@ def main() -> int:
         created = True
         accounts: dict[Path, bytes] = {}
         recovered = request["state"] is not None
+        saved = request.get("fullchain")
+        if saved is not None and (not recovered or environment_name != "production"):
+            raise ValueError("Unexpected public certificate")
         if recovered:
             stage = "restoring wrapped state"
             restore(
@@ -114,6 +104,9 @@ def main() -> int:
             )
             stage = "checking recovered renewal configuration"
             check_renewal_config(WORKSPACE, environment_name)
+            if saved is not None:
+                stage = "restoring saved production certificate"
+                restore_public_chain(WORKSPACE, base64.b64decode(saved, validate=True))
             stage = "inspecting recovered certificate and key"
             before, key = acme.inspect_certificate(
                 WORKSPACE, allow_expired=environment_name == "production"
@@ -205,7 +198,12 @@ def main() -> int:
                 flush=True,
             )
         stage = "serializing verified state"
-        sys.stdout.buffer.write(snapshot(WORKSPACE, environment=environment_name))
+        if recovered and environment_name == "production":
+            # Never return a new secret snapshot for a same-key production renewal.
+            fullchain = WORKSPACE / "config/live" / acme.HOSTNAME / "fullchain.pem"
+            sys.stdout.buffer.write(fullchain.read_bytes())
+        else:
+            sys.stdout.buffer.write(snapshot(WORKSPACE, environment=environment_name))
         sys.stdout.buffer.flush()
     except acme.AcmeError as exc:
         print(f"ACME state operation failed during {stage}: {exc}", file=sys.stderr)

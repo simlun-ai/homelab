@@ -219,9 +219,9 @@ separate cert-manager token and challenge ownership. The Certbot job uses
 a verified `noswap` tmpfs and discards plaintext on exit.
 The checkout-based wrapped state lifecycle passed on 2026-11-11. The full coordinator-local lifecycle also passed that day: import, recovery/renewal, explicit recreation and recovery/renewal of the replacement, with reported local archival. Production initialization and certificate-reuse recovery passed on 2026-11-11 with the separate production profile and system-trust checks. Recovery reused the existing certificate without republishing unchanged state. [Production renewal and expiry tests][coord-work] remain pending. ACME/TLS ciphertext is not backed up in Git; SD-card loss uses explicit recreation with the preserved DNS token. Initial and
 expired-certificate recovery must use SSH and independent DNS/ACME access;
-existing KMS TLS cannot be their only prerequisite. A renewed certificate may
-reuse an already protected private key if supported; persisting a new key needs
-fresh YubiKey wrapping. Do not add an unencrypted ACME client key cache.
+existing KMS TLS cannot be their only prerequisite. Same-key renewal can persist the
+[public certificate and chain](encrypted-record-storage.md#production-public-certificate)
+separately. Persisting a new key needs fresh YubiKey wrapping. Do not add an unencrypted ACME client key cache.
 
 The [host firewall](../network.md#trust-kms-listener-admission) allows the
 listener from `trust-cp1` and the management networks. The service uses a
@@ -339,5 +339,5 @@ service, see the [locked staging play](../installation/01-main-coordinator.md#st
 The supervisor handles a transient activation payload. The worker lifetime
 bounds retained key authority and does not establish Python memory zeroization.
 
-[coord-work]: ../../.worklog/todo/1-planned/automate-trust-coordinator-certificate-renewal.md
+[coord-work]: ../../.worklog/doing/automate-trust-coordinator-certificate-renewal.md
 [recovery-work]: ../../.worklog/todo/1-planned/prepare-independent-recovery.md

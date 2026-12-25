@@ -57,7 +57,7 @@ make -C support/ups kms-acme-state HOST=ups-aux \
   ACME_ENVIRONMENT=production ACME_STATE_MODE=init
 ```
 
-Require verified ciphertext publication before enabling the listener.
+Require verified publication of the wrapped identity and public certificate before enabling the listener.
 
 ## Authorize and verify the locked TLS listener
 
@@ -67,10 +67,11 @@ With KMS locked and TLS disabled, authorize the listener with the YubiKey.
 make -C support/ups -j1 kms-tls-authorize kms-tls-status kms-tls-check HOST=ups-aux
 ```
 
-Authorization recovers the existing production record, checks renewal
-and publishes any changes before delivering the TLS key and chain.
-Follow the touch prompts for ACME state, the Cloudflare token and any
-updated record. If interrupted, inspect `kms-tls-status` before retrying.
+Touch the YubiKey to recover the wrapped identity and Cloudflare token.
+Authorization checks renewal and saves the verified public chain before
+delivering the TLS key and chain. Same-key renewal leaves the wrapped
+record unchanged. If interrupted, [compare the saved and active certificates](../../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate)
+before retrying.
 An active listener refuses another authorization.
 
 Confirm active TLS at `10.10.0.5:443`, fingerprint, certificate expiry

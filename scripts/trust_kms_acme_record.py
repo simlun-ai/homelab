@@ -1,4 +1,4 @@
-"""Coordinator-local ciphertext storage; never handles decrypted ACME state."""
+"""Coordinator-local storage for wrapped identities and public production chains."""
 
 import base64
 import fcntl
@@ -10,7 +10,10 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
+from cryptography.hazmat.primitives import hashes
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import trust_kms_acme_certbot as acme  # noqa: E402
 from trust_kms_acme_profile import profile  # noqa: E402
 
 LIMIT = 1024 * 1024
@@ -19,15 +22,15 @@ STORE = profile("staging").directory
 FILENAME = profile("staging").filename
 
 
-def current_bytes(record: Path) -> bytes | None:
+def current_bytes(record: Path, limit: int = 2 * LIMIT) -> bytes | None:
     if not os.path.lexists(record):
         return None
     if not stat.S_ISREG(record.lstat().st_mode):
         raise ValueError("Expected regular wrapped record")
     with record.open("rb") as stream:
-        data = stream.read(2 * LIMIT + 1)
-    if len(data) > 2 * LIMIT:
-        raise ValueError("Oversized wrapped state")
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("Oversized state file")
     return data
 
 
@@ -50,6 +53,10 @@ def publish(record: Path, candidate: Path, previous: bytes | None) -> None:
             os.fsync(fd)
         finally:
             os.close(fd)
+    replace_file(record, candidate)
+
+
+def replace_file(record: Path, candidate: Path) -> None:
     with candidate.open("rb") as stream:
         os.fsync(stream.fileno())
     os.replace(candidate, record)
@@ -101,7 +108,40 @@ def validate_record(data: bytes, *, environment: str = "staging") -> None:
             raise ValueError("Invalid encoded field")
 
 
+def chain_path(record: Path, wrapped: bytes) -> Path:
+    # A recreated identity selects a different chain even after a power failure.
+    return record.parent / f"fullchain-{digest(wrapped)}.pem"
+
+
+def save_chain(path: Path, data: bytes, previous: bytes | None) -> None:
+    # The writer checks exactly what can reach disk, even for direct invocations.
+    acme.verify_chain(data)
+    if previous is not None:
+        acme.check_successor(previous, data)
+        if previous == data:
+            return
+    candidate = path.parent / f".pending-{uuid4().hex}.pem"
+    try:
+        with candidate.open("xb") as stream:
+            stream.write(data)
+        replace_file(path, candidate)
+    finally:
+        candidate.unlink(missing_ok=True)
+
+
+def chain_status(saved: bytes | None) -> bytes:
+    leaf = None if saved is None else acme.public_leaf(saved)
+    result = {
+        "saved_fingerprint": leaf.fingerprint(hashes.SHA256()).hex() if leaf else None,
+        "saved_cert_not_after": leaf.not_valid_after_utc.isoformat() if leaf else None,
+    }
+    return json.dumps(result).encode() + b"\n"
+
+
 def access(action: str, request: bytes, *, environment: str = "staging") -> bytes:
+    production = environment == "production"
+    if not production and action not in ("get", "put"):
+        raise ValueError("Invalid staging operation")
     selected = profile(environment)
     directory = STORE if environment == "staging" else selected.directory
     record = directory / selected.filename
@@ -113,21 +153,48 @@ def access(action: str, request: bytes, *, environment: str = "staging") -> byte
             raise ValueError("Unexpected record directory permissions")
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         previous = current_bytes(record)
-        if action == "get":
-            return json.dumps(
-                {
-                    "record": None
-                    if previous is None
-                    else base64.b64encode(previous).decode()
-                }
-            ).encode()
-        if action != "put" or len(request) > 3 * LIMIT:
+        saved = None
+        if production and previous is not None:
+            saved = current_bytes(chain_path(record, previous), acme.CHAIN_LIMIT)
+        if production and action == "status":
+            return chain_status(saved)
+        # Require upgraded clients on both ends before production recovery.
+        if action == ("get-current" if production else "get"):
+            result = {
+                "record": None
+                if previous is None
+                else base64.b64encode(previous).decode()
+            }
+            if production:
+                if saved is not None:
+                    acme.public_leaf(saved)
+                result["fullchain"] = (
+                    None if saved is None else base64.b64encode(saved).decode()
+                )
+            return json.dumps(result).encode()
+        if len(request) > 3 * LIMIT or action not in ("put", "save-chain"):
             raise ValueError("Invalid record operation")
         message = json.loads(request)
         if message["expected"] != digest(previous):
             raise ValueError("State changed; retry from recovery")
+        if production and message["expected_chain"] != digest(saved):
+            raise ValueError("Certificate changed; retry from recovery")
+        if action == "save-chain":
+            if previous is None:
+                raise ValueError("Missing wrapped identity")
+            validate_record(previous, environment=environment)
+            fullchain = base64.b64decode(message["fullchain"], validate=True)
+            save_chain(chain_path(record, previous), fullchain, saved)
+            return b"ok\n"
         replacement = base64.b64decode(message["record"], validate=True)
         validate_record(replacement, environment=environment)
+        if production:
+            # Write the public file before committing the new identity. A failed
+            # identity publication leaves the previous pair selected.
+            if replacement == previous:
+                raise ValueError("Use save-chain for the current identity")
+            fullchain = base64.b64decode(message["fullchain"], validate=True)
+            save_chain(chain_path(record, replacement), fullchain, None)
         candidate = directory / f".pending-{uuid4().hex}.json"
         try:
             with candidate.open("xb") as stream:
@@ -143,16 +210,26 @@ def access(action: str, request: bytes, *, environment: str = "staging") -> byte
 def main() -> int:
     try:
         os.umask(0o077)
-        if len(sys.argv) not in (2, 3) or sys.argv[1] not in ("get", "put"):
+        if len(sys.argv) not in (2, 3) or sys.argv[1] not in (
+            "get",
+            "get-current",
+            "put",
+            "save-chain",
+            "status",
+        ):
             raise ValueError()
         environment = sys.argv[2] if len(sys.argv) == 3 else "staging"
         profile(environment)
-        request = b"" if sys.argv[1] == "get" else sys.stdin.buffer.read(3 * LIMIT + 1)
+        request = (
+            b""
+            if sys.argv[1] in ("get", "get-current", "status")
+            else sys.stdin.buffer.read(3 * LIMIT + 1)
+        )
         sys.stdout.buffer.write(access(sys.argv[1], request, environment=environment))
         sys.stdout.buffer.flush()
     except Exception:
         print(
-            "Coordinator ciphertext operation failed; current state may have changed. Inspect before retrying.",
+            "Coordinator ACME storage operation failed; current state may have changed. Inspect before retrying.",
             file=sys.stderr,
         )
         return 1

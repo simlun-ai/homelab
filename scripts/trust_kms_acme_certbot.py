@@ -1,7 +1,10 @@
 """Build Certbot commands and validate the coordinator ACME workspace."""
 
+import os
 import re
+import subprocess
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 
 from cryptography import x509
@@ -12,6 +15,8 @@ from trust_kms_acme_profile import profile
 RAM_ROOT = Path("/run/trust-kms-acme")
 HOSTNAME = "kms.k8s-aux.simlun.se"
 CERTBOT_TIMEOUT = 150
+CA_FILE = Path("/etc/ssl/certs/ca-certificates.crt")
+CHAIN_LIMIT = 16384  # Same limit as the TLS listener.
 
 
 class AcmeError(ValueError):
@@ -115,3 +120,84 @@ def inspect_certificate(
     if certificate_key != private_key_public:
         raise AcmeError("The certificate and private key do not match.")
     return certificate.fingerprint(hashes.SHA256()), certificate_key
+
+
+def public_leaf(fullchain: bytes) -> x509.Certificate:
+    """Accept only a leaf and its ordered issuers, with no extra PEM or text."""
+    if not 0 < len(fullchain) <= CHAIN_LIMIT:
+        raise ValueError("Invalid public chain size")
+    certs = x509.load_pem_x509_certificates(fullchain)
+    if (
+        len(certs) < 2
+        or b"".join(cert.public_bytes(serialization.Encoding.PEM) for cert in certs)
+        != fullchain
+    ):
+        raise ValueError("Expected certificate PEMs only")
+    for child, issuer in pairwise(certs):
+        child.verify_directly_issued_by(issuer)
+    leaf = certs[0]
+    if leaf.extensions.get_extension_for_class(
+        x509.SubjectAlternativeName
+    ).value.get_values_for_type(x509.DNSName) != [HOSTNAME]:
+        raise AcmeError("Unexpected certificate name")
+    return leaf
+
+
+def check_successor(previous: bytes, candidate: bytes) -> x509.Certificate:
+    old = public_leaf(previous)
+    new = public_leaf(candidate)
+    if (
+        old.public_key().public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+        != new.public_key().public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+        or new.not_valid_before_utc < old.not_valid_before_utc
+    ):
+        raise ValueError("Certificate key changed or certificate regressed")
+    return new
+
+
+def verify_chain(
+    fullchain: bytes, *, allow_expired: bool = False, ca_file: Path = CA_FILE
+) -> x509.Certificate:
+    leaf = public_leaf(fullchain)
+    if leaf.not_valid_before_utc > datetime.now(UTC):
+        raise AcmeError("Future-dated certificate")
+    pem = leaf.public_bytes(serialization.Encoding.PEM)
+    fd = os.memfd_create("trust-kms-issuers", os.MFD_CLOEXEC)
+    try:
+        os.write(fd, fullchain[len(pem) :])
+        os.lseek(fd, 0, os.SEEK_SET)
+        subprocess.run(
+            [
+                "/usr/bin/openssl",
+                "verify",
+                "-CAfile",
+                str(ca_file),
+                "-no-CApath",
+                "-no-CAstore",
+                "-purpose",
+                "sslserver",
+                "-verify_hostname",
+                HOSTNAME,
+                *(["-no_check_time"] if allow_expired else []),
+                "-untrusted",
+                f"/proc/self/fd/{fd}",
+            ],
+            pass_fds=(fd,),
+            env={"PATH": "/usr/bin:/bin", "OPENSSL_CONF": "/dev/null"},
+            input=pem,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise AcmeError(
+            "Production certificate chain verification failed against system trust."
+        ) from None
+    finally:
+        os.close(fd)
+    return leaf

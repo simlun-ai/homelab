@@ -46,6 +46,7 @@ remains outstanding.
 [Prepare the workstation](../docs/installation/01-main-coordinator.md#prepare-the-workstation). On new hardware or
 a replacement card, complete the [shared base setup](ups-coordinator-base-setup.md#image-a-new-or-replacement-card)
 for `ups-aux` first. Verify the SSH host key, hardening and console access.
+Preserve the [wrapped identity and saved public chain](trust-kms-cloudflare.md#storage-and-failure-handling) together.
 For a service update, schedule downtime with KMS locked. Changed service
 files can restart the daemon and discard its in-memory authorization.
 

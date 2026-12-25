@@ -6,6 +6,11 @@ That command already checks production renewal. Install the [coordinator
 helpers](../docs/installation/01-main-coordinator.md#stage-the-locked-service) once. Run the
 commands below from the homelab root with the SSH key loaded.
 
+Use matching workstation and coordinator helpers. For an existing installation,
+[rollout and live verification][coord-work] are pending. Update the coordinator
+helpers with `make -C support/ups kms-acme-tools HOST=ups-aux` before using
+the new production commands. Preserve the existing wrapped record.
+
 ## Production certificate provisioning and recovery
 
 | Situation | Action |
@@ -24,9 +29,20 @@ make -C support/ups kms-acme-state HOST=ups-aux \
 
 Touch the YubiKey for state and token recovery. Certbot renews only when
 due. Expect the same account and TLS keys, matching hostname and chain,
-current validity and system trust. Unchanged state skips publication.
-For changed state, touch again to wrap and independently verify the new
-record before publication. If the certificate changed, schedule a
+current validity and system trust. The first successful recovery of a legacy
+record creates its public chain file. Subsequent recoveries skip unchanged
+files. Saving a same-key renewal requires no further touch.
+
+Compare the saved certificate with the listener without running Certbot.
+
+```zsh
+make -C support/ups -j1 kms-acme-status kms-tls-status HOST=ups-aux
+```
+
+Compare `saved_fingerprint` and `saved_cert_not_after` with `fingerprint` and
+`cert_not_after`. Null saved fields indicate no separate chain for the
+current record. Null listener fields are expected while TLS is disabled.
+If a separate renewal changed the saved certificate, schedule a
 [restart and reauthorization](main-coordinator.md#restart-or-revoke-tls)
 with no boot in progress. [Automatic renewal and reload][coord-work] remain pending.
 
@@ -136,6 +152,13 @@ Only the coordinator stores these records, under `/var/lib/trust-kms/`.
 | `acme-staging/` | `ups-aux-acme-staging.json` | `support-aux/acme/staging/r1` |
 | `acme-production/` | `ups-aux-acme-production.json` | `support-aux/acme/production/r1` |
 
+Production also stores `fullchain-<sha256>.pem` beside the wrapped record.
+The filename uses the digest of that record. Only the matching file is used.
+If absent, recovery starts from the original certificate in the snapshot
+and may renew again. If a saved chain is invalid or mismatched, stop and
+inspect the pair before retrying. Preserve both files during updates.
+An expired certificate can be renewed without recreating the identity.
+
 Each root-only directory retains previous ciphertext in `archive/` without
 automatic pruning. The workstation verifies replacements before sending
 them over SSH. The Pi rejects stale updates and archives the previous
@@ -149,4 +172,4 @@ It disappears even on failure. Issuance may have succeeded before a
 verification or publication failure. Check the last completed stage and
 recover existing state before considering another issuance.
 
-[coord-work]: ../.worklog/todo/1-planned/automate-trust-coordinator-certificate-renewal.md
+[coord-work]: ../.worklog/doing/automate-trust-coordinator-certificate-renewal.md

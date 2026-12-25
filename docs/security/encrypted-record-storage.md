@@ -123,16 +123,39 @@ context. Production initialization and certificate-reuse recovery were verified
 on the coordinator on 2026-11-11; [renewal and expiry tests][coord-work] remain open. Neither environment has a private manifest entry. The
 workstation fetches ciphertext over
 verified SSH, unwraps in memory with the YubiKey, and streams recovered state
-back to protected coordinator RAM. Updated state is wrapped/verified on the
-workstation, then sent back as ciphertext. Compare-and-replace publication on
+back to protected coordinator RAM. When replacing an identity, the
+workstation wraps and verifies the new snapshot before sending ciphertext. Compare-and-replace publication on
 the Pi rejects stale sessions. There are no ACME records in the public manifest
 or required Git copies. Losing the SD card is handled by explicit recreation
 using the separately preserved Cloudflare token. Old local staging copies may
 be imported; no automatic deletion or history rewrite occurs.
 
 The [production listener](coordinator-sessions.md#tls-only-listener-authorization)
-is deployed. [Scheduled renewal and reload][coord-work] remain pending. Each state
-publication requires fresh workstation/YubiKey operations. Never retain
-a raw HMAC response or wrapping key for unattended updates.
+is deployed. [Rollout of separate certificate storage, scheduled renewal and
+reload][coord-work] remains pending. Every change to a wrapped record requires
+fresh workstation and YubiKey operations. Never retain a raw HMAC response
+or wrapping key for unattended updates.
 
-[coord-work]: ../../.worklog/todo/1-planned/automate-trust-coordinator-certificate-renewal.md
+### Production public certificate
+
+The updated helpers keep the wrapped Certbot snapshot as the source of the
+ACME account, TLS private key and trusted renewal configuration. It includes
+the certificate from when the snapshot was made. Only the validated public
+leaf and its issuers may be stored separately in plaintext. Staging continues
+to use wrapped snapshots alone.
+
+The [storage helper](../../scripts/trust_kms_acme_record.py) selects
+`fullchain-<sha256>.pem` in the root-only production directory using the
+SHA-256 digest of the exact wrapped record bytes. It checks system trust,
+hostname, validity and certificate-only PEM encoding before atomic replacement.
+It rejects updates if the record or saved chain changed since retrieval.
+Recreation writes the new chain before switching the wrapped record, so a
+failed switch leaves the previous pair selected.
+
+During recovery the [Certbot job](../../scripts/trust_kms_acme_state_remote.py)
+uses the saved chain in its protected workspace before the renewal check.
+It checks key continuity and rejects older issuance dates. Expired input
+is allowed only for recovery. A successful same-key renewal updates the
+public file without rewrapping the snapshot. See the [operator checks](../../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate).
+
+[coord-work]: ../../.worklog/doing/automate-trust-coordinator-certificate-renewal.md

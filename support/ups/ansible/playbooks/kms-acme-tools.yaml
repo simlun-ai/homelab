@@ -22,6 +22,7 @@
     - name: Install Certbot and its Cloudflare DNS plugin from APT
       ansible.builtin.apt:
         name:
+          - python3-cryptography
           - openssl
           - ca-certificates
           - certbot
@@ -60,7 +61,7 @@
         group: root
         mode: "0755"
 
-    - name: Create the coordinator-local ciphertext directory
+    - name: Create the coordinator-local ACME directory
       ansible.builtin.file:
         path: "/var/lib/trust-kms/acme-{{ item }}"
         state: directory
@@ -69,7 +70,7 @@
         mode: "0700"
       loop: [staging, production]
 
-    - name: Install the ciphertext storage launcher
+    - name: Install the ACME storage launcher
       ansible.builtin.copy:
         src: ../files/trust-kms-acme-record
         dest: /usr/local/sbin/trust-kms-acme-record

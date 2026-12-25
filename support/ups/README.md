@@ -49,5 +49,7 @@ containerized safety profile. Neither check connects to a coordinator.
   [update the service](../../runbooks/main-coordinator.md#replace-a-card-or-update-the-service)
   separately from base configuration. Staging can restart the service.
 - [Manage Certbot state](../../runbooks/trust-kms-cloudflare.md).
-  The coordinator retains ACME ciphertext and archives. The workstation
-  supplies the Cloudflare token and Trust key in separate operations.
+  The updated helpers store the public production chain separately from
+  the wrapped identity on the coordinator. Compare `kms-acme-status`
+  (saved) with `kms-tls-status` (active). The workstation supplies the
+  Cloudflare token and Trust key in separate operations.

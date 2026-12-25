@@ -46,6 +46,7 @@ help:
 	  '  kms-tls-check           Check TLS and locked RPCs from the workstation' \
 	  '  kms-restart             Restart the service and clear in-memory authorization' \
 	  '  kms-acme-tools          Install the ACME tools' \
+	  '  kms-acme-status         Show saved production certificate fingerprint and expiry' \
 	  '  kms-acme-state          Manage wrapped ACME state' \
 	  '                          ACME_EMAIL overrides the contact for new accounts' \
 	  '                          ACME_ENVIRONMENT=staging|production' \
@@ -147,6 +148,13 @@ kms-tls-status: ssh-key-check
 	@/usr/bin/ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
 	  -o ForwardAgent=no -i "$(SCOPE)/coordinator_ed25519.pub" administrator@ups-aux.k8s-aux.lundmark.internal \
 	  sudo -n /usr/local/sbin/trust-kms-tls status
+
+.PHONY: kms-acme-status
+kms-acme-status: ssh-key-check
+	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust TLS.' >&2; exit 2; }
+	@/usr/bin/ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+	  -o ForwardAgent=no -i "$(SCOPE)/coordinator_ed25519.pub" administrator@ups-aux.k8s-aux.lundmark.internal \
+	  sudo -n /usr/local/sbin/trust-kms-acme-record status production
 
 kms-tls-check:
 	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust TLS.' >&2; exit 2; }

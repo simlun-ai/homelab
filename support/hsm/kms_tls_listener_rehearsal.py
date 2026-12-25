@@ -217,7 +217,14 @@ class ListenerTests(unittest.TestCase):
 
 class DeliveryTests(unittest.TestCase):
     def test_production_reuse_still_delivers_tls_without_rewrapping(self) -> None:
-        fetched = json.dumps({"record": base64.b64encode(b"wrapped").decode()}).encode()
+        _, cert = identity()
+        chain = cert + cert
+        fetched = json.dumps(
+            {
+                "record": base64.b64encode(b"wrapped").decode(),
+                "fullchain": base64.b64encode(chain).decode(),
+            }
+        ).encode()
         expected: dict[str, object] = {
             "instance": "instance",
             "tls_state": "disabled",
@@ -226,12 +233,13 @@ class DeliveryTests(unittest.TestCase):
         with (
             patch.object(operator, "tls_status", return_value=expected),
             patch.object(operator, "require_store", return_value=Path("/example")),
-            patch.object(operator, "exchange", return_value=fetched),
+            patch.object(operator, "exchange", side_effect=[fetched, b"ok\n"]),
+            patch.object(operator, "identity", return_value=(b"key", chain)),
             patch.object(operator, "crypt", return_value=b"unchanged") as crypt,
             patch.object(
                 operator.secrets, "recover_bundle", return_value=b"public-dummy-token"
             ),
-            patch.object(operator, "remote", return_value=b"unchanged"),
+            patch.object(operator, "remote", return_value=chain),
             patch.object(operator, "activate_tls") as activate,
             patch("builtins.print"),
         ):
@@ -243,7 +251,7 @@ class DeliveryTests(unittest.TestCase):
                 environment="production",
                 authorize_tls=True,
             )
-            activate.assert_called_once_with(b"unchanged", expected)
+            activate.assert_called_once_with(b"unchanged", expected, fullchain=chain)
             self.assertEqual(crypt.call_count, 1)
 
     def test_active_tls_and_nonproduction_requests_rejected_before_token(self) -> None:

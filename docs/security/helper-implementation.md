@@ -116,7 +116,8 @@ with a fixed public vector. The deployed service supports encrypted Trust boot.
 | Derived KMS payload key | None | Coordinator memory only while processing Seal or Unseal. |
 | LUKS volume encryption key | Protected by LUKS keyslots on the node | Node memory while the volume is unlocked; never sent to the coordinator. |
 | Cloudflare token | Wrapped record in the private repository | Workstation delivery and transient Certbot job. |
-| ACME account and TLS identity | [Coordinator-local ciphertext](encrypted-record-storage.md#acme-state-replacement) | Workstation delivery and transient Certbot job. Only the TLS key and chain remain in the listener. |
+| ACME account and TLS private key | [Coordinator-local ciphertext](encrypted-record-storage.md#acme-state-replacement) | Workstation delivery and transient Certbot job. Only the TLS key and chain remain in the listener. |
+| Production certificate and chain | [Public PEM file on the coordinator](encrypted-record-storage.md#production-public-certificate) with the updated helpers. | Public information. |
 
 ### Lifecycle
 
