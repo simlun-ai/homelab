@@ -42,7 +42,12 @@ help:
 	  '' \
 	  'Trust KMS and ACME on ups-aux' \
 	  '  kms-stage               Install and verify the locked local service' \
-	  '  kms-tls-authorize       Authorize TLS' \
+	  '  kms-tls-authorize       Authorize TLS for manual renewal' \
+	  '  kms-tls-authorize-renewal  Authorize TLS and twice-daily Certbot checks' \
+	  '  kms-renewal-status      Show timer, workspace and job status' \
+	  '  kms-renewal-check       Run the authorized due-only check now' \
+	  '  kms-renewal-smoke       Verify automatic renewal and live TLS' \
+	  '  kms-renewal-stop        Clear renewal credentials and keep TLS active' \
 	  '  kms-tls-status          Show TLS authorization status' \
 	  '  kms-tls-check           Check TLS and locked RPCs from the workstation' \
 	  '  kms-restart             Restart the service and clear in-memory authorization' \
@@ -149,11 +154,19 @@ kms-acme-state: ssh-key-check
 	  --wrap "$(HOMELAB_VENV)/bin/homelab-wrap" --unwrap "$(HOMELAB_VENV)/bin/homelab-unwrap"
 
 .PHONY: kms-tls-authorize kms-tls-status kms-tls-check kms-restart
-kms-tls-authorize: ssh-key-check
+.PHONY: kms-tls-authorize-renewal
+kms-tls-authorize kms-tls-authorize-renewal: ssh-key-check
 	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust TLS.' >&2; exit 2; }
 	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_kms_acme_state_operator.py" \
-	  --environment production --mode recover --activate-tls --email "$$ACME_EMAIL" \
+	  --environment production --mode recover --activate-tls $(if $(filter kms-tls-authorize-renewal,$@),--enable-renewal) --email "$$ACME_EMAIL" \
 	  --wrap "$(HOMELAB_VENV)/bin/homelab-wrap" --unwrap "$(HOMELAB_VENV)/bin/homelab-unwrap"
+
+.PHONY: kms-renewal-status kms-renewal-stop kms-renewal-smoke kms-renewal-check
+kms-renewal-status kms-renewal-stop kms-renewal-smoke kms-renewal-check: ssh-key-check
+	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust renewal.' >&2; exit 2; }
+	@/usr/bin/ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+	  -o ForwardAgent=no -i "$(SCOPE)/coordinator_ed25519.pub" administrator@ups-aux.k8s-aux.lundmark.internal \
+	  sudo -n $(if $(filter kms-renewal-check,$@),/usr/bin/systemctl --wait start trust-kms-renew.service,/usr/local/sbin/trust-kms-renew $(patsubst kms-renewal-%,%,$@))
 
 kms-tls-status: ssh-key-check
 	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust TLS.' >&2; exit 2; }

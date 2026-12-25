@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -167,3 +168,28 @@ class RenewalTests(unittest.TestCase):
             report["result"] = "exit-code"
             with self.assertRaises(ValueError):
                 renewal.smoke(data)
+
+    def test_operator_targets_require_separate_renewal_opt_in(self) -> None:
+        def command(target: str) -> str:
+            return subprocess.run(
+                ["make", "-sn", "-C", str(FILES.parents[1]), target, "HOST=ups-aux"],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+
+        manual = command("kms-tls-authorize")
+        self.assertIn("--activate-tls", manual)
+        self.assertNotIn("--enable-renewal", manual)
+        opt_in = command("kms-tls-authorize-renewal")
+        self.assertIn("--activate-tls --enable-renewal", opt_in)
+        self.assertIn("--environment production --mode recover", opt_in)
+        self.assertIn(
+            "systemctl --wait start trust-kms-renew.service",
+            command("kms-renewal-check"),
+        )
+        for action in ("stop", "smoke", "status"):
+            self.assertIn(
+                f"/usr/local/sbin/trust-kms-renew {action}",
+                command(f"kms-renewal-{action}"),
+            )

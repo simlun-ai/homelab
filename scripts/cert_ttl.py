@@ -377,7 +377,7 @@ def main() -> int:
         print(render(rows, now))
         if args.scope == "ups-aux":
             print(
-                "Certbot dates estimate eligibility. Automatic checks are not yet scheduled."
+                "Certbot dates estimate eligibility. Use kms-renewal-status to check the timer."
             )
         return int(
             any(row.problem or (row.expiry and row.expiry <= now) for row in rows)

@@ -52,6 +52,7 @@
         - trust_kms_acme_record.py
         - trust_kms_acme_state.py
         - trust_kms_acme_state_remote.py
+        - trust_kms_renewal.py
 
     - name: Install the isolated ACME state launcher
       ansible.builtin.copy:
@@ -77,3 +78,54 @@
         owner: root
         group: root
         mode: "0755"
+
+    - name: Install the trusted Certbot deployment hook
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../../scripts/trust_kms_deploy_hook.py"
+        dest: /usr/local/lib/trust-kms-acme/trust_kms_deploy_hook.py
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install the renewal control launcher
+      ansible.builtin.copy:
+        src: ../files/trust-kms-renew
+        dest: /usr/local/sbin/trust-kms-renew
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install renewal units without enabling or starting them
+      ansible.builtin.copy:
+        src: "../files/{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - run-trustkmsrenew.mount
+        - trust-kms-renew.service
+        - trust-kms-renew.timer
+      notify: Reload renewal unit definitions
+
+    - name: Check whether the listener has been staged
+      ansible.builtin.stat:
+        path: /etc/systemd/system/trust-kms.service
+      register: trust_kms_unit
+
+    - name: Verify the renewal units together with the staged listener
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/systemd-analyze
+          - verify
+          - trust-kms.service
+          - run-trustkmsrenew.mount
+          - trust-kms-renew.service
+          - trust-kms-renew.timer
+      changed_when: false
+      when: trust_kms_unit.stat.exists and not ansible_check_mode
+
+  handlers:
+    - name: Reload renewal unit definitions
+      ansible.builtin.systemd_service:
+        daemon_reload: true
