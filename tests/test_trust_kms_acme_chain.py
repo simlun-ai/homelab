@@ -178,6 +178,7 @@ class PublicChainTests(unittest.TestCase):
                     return json.dumps(
                         {
                             "mounted": False,
+                            "generation": "before-stop",
                             "timer": "inactive",
                             "production_renewal_paused": acme.PRODUCTION_RENEWAL_PAUSED,
                         }
@@ -188,6 +189,7 @@ class PublicChainTests(unittest.TestCase):
                     renewal.inputs(request),
                     {
                         "instance": "test",
+                        "generation": "before-stop",
                         "record": records.digest(self.wrapped),
                         "email": "test@example.org",
                         "token": base64.b64encode(b"public-dummy-token").decode(),

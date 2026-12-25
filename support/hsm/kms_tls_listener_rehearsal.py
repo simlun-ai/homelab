@@ -423,6 +423,7 @@ class DeliveryTests(unittest.TestCase):
                     json.dumps(
                         {
                             "mounted": False,
+                            "generation": "before-stop",
                             "timer": "inactive",
                             "production_renewal_paused": operator.acme.PRODUCTION_RENEWAL_PAUSED,
                         }
@@ -463,6 +464,7 @@ class DeliveryTests(unittest.TestCase):
         ):
             with (
                 self.subTest(environment=environment, mode=mode),
+                patch.object(operator, "exchange", return_value=b'{"mounted":true}'),
                 patch.object(
                     operator,
                     "tls_status",

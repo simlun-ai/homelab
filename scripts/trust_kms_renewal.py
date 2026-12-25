@@ -14,6 +14,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import cast
+from uuid import uuid4
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
@@ -123,13 +124,26 @@ def workspace() -> Generator[int]:
         os.close(fd)
 
 
+def generation() -> str:
+    # A stop also cancels workstation requests still waiting for a YubiKey or SSH.
+    try:
+        return LOCK.with_suffix(".generation").read_text()
+    except FileNotFoundError:
+        return "initial"
+
+
 def inputs(raw: bytes) -> dict[str, str]:
     if len(raw) > 2 * LIMIT:
         raise ValueError()
     data: dict[str, object] = json.loads(raw)
-    if data.keys() != {"instance", "record", "state", "email", "token"} or not all(
-        isinstance(value, str) for value in data.values()
-    ):
+    if data.keys() != {
+        "instance",
+        "record",
+        "state",
+        "email",
+        "token",
+        "generation",
+    } or not all(isinstance(value, str) for value in data.values()):
         raise ValueError()
     checked = cast(dict[str, str], data)
     if (
@@ -145,14 +159,17 @@ def inputs(raw: bytes) -> dict[str, str]:
 
 
 def arm(raw: bytes) -> None:
-    data = inputs(raw)
-    instance = data["instance"]
-    target = fingerprint(acme.verify_chain(selected(data["record"])))
-    if active(instance) != target:
-        raise ValueError()
-    # Serialize enrollment and explicit stop, including mount creation.
+    # Stop waits for an enrollment that already owns this lock. A delayed
+    # request that arrives later must still match the preflight generation.
     with LOCK.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        data = inputs(raw)
+        if data["generation"] != generation():
+            raise ValueError("Renewal authorization was cancelled")
+        instance = data["instance"]
+        target = fingerprint(acme.verify_chain(selected(data["record"])))
+        if active(instance) != target:
+            raise ValueError()
         if ROOT.is_mount():
             raise ValueError("Renewal workspace already exists")
         # BindsTo propagates a listener restart as a restart transaction.
@@ -185,6 +202,7 @@ def stop() -> None:
         systemctl("stop", TIMER, SERVICE, MOUNT)
         if ROOT.is_mount():
             raise ValueError()
+        LOCK.with_suffix(".generation").write_text(uuid4().hex)
 
 
 def renew(data: dict[str, str]) -> None:
@@ -233,6 +251,7 @@ def status() -> dict[str, object]:
 
     last = field(SERVICE, "ExecMainStartTimestamp")
     return {
+        "generation": generation(),
         "production_renewal_paused": acme.PRODUCTION_RENEWAL_PAUSED,
         "mounted": ROOT.is_mount(),
         "credentials": (ROOT / CREDENTIALS).is_file(),

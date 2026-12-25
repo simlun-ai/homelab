@@ -188,20 +188,24 @@ def operate(
 ) -> None:
     selected = profile(environment)
     expected: dict[str, object] = {}
+    generation = ""
     if authorize_tls:
         if environment != "production" or mode != "recover":
             raise ValueError("TLS requires production recovery")
+        ready = json.loads(
+            exchange(["/usr/local/sbin/trust-kms-renew", "status"], b"", limit=4096)
+        )
+        generation = ready.get("generation")
         expected = tls_status()
         if (
             expected.get("tls_state") != "disabled"
             or expected.get("kms_state") != "locked"
         ):
             raise ValueError("TLS authorization requires disabled TLS and locked KMS")
-        ready = json.loads(
-            exchange(["/usr/local/sbin/trust-kms-renew", "status"], b"", limit=4096)
-        )
         if (
-            expected.get("reload_supported") is not True
+            not isinstance(generation, str)
+            or not generation
+            or expected.get("reload_supported") is not True
             or ready.get("production_renewal_paused")
             is not acme.PRODUCTION_RENEWAL_PAUSED
             or ready.get("mounted") is not False
@@ -293,6 +297,7 @@ def operate(
             request = json.dumps(
                 {
                     "instance": expected["instance"],
+                    "generation": generation,
                     "record": digest(previous),
                     "state": base64.b64encode(state).decode(),
                     "token": base64.b64encode(token).decode(),

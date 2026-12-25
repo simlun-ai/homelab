@@ -173,6 +173,17 @@ authorize TLS and verify the timer and served certificate during the pause.
 [Resume production renewal](../../runbooks/trust-kms-cloudflare.md#resume-production-renewal)
 in a follow-up commit after the rehearsal.
 
+## Local review fixes
+
+The operator requested five separate local commits before rollout.
+
+- [x] Serialize stop with enrollment and cancel delayed requests using
+      the generation captured before workstation recovery.
+- [ ] Preserve verified renewal results across publication failures.
+- [ ] Prevent interrupted authorization from leaving TLS without renewal.
+- [ ] Keep smoke checks independent of renewal locks and plaintext inputs.
+- [ ] Require a successful check for the current authorization and policy.
+
 ## Plan
 
 - [x] Trace the current workstation, Certbot and listener flows and identify

@@ -113,8 +113,10 @@ Certbot jobs also share a single transient unit name.
 - After an interrupted authorization, check both TLS and renewal status.
   TLS can be active even if arming failed. To clear renewal alone, run
   `make -C support/ups -j1 kms-renewal-stop kms-renewal-status HOST=ups-aux`.
-  Expect no mount, credentials or active timer. TLS and any authorized
-  boot window continue. Use this before replacing a production identity.
+  Stop waits for enrollment under way and cancels delayed requests from
+  earlier preflight checks. Expect no mount, credentials or active timer.
+  TLS and any authorized boot window continue. Use this before replacing
+  a production identity.
 - Restart, reboot or certificate expiry ends authorization. Wait for
   locked KMS and disabled TLS before authorizing again. For an expired
   certificate, [resume renewal](#resume-production-renewal) if paused, then

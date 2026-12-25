@@ -1,6 +1,7 @@
 """Authorization-scoped RAM and service dependencies, with disposable inputs."""
 
 import base64
+import fcntl
 import io
 import json
 import subprocess
@@ -27,6 +28,7 @@ class RenewalTests(unittest.TestCase):
         self.raw = json.dumps(
             {
                 "instance": "authorized",
+                "generation": "initial",
                 "record": "wrapped-id",
                 "state": base64.b64encode(
                     b'{"format":"trust-acme-production-v1"}'
@@ -60,6 +62,31 @@ class RenewalTests(unittest.TestCase):
             with renewal.workspace():
                 with self.assertRaises(BlockingIOError), renewal.workspace():
                     self.fail()
+
+    def test_stop_serializes_preflight_and_invalidates_delayed_enrollment(self) -> None:
+        def preflight(record: str) -> bytes:
+            with (
+                renewal.LOCK.open("a") as stop_lock,
+                self.assertRaises(BlockingIOError),
+            ):
+                fcntl.flock(stop_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            raise RuntimeError("End simulated enrollment")
+
+        with (
+            patch.object(renewal, "selected", side_effect=preflight) as verify,
+            patch.object(renewal, "systemctl") as control,
+        ):
+            with self.assertRaises(RuntimeError):
+                renewal.arm(self.raw)
+            renewal.stop()
+            self.assertNotEqual(renewal.generation(), "initial")
+            with self.assertRaisesRegex(ValueError, "cancelled"):
+                renewal.arm(self.raw)
+            verify.assert_called_once()
+            control.assert_called_once_with(
+                "stop", renewal.TIMER, renewal.SERVICE, renewal.MOUNT
+            )
+            self.assertFalse(self.credential.exists())
 
     def test_failed_or_stale_enrollment_leaves_no_credentials(self) -> None:
         with (
