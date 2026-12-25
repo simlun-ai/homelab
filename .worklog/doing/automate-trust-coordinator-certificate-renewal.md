@@ -75,15 +75,19 @@ The operator verified the original report on Trust. All 13 rows had valid
 certificates, all nine cert-manager resources had renewal dates, and no
 listener discrepancies were reported. The Talos API showed zero whole
 days remaining. The revised report adds `NotBefore UTC` in column two and
-shows hours and minutes for short countdowns. The revised format has
-only been tested offline.
+shows hours and minutes for short countdowns.
+
+The operator verified the revised report on Trust and Backup. All 13
+Trust rows and seven Backup rows showed validity start dates. The Talos
+API certificates had 18 hours and 19 hours remaining, respectively.
+Backup's Headlamp and Garage validity dates matched their Trust publishers.
+Neither cluster reported a mismatch between stored and served certificates.
 
 ## Next step
 
-Review the revised report, then recheck Trust and verify Backup from the
-operator workstation. Update both ends of the [coordinator ACME tooling](../../runbooks/trust-kms-cloudflare.md)
-before checking `ups-aux`. Compare the first production recovery and reuse
-with saved and served status.
+Update both ends of the [coordinator ACME tooling](../../runbooks/trust-kms-cloudflare.md)
+before running `cert-ttl` on `ups-aux`. Compare saved and served status
+after the first production recovery and again after reuse.
 
 ## Plan
 
@@ -100,7 +104,9 @@ with saved and served status.
       lifetime report, including dynamic cert-manager discovery.
 - [x] Verify the original report on Trust with the operator.
 - [x] Show the validity start and test short and overdue countdowns.
-- [ ] Check the revised report on Trust, Backup and `ups-aux` with the operator.
+- [x] Check the revised report on Trust and Backup with the operator.
+- [x] Document how to [keep TLS certificate coverage current](../../AGENTS.md#keep-tls-certificate-coverage-current).
+- [ ] Check the revised report on `ups-aux` with the operator.
 - [ ] Verify first recovery and reuse with matching coordinator and
       workstation helpers on `ups-aux`. Compare saved and served status.
 - [ ] Agree on which process holds renewal credentials and how its lifetime
