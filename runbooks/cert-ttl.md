@@ -53,8 +53,9 @@ If the saved leaf's validity dates disagree with cert-manager, the report
 shows the saved dates and flags stale status. It omits the renewal date
 until the dates agree.
 
-Before the first public chain is saved on `ups-aux`, only the served
-certificate may be available. Check [coordinator status](trust-kms-cloudflare.md#check-an-existing-certificate)
+On `ups-aux`, expect `KMS served` if only the listener has a certificate
+and no separate public chain has been saved yet. After production
+recovery, expect `KMS saved + served` when the two copies match. Check [coordinator status](trust-kms-cloudflare.md#check-an-existing-certificate)
 if the saved status or listener is unavailable.
 
 An expired certificate, mismatch, failed read or unready certificate

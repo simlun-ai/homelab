@@ -177,9 +177,11 @@ cannot revive an old activation. Session protocol is not a defense against a
 compromised authorized administrator or coordinator root account.
 
 A disposable KMS worker holds node keys for one boot window. The parent
-retains the TLS identity separately. Only the transient Certbot job receives
-the Cloudflare token and ACME state on the coordinator. Terminate the
-worker at lock, expiry or restart, cancel in-flight RPCs, and invalidate its
+retains the TLS identity separately. Today only the transient Certbot job
+receives the Cloudflare token and ACME state on the coordinator. The planned
+[renewal workspace](coordinator-sessions.md#production-renewal-workspace)
+follows TLS authorization independently of the boot window. Terminate the
+KMS worker at lock, expiry or restart, cancel in-flight RPCs, and invalidate its
 session epoch. Gate admission and response release against the live epoch and
 deadline; a result completing after lock/expiry is discarded. Bytes already
 released before locking cannot be recalled. Start with no active worker or keys.

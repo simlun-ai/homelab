@@ -42,7 +42,7 @@ unlock secrets continue to use memory or streams.
 | --- | --- |
 | Unwrapped random 32-byte KMS keys for explicitly authorized Trust nodes | One-hour boot window. |
 | TLS key and certificate chain | Listener process lifetime, subject to certificate validity. |
-| Cloudflare token and ACME account secrets | Currently limited to the transient Certbot job on the coordinator. [Process-lifetime authorization for renewal][coord-work] remains planned. |
+| Cloudflare token and ACME account secrets | Currently limited to the transient Certbot job on the coordinator. The [approved renewal workspace](#production-renewal-workspace) is planned. |
 
 Start the one-hour window on successful KMS activation, measured by the
 coordinator's monotonic clock. Requests and retries do not extend it.
@@ -60,12 +60,34 @@ SSH during authorization. The DNS token retains its private-repository recovery
 copy. Lost coordinator state is explicitly recreated; it never implicitly
 regenerates node KMS keys or Talos authority.
 
-The updated helpers can save the verified production chain separately
-without a YubiKey touch. [Rollout and scheduled renewal][coord-work] are
-pending. Renewal may use DNS and ACME credentials already in memory.
-Wrapping a newly generated private key or updating a secret record
-requires fresh token operations; do not retain HMAC responses for
-unattended rewrapping.
+The deployed helpers save the verified production chain separately
+without an additional YubiKey touch. Wrapping a newly generated private
+key or updating a secret record requires fresh token operations. Never
+retain HMAC responses or wrapping keys for unattended renewal.
+
+## Production renewal workspace
+
+The operator approved the following design for `ups-aux`.
+[Implementation and deployment][coord-work] are pending. The deployed
+Certbot job still removes its workspace on exit.
+
+- After workstation authorization, the production Certbot configuration,
+  ACME account key, TLS private key and Cloudflare token may remain in a
+  dedicated root-only tmpfs for the lifetime of that TLS authorization.
+  Verify `noswap`, coordinator paging and core dump protection before
+  accepting secrets. Keep staging and standalone recovery workspaces
+  limited to one job. Never place node unlock keys in the Certbot workspace.
+- Bind the workspace to the authorized listener instance. If authorization
+  fails or ends, including revocation, expiry or listener restart, stop
+  renewal jobs and destroy the workspace. Require fresh workstation authorization
+  before reuse. SSH disconnect and KMS window expiry leave TLS authorization
+  intact. A timer must never recreate credentials on its own.
+- A systemd timer will run a short-lived `certbot renew` job twice daily
+  while authorized. Certbot decides when renewal is due. After successful
+  renewal, a deploy hook will validate the hostname, chain, validity and
+  key continuity, save the public chain and request a reload on the same
+  listener instance. Keep the Cloudflare token and ACME account key out
+  of the listener. Reload must preserve the KMS lock state and deadline.
 
 ## Operator controls
 

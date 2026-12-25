@@ -49,8 +49,21 @@ checks, and Make dry runs passed. The Docker context and helper stage
 already include the affected scripts, tests and Ansible playbook.
 
 [Draft PR #102](https://github.com/simlun-ai/homelab/pull/102) contains
-the storage checkpoint. Hosted CI passed. No helpers have been installed
-on `ups-aux` and no live ACME requests have run for this checkpoint.
+the storage checkpoint. Hosted CI passed.
+
+On 2026-12-25 the operator installed the matching ACME helpers on
+`ups-aux` and ran production recovery twice. The first run saved the
+public chain separately. The second recovered with the saved chain.
+Both runs verified the hostname, key, validity and system trust. Certbot
+reused the existing certificate because renewal was not due. The wrapped
+identity stayed unchanged. The helper reports “saved” even when it skips
+writing identical bytes.
+
+Both checks showed matching saved and served fingerprints and the same
+expiry (2027-02-08 23:55:15 UTC). The listener instance stayed the same
+with TLS active and KMS locked. This verified recovery and reuse.
+A naturally due renewal, listener reload and recovery from expired input
+still need live verification.
 
 ## Certificate lifetime report
 
@@ -83,11 +96,28 @@ API certificates had 18 hours and 19 hours remaining, respectively.
 Backup's Headlamp and Garage validity dates matched their Trust publishers.
 Neither cluster reported a mismatch between stored and served certificates.
 
+On `ups-aux`, `cert-ttl` showed `KMS served` before the first recovery and
+`KMS saved + served` after both runs. The estimated eligibility date was
+2027-01-09. No automatic check was scheduled.
+
+## Approved renewal design
+
+The operator approved a [root-only production workspace](../../docs/security/coordinator-sessions.md#production-renewal-workspace)
+on verified `noswap` tmpfs for the lifetime of TLS authorization.
+A systemd timer will run `certbot renew` twice daily. Certbot decides
+when to renew. A deploy hook will publish the verified public chain
+and reload the same listener without restarting KMS. No additional
+long-running renewal daemon is needed. This design is not deployed.
+
 ## Next step
 
-Update both ends of the [coordinator ACME tooling](../../runbooks/trust-kms-cloudflare.md)
-before running `cert-ttl` on `ups-aux`. Compare saved and served status
-after the first production recovery and again after reuse.
+Design and test the workspace lifecycle first. The current
+[launcher](../../support/ups/ansible/files/trust-kms-acme-state) creates a
+private mount for each job and the helper deletes its files on exit.
+Keep this behavior for staging and standalone recovery. For production
+TLS authorization, bind the workspace to the listener instance and test
+cleanup after failed activation, revocation and restart before enabling
+scheduled jobs.
 
 ## Plan
 
@@ -106,19 +136,19 @@ after the first production recovery and again after reuse.
 - [x] Show the validity start and test short and overdue countdowns.
 - [x] Check the revised report on Trust and Backup with the operator.
 - [x] Document how to [keep TLS certificate coverage current](../../AGENTS.md#keep-tls-certificate-coverage-current).
-- [ ] Check the revised report on `ups-aux` with the operator.
-- [ ] Verify first recovery and reuse with matching coordinator and
+- [x] Check the revised report on `ups-aux` with the operator.
+- [x] Verify first recovery and reuse with matching coordinator and
       workstation helpers on `ups-aux`. Compare saved and served status.
-- [ ] Agree on which process holds renewal credentials and how its lifetime
-      follows TLS authorization before implementing the scheduler.
-- [ ] Authorize the Cloudflare token and ACME state in memory for the
-      process lifetime. Keep Certbot files in its isolated `noswap` tmpfs
-      and discard credentials when authorization ends.
-- [ ] Schedule due-only checks, prevent overlapping runs and retry failures
-      without replacing a valid certificate. Report status without secrets.
-- [ ] Validate the renewed chain, hostname, dates and key continuity before
-      reload. Preserve the KMS window and its deadline. Stop serving an
-      expired certificate if renewal fails.
+- [x] Agree on the renewal workspace, credential lifetime and scheduler.
+- [ ] Manage the root-only `noswap` tmpfs for one TLS authorization and
+      destroy it when authorization ends. Test cleanup with jobs in flight.
+- [ ] Add the twice-daily systemd timer. Prevent overlapping runs and
+      report status without secrets. Retry failed reloads even if Certbot
+      has already renewed the certificate and skips the next issuance.
+- [ ] Use a trusted deploy hook to validate the renewed chain, hostname,
+      dates and key continuity before publication and listener reload.
+      Preserve the KMS window and its deadline. Stop serving an expired
+      certificate if renewal fails.
 - [ ] Exercise renewal, reuse, invalid results, retries, reload and restart
       recovery offline with disposable fixtures. Check the certificate
       served to a new TLS connection and the KMS state across reload.

@@ -6,10 +6,9 @@ That command already checks production renewal. Install the [coordinator
 helpers](../docs/installation/01-main-coordinator.md#stage-the-locked-service) once. Run the
 commands below from the homelab root with the SSH key loaded.
 
-Use matching workstation and coordinator helpers. For an existing installation,
-[rollout and live verification][coord-work] are pending. Update the coordinator
-helpers with `make -C support/ups kms-acme-tools HOST=ups-aux` before using
-the new production commands. Preserve the existing wrapped record.
+Use matching workstation and coordinator helpers. When updating the
+workstation helpers, run `make -C support/ups kms-acme-tools HOST=ups-aux`
+to update the coordinator. Preserve the existing wrapped record.
 
 ## Production certificate provisioning and recovery
 
@@ -30,8 +29,10 @@ make -C support/ups kms-acme-state HOST=ups-aux \
 Touch the YubiKey for state and token recovery. Certbot renews only when
 due. Expect the same account and TLS keys, matching hostname and chain,
 current validity and system trust. The first successful recovery of a legacy
-record creates its public chain file. Subsequent recoveries skip unchanged
-files. Saving a same-key renewal requires no further touch.
+record creates its public chain file. Subsequent recoveries load the saved
+chain before the renewal check. The helper reports `verified public certificate
+saved` even when it skips writing an unchanged chain. Saving a same-key
+renewal requires no further touch.
 
 For [expiry and estimated renewal](cert-ttl.md), run
 `make -C support/ups cert-ttl HOST=ups-aux`. The updated helper also reports
