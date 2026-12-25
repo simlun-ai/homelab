@@ -72,8 +72,10 @@ Authorization saves the verified public chain before
 delivering the TLS key and chain. Same-key renewal leaves the wrapped
 record unchanged. If interrupted, [compare the saved and active certificates](../../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate)
 before retrying.
-An active listener refuses another authorization. Each authorization
-starts twice-daily checks. Confirm an active timer and a next check.
+Authorization starts twice-daily checks before activating TLS. Confirm
+an active timer and a next check. With KMS locked, the same command can
+[restore missing renewal](../../runbooks/trust-kms-cloudflare.md#scheduling-and-recovery)
+on an active listener.
 During the [staging rehearsal](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux),
 `production_renewal_paused` is true and the existing certificate must be valid.
 

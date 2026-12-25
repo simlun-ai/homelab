@@ -18,7 +18,7 @@ from homelab.record_store import require_store  # noqa: E402
 from trust_kms_acme_profile import EMAIL, TOKEN, profile  # noqa: E402
 from trust_kms_acme_record import current_bytes, digest  # noqa: E402
 from trust_kms_acme_state import LIMIT  # noqa: E402
-from trust_kms_tls_payload import identity, payload  # noqa: E402
+from trust_kms_tls_payload import identity  # noqa: E402
 
 COORDINATOR = "administrator@ups-aux.k8s-aux.lundmark.internal"
 IDENTITY = secrets.ROOT / "support/ups/coordinator_ed25519.pub"
@@ -154,28 +154,6 @@ def tls_status() -> dict[str, object]:
     )
 
 
-def activate_tls(
-    encoded: bytes, expected: dict[str, object], *, fullchain: bytes
-) -> None:
-    instance = expected["instance"]
-    if not isinstance(instance, str):
-        raise ValueError()
-    result = json.loads(
-        exchange(
-            ["/usr/local/sbin/trust-kms-tls", "authorize"],
-            payload(encoded, instance, fullchain=fullchain),
-            limit=4096,
-        )
-    )
-    if (
-        result.get("instance") != instance
-        or result.get("tls_state") != "active"
-        or result.get("kms_state") != "locked"
-    ):
-        raise ValueError()
-    print("PASS: production TLS listener authorized; KMS remains locked.", flush=True)
-
-
 def operate(
     mode: str,
     email: str,
@@ -198,10 +176,10 @@ def operate(
         generation = ready.get("generation")
         expected = tls_status()
         if (
-            expected.get("tls_state") != "disabled"
+            expected.get("tls_state") not in ("disabled", "active")
             or expected.get("kms_state") != "locked"
         ):
-            raise ValueError("TLS authorization requires disabled TLS and locked KMS")
+            raise ValueError("TLS authorization requires locked KMS")
         if (
             not isinstance(generation, str)
             or not generation
@@ -295,7 +273,6 @@ def operate(
             None, previous, environment=environment, saved=saved, fullchain=result
         )
         if authorize_tls:
-            activate_tls(state, expected, fullchain=result)
             request = json.dumps(
                 {
                     "instance": expected["instance"],
@@ -309,7 +286,7 @@ def operate(
             try:
                 if (
                     exchange(
-                        ["/usr/local/sbin/trust-kms-renew", "arm"],
+                        ["/usr/local/sbin/trust-kms-renew", "authorize"],
                         request,
                         limit=64,
                     )
@@ -318,12 +295,12 @@ def operate(
                     raise ValueError()
             except (Exception, KeyboardInterrupt):
                 print(
-                    "TLS was authorized. Renewal was not confirmed. Check kms-renewal-status before retrying.",
+                    "Authorization unconfirmed. Check kms-tls-status and kms-renewal-status before retrying.",
                     file=sys.stderr,
                 )
                 raise
             print(
-                "PASS: twice-daily certificate checks armed for this TLS instance.",
+                "PASS: TLS active and twice-daily certificate checks armed for this instance.",
                 flush=True,
             )
         print(

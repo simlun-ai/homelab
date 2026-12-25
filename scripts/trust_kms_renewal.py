@@ -26,6 +26,7 @@ import trust_kms_acme_certbot as acme  # noqa: E402
 import trust_kms_acme_record as records  # noqa: E402
 from trust_kms_acme_profile import EMAIL, TOKEN, profile  # noqa: E402
 from trust_kms_acme_state import LIMIT  # noqa: E402
+from trust_kms_tls_payload import identity  # noqa: E402
 
 ROOT = Path("/run/trustkmsrenew")
 MOUNT = "run-trustkmsrenew.mount"
@@ -103,7 +104,11 @@ def reconcile(instance: str, chain: bytes) -> None:
         )
         if result.get("error") is not None or active(instance) != target:
             raise ValueError("Certificate reload failed")
-        print("Reloaded saved certificate on the authorized listener.", flush=True)
+        print(
+            "Reloaded saved certificate on the authorized listener.",
+            file=sys.stderr,
+            flush=True,
+        )
     if served() != target:
         raise ValueError("TLS handshake did not return the saved certificate")
 
@@ -160,6 +165,42 @@ def inputs(raw: bytes) -> dict[str, str]:
     return checked
 
 
+def activate(data: dict[str, str], chain: bytes) -> None:
+    """Activate only after the timer and its inputs are in place."""
+    instance = data["instance"]
+    key, original = identity(base64.b64decode(data["state"], validate=True))
+    target = fingerprint(acme.check_successor(original, chain))
+    current = listener("status")
+    if current.get("instance") != instance or current.get("kms_state") != "locked":
+        raise ValueError("Listener changed during authorization")
+    if current.get("tls_state") == "active":
+        # Repair a stopped or incomplete enrollment without restarting TLS.
+        # The listener accepts a changed chain only for its existing key.
+        reconcile(instance, chain)
+        return
+    if current.get("tls_state") != "disabled":
+        raise ValueError()
+    try:
+        result = listener(
+            "authorize-tls",
+            expected_instance=instance,
+            private_key=base64.b64encode(key).decode(),
+            certificate=base64.b64encode(chain).decode(),
+        )
+    except Exception:
+        # The listener may have activated before its reply was lost.
+        if active(instance) == target:
+            return
+        raise
+    if (
+        result.get("instance") != instance
+        or result.get("kms_state") != "locked"
+        or result.get("tls_state") != "active"
+        or result.get("fingerprint") != target
+    ):
+        raise ValueError("TLS activation failed")
+
+
 def arm(raw: bytes) -> None:
     # Stop waits for an enrollment that already owns this lock. A delayed
     # request that arrives later must still match the preflight generation.
@@ -168,10 +209,8 @@ def arm(raw: bytes) -> None:
         data = inputs(raw)
         if data["generation"] != generation():
             raise ValueError("Renewal authorization was cancelled")
-        instance = data["instance"]
-        target = fingerprint(acme.verify_chain(selected(data["record"])))
-        if active(instance) != target:
-            raise ValueError()
+        chain = selected(data["record"])
+        acme.verify_chain(chain)
         if ROOT.is_mount():
             raise ValueError("Renewal workspace already exists")
         # BindsTo propagates a listener restart as a restart transaction.
@@ -189,10 +228,11 @@ def arm(raw: bytes) -> None:
                 with os.fdopen(fd, "wb") as stream:
                     stream.write(raw)
                     stream.flush()
-                    systemctl("start", TIMER)
-                    if active(instance) != target:
-                        raise ValueError()
                     os.link(f"/proc/self/fd/{fd}", CREDENTIALS, dst_dir_fd=directory)
+                systemctl("start", TIMER)
+                if systemctl("is-active", TIMER) != "active":
+                    raise ValueError("Renewal timer failed to start")
+                activate(data, chain)
         except BaseException:
             systemctl("stop", MOUNT)
             raise
@@ -314,8 +354,11 @@ def main() -> int:
             print(json.dumps(status()))
         elif sys.argv[1:] == ["stop"]:
             stop()
-        elif sys.argv[1:] == ["arm"]:
+        elif sys.argv[1:] == ["authorize"]:
             acme.require_coordinator_hardening()
+            from homelab.trust_kms import tls
+
+            tls.harden_process()
             arm(sys.stdin.buffer.read(2 * LIMIT + 1))
             print("ok")
         elif sys.argv[1:] in (["run"], ["smoke"]):

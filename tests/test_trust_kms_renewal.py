@@ -89,12 +89,24 @@ class RenewalTests(unittest.TestCase):
             self.assertFalse(self.credential.exists())
 
     def test_failed_or_stale_enrollment_leaves_no_credentials(self) -> None:
+        fail_timer = True
+
+        def systemctl(action: str, unit: str) -> str:
+            if fail_timer and action == "start" and unit == renewal.TIMER:
+                raise RuntimeError("Timer failed")
+            if action == "stop":
+                self.assertEqual(unit, renewal.MOUNT)
+                self.credential.unlink(missing_ok=True)
+            if action == "is-active":
+                self.assertEqual(self.credential.read_bytes(), self.raw)
+                return "active"
+            return ""
+
         with (
             patch.object(renewal, "selected"),
             patch.object(renewal.acme, "verify_chain"),
-            patch.object(renewal, "fingerprint", return_value="target"),
-            patch.object(renewal, "active") as active,
-            patch.object(renewal, "systemctl") as control,
+            patch.object(renewal, "activate") as activate,
+            patch.object(renewal, "systemctl", side_effect=systemctl) as control,
             patch.object(Path, "is_mount", side_effect=[False, True] * 3),
             patch.object(
                 renewal.os,
@@ -103,19 +115,52 @@ class RenewalTests(unittest.TestCase):
             ),
             patch.object(renewal.acme, "require_noswap_mount"),
         ):
-            active.side_effect = ["target", "target", "other", "target", "target"]
-            control.side_effect = ["", RuntimeError(), "", "", "", "", "", ""]
-            for error in (RuntimeError, ValueError):
-                with self.assertRaises(error):
-                    renewal.arm(self.raw)
-                self.assertEqual(control.call_args, call("stop", renewal.MOUNT))
-                self.assertFalse(self.credential.exists())
-                self.assertFalse(renewal.LOCK.with_suffix(".arm").exists())
+            with self.assertRaises(RuntimeError):
+                renewal.arm(self.raw)
+            activate.assert_not_called()
+            self.assertEqual(control.call_args, call("stop", renewal.MOUNT))
+            self.assertFalse(self.credential.exists())
+            fail_timer = False
+            activate.side_effect = [ValueError(), None]
+            with self.assertRaises(ValueError):
+                renewal.arm(self.raw)
+            self.assertEqual(control.call_args, call("stop", renewal.MOUNT))
+            self.assertFalse(self.credential.exists())
             renewal.arm(self.raw)
             self.assertEqual(self.credential.read_bytes(), self.raw)
             self.assertEqual(self.credential.stat().st_mode & 0o777, 0o600)
-            self.assertEqual(control.call_args, call("start", renewal.TIMER))
+            self.assertEqual(control.call_args, call("is-active", renewal.TIMER))
             self.assertFalse(renewal.LOCK.with_suffix(".arm").exists())
+
+    def test_lost_activation_reply_and_repair_of_unarmed_listener(self) -> None:
+        data = renewal.inputs(self.raw)
+        disabled = dict(instance="authorized", tls_state="disabled", kms_state="locked")
+        live = dict(
+            instance="authorized",
+            tls_state="active",
+            kms_state="locked",
+            fingerprint="target",
+        )
+        with (
+            patch.object(renewal, "identity", return_value=(b"key", b"seed")),
+            patch.object(renewal.acme, "check_successor"),
+            patch.object(renewal, "fingerprint", return_value="target"),
+            patch.object(renewal, "listener") as listener,
+            patch.object(renewal, "reconcile") as reconcile,
+        ):
+            listener.side_effect = [disabled, ConnectionError(), live]
+            renewal.activate(data, b"chain")
+            reconcile.assert_not_called()
+            listener.side_effect = [live]
+            renewal.activate(data, b"chain")
+            reconcile.assert_called_once_with("authorized", b"chain")
+            for wrong in ({"instance": "stale"}, {"kms_state": "active"}):
+                listener.side_effect = [live | wrong]
+                with self.assertRaises(ValueError):
+                    renewal.activate(data, b"chain")
+            listener.side_effect = [disabled, ConnectionError(), disabled]
+            with self.assertRaises(ValueError):
+                renewal.activate(data, b"chain")
 
     def test_status_and_errors_never_print_credentials(self) -> None:
         self.credential.write_bytes(self.raw)
@@ -130,7 +175,7 @@ class RenewalTests(unittest.TestCase):
             self.assertNotIn("example.org", json.dumps(status))
         errors = io.StringIO()
         with (
-            patch.object(renewal.sys, "argv", ["renew", "arm"]),
+            patch.object(renewal.sys, "argv", ["renew", "authorize"]),
             patch.object(renewal.sys, "stdin", Mock(buffer=io.BytesIO(self.raw))),
             patch.object(renewal.sys, "stderr", errors),
             patch.object(renewal.os, "geteuid", return_value=0),
@@ -173,6 +218,9 @@ class RenewalTests(unittest.TestCase):
         self.assertIn(f"BindsTo={renewal.SERVICE}", launcher)
         self.assertIn(f"After={renewal.SERVICE}", launcher)
         self.assertIn("--unit=trust-kms-acme-state ", launcher)
+        self.assertIn(
+            "--unit=trust-kms-tls-authorize ", (FILES / "trust-kms-renew").read_text()
+        )
 
     def test_smoke_checks_the_authorized_session_and_live_leaf_without_reload(
         self,

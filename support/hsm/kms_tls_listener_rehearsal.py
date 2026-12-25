@@ -398,7 +398,7 @@ class ListenerTests(unittest.TestCase):
 
 
 class DeliveryTests(unittest.TestCase):
-    def test_production_reuse_still_delivers_tls_without_rewrapping(self) -> None:
+    def test_repair_unarmed_tls_without_rewrapping_or_separate_activation(self) -> None:
         _, cert = identity()
         chain = cert + cert
         fetched = json.dumps(
@@ -410,7 +410,7 @@ class DeliveryTests(unittest.TestCase):
         expected: dict[str, object] = {
             "instance": "instance",
             "reload_supported": True,
-            "tls_state": "disabled",
+            "tls_state": "active",
             "kms_state": "locked",
         }
         with (
@@ -439,7 +439,6 @@ class DeliveryTests(unittest.TestCase):
                 operator.secrets, "recover_bundle", return_value=b"public-dummy-token"
             ),
             patch.object(operator, "remote", return_value=chain),
-            patch.object(operator, "activate_tls") as activate,
             patch("builtins.print"),
         ):
             operator.operate(
@@ -450,13 +449,17 @@ class DeliveryTests(unittest.TestCase):
                 environment="production",
                 authorize_tls=True,
             )
-            activate.assert_called_once_with(b"unchanged", expected, fullchain=chain)
             self.assertEqual(crypt.call_count, 1)
+            self.assertEqual(exchange.call_count, 4)
             self.assertEqual(
-                exchange.call_args.args[0], ["/usr/local/sbin/trust-kms-renew", "arm"]
+                exchange.call_args.args[0],
+                ["/usr/local/sbin/trust-kms-renew", "authorize"],
             )
+            delivery = json.loads(exchange.call_args.args[1])
+            self.assertEqual(delivery["instance"], expected["instance"])
+            self.assertEqual(base64.b64decode(delivery["state"]), b"unchanged")
 
-    def test_active_tls_and_nonproduction_requests_rejected_before_token(self) -> None:
+    def test_armed_tls_and_nonproduction_requests_rejected_before_token(self) -> None:
         for environment, mode in (
             ("staging", "recover"),
             ("production", "init"),
@@ -464,11 +467,26 @@ class DeliveryTests(unittest.TestCase):
         ):
             with (
                 self.subTest(environment=environment, mode=mode),
-                patch.object(operator, "exchange", return_value=b'{"mounted":true}'),
+                patch.object(
+                    operator,
+                    "exchange",
+                    return_value=json.dumps(
+                        {
+                            "generation": "before-stop",
+                            "mounted": True,
+                            "timer": "active",
+                            "production_renewal_paused": operator.acme.PRODUCTION_RENEWAL_PAUSED,
+                        }
+                    ).encode(),
+                ),
                 patch.object(
                     operator,
                     "tls_status",
-                    return_value={"tls_state": "active", "kms_state": "locked"},
+                    return_value={
+                        "tls_state": "active",
+                        "kms_state": "locked",
+                        "reload_supported": True,
+                    },
                 ),
                 patch.object(operator, "require_store") as store,
                 self.assertRaises(ValueError),

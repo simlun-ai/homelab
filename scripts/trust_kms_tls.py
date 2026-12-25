@@ -1,4 +1,4 @@
-"""Root SSH entry point for bounded TLS delivery and public daemon status."""
+"""Report public daemon status. Only the renewal helper activates TLS."""
 
 import json
 import sys
@@ -12,15 +12,9 @@ def main() -> int:
     try:
         tls.harden_process()
         tls.require_memory_policy()
-        if len(sys.argv) != 2 or sys.argv[1] not in ("status", "authorize"):
+        if sys.argv[1:] != ["status"]:
             raise ValueError()
-        if sys.argv[1] == "status":
-            status = tls.local("status")
-        else:
-            message = json.loads(sys.stdin.buffer.read(tls.FRAME_LIMIT + 1))
-            if set(message) != {"expected_instance", "private_key", "certificate"}:
-                raise ValueError()
-            status = tls.local("authorize-tls", **message)
+        status = tls.local("status")
         if status.get("error") is not None:
             raise ValueError()
         # Only daemon-owned public fields may reach the terminal or SSH stdout.
@@ -38,7 +32,7 @@ def main() -> int:
         print(json.dumps(result))
     except Exception:
         print(
-            "TLS control failed. Check service status; an interrupted authorization may have succeeded.",
+            "TLS status unavailable. Check the listener service.",
             file=sys.stderr,
         )
         return 1

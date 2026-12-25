@@ -105,7 +105,7 @@ On `ups-aux`, `cert-ttl` showed `KMS served` before the first recovery and
 The operator approved a [root-only production workspace](../../docs/security/coordinator-sessions.md#production-renewal-workspace)
 on verified `noswap` tmpfs for the lifetime of TLS authorization.
 The operator chose one [TLS authorization procedure](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux).
-Each `kms-tls-authorize` starts twice-daily checks after TLS activation.
+Each `kms-tls-authorize` starts twice-daily checks before TLS activation.
 Staging and standalone recovery still use transient jobs. The supervisor
 retains a fixed input snapshot and token between jobs. Certbot decides
 when to renew. The deploy hook validates a public candidate inside the
@@ -182,7 +182,9 @@ The operator requested five separate local commits before rollout.
 - [x] Preserve verified renewal results across publication failures.
       Offline tests covered a busy lock, SD write failure, retries without
       a second order and rejection of stale or mismatched candidates.
-- [ ] Prevent interrupted authorization from leaving TLS without renewal.
+- [x] Prepare the timer and activate TLS in one coordinator job. Test
+      failed timer startup, lost replies and restoring missing renewal
+      for the same locked listener.
 - [ ] Keep smoke checks independent of renewal locks and plaintext inputs.
 - [ ] Require a successful check for the current authorization and policy.
 

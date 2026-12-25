@@ -186,8 +186,8 @@ class PublicChainTests(unittest.TestCase):
                             "production_renewal_paused": acme.PRODUCTION_RENEWAL_PAUSED,
                         }
                     ).encode()
-                self.assertEqual(command[1], "arm")
-                self.assertEqual(len(activated), len(armed) + 1)
+                self.assertEqual(command[1], "authorize")
+                self.assertEqual(len(activated), len(armed))
                 self.assertEqual(
                     renewal.inputs(request),
                     {
@@ -200,17 +200,12 @@ class PublicChainTests(unittest.TestCase):
                     },
                 )
                 armed.append(request)
+                with patch.object(renewal, "listener", side_effect=listener):
+                    renewal.activate(renewal.inputs(request), self.saved.read_bytes())
                 return b"ok\n"
             if command[0].endswith("-tls"):
-                if command[1] == "status":
-                    return b'{"instance":"test","tls_state":"disabled","kms_state":"locked","reload_supported":true}'
-                delivery = json.loads(request)
-                activated.append(base64.b64decode(delivery["certificate"]))
-                self.assertEqual(
-                    base64.b64decode(delivery["private_key"]),
-                    operator.identity(seed)[0],
-                )
-                return b'{"instance":"test","tls_state":"active","kms_state":"locked"}'
+                self.assertEqual(command[1], "status")
+                return b'{"instance":"test","tls_state":"disabled","kms_state":"locked","reload_supported":true}'
             expected = ["/usr/local/sbin/trust-kms-acme-state", "production"]
             if acme.PRODUCTION_RENEWAL_PAUSED:
                 expected.append("verify-only")
@@ -241,6 +236,26 @@ class PublicChainTests(unittest.TestCase):
             self.assertFalse(self.workspace.exists())
             self.assertEqual(output.getvalue(), self.new)
             return output.getvalue()
+
+        def listener(action: str, **fields: str) -> dict[str, str]:
+            if action == "status":
+                return {
+                    "instance": "test",
+                    "tls_state": "disabled",
+                    "kms_state": "locked",
+                }
+            self.assertEqual(action, "authorize-tls")
+            self.assertEqual(fields["expected_instance"], "test")
+            activated.append(base64.b64decode(fields["certificate"]))
+            self.assertEqual(
+                base64.b64decode(fields["private_key"]), operator.identity(seed)[0]
+            )
+            return {
+                "instance": "test",
+                "tls_state": "active",
+                "kms_state": "locked",
+                "fingerprint": renewal.fingerprint(acme.public_leaf(self.new)),
+            }
 
         with (
             patch.object(operator, "require_store", return_value=self.root),

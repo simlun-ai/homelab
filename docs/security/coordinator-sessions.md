@@ -20,12 +20,13 @@ The coordinator starts with KMS locked and TLS disabled.
 3. Prompt for touch for each required HMAC operation and prepare the
    authorized material in workstation memory.
 4. Supply the DNS token and ACME state to the transient Certbot job
-   over SSH. Deliver TLS material and, separately, the authorized node key
-   over SSH to the daemon through restricted local sockets.
-5. After the daemon acknowledges TLS activation, the workstation
-   supplies the [renewal inputs](#production-renewal-workspace)
-   to a separate root helper over SSH. The workstation discards its secret
-   material. SSH can disconnect and the token can be removed.
+   over SSH. After saving the verified public chain, send one authorization
+   request containing the [renewal inputs](#production-renewal-workspace).
+   The coordinator prepares renewal and delivers the TLS key and chain
+   to the listener through its local socket. The node key has a separate
+   authorization and control socket.
+5. After acknowledgement the workstation discards its secret material.
+   SSH can disconnect and the token can be removed.
 
 Never transmit the golden key or raw HMAC responses to the coordinator.
 Keep secret payloads out of command arguments, persistent files, and logs.
@@ -75,13 +76,19 @@ standalone recovery retain the existing one-job credential lifetime.
 
 The [root helper](../../scripts/trust_kms_renewal.py) accepts the recovered
 production snapshot, Cloudflare token, email, listener instance ID and
-wrapped record digest after TLS activation. It checks paging and core
+wrapped record digest in one transient systemd job. It checks paging and core
 dump protection before reading secrets. It verifies the active instance
 and saved certificate, then verifies a dedicated root-only `noswap`
 tmpfs before publishing a mode-0600 file at
 `/run/trustkmsrenew/credentials.json`. This file contains plaintext
 credentials. Never inspect it in logs or copy it to persistent storage.
 No node unlock key, YubiKey response or wrapping key belongs there.
+
+The job confirms the timer is active before activating TLS. It extracts
+the TLS key from the authenticated workstation snapshot. The listener
+receives only the key, public chain and expected instance. A failed
+activation stops the mount. With KMS locked, fresh authorization can
+restore missing renewal on an active listener using the same TLS key.
 
 The [mount](../../support/ups/ansible/files/run-trustkmsrenew.mount)
 is bound to the listener service. Explicit renewal stop, revocation,

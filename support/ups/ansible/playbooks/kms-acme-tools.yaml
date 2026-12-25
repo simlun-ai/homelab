@@ -52,6 +52,7 @@
         - trust_kms_acme_record.py
         - trust_kms_acme_state.py
         - trust_kms_acme_state_remote.py
+        - trust_kms_tls_payload.py
         - trust_kms_renewal.py
 
     - name: Install the isolated ACME state launcher

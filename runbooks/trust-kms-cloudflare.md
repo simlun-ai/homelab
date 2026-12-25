@@ -15,8 +15,8 @@ what stays on the SD card and what disappears on restart.
 ## Automatic renewal on ups-aux
 
 The [rollout and live verification][coord-work] are pending. The units
-install inactive. Each `kms-tls-authorize` starts the timer after TLS
-activation and retains the DNS token and recovered production snapshot
+install inactive. Each `kms-tls-authorize` prepares the timer before
+activating TLS and retains the DNS token and recovered production snapshot
 in [protected RAM](../docs/security/coordinator-sessions.md#production-renewal-workspace)
 until renewal stops or this listener instance ends.
 
@@ -60,8 +60,8 @@ make -C support/ups -j1 kms-stage kms-tls-status kms-renewal-status HOST=ups-aux
 ```
 
 Once those checks pass, authorize this listener. Touch the YubiKey for
-the production snapshot and DNS token. The workstation arms renewal
-after successful TLS activation. SSH can disconnect afterwards.
+the production snapshot and DNS token. A single coordinator job arms
+renewal and activates TLS. SSH can disconnect after acknowledgement.
 
 ```zsh
 make -C support/ups -j1 kms-tls-authorize kms-tls-check kms-renewal-status HOST=ups-aux
@@ -112,8 +112,13 @@ Certbot jobs also share a single transient unit name.
   stopping renewal or restarting. The only copy of a renewed public
   chain may be in the renewal tmpfs. If publication succeeded but reload failed, the job first
   retries the saved chain, even when issuance is no longer due.
-- After an interrupted authorization, check both TLS and renewal status.
-  TLS can be active even if arming failed. To clear renewal alone, run
+- After an interrupted authorization, let the coordinator job finish.
+  Check both TLS and renewal status. If TLS is active and the timer and
+  credentials are present, verify them with the check and smoke test.
+  If renewal is missing, confirm KMS is locked, the timer is inactive
+  and the workspace is unmounted. Repeat `kms-tls-authorize` with the
+  YubiKey. An active listener can resume renewal with the same key.
+- To clear a partial workspace or stop renewal alone, run
   `make -C support/ups -j1 kms-renewal-stop kms-renewal-status HOST=ups-aux`.
   Stop waits for enrollment under way and cancels delayed requests from
   earlier preflight checks. Expect no mount, credentials or active timer.
@@ -165,8 +170,8 @@ Compare `saved_fingerprint` and `saved_cert_not_after` with `fingerprint` and
 current record. Null listener fields are expected while TLS is disabled.
 If a separate renewal changed the saved certificate and the timer is
 authorized, run [the renewal check](#scheduling-and-recovery) to reload it.
-If renewal was stopped, schedule a [restart and reauthorization](main-coordinator.md#restart-or-revoke-tls)
-with no boot in progress.
+If renewal was stopped, [authorize again](#scheduling-and-recovery)
+with KMS locked and no boot in progress.
 
 [Due renewal and expired-certificate recovery][coord-work] still need live verification.
 After the pause, recovery accepts an expired certificate for renewal after validating its
@@ -296,11 +301,13 @@ updated helpers. [Automatic renewal and reload await rollout][coord-work].
                           |
                           +--> save public PEM on SD card if changed
                           |
-                          +--> TLS key + chain via /run/trust-kms/tls.sock
-                          |    --> listener memory --> 10.10.0.5:443
-                          |
-                          +--> /run/trustkmsrenew/credentials.json
-                               root-only tmpfs, unwrapped snapshot + token
+                          +--> coordinator authorization job over SSH
+                               |
+                               +--> /run/trustkmsrenew/credentials.json
+                               |    root-only tmpfs, snapshot + token
+                               +--> start and confirm timer
+                               +--> key + chain via /run/trust-kms/tls.sock
+                                    --> listener memory --> 10.10.0.5:443
 
 3. Twice-daily check                                fresh job tmpfs
    credentials.json + saved PEM
