@@ -33,6 +33,10 @@ current validity and system trust. The first successful recovery of a legacy
 record creates its public chain file. Subsequent recoveries skip unchanged
 files. Saving a same-key renewal requires no further touch.
 
+For [expiry and estimated renewal](cert-ttl.md), run
+`make -C support/ups cert-ttl HOST=ups-aux`. The updated helper also reports
+`saved_cert_not_before` to calculate the lifetime of the saved leaf.
+
 Compare the saved certificate with the listener without running Certbot.
 
 ```zsh

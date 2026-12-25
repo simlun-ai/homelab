@@ -48,6 +48,8 @@ containerized safety profile. Neither check connects to a coordinator.
 - [Install](../../docs/installation/01-main-coordinator.md#stage-the-locked-service) or
   [update the service](../../runbooks/main-coordinator.md#replace-a-card-or-update-the-service)
   separately from base configuration. Staging can restart the service.
+- [Check certificate lifetimes and estimated renewal](../../runbooks/cert-ttl.md)
+  with `make -C support/ups cert-ttl HOST=ups-aux`.
 - [Manage Certbot state](../../runbooks/trust-kms-cloudflare.md).
   The updated helpers store the public production chain separately from
   the wrapped identity on the coordinator. Compare `kms-acme-status`

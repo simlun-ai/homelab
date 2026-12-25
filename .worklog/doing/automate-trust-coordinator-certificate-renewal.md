@@ -48,22 +48,35 @@ The focused KMS tests, `CI_MOCK_SWAP=1 make ci`, local link and anchor
 checks, and Make dry runs passed. The Docker context and helper stage
 already include the affected scripts, tests and Ansible playbook.
 
-The storage change awaits review. No helpers have been installed on
-`ups-aux` and no live ACME requests have run for this checkpoint.
+[Draft PR #102](https://github.com/simlun-ai/homelab/pull/102) contains
+the storage checkpoint. Hosted CI passed. No helpers have been installed
+on `ups-aux` and no live ACME requests have run for this checkpoint.
+
+## Certificate lifetime report
+
+The read-only [`cert-ttl` report](../../runbooks/cert-ttl.md) covers
+`ups-aux`, Trust and Backup. It shows expiry, remaining days, expected
+renewal and days until renewal. It reads cert-manager status across
+namespaces, compares saved and served certificates for known LAN services
+and includes the Talos and Kubernetes APIs and their CAs. Backup imports
+point to the issuing Trust namespace for renewal timing. The coordinator
+uses Certbot's estimated eligibility date from the leaf's actual lifetime.
+The ACME status helper now returns the saved validity start as well as expiry.
+Pi, Metal and their coordinators have the same target without live inventory.
+
+Offline tests covered the Make targets, simulated SSH and Kubernetes reads,
+disposable certificates, renewal estimates, overdue dates, partial failures
+and mismatched listeners. `CI_MOCK_SWAP=1 make ci` passed. The helper build
+already copies the relevant directories. The Docker allowlist now includes
+the Pi and Metal Makefiles for the target checks. Existing smoke tests
+cover deployed services. The report adds no service or scheduled job.
 
 ## Next step
 
-Add a shared, read-only Make target that reports the expiry time and
-remaining lifetime (TTL) of every TLS certificate in use on the selected
-UPS coordinator or cluster. Start with `ups-aux`, Trust and Backup. Prepare
-the same interface for Pi, Metal, `ups-pi` and `ups-metal`.
-
-Discover cert-manager `Certificate` resources dynamically across all
-namespaces. Include certificates issued elsewhere, such as the certificates
-Trust supplies to [Backup](../../docs/clusters.md#certificate-factory).
-Known endpoints such as the KMS on `ups-aux` can be configured explicitly.
-Read actual expiry dates and distinguish saved certificates from those
-currently served when they differ.
+Review the report, then verify it from the operator workstation on Trust
+and Backup. Update both ends of the [coordinator ACME tooling](../../runbooks/trust-kms-cloudflare.md)
+before checking `ups-aux`. Compare the first production recovery and reuse
+with saved and served status. Live verification remains pending.
 
 ## Plan
 
@@ -76,8 +89,9 @@ currently served when they differ.
 - [x] Implement and test publication and recovery with existing wrapped
       records, including first use, interrupted updates and expired input.
       Report the saved and served certificate fingerprints and expiry.
-- [ ] Implement, document and test the per-coordinator and per-cluster TLS
+- [x] Implement, document and test the per-coordinator and per-cluster TLS
       lifetime report, including dynamic cert-manager discovery.
+- [ ] Check the report on Trust, Backup and `ups-aux` with the operator.
 - [ ] Verify first recovery and reuse with matching coordinator and
       workstation helpers on `ups-aux`. Compare saved and served status.
 - [ ] Agree on which process holds renewal credentials and how its lifetime

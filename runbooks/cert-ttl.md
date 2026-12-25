@@ -1,0 +1,59 @@
+# Check TLS certificate lifetimes
+
+From the repository root on the [prepared workstation](../README.md#workstation-setup),
+run the command for one target on its LAN. The report is read-only. It
+doesn't renew certificates, change listeners or open the KMS boot window.
+
+| Target | Command | Access |
+| --- | --- | --- |
+| Main coordinator | `make -C support/ups cert-ttl HOST=ups-aux` | [Loaded SSH key](coordinator-ssh-key.md) and [matching ACME helpers](trust-kms-cloudflare.md) |
+| Trust | `make -C clusters/trust cert-ttl` | [Trust admin shell](trust.md#open-an-admin-shell) or one YubiKey touch |
+| Backup | `make -C clusters/backup cert-ttl` | [Backup admin shell](backup.md#open-an-admin-shell) or one YubiKey touch |
+
+Use separate terminals for the two admin shells. Pi, Metal, `ups-pi` and
+`ups-metal` reserve the same target and report that the inventory is
+unconfigured. They make no connections.
+
+## Read the report
+
+The earliest expiry comes first. Dates are UTC. TTL and days to renewal
+count whole 24-hour periods from the time of the report. Zero means less
+than a day remains. Negative values mean the date has passed. A dash means
+there is no known renewal date for this copy.
+
+- **cert-manager** reads every namespace's `Certificate` objects. Expiry
+  comes from `status.notAfter` and renewal from [`status.renewalTime`](https://cert-manager.io/docs/reference/api-docs/#certificatestatus).
+  An unscheduled certificate has no reported renewal time. Check a pending,
+  overdue or unready certificate with `kubectl -n NAMESPACE describe certificate NAME`.
+- **Backup imports** show the expiry of the local TLS Secret. Find the
+  renewal date in the Trust report under the indicated publisher namespace
+  and `endpoint`. Check [delivery](certificate-delivery.md) if the copies differ.
+- **Certbot estimate** marks when the KMS certificate becomes eligible
+  under [Certbot 4's default policy](https://github.com/certbot/certbot/blob/v4.0.0/certbot/certbot/_internal/storage.py#L923-L933).
+  The estimate uses the last third of the actual lifetime, or the last half
+  for lifetimes under ten days. Today renewal is checked during TLS
+  authorization or [production recovery](trust-kms-cloudflare.md#check-an-existing-certificate).
+  [Automatic checks and reload](../.worklog/doing/automate-trust-coordinator-certificate-renewal.md)
+  are pending.
+- **Platform managed** and **CA** rows cover the Talos and Kubernetes API
+  listeners and their authorities. No renewal date is inferred.
+
+## Check discrepancies
+
+The report compares the saved leaf with a new verified TLS connection
+to the coordinator KMS, Trust's OpenBao, Zot, Headlamp and Backup KMS
+adapter, and Backup's Headlamp and both Garage hosts. Matching copies
+share a row. A separate `MISMATCH` row identifies the served copy.
+Before the first public chain is saved on `ups-aux`, only the served
+certificate may be available. Check [coordinator status](trust-kms-cloudflare.md#check-an-existing-certificate)
+if the saved status or listener is unavailable.
+
+An expired certificate, mismatch, failed read or unready certificate
+makes the command exit nonzero. Review the other rows even if a probe
+failed. For a failed handshake, check DNS, connectivity and the certificate
+chain. The report cannot verify a failed endpoint's expiry.
+
+Coverage outside cert-manager follows the [configured endpoints](../scripts/cert_ttl.py)
+and [certificate publishers](certificate-delivery.md#add-a-publisher).
+It does not scan arbitrary Secrets or enumerate internal component and
+client certificates outside these sources.

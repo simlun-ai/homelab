@@ -233,6 +233,7 @@ class PublicChainTests(unittest.TestCase):
             json.loads(self.access("status")),
             {
                 "saved_fingerprint": leaf.fingerprint(hashes.SHA256()).hex(),
+                "saved_cert_not_before": leaf.not_valid_before_utc.isoformat(),
                 "saved_cert_not_after": leaf.not_valid_after_utc.isoformat(),
             },
         )

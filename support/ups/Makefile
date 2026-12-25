@@ -30,6 +30,7 @@ help:
 	  '  Load the key before managing a coordinator or opening the Trust KMS window.' \
 	  '' \
 	  'Coordinator management' \
+	  '  cert-ttl                Report TLS expiry, remaining days and expected renewal' \
 	  '  bootstrap / verify      Configure or verify the base setup' \
 	  '  harden / verify-hardening' \
 	  '                          Apply or verify hardening' \
@@ -113,6 +114,17 @@ ssh-key-check ssh-key-unload: check-tools
 	@"$(PYTHON)" -I -B "$(SCOPE)/../../scripts/coordinator_ssh_cli.py" $(patsubst ssh-key-%,%,$@)
 
 password-apply: ssh-key-check
+
+.PHONY: cert-ttl
+ifeq ($(HOST),ups-aux)
+cert-ttl: ssh-key-check
+	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/cert_ttl.py" ups-aux
+else
+cert-ttl:
+	@case "$$HOST" in ups-pi|ups-metal) echo "No certificate inventory configured for $$HOST yet." >&2 ;; \
+	  *) echo 'Set HOST to exactly ups-aux, ups-pi, or ups-metal.' >&2 ;; esac
+	@exit 2
+endif
 
 .PHONY: kms-stage
 kms-stage: check-tools ssh-key-check

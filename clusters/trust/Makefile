@@ -19,6 +19,7 @@ help:
 	  'check-rendered: verify committed YAML is current' \
 	  'validate: validate a disposable control-plane config with the public patches' \
 	  'secrets-init: generate and wrap the Trust Talos identity once' \
+	  'cert-ttl: report TLS expiry, remaining days and expected renewal' \
 	  'smoke-test: run both read-only suites in one session' \
 	  'smoke-test-infrastructure: check the node, storage and infrastructure services' \
 	  'smoke-test-workload: check deployed workloads and their integrations' \
@@ -114,6 +115,7 @@ override ISO_SCHEMATIC := $(SCOPE)/talos/trust-cp1-early-network.schematic.yaml
 include $(SCOPE)/../common/boot-media.mk
 
 include $(SCOPE)/../common/kubectl.mk
+include $(SCOPE)/../common/cert-ttl.mk
 override SMOKE_RUNNER := run_smoke_tests.py
 include $(SCOPE)/../common/smoke.mk
 include $(SCOPE)/../common/headlamp.mk

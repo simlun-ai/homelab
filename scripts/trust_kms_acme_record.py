@@ -133,6 +133,9 @@ def chain_status(saved: bytes | None) -> bytes:
     leaf = None if saved is None else acme.public_leaf(saved)
     result = {
         "saved_fingerprint": leaf.fingerprint(hashes.SHA256()).hex() if leaf else None,
+        "saved_cert_not_before": leaf.not_valid_before_utc.isoformat()
+        if leaf
+        else None,
         "saved_cert_not_after": leaf.not_valid_after_utc.isoformat() if leaf else None,
     }
     return json.dumps(result).encode() + b"\n"

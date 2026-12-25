@@ -28,6 +28,8 @@
 !support/**/*.yaml
 !support/**/*.yml
 !clusters/backup/Makefile
+!clusters/pi/Makefile
+!clusters/metal/Makefile
 !clusters/*/tofu/.terraform.lock.hcl
 !clusters/*/tofu-workload/.terraform.lock.hcl
 !clusters/backup/talos/backup-cp1.schematic.id
