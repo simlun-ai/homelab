@@ -23,6 +23,7 @@ import trust_kms_acme_record as records
 import trust_kms_acme_state as state
 import trust_kms_acme_state_operator as operator
 import trust_kms_acme_state_remote as remote
+import trust_kms_deploy_hook as hook
 
 PEM = serialization.Encoding.PEM
 PRODUCTION = profiles.profile("production")
@@ -194,7 +195,16 @@ class PublicChainTests(unittest.TestCase):
                 patch.object(acme, "require_noswap_mount"),
                 patch.object(remote.resource, "setrlimit"),
                 patch.object(remote.os, "umask"),
-                patch.object(remote, "subprocess", Mock(wraps=subprocess, run=certbot)),
+                patch.object(
+                    remote,
+                    "subprocess",
+                    Mock(
+                        wraps=subprocess,
+                        run=certbot,
+                        TimeoutExpired=subprocess.TimeoutExpired,
+                        CalledProcessError=subprocess.CalledProcessError,
+                    ),
+                ),
             ):
                 self.assertEqual(remote.main(), 0)
             self.assertFalse(self.workspace.exists())
@@ -262,6 +272,7 @@ class PublicChainTests(unittest.TestCase):
             self.new + self.issue(-1, 60),
             self.old,
             self.issue(-2, 50),
+            self.issue(0, 50),
             self.issue(1, 60),
             self.issue(-1, 60, other_key=True),
             b"X" * (acme.CHAIN_LIMIT + 1),
@@ -376,3 +387,110 @@ class PublicChainTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.access("save-chain", self.request(self.new, self.new))
         self.assertEqual(self.saved.read_bytes(), self.new)
+
+    def test_scheduled_renewal_requires_verified_hook_output(self) -> None:
+        seed = self.snapshot(self.new)
+        successor = self.issue(0, 78)
+        request = {
+            "email": "test@example.org",
+            "state": base64.b64encode(seed).decode(),
+            "token": base64.b64encode(b"public-dummy-token").decode(),
+            "fullchain": base64.b64encode(self.new).decode(),
+        }
+        live = self.workspace / "config/live" / acme.HOSTNAME
+
+        def certbot(command: list[str], **kwargs: object) -> None:
+            self.assertIn("renew", command)
+            self.assertNotIn("--force-renewal", command)
+            self.assertIn("--no-directory-hooks", command)
+            self.assertEqual(
+                command[command.index("--deploy-hook") + 1], remote.DEPLOY_HOOK
+            )
+            if scenario == "reuse":
+                return
+            (live / "cert.pem").write_bytes(
+                acme.public_leaf(successor).public_bytes(PEM)
+            )
+            (live / "fullchain.pem").write_bytes(successor)
+            if scenario == "missing":
+                return
+            with patch.dict(
+                hook.os.environ,
+                {
+                    "RENEWED_LINEAGE": str(live)
+                    if scenario != "lineage"
+                    else "/unexpected",
+                    "RENEWED_DOMAINS": acme.HOSTNAME,
+                },
+            ):
+                if scenario == "lineage":
+                    with self.assertRaises(ValueError):
+                        hook.deploy(self.workspace)
+                    return
+                hook.deploy(self.workspace)
+            if scenario == "mismatch":
+                (self.workspace / "deployed.pem").write_bytes(self.new)
+            if scenario == "account":
+                (
+                    self.workspace / "config/accounts/example/private_key.json"
+                ).write_bytes(b"changed")
+            config = self.workspace / "config/renewal" / f"{acme.HOSTNAME}.conf"
+            with config.open("a") as out:
+                out.write(f"renew_hook = {remote.DEPLOY_HOOK}\n")
+                if scenario == "injected":
+                    out.write("pre_hook = /unexpected\n")
+
+        for scenario in (
+            "reuse",
+            "due",
+            "lineage",
+            "missing",
+            "mismatch",
+            "injected",
+            "account",
+            "init",
+            "staging",
+        ):
+            output, errors = io.BytesIO(), io.StringIO()
+            data = (
+                request
+                if scenario != "init"
+                else {**request, "state": None, "fullchain": None}
+            )
+            argv = [
+                "remote",
+                "staging" if scenario == "staging" else "production",
+                "scheduled",
+            ]
+            with (
+                self.subTest(scenario=scenario),
+                patch.object(remote.sys, "argv", argv),
+                patch.object(
+                    remote.sys,
+                    "stdin",
+                    Mock(buffer=io.BytesIO(json.dumps(data).encode())),
+                ),
+                patch.object(remote.sys, "stdout", Mock(buffer=output)),
+                patch.object(remote.sys, "stderr", errors),
+                patch.object(remote, "WORKSPACE", self.workspace),
+                patch.object(acme, "RAM_ROOT", self.root),
+                patch.object(acme, "require_coordinator_hardening"),
+                patch.object(acme, "require_noswap_mount"),
+                patch.object(remote.resource, "setrlimit"),
+                patch.object(remote.os, "umask"),
+                patch.object(
+                    remote,
+                    "subprocess",
+                    Mock(
+                        wraps=subprocess,
+                        run=certbot,
+                        TimeoutExpired=subprocess.TimeoutExpired,
+                        CalledProcessError=subprocess.CalledProcessError,
+                    ),
+                ),
+            ):
+                expected = {"reuse": self.new, "due": successor}.get(scenario, b"")
+                self.assertEqual(remote.main(), 0 if expected else 1, errors.getvalue())
+                self.assertEqual(output.getvalue(), expected)
+                self.assertNotIn("public-dummy-token", errors.getvalue())
+                self.assertFalse(self.workspace.exists())

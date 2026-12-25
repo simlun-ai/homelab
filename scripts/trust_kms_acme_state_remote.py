@@ -18,6 +18,8 @@ import trust_kms_acme_certbot as acme  # noqa: E402
 from trust_kms_acme_profile import EMAIL, TOKEN, profile  # noqa: E402
 from trust_kms_acme_state import LIMIT, WORKSPACE, restore, snapshot  # noqa: E402
 
+DEPLOY_HOOK = "/usr/local/lib/trust-kms-acme/trust_kms_deploy_hook.py"
+
 
 def verify_production(
     workspace: Path, *, allow_expired: bool = False, ca_file: Path = acme.CA_FILE
@@ -45,7 +47,9 @@ def restore_public_chain(workspace: Path, fullchain: bytes) -> None:
     (lineage / "fullchain.pem").write_bytes(fullchain)
 
 
-def check_renewal_config(workspace: Path, environment: str) -> None:
+def check_renewal_config(
+    workspace: Path, environment: str, *, deployed: bool = False
+) -> None:
     config = configparser.ConfigParser(interpolation=None)
     # Certbot uses ConfigObj: lineage metadata precedes [renewalparams].
     # Give those top-level keys a synthetic section for the stdlib INI parser.
@@ -57,7 +61,9 @@ def check_renewal_config(workspace: Path, environment: str) -> None:
         or parameters["authenticator"] != "dns-cloudflare"
         or parameters["dns_cloudflare_credentials"] != str(workspace / "cloudflare.ini")
         or any(
-            key.endswith("_hook") and value not in ("", "None")
+            key.endswith("_hook")
+            and value not in ("", "None")
+            and not (deployed and key == "renew_hook" and value == DEPLOY_HOOK)
             for key, value in parameters.items()
         )
     ):
@@ -68,9 +74,10 @@ def main() -> int:
     created = False
     stage = "coordinator and RAM preflight"
     try:
-        if len(sys.argv) > 2:
+        scheduled = sys.argv[1:] == ["production", "scheduled"]
+        if len(sys.argv) > 2 and not scheduled:
             raise ValueError()
-        environment_name = sys.argv[1] if len(sys.argv) == 2 else "staging"
+        environment_name = sys.argv[1] if len(sys.argv) >= 2 else "staging"
         profile(environment_name)
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         os.umask(0o077)
@@ -93,6 +100,8 @@ def main() -> int:
         accounts: dict[Path, bytes] = {}
         recovered = request["state"] is not None
         saved = request.get("fullchain")
+        if scheduled and (not recovered or saved is None):
+            raise ValueError("Scheduled checks require existing production state")
         if saved is not None and (not recovered or environment_name != "production"):
             raise ValueError("Unexpected public certificate")
         if recovered:
@@ -141,10 +150,16 @@ def main() -> int:
             flush=True,
         )
         stage = "Certbot renewal check" if recovered else "Certbot issuance"
+        command = acme.certbot_command(
+            WORKSPACE, email, renew=recovered, environment=environment_name
+        )
+        if scheduled and saved is not None:
+            (WORKSPACE / "previous.pem").write_bytes(
+                base64.b64decode(saved, validate=True)
+            )
+            command.extend(["--deploy-hook", DEPLOY_HOOK])
         subprocess.run(
-            acme.certbot_command(
-                WORKSPACE, email, renew=recovered, environment=environment_name
-            ),
+            command,
             cwd=WORKSPACE,
             env=environment,
             stdin=subprocess.DEVNULL,
@@ -164,7 +179,7 @@ def main() -> int:
             file=sys.stderr,
             flush=True,
         )
-        check_renewal_config(WORKSPACE, environment_name)
+        check_renewal_config(WORKSPACE, environment_name, deployed=scheduled)
         if environment_name == "production":
             stage = "verifying issued production trust"
             print(
@@ -201,7 +216,17 @@ def main() -> int:
         if recovered and environment_name == "production":
             # Never return a new secret snapshot for a same-key production renewal.
             fullchain = WORKSPACE / "config/live" / acme.HOSTNAME / "fullchain.pem"
-            sys.stdout.buffer.write(fullchain.read_bytes())
+            chain = fullchain.read_bytes()
+            if scheduled:
+                # A nonzero deploy hook exit alone need not fail certbot renew.
+                # Require the hook's exact output for every changed chain.
+                stage = "checking deploy hook result"
+                previous = (WORKSPACE / "previous.pem").read_bytes()
+                candidate = WORKSPACE / "deployed.pem"
+                if chain != previous or candidate.exists():
+                    if candidate.read_bytes() != chain:
+                        raise ValueError()
+            sys.stdout.buffer.write(chain)
         else:
             sys.stdout.buffer.write(snapshot(WORKSPACE, environment=environment_name))
         sys.stdout.buffer.flush()

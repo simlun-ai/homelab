@@ -154,6 +154,7 @@ def check_successor(previous: bytes, candidate: bytes) -> x509.Certificate:
             serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
         )
         or new.not_valid_before_utc < old.not_valid_before_utc
+        or new.not_valid_after_utc < old.not_valid_after_utc
     ):
         raise ValueError("Certificate key changed or certificate regressed")
     return new
