@@ -114,8 +114,12 @@ state and deadline are unchanged. Each check first reconciles the saved
 and served leaf and verifies a fresh TLS connection, so a failed reload
 can be retried without another issuance.
 
-The supervisor records the public listener instance and wrapped record
-digest in `/run/trustkmsrenew/last-check.json` after a successful check.
+Before each attempt the supervisor removes the previous check result.
+On success it records the listener instance, wrapped record digest,
+stop generation and check mode in `/run/trustkmsrenew/last-check.json`.
+The file disappears with the authorization. A publication retry or
+a check under the earlier staging policy cannot pass smoke after
+production renewal resumes.
 The smoke probe reads those identifiers and checks the public chain and
 live endpoint. It never opens `credentials.json` or takes the renewal
 or storage lock.

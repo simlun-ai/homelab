@@ -202,6 +202,15 @@ def activate(data: dict[str, str], chain: bytes) -> None:
         raise ValueError("TLS activation failed")
 
 
+def publish_workspace_file(directory: int, name: str, raw: bytes) -> None:
+    # Keep incomplete files invisible and always write to the original mount.
+    fd = os.open(".", os.O_TMPFILE | os.O_WRONLY, 0o600, dir_fd=directory)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(raw)
+        stream.flush()
+        os.link(f"/proc/self/fd/{fd}", name, dst_dir_fd=directory)
+
+
 def arm(raw: bytes) -> None:
     # Stop waits for an enrollment that already owns this lock. A delayed
     # request that arrives later must still match the preflight generation.
@@ -224,12 +233,7 @@ def arm(raw: bytes) -> None:
             marker.unlink(missing_ok=True)
         try:
             with workspace() as directory:
-                # An unnamed file cannot leave a partial credential on interruption.
-                fd = os.open(".", os.O_TMPFILE | os.O_WRONLY, 0o600, dir_fd=directory)
-                with os.fdopen(fd, "wb") as stream:
-                    stream.write(raw)
-                    stream.flush()
-                    os.link(f"/proc/self/fd/{fd}", CREDENTIALS, dst_dir_fd=directory)
+                publish_workspace_file(directory, CREDENTIALS, raw)
                 systemctl("start", TIMER)
                 if systemctl("is-active", TIMER) != "active":
                     raise ValueError("Renewal timer failed to start")
@@ -267,7 +271,7 @@ def publish_renewal(instance: str, record: str, saved: bytes, candidate: bytes) 
     reconcile(instance, candidate)
 
 
-def renew(data: dict[str, str]) -> None:
+def renew(data: dict[str, str]) -> str:
     instance, record = data["instance"], data["record"]
     saved = selected(record)
     pending = records.pending_path(record, saved)
@@ -276,15 +280,16 @@ def renew(data: dict[str, str]) -> None:
         recovered = selected(record, recover=True)
         if recovered != saved:
             reconcile(instance, recovered)
-            return
+            return "publication-retry"
     fallback = records.current_bytes(ROOT / pending.name, acme.CHAIN_LIMIT)
     if fallback is not None:
         active(instance)
         publish_renewal(instance, record, saved, fallback)
-        return
+        return "publication-retry"
     # A previous deploy may have reached disk but not the listener.
     reconcile(instance, saved)
     request = {key: data[key] for key in ("state", "token", "email")}
+    request["mode"] = acme.renewal_mode()
     request["fullchain"] = base64.b64encode(saved).decode()
     print(
         "Production renewal paused for staging. Verifying the existing certificate only."
@@ -306,8 +311,28 @@ def renew(data: dict[str, str]) -> None:
         if selected(record) != saved:
             raise ValueError("Selected certificate changed")
         print("Verified existing production certificate.", flush=True)
-        return
-    publish_renewal(instance, record, saved, candidate)
+    else:
+        publish_renewal(instance, record, saved, candidate)
+    return request["mode"]
+
+
+def read_check() -> dict[str, str] | None:
+    try:
+        raw = records.current_bytes(ROOT / CHECK, 4096)
+        if not raw:
+            return None
+        check: dict[str, object] = json.loads(raw)
+        if (
+            type(check) is dict
+            and set(check) == {"instance", "record", "generation", "mode"}
+            and all(isinstance(value, str) and value for value in check.values())
+            and check["mode"] in ("certbot", "verify-only", "publication-retry")
+            and check["generation"] == generation()
+        ):
+            return cast(dict[str, str], check)
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
 
 
 def status() -> dict[str, object]:
@@ -315,6 +340,7 @@ def status() -> dict[str, object]:
         return systemctl("show", unit, "--property", name, "--value")
 
     last = field(SERVICE, "ExecMainStartTimestamp")
+    check = read_check()
     return {
         "generation": generation(),
         "production_renewal_paused": acme.PRODUCTION_RENEWAL_PAUSED,
@@ -324,28 +350,32 @@ def status() -> dict[str, object]:
         "next_check": field(TIMER, "NextElapseUSecRealtime") or None,
         "job": field(SERVICE, "ActiveState"),
         "last_started": last or None,
+        "last_check_mode": check["mode"] if check else None,
         "result": field(SERVICE, "Result") if last else None,
     }
 
 
-def record_check(directory: int, data: dict[str, str]) -> None:
-    # Keep only public identifiers for the smoke probe. Use the same mount
-    # descriptor as the job even if authorization ends during this write.
-    result = {key: data[key] for key in ("instance", "record")}
-    fd = os.open(
-        CHECK,
-        os.O_CREAT | os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW,
-        0o600,
-        dir_fd=directory,
-    )
-    with os.fdopen(fd, "w") as stream:
-        json.dump(result, stream)
+def run_check(directory: int) -> None:
+    # A failed or interrupted run must not inherit the previous success.
+    try:
+        os.unlink(CHECK, dir_fd=directory)
+    except FileNotFoundError:
+        pass
+    fd = os.open(CREDENTIALS, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory)
+    with os.fdopen(fd, "rb") as stream:
+        data = inputs(stream.read(2 * LIMIT + 1))
+    result = {key: data[key] for key in ("instance", "record", "generation")}
+    result["mode"] = renew(data)
+    publish_workspace_file(directory, CHECK, json.dumps(result).encode())
 
 
 def smoke() -> None:
     report = status()
+    check = read_check()
     if (
-        not report["mounted"]
+        check is None
+        or check["mode"] != acme.renewal_mode()
+        or not report["mounted"]
         or not report["credentials"]
         or report["timer"] != "active"
         or not report["next_check"]
@@ -353,18 +383,14 @@ def smoke() -> None:
         or report["result"] != "success"
     ):
         raise ValueError()
-    check = records.current_bytes(ROOT / CHECK, 4096)
-    if not check:
-        raise ValueError("Missing renewal check")
-    data = json.loads(check)
     chain = records.access(
-        "observe-chain", data["record"].encode(), environment="production"
+        "observe-chain", check["record"].encode(), environment="production"
     )
     target = fingerprint(acme.verify_chain(chain))
     if (
-        active(data["instance"]) != target
+        active(check["instance"]) != target
         or served() != target
-        or records.current_bytes(ROOT / CHECK, 4096) != check
+        or read_check() != check
     ):
         raise ValueError()
     print("PASS: authorized renewal timer, last check and served certificate verified.")
@@ -394,11 +420,7 @@ def main() -> int:
         elif sys.argv[1:] == ["run"]:
             acme.require_coordinator_hardening()
             with workspace() as directory:
-                fd = os.open(CREDENTIALS, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory)
-                with os.fdopen(fd, "rb") as stream:
-                    data = inputs(stream.read(2 * LIMIT + 1))
-                renew(data)
-                record_check(directory, data)
+                run_check(directory)
         else:
             raise ValueError()
     except Exception:

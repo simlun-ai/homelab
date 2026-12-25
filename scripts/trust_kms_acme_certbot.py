@@ -21,6 +21,10 @@ CA_FILE = Path("/etc/ssl/certs/ca-certificates.crt")
 CHAIN_LIMIT = 16384  # Same limit as the TLS listener.
 
 
+def renewal_mode() -> str:
+    return "verify-only" if PRODUCTION_RENEWAL_PAUSED else "certbot"
+
+
 class AcmeError(ValueError):
     """A public diagnostic without child output or credentials."""
 

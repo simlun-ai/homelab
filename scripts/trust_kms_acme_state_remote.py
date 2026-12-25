@@ -90,6 +90,8 @@ def main() -> int:
             os.close(fd)
         stage = "request validation"
         request = json.loads(sys.stdin.buffer.read(2 * LIMIT + 1))
+        if scheduled and request.get("mode") != acme.renewal_mode():
+            raise ValueError("Renewal policy changed during the check")
         email = request["email"]
         if not isinstance(email, str) or len(email) > 254 or not EMAIL.fullmatch(email):
             raise ValueError()

@@ -188,7 +188,16 @@ The operator requested five separate local commits before rollout.
 - [x] Keep smoke checks independent of renewal locks and plaintext inputs.
       Test the CLI with unreadable credential data and a public chain
       read that fails if it attempts to take the storage lock.
-- [ ] Require a successful check for the current authorization and policy.
+- [x] Require a successful check for the current authorization and policy.
+      Reject stale success after stop, an interrupted check, a policy
+      change or a run that only retried publication.
+
+`CI_MOCK_SWAP=1 make ci` passed with these fixes. A separate local
+rehearsal used the real control socket and loopback TLS listener with
+disposable certificates and simulated systemd and Certbot. The listener
+kept its instance through reload, renewal stop and reauthorization.
+Smoke rejected the prior policy and the previous authorization.
+The updated coordinator units and live ACME flow still await rollout.
 
 ## Plan
 

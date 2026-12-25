@@ -74,8 +74,9 @@ a next check. Run the same job the timer starts and verify its result.
 make -C support/ups -j1 kms-renewal-check kms-renewal-status kms-renewal-smoke cert-ttl HOST=ups-aux
 ```
 
-The smoke check requires a successful completed job and compares the
-saved leaf, listener status and a fresh trusted TLS handshake with HTTP/2.
+The smoke check requires a successful job under the current authorization
+and renewal policy. It compares the saved leaf, listener status and
+a fresh trusted TLS handshake with HTTP/2.
 It reads public check metadata without opening the credentials or
 blocking a scheduled check. If a job is running, retry smoke after it ends.
 Expect `KMS saved + served`. While paused, success verifies the timer,
@@ -93,9 +94,11 @@ make -C support/ups -j1 kms-acme-tools kms-renewal-status HOST=ups-aux
 ```
 
 Confirm `production_renewal_paused` is false. Repeat the check and smoke
-test above. At the first naturally due renewal, compare
-`kms-acme-status` and `kms-tls-status` before and after the check. Require
-a new matching fingerprint, later expiry and the same listener instance.
+test above. Require `last_check_mode` to be `certbot`. A `verify-only`
+result from the pause cannot satisfy this check. At the first naturally
+due renewal, compare `kms-acme-status` and `kms-tls-status` before and
+after the check. Require a new matching fingerprint, later expiry and
+the same listener instance.
 Never force production issuance for a test.
 
 ### Scheduling and recovery
@@ -107,13 +110,20 @@ A second start cannot run another copy. The scheduled job and standalone
 Certbot jobs also share a single transient unit name.
 
 - `kms-renewal-status` reports the workspace, timer, next check and job
-  state. The last result can be empty before a first run. For a failure,
-  compare saved and served status and check DNS, time and system trust.
+  state. The systemd `result` can outlive an authorization. Use
+  `last_check_mode` to identify a completed check in this workspace.
+  Expect `verify-only` during the pause and `certbot` afterwards.
+  A null value means no current completion is recorded.
+  A `publication-retry` result means the job finished saving and
+  reloading an earlier renewal. Run another check before smoke.
+- If a check fails, compare saved and served status and check DNS, time
+  and system trust.
   The next check retries automatically. Use `kms-renewal-check` to retry
   sooner. After a storage error, restore SD card writes and retry before
   stopping renewal or restarting. The only copy of a renewed public
-  chain may be in the renewal tmpfs. If publication succeeded but reload failed, the job first
-  retries the saved chain, even when issuance is no longer due.
+  chain may be in the renewal tmpfs. If publication succeeded but reload
+  failed, the job first retries the saved chain, even when issuance is
+  no longer due.
 - After an interrupted authorization, let the coordinator job finish.
   Check both TLS and renewal status. If TLS is active and the timer and
   credentials are present, verify them with the check and smoke test.

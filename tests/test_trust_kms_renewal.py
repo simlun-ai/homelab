@@ -226,12 +226,22 @@ class RenewalTests(unittest.TestCase):
     def test_smoke_checks_the_authorized_session_and_live_leaf_without_reload(
         self,
     ) -> None:
-        self.credential.write_bytes(b"unreadable as JSON")
+        self.credential.write_bytes(self.raw)
         fd = os.open(self.mount, os.O_DIRECTORY | os.O_RDONLY)
         self.addCleanup(os.close, fd)
-        renewal.record_check(fd, renewal.inputs(self.raw))
+        with patch.object(renewal, "renew", return_value=renewal.acme.renewal_mode()):
+            renewal.run_check(fd)
+        self.credential.write_bytes(b"unreadable as JSON")
         check = json.loads((self.mount / renewal.CHECK).read_bytes())
-        self.assertEqual(check, {"instance": "authorized", "record": "wrapped-id"})
+        self.assertEqual(
+            check,
+            {
+                "instance": "authorized",
+                "record": "wrapped-id",
+                "generation": "initial",
+                "mode": renewal.acme.renewal_mode(),
+            },
+        )
         report = {
             "mounted": True,
             "credentials": True,
@@ -269,6 +279,60 @@ class RenewalTests(unittest.TestCase):
             report["result"] = "exit-code"
             with self.assertRaises(ValueError):
                 renewal.smoke()
+
+    def test_smoke_requires_current_authorization_policy_and_completed_check(
+        self,
+    ) -> None:
+        self.credential.write_bytes(self.raw)
+        fd = os.open(self.mount, os.O_DIRECTORY | os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+
+        def field(action: str, unit: str, option: str, name: str, value: str) -> str:
+            return {
+                "ActiveState": "active" if unit == renewal.TIMER else "inactive",
+                "NextElapseUSecRealtime": "tomorrow",
+                "ExecMainStartTimestamp": "yesterday",
+                "Result": "success",
+            }[name]
+
+        with (
+            patch.object(renewal, "systemctl", side_effect=field),
+            patch.object(Path, "is_mount", return_value=True),
+            patch.object(renewal.acme, "PRODUCTION_RENEWAL_PAUSED", True),
+            patch.object(renewal, "renew", return_value="verify-only") as job,
+            patch.object(renewal.records, "access"),
+            patch.object(renewal.acme, "verify_chain"),
+            patch.object(renewal, "fingerprint", return_value="expected"),
+            patch.object(renewal, "active", return_value="expected"),
+            patch.object(renewal, "served", return_value="expected"),
+            patch("builtins.print"),
+        ):
+            with self.assertRaises(ValueError):
+                renewal.smoke()  # systemd remembers the old authorization
+            renewal.run_check(fd)
+            renewal.smoke()
+            with patch.object(renewal.acme, "PRODUCTION_RENEWAL_PAUSED", False):
+                self.assertEqual(renewal.status()["last_check_mode"], "verify-only")
+                with self.assertRaises(ValueError):
+                    renewal.smoke()
+                job.return_value = "publication-retry"
+                renewal.run_check(fd)
+                with self.assertRaises(ValueError):
+                    renewal.smoke()
+                job.return_value = "certbot"
+                renewal.run_check(fd)
+                renewal.smoke()
+                with (
+                    patch.object(renewal, "generation", return_value="new"),
+                    self.assertRaises(ValueError),
+                ):
+                    renewal.smoke()
+                job.side_effect = RuntimeError()
+                with self.assertRaises(RuntimeError):
+                    renewal.run_check(fd)
+                self.assertIsNone(renewal.status()["last_check_mode"])
+                with self.assertRaises(ValueError):
+                    renewal.smoke()
 
     def test_tls_authorization_has_one_automatic_renewal_path(self) -> None:
         def command(target: str) -> str:

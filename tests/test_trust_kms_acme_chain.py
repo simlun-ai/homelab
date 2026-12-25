@@ -440,6 +440,7 @@ class PublicChainTests(unittest.TestCase):
         seed = self.snapshot(self.new)
         successor = self.issue(0, 78)
         request = {
+            "mode": "certbot",
             "email": "test@example.org",
             "state": base64.b64encode(seed).decode(),
             "token": base64.b64encode(b"public-dummy-token").decode(),
@@ -498,6 +499,7 @@ class PublicChainTests(unittest.TestCase):
             "account",
             "init",
             "staging",
+            "policy-change",
         ):
             output, errors = io.BytesIO(), io.StringIO()
             data = (
@@ -505,6 +507,8 @@ class PublicChainTests(unittest.TestCase):
                 if scenario != "init"
                 else {**request, "state": None, "fullchain": None}
             )
+            if scenario == "policy-change":
+                data = {**request, "mode": "verify-only"}
             argv = [
                 "remote",
                 "staging" if scenario == "staging" else "production",
@@ -602,7 +606,7 @@ class PublicChainTests(unittest.TestCase):
             fcntl.flock(lock, fcntl.LOCK_UN)
             self.assertEqual(pending.read_bytes(), candidate)
             self.assertEqual(self.saved.read_bytes(), self.new)
-            renewal.renew(data)
+            self.assertEqual(renewal.renew(data), "publication-retry")
             self.assertFalse(pending.exists())
             self.assertEqual(self.saved.read_bytes(), candidate)
             reconcile.assert_called_with("active", candidate)
@@ -628,7 +632,7 @@ class PublicChainTests(unittest.TestCase):
                 renewal.renew(data)
             self.assertEqual(fallback.read_bytes(), candidate)
             self.assertFalse(pending.exists())
-            renewal.renew(data)
+            self.assertEqual(renewal.renew(data), "publication-retry")
             self.assertFalse(fallback.exists())
             self.assertEqual(self.saved.read_bytes(), candidate)
             jobs.run.assert_called_once()
@@ -704,7 +708,10 @@ class PublicChainTests(unittest.TestCase):
                 ["/usr/local/sbin/trust-kms-acme-state", "production", "scheduled"],
             )
             request = json.loads(input)
-            self.assertEqual(set(request), {"email", "token", "state", "fullchain"})
+            self.assertEqual(
+                set(request), {"email", "token", "state", "fullchain", "mode"}
+            )
+            self.assertEqual(request["mode"], "certbot")
             chain = base64.b64decode(request["fullchain"])
             self.assertEqual(
                 renewal.fingerprint(acme.public_leaf(chain)), live["fingerprint"]
@@ -728,8 +735,8 @@ class PublicChainTests(unittest.TestCase):
                 renewal.renew(data)
             self.assertEqual(live["fingerprint"], old_id)
             self.assertEqual(self.saved.read_bytes(), candidate)
-            renewal.renew(data)
-            renewal.renew(data)
+            self.assertEqual(renewal.renew(data), "certbot")
+            self.assertEqual(renewal.renew(data), "certbot")
             self.assertEqual(live["fingerprint"], new_id)
             self.assertEqual(self.record.read_bytes(), self.wrapped)
             self.assertEqual(len(reloads), 2)
@@ -777,6 +784,8 @@ class PublicChainTests(unittest.TestCase):
             (["production", "scheduled"], True, True),
         ):
             request = json.loads(raw)
+            if "scheduled" in args:
+                request["mode"] = "verify-only"
             if expired:
                 request["fullchain"] = base64.b64encode(self.old).decode()
             output, errors = io.BytesIO(), io.StringIO()
