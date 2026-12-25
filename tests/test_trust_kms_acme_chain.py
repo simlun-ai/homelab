@@ -24,6 +24,7 @@ import trust_kms_acme_state as state
 import trust_kms_acme_state_operator as operator
 import trust_kms_acme_state_remote as remote
 import trust_kms_deploy_hook as hook
+import trust_kms_renewal as renewal
 
 PEM = serialization.Encoding.PEM
 PRODUCTION = profiles.profile("production")
@@ -151,6 +152,7 @@ class PublicChainTests(unittest.TestCase):
         seed = self.snapshot()
         seen: list[bytes] = []
         activated: list[bytes] = []
+        armed: list[bytes] = []
 
         def certbot(command: list[str], **kwargs: object) -> None:
             self.assertEqual(command[0], "/usr/bin/certbot")
@@ -171,9 +173,26 @@ class PublicChainTests(unittest.TestCase):
         ) -> bytes:
             if command[0].endswith("-record"):
                 return self.access(command[1], request)
+            if command[0].endswith("-renew"):
+                if command[1] == "status":
+                    return b'{"mounted":false,"timer":"inactive"}'
+                self.assertEqual(command[1], "arm")
+                self.assertEqual(len(activated), 2)
+                self.assertEqual(
+                    renewal.inputs(request),
+                    {
+                        "instance": "test",
+                        "record": records.digest(self.wrapped),
+                        "email": "test@example.org",
+                        "token": base64.b64encode(b"public-dummy-token").decode(),
+                        "state": base64.b64encode(seed).decode(),
+                    },
+                )
+                armed.append(request)
+                return b"ok\n"
             if command[0].endswith("-tls"):
                 if command[1] == "status":
-                    return b'{"instance":"test","tls_state":"disabled","kms_state":"locked"}'
+                    return b'{"instance":"test","tls_state":"disabled","kms_state":"locked","reload_supported":true}'
                 delivery = json.loads(request)
                 activated.append(base64.b64decode(delivery["certificate"]))
                 self.assertEqual(
@@ -220,7 +239,7 @@ class PublicChainTests(unittest.TestCase):
             ),
             patch("builtins.print"),
         ):
-            for _ in range(2):
+            for enable_renewal in (False, True):
                 operator.operate(
                     "recover",
                     "test@example.org",
@@ -228,6 +247,7 @@ class PublicChainTests(unittest.TestCase):
                     "/unwrap",
                     environment="production",
                     authorize_tls=True,
+                    enable_renewal=enable_renewal,
                 )
                 crypt.assert_called_once_with(
                     "/unwrap", self.wrapped, wrap=False, environment="production"
@@ -238,6 +258,7 @@ class PublicChainTests(unittest.TestCase):
                 self.assertFalse((self.store / "archive").exists())
         self.assertEqual(seen, [self.old, self.new])
         self.assertEqual(activated, [self.new, self.new])
+        self.assertEqual(len(armed), 1)
         leaf = acme.public_leaf(self.new)
         self.assertEqual(
             json.loads(self.access("status")),
@@ -494,3 +515,90 @@ class PublicChainTests(unittest.TestCase):
                 self.assertEqual(output.getvalue(), expected)
                 self.assertNotIn("public-dummy-token", errors.getvalue())
                 self.assertFalse(self.workspace.exists())
+
+    def test_interrupted_reload_is_retried_before_certbot_reuse(self) -> None:
+        self.access("save-chain", self.request(self.new, None))
+        candidate = self.issue(0, 85)
+        old_id = renewal.fingerprint(acme.public_leaf(self.new))
+        new_id = renewal.fingerprint(acme.public_leaf(candidate))
+        data = {
+            "instance": "authorized",
+            "record": str(records.digest(self.wrapped)),
+            "state": "opaque",
+            "email": "test@example.org",
+            "token": "private",
+        }
+        live = {
+            "instance": data["instance"],
+            "tls_state": "active",
+            "fingerprint": old_id,
+        }
+        reloads: list[dict[str, object]] = []
+        checks: list[bytes] = []
+
+        def control(action: str, **fields: object) -> dict[str, object]:
+            if action == "reload-tls":
+                self.assertEqual(self.saved.read_bytes(), candidate)
+                self.assertEqual(
+                    fields,
+                    {
+                        "expected_instance": data["instance"],
+                        "expected_fingerprint": old_id,
+                        "certificate": base64.b64encode(candidate).decode(),
+                    },
+                )
+                reloads.append(fields)
+                if len(reloads) == 1:
+                    raise ConnectionError()
+                live["fingerprint"] = new_id
+            return dict(live)
+
+        def job(
+            command: list[str], *, input: bytes, **kwargs: object
+        ) -> SimpleNamespace:
+            self.assertEqual(
+                command,
+                ["/usr/local/sbin/trust-kms-acme-state", "production", "scheduled"],
+            )
+            request = json.loads(input)
+            self.assertEqual(set(request), {"email", "token", "state", "fullchain"})
+            chain = base64.b64decode(request["fullchain"])
+            self.assertEqual(
+                renewal.fingerprint(acme.public_leaf(chain)), live["fingerprint"]
+            )
+            checks.append(chain)
+            return SimpleNamespace(stdout=candidate)
+
+        with (
+            patch.object(
+                records.os,
+                "fstat",
+                return_value=SimpleNamespace(st_uid=0, st_mode=0o40700),
+            ),
+            patch.object(renewal, "listener", side_effect=control),
+            patch.object(renewal, "served", side_effect=lambda: live["fingerprint"]),
+            patch.object(renewal, "subprocess", Mock(wraps=subprocess, run=job)),
+            patch("builtins.print"),
+        ):
+            with self.assertRaises(ConnectionError):
+                renewal.renew(data)
+            self.assertEqual(live["fingerprint"], old_id)
+            self.assertEqual(self.saved.read_bytes(), candidate)
+            renewal.renew(data)
+            renewal.renew(data)
+            self.assertEqual(live["fingerprint"], new_id)
+            self.assertEqual(self.record.read_bytes(), self.wrapped)
+            self.assertEqual(len(reloads), 2)
+            self.assertEqual(checks, [self.new, candidate, candidate])
+            live["instance"] = "restarted"
+            with self.assertRaises(ValueError):
+                renewal.renew(data)
+            live["instance"] = data["instance"]
+            with self.assertRaises(ValueError):
+                renewal.renew({**data, "record": "recreated"})
+            with (
+                patch.object(renewal, "served", return_value=old_id),
+                self.assertRaises(ValueError),
+            ):
+                renewal.renew(data)
+            self.assertEqual(len(checks), 3)

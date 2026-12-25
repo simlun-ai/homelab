@@ -167,6 +167,7 @@ class Listener:
             return {
                 "protocol": 1,
                 "instance": status.instance,
+                "reload_supported": True,
                 "kms_state": status.state,
                 "tls_state": "active" if self._stack is not None else "disabled",
                 "endpoint": self._endpoint,

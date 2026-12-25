@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -26,6 +27,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 import trust_kms_acme_state_operator as operator  # noqa: E402
+import trust_kms_renewal as renewal  # noqa: E402
 import trust_kms_tls_payload as extraction  # noqa: E402
 from homelab.trust_kms import control, daemon, session, tls, transport  # noqa: E402
 from rehearsal_swap import mock_swap_if_active  # noqa: E402
@@ -287,7 +289,28 @@ class ListenerTests(unittest.TestCase):
             with self.assertRaises((ValueError, session.Locked)):
                 listener.dispatch({**request, **bad})
         self.assertEqual(served(), original.public_bytes(serialization.Encoding.DER))
-        result = listener.dispatch(request)
+        path = ca.parent / "tls.sock"
+        with (
+            control.listen(
+                authority,
+                path,
+                allowed_uids={os.geteuid()},
+                handler=listener.dispatch,
+                frame_limit=tls.FRAME_LIMIT,
+            ),
+            patch.object(tls, "SOCKET", path),
+            patch.object(tls, "ADDRESS", endpoint),
+            patch.object(renewal.acme, "CA_FILE", ca),
+            patch.object(
+                renewal.acme,
+                "verify_chain",
+                side_effect=partial(renewal.acme.verify_chain, ca_file=ca),
+            ),
+        ):
+            chain = renewed.public_bytes(serialization.Encoding.PEM) + ca_pem
+            renewal.reconcile(instance, chain)
+            renewal.reconcile(instance, chain)
+            result = renewal.listener("status")
         self.assertEqual(result["endpoint"], endpoint)
         self.assertEqual(
             result["fingerprint"], renewed.fingerprint(hashes.SHA256()).hex()

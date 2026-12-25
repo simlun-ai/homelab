@@ -177,8 +177,11 @@ def operate(
     *,
     environment: str = "staging",
     authorize_tls: bool = False,
+    enable_renewal: bool = False,
 ) -> None:
     selected = profile(environment)
+    if enable_renewal and not authorize_tls:
+        raise ValueError("Renewal requires explicit TLS authorization")
     expected: dict[str, object] = {}
     if authorize_tls:
         if environment != "production" or mode != "recover":
@@ -189,6 +192,20 @@ def operate(
             or expected.get("kms_state") != "locked"
         ):
             raise ValueError("TLS authorization requires disabled TLS and locked KMS")
+        if enable_renewal:
+            ready = json.loads(
+                exchange(["/usr/local/sbin/trust-kms-renew", "status"], b"", limit=4096)
+            )
+            if (
+                expected.get("reload_supported") is not True
+                or ready.get("mounted") is not False
+                or ready.get("timer") != "inactive"
+            ):
+                print(
+                    "Check the installed listener and renewal units before authorizing.",
+                    file=sys.stderr,
+                )
+                raise ValueError()
     # Only the DNS credential belongs to the private repository.
     store = require_store(secrets.ROOT)
     print(f"Fetching coordinator-local wrapped {environment} state.", flush=True)
@@ -267,6 +284,36 @@ def operate(
         )
         if authorize_tls:
             activate_tls(state, expected, fullchain=result)
+            if enable_renewal:
+                request = json.dumps(
+                    {
+                        "instance": expected["instance"],
+                        "record": digest(previous),
+                        "state": base64.b64encode(state).decode(),
+                        "token": base64.b64encode(token).decode(),
+                        "email": email,
+                    }
+                ).encode()
+                try:
+                    if (
+                        exchange(
+                            ["/usr/local/sbin/trust-kms-renew", "arm"],
+                            request,
+                            limit=64,
+                        )
+                        != b"ok\n"
+                    ):
+                        raise ValueError()
+                except (Exception, KeyboardInterrupt):
+                    print(
+                        "TLS was authorized. Renewal was not confirmed. Check kms-renewal-status before retrying.",
+                        file=sys.stderr,
+                    )
+                    raise
+                print(
+                    "PASS: twice-daily renewal authorized for this TLS instance.",
+                    flush=True,
+                )
         print(
             "PASS: verified public certificate saved. Wrapped identity unchanged.",
             flush=True,
@@ -305,10 +352,13 @@ def main() -> int:
         "--environment", choices=("staging", "production"), default="staging"
     )
     parser.add_argument("--activate-tls", action="store_true")
+    parser.add_argument("--enable-renewal", action="store_true")
     parser.add_argument("--email", required=True)
     parser.add_argument("--wrap", type=Path, required=True)
     parser.add_argument("--unwrap", type=Path, required=True)
     args = parser.parse_args()
+    if args.enable_renewal and not args.activate_tls:
+        parser.error("--enable-renewal requires --activate-tls")
     if args.activate_tls and (
         args.environment != "production" or args.mode != "recover"
     ):
@@ -328,6 +378,7 @@ def main() -> int:
             args.import_record,
             environment=args.environment,
             authorize_tls=args.activate_tls,
+            enable_renewal=args.enable_renewal,
         )
     except (Exception, KeyboardInterrupt):
         print(

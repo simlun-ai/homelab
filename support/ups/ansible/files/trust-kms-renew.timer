@@ -1,0 +1,9 @@
+[Unit]
+Description=Check the authorized Trust KMS certificate twice daily
+Requisite=run-trustkmsrenew.mount trust-kms.service
+After=run-trustkmsrenew.mount trust-kms.service
+ConditionPathIsMountPoint=/run/trustkmsrenew
+
+[Timer]
+OnCalendar=*-*-* 00,12:00:00 UTC
+RandomizedDelaySec=1h

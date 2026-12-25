@@ -1,0 +1,292 @@
+"""Manage the production renewal inputs and reconcile the live TLS certificate."""
+
+import base64
+import fcntl
+import json
+import os
+import resource
+import socket
+import ssl
+import stat
+import subprocess
+import sys
+from collections.abc import Generator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import cast
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(1, "/usr/local/lib/trust-kms")
+
+import trust_kms_acme_certbot as acme  # noqa: E402
+import trust_kms_acme_record as records  # noqa: E402
+from trust_kms_acme_profile import EMAIL, TOKEN, profile  # noqa: E402
+from trust_kms_acme_state import LIMIT  # noqa: E402
+
+ROOT = Path("/run/trustkmsrenew")
+MOUNT = "run-trustkmsrenew.mount"
+TIMER = "trust-kms-renew.timer"
+SERVICE = "trust-kms-renew.service"
+CREDENTIALS = "credentials.json"
+LOCK = Path("/run/trust-kms-renew.lock")
+
+
+def systemctl(*args: str) -> str:
+    return subprocess.run(
+        ["/usr/bin/systemctl", *args],
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        timeout=40,
+    ).stdout.strip()
+
+
+def listener(action: str, **fields: object) -> dict[str, object]:
+    from homelab.trust_kms import tls
+
+    return tls.local(action, socket_path=tls.SOCKET, **fields)
+
+
+def active(instance: str) -> str:
+    status = listener("status")
+    fingerprint = status.get("fingerprint")
+    if (
+        status.get("instance") != instance
+        or status.get("tls_state") != "active"
+        or not isinstance(fingerprint, str)
+    ):
+        raise ValueError("TLS authorization ended")
+    return fingerprint
+
+
+def selected(expected: str) -> bytes:
+    current = json.loads(records.access("get-current", b"", environment="production"))
+    if records.digest(base64.b64decode(current["record"], validate=True)) != expected:
+        raise ValueError("Production identity changed")
+    return base64.b64decode(current["fullchain"], validate=True)
+
+
+def fingerprint(leaf: x509.Certificate) -> str:
+    return leaf.fingerprint(hashes.SHA256()).hex()
+
+
+def served() -> str:
+    from homelab.trust_kms import tls
+
+    host, port = tls.ADDRESS.split(":")
+    context = ssl.create_default_context(cafile=str(acme.CA_FILE))
+    context.set_alpn_protocols(["h2"])
+    with socket.create_connection((host, int(port)), timeout=10) as raw:
+        with context.wrap_socket(raw, server_hostname=acme.HOSTNAME) as peer:
+            der = peer.getpeercert(binary_form=True)
+            if not der or peer.selected_alpn_protocol() != "h2":
+                raise ValueError()
+            return fingerprint(x509.load_der_x509_certificate(der))
+
+
+def reconcile(instance: str, chain: bytes) -> None:
+    target = fingerprint(acme.verify_chain(chain))
+    current = active(instance)
+    if current != target:
+        result = listener(
+            "reload-tls",
+            expected_instance=instance,
+            expected_fingerprint=current,
+            certificate=base64.b64encode(chain).decode(),
+        )
+        if result.get("error") is not None or active(instance) != target:
+            raise ValueError("Certificate reload failed")
+        print("Reloaded saved certificate on the authorized listener.", flush=True)
+    if served() != target:
+        raise ValueError("TLS handshake did not return the saved certificate")
+
+
+@contextmanager
+def workspace() -> Generator[int]:
+    fd = os.open(ROOT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(fd)
+        if (
+            info.st_uid != 0
+            or stat.S_IMODE(info.st_mode) != 0o700
+            or not ROOT.is_mount()
+        ):
+            raise ValueError()
+        acme.require_noswap_mount(fd)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def inputs(raw: bytes) -> dict[str, str]:
+    if len(raw) > 2 * LIMIT:
+        raise ValueError()
+    data: dict[str, object] = json.loads(raw)
+    if data.keys() != {"instance", "record", "state", "email", "token"} or not all(
+        isinstance(value, str) for value in data.values()
+    ):
+        raise ValueError()
+    checked = cast(dict[str, str], data)
+    if (
+        len(checked["email"]) > 254
+        or not EMAIL.fullmatch(checked["email"])
+        or not TOKEN.fullmatch(base64.b64decode(checked["token"], validate=True))
+    ):
+        raise ValueError()
+    seed = base64.b64decode(checked["state"], validate=True)
+    if len(seed) > LIMIT or json.loads(seed)["format"] != profile("production").format:
+        raise ValueError()
+    return checked
+
+
+def arm(raw: bytes) -> None:
+    data = inputs(raw)
+    instance = data["instance"]
+    target = fingerprint(acme.verify_chain(selected(data["record"])))
+    if active(instance) != target:
+        raise ValueError()
+    # Serialize enrollment and explicit stop, including mount creation.
+    with LOCK.open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if ROOT.is_mount():
+            raise ValueError("Renewal workspace already exists")
+        # BindsTo propagates a listener restart as a restart transaction.
+        # Let the mount start only during explicit authorization.
+        marker = LOCK.with_suffix(".arm")
+        marker.touch(mode=0o600)
+        try:
+            systemctl("start", MOUNT)
+        finally:
+            marker.unlink(missing_ok=True)
+        try:
+            with workspace() as directory:
+                # An unnamed file cannot leave a partial credential on interruption.
+                fd = os.open(".", os.O_TMPFILE | os.O_WRONLY, 0o600, dir_fd=directory)
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(raw)
+                    stream.flush()
+                    systemctl("start", TIMER)
+                    if active(instance) != target:
+                        raise ValueError()
+                    os.link(f"/proc/self/fd/{fd}", CREDENTIALS, dst_dir_fd=directory)
+        except BaseException:
+            systemctl("stop", MOUNT)
+            raise
+
+
+def stop() -> None:
+    with LOCK.open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        systemctl("stop", TIMER, SERVICE, MOUNT)
+        if ROOT.is_mount():
+            raise ValueError()
+
+
+def renew(data: dict[str, str]) -> None:
+    instance, record = data["instance"], data["record"]
+    saved = selected(record)
+    # A previous deploy may have reached disk but not the listener.
+    reconcile(instance, saved)
+    request = {key: data[key] for key in ("state", "token", "email")}
+    request["fullchain"] = base64.b64encode(saved).decode()
+    print("Checking production certificate with Certbot.", flush=True)
+    candidate = subprocess.run(
+        ["/usr/local/sbin/trust-kms-acme-state", "production", "scheduled"],
+        input=json.dumps(request).encode(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        check=True,
+        timeout=240,
+    ).stdout
+    acme.check_successor(saved, candidate)
+    active(instance)
+    if candidate == saved:
+        if selected(record) != saved:
+            raise ValueError("Selected certificate changed")
+        print("Certbot reused the existing certificate.", flush=True)
+        return
+    message = {
+        "expected": record,
+        "expected_chain": records.digest(saved),
+        "fullchain": base64.b64encode(candidate).decode(),
+    }
+    # The storage helper independently verifies the chain, dates and key and
+    # compares both digests under its lock before replacing the public file.
+    records.access("save-chain", json.dumps(message).encode(), environment="production")
+    print("Saved renewed public certificate. Checking listener reload.", flush=True)
+    reconcile(instance, candidate)
+
+
+def status() -> dict[str, object]:
+    def field(unit: str, name: str) -> str:
+        return systemctl("show", unit, "--property", name, "--value")
+
+    last = field(SERVICE, "ExecMainStartTimestamp")
+    return {
+        "mounted": ROOT.is_mount(),
+        "credentials": (ROOT / CREDENTIALS).is_file(),
+        "timer": field(TIMER, "ActiveState"),
+        "next_check": field(TIMER, "NextElapseUSecRealtime") or None,
+        "job": field(SERVICE, "ActiveState"),
+        "last_started": last or None,
+        "result": field(SERVICE, "Result") if last else None,
+    }
+
+
+def smoke(data: dict[str, str]) -> None:
+    report = status()
+    if (
+        report["timer"] != "active"
+        or not report["next_check"]
+        or report["job"] != "inactive"
+        or report["result"] != "success"
+    ):
+        raise ValueError()
+    target = fingerprint(acme.verify_chain(selected(data["record"])))
+    if active(data["instance"]) != target or served() != target:
+        raise ValueError()
+    print("PASS: authorized renewal timer, last check and served certificate verified.")
+
+
+def main() -> int:
+    try:
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        os.umask(0o077)
+        if os.geteuid() != 0:
+            raise ValueError()
+        if sys.argv[1:] == ["status"]:
+            print(json.dumps(status()))
+        elif sys.argv[1:] == ["stop"]:
+            stop()
+        elif sys.argv[1:] == ["arm"]:
+            acme.require_coordinator_hardening()
+            arm(sys.stdin.buffer.read(2 * LIMIT + 1))
+            print("ok")
+        elif sys.argv[1:] in (["run"], ["smoke"]):
+            acme.require_coordinator_hardening()
+            with workspace() as directory:
+                fd = os.open(CREDENTIALS, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory)
+                with os.fdopen(fd, "rb") as stream:
+                    data = inputs(stream.read(2 * LIMIT + 1))
+                if sys.argv[1] == "smoke":
+                    smoke(data)
+                else:
+                    renew(data)
+        else:
+            raise ValueError()
+    except Exception:
+        print(
+            "Trust KMS renewal operation failed. Inspect renewal, saved and served status.",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

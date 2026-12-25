@@ -1,0 +1,18 @@
+[Unit]
+Description=Trust KMS production renewal inputs in protected RAM
+DefaultDependencies=no
+# A propagated listener restart must not recreate the workspace.
+ConditionPathExists=/run/trust-kms-renew.arm
+BindsTo=trust-kms.service
+After=trust-kms.service
+PropagatesStopTo=trust-kms-renew.timer trust-kms-renew.service
+Before=umount.target
+Conflicts=umount.target
+
+[Mount]
+What=tmpfs
+Where=/run/trustkmsrenew
+Type=tmpfs
+Options=mode=0700,uid=0,gid=0,noswap,nosuid,nodev,noexec,size=4M
+DirectoryMode=0700
+LazyUnmount=yes

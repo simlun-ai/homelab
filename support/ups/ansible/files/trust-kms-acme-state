@@ -1,8 +1,15 @@
 #!/bin/sh
 set -eu
 
+# A scheduled job must disappear with its supervisor, even mid-challenge.
+lifetime=
+if [ "$#" -eq 2 ] && [ "$1" = production ] && [ "$2" = scheduled ]; then
+    lifetime="--property=BindsTo=trust-kms-renew.service --property=After=trust-kms-renew.service"
+fi
+
 # Mount a fresh RAM filesystem visible only to this transient service.
 exec /usr/bin/systemd-run --unit=trust-kms-acme-state --quiet --pipe --wait --collect \
+    $lifetime \
     --property=DynamicUser=yes \
     --property=ProtectSystem=strict \
     --property=ProtectHome=yes \

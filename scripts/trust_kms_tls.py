@@ -33,7 +33,9 @@ def main() -> int:
             "fingerprint",
             "cert_not_after",
         )
-        print(json.dumps({field: status[field] for field in fields}))
+        result = {field: status[field] for field in fields}
+        result["reload_supported"] = status.get("reload_supported") is True
+        print(json.dumps(result))
     except Exception:
         print(
             "TLS control failed. Check service status; an interrupted authorization may have succeeded.",

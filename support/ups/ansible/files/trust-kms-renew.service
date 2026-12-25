@@ -1,0 +1,18 @@
+[Unit]
+Description=Renew and reload the authorized Trust KMS certificate
+Requisite=run-trustkmsrenew.mount trust-kms.service
+After=run-trustkmsrenew.mount trust-kms.service
+ConditionPathIsMountPoint=/run/trustkmsrenew
+
+[Service]
+Type=exec
+ExecStart=/usr/local/sbin/trust-kms-renew run
+RuntimeMaxSec=6min
+TimeoutStopSec=10s
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/trust-kms/acme-production
