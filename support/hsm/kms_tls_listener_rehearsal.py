@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,7 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock, patch
+from uuid import uuid4
 
 import grpc
 from cryptography import x509
@@ -164,6 +166,149 @@ class ListenerTests(unittest.TestCase):
                 self.assertEqual(fresh.status()["tls_state"], "disabled")
             finally:
                 listener.close()
+
+    def test_reload_on_new_connections_preserves_open_window_and_deadline(self) -> None:
+        key = ec.generate_private_key(ec.SECP256R1())
+        signer = ec.generate_private_key(ec.SECP256R1())
+        current = datetime.now(UTC)
+        issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Rehearsal CA")])
+        ca_pem = (
+            x509.CertificateBuilder()
+            .subject_name(issuer)
+            .issuer_name(issuer)
+            .public_key(signer.public_key())
+            .serial_number(1)
+            .not_valid_before(current - timedelta(days=1))
+            .not_valid_after(current + timedelta(days=90))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+            .add_extension(
+                x509.KeyUsage(
+                    False, False, False, False, False, True, True, False, False
+                ),
+                critical=True,
+            )
+            .add_extension(
+                x509.SubjectKeyIdentifier.from_public_key(signer.public_key()),
+                critical=False,
+            )
+            .sign(signer, hashes.SHA256())
+            .public_bytes(serialization.Encoding.PEM)
+        )
+
+        def issue(days: int) -> x509.Certificate:
+            return (
+                x509.CertificateBuilder()
+                .subject_name(
+                    x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, tls.HOSTNAME)])
+                )
+                .issuer_name(issuer)
+                .public_key(key.public_key())
+                .serial_number(days)
+                .not_valid_before(current - timedelta(seconds=5))
+                .not_valid_after(current + timedelta(days=days))
+                .add_extension(
+                    x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                        signer.public_key()
+                    ),
+                    critical=False,
+                )
+                .add_extension(
+                    x509.SubjectAlternativeName([x509.DNSName(tls.HOSTNAME)]),
+                    critical=False,
+                )
+                .sign(signer, hashes.SHA256())
+            )
+
+        original, renewed = issue(2), issue(30)
+        cert = original.public_bytes(serialization.Encoding.PEM)
+        ca = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ca.pem"
+        ca.write_bytes(ca_pem)
+        now = 0.0
+        node = str(uuid4())
+        key_id = "homelab/v1/trust/kms/disposable/r1"
+        authority = daemon.Authority(
+            {node: session.Policy(frozenset({key_id}), key_id)}, clock=lambda: now
+        )
+        self.enterContext(authority.run())
+        listener = tls.Listener(authority, address="127.0.0.1:0", ca_file=ca)
+        self.addCleanup(listener.close)
+        self.enterContext(patch.object(tls, "require_memory_policy"))
+        instance = authority.status().instance
+        status = listener.dispatch(
+            {
+                "protocol": 1,
+                "action": "authorize-tls",
+                "expected_instance": instance,
+                "private_key": base64.b64encode(
+                    key.private_bytes(
+                        serialization.Encoding.PEM,
+                        serialization.PrivateFormat.PKCS8,
+                        serialization.NoEncryption(),
+                    )
+                ).decode(),
+                "certificate": base64.b64encode(cert + ca_pem).decode(),
+            }
+        )
+        endpoint = str(status["endpoint"])
+
+        def served() -> bytes:
+            ctx = ssl.create_default_context(cafile=str(ca))
+            ctx.set_alpn_protocols(["h2"])
+            with (
+                socket.create_connection(
+                    ("127.0.0.1", int(endpoint.split(":")[1])), timeout=5
+                ) as conn,
+                ctx.wrap_socket(conn, server_hostname=tls.HOSTNAME) as peer,
+            ):
+                return peer.getpeercert(binary_form=True) or b""
+
+        self.assertEqual(served(), original.public_bytes(serialization.Encoding.DER))
+        authority.activate(
+            instance, str(uuid4()), [session.Grant(node, key_id, b"k" * 32)]
+        )
+        now += 60
+        before = authority.status()
+        request: dict[str, object] = {
+            "protocol": 1,
+            "action": "reload-tls",
+            "expected_instance": instance,
+            "expected_fingerprint": status["fingerprint"],
+            "certificate": base64.b64encode(
+                renewed.public_bytes(serialization.Encoding.PEM) + ca_pem
+            ).decode(),
+        }
+        _, other = identity()
+        for bad in (
+            {"private_key": "unexpected"},
+            {"expected_instance": str(uuid4())},
+            {"certificate": base64.b64encode(other + other).decode()},
+            {"certificate": "!"},
+        ):
+            with self.assertRaises((ValueError, session.Locked)):
+                listener.dispatch({**request, **bad})
+        self.assertEqual(served(), original.public_bytes(serialization.Encoding.DER))
+        result = listener.dispatch(request)
+        self.assertEqual(result["endpoint"], endpoint)
+        self.assertEqual(
+            result["fingerprint"], renewed.fingerprint(hashes.SHA256()).hex()
+        )
+        for _ in range(2):
+            self.assertEqual(served(), renewed.public_bytes(serialization.Encoding.DER))
+        with self.assertRaises(session.Locked):
+            listener.dispatch(request)
+        with self.assertRaises(ValueError):
+            listener.dispatch(
+                {
+                    **request,
+                    "expected_fingerprint": result["fingerprint"],
+                    "certificate": base64.b64encode(cert + ca_pem).decode(),
+                }
+            )
+        self.assertEqual(before, authority.status())
+        self.assertEqual(before.state, "active")
+        now += before.remaining
+        self.assertEqual(authority.status().state, "locked")
+        self.assertEqual(served(), renewed.public_bytes(serialization.Encoding.DER))
 
     def test_invalid_identity_does_not_bind(self) -> None:
         authority = daemon.Authority({})
