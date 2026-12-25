@@ -15,6 +15,8 @@ from trust_kms_acme_profile import profile
 RAM_ROOT = Path("/run/trust-kms-acme")
 HOSTNAME = "kms.k8s-aux.simlun.se"
 CERTBOT_TIMEOUT = 150
+# Temporary rollout hold. Lift after the ups-aux staging rehearsal.
+PRODUCTION_RENEWAL_PAUSED = True
 CA_FILE = Path("/etc/ssl/certs/ca-certificates.crt")
 CHAIN_LIMIT = 16384  # Same limit as the TLS listener.
 

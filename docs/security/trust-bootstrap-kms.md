@@ -178,7 +178,7 @@ compromised authorized administrator or coordinator root account.
 
 A disposable KMS worker holds node keys for one boot window. The parent
 retains the TLS identity separately. Today only the transient Certbot job
-receives the Cloudflare token and ACME state on the coordinator. The opt-in
+receives the Cloudflare token and ACME state on the coordinator. After rollout the
 [renewal workspace](coordinator-sessions.md#production-renewal-workspace)
 follows TLS authorization independently of the boot window. Terminate the
 KMS worker at lock, expiry or restart, cancel in-flight RPCs, and invalidate its

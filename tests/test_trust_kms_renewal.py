@@ -95,6 +95,10 @@ class RenewalTests(unittest.TestCase):
         with patch.object(renewal, "systemctl", return_value="active"):
             status = renewal.status()
             self.assertTrue(status["credentials"])
+            self.assertEqual(
+                status["production_renewal_paused"],
+                renewal.acme.PRODUCTION_RENEWAL_PAUSED,
+            )
             self.assertNotIn("token", json.dumps(status))
             self.assertNotIn("example.org", json.dumps(status))
         errors = io.StringIO()
@@ -169,7 +173,7 @@ class RenewalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 renewal.smoke(data)
 
-    def test_operator_targets_require_separate_renewal_opt_in(self) -> None:
+    def test_tls_authorization_has_one_automatic_renewal_path(self) -> None:
         def command(target: str) -> str:
             return subprocess.run(
                 ["make", "-sn", "-C", str(FILES.parents[1]), target, "HOST=ups-aux"],
@@ -178,12 +182,11 @@ class RenewalTests(unittest.TestCase):
                 text=True,
             ).stdout
 
-        manual = command("kms-tls-authorize")
-        self.assertIn("--activate-tls", manual)
-        self.assertNotIn("--enable-renewal", manual)
-        opt_in = command("kms-tls-authorize-renewal")
-        self.assertIn("--activate-tls --enable-renewal", opt_in)
-        self.assertIn("--environment production --mode recover", opt_in)
+        authorize = command("kms-tls-authorize")
+        self.assertIn(
+            "--environment production --mode recover --activate-tls", authorize
+        )
+        self.assertNotIn("--enable-renewal", authorize)
         self.assertIn(
             "systemctl --wait start trust-kms-renew.service",
             command("kms-renewal-check"),

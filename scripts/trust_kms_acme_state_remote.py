@@ -75,7 +75,8 @@ def main() -> int:
     stage = "coordinator and RAM preflight"
     try:
         scheduled = sys.argv[1:] == ["production", "scheduled"]
-        if len(sys.argv) > 2 and not scheduled:
+        verify_only = sys.argv[1:] == ["production", "verify-only"]
+        if len(sys.argv) > 2 and not (scheduled or verify_only):
             raise ValueError()
         environment_name = sys.argv[1] if len(sys.argv) >= 2 else "staging"
         profile(environment_name)
@@ -100,6 +101,8 @@ def main() -> int:
         accounts: dict[Path, bytes] = {}
         recovered = request["state"] is not None
         saved = request.get("fullchain")
+        if verify_only and not recovered:
+            raise ValueError("Missing state for verification")
         if scheduled and (not recovered or saved is None):
             raise ValueError("Scheduled checks require existing production state")
         if saved is not None and (not recovered or environment_name != "production"):
@@ -116,19 +119,35 @@ def main() -> int:
             if saved is not None:
                 stage = "restoring saved production certificate"
                 restore_public_chain(WORKSPACE, base64.b64decode(saved, validate=True))
+            paused = environment_name == "production" and (
+                acme.PRODUCTION_RENEWAL_PAUSED or verify_only
+            )
+            if paused:
+                print(
+                    "Production renewal paused for staging. Verifying the existing certificate only.",
+                    file=sys.stderr,
+                    flush=True,
+                )
             stage = "inspecting recovered certificate and key"
             before, key = acme.inspect_certificate(
-                WORKSPACE, allow_expired=environment_name == "production"
+                WORKSPACE, allow_expired=environment_name == "production" and not paused
             )
             if environment_name == "production":
                 stage = "verifying recovered production trust"
-                verify_production(WORKSPACE, allow_expired=True)
+                verify_production(WORKSPACE, allow_expired=not paused)
             accounts = {
                 p.relative_to(WORKSPACE): p.read_bytes()
                 for p in (WORKSPACE / "config/accounts").rglob("private_key.json")
             }
             if len(accounts) != 1:
                 raise ValueError()
+            if paused:
+                # The timer and workstation both reach this boundary. Do not
+                # prepare DNS credentials or invoke Certbot during the hold.
+                fullchain = WORKSPACE / "config/live" / acme.HOSTNAME / "fullchain.pem"
+                sys.stdout.buffer.write(fullchain.read_bytes())
+                sys.stdout.buffer.flush()
+                return 0
         else:
             before, key = b"", b""
         stage = "preparing the RAM credentials file"

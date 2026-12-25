@@ -104,8 +104,9 @@ On `ups-aux`, `cert-ttl` showed `KMS served` before the first recovery and
 
 The operator approved a [root-only production workspace](../../docs/security/coordinator-sessions.md#production-renewal-workspace)
 on verified `noswap` tmpfs for the lifetime of TLS authorization.
-The [opt-in procedure](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
-keeps the existing manual path and transient staging jobs. The supervisor
+The operator chose one [TLS authorization procedure](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux).
+Each `kms-tls-authorize` starts twice-daily checks after TLS activation.
+Staging and standalone recovery still use transient jobs. The supervisor
 retains a fixed input snapshot and token between jobs. Certbot decides
 when to renew. The deploy hook validates a public candidate inside the
 isolated job. A root helper saves it and reloads the listener. There is
@@ -149,13 +150,28 @@ including the KMS rehearsals, Ansible checks and filtered build context.
 The renewal Make dry runs, launcher shell syntax checks and local
 documentation links and anchors passed.
 
+## Temporary production renewal pause
+
+During the staging rehearsal the [Certbot helper](../../scripts/trust_kms_acme_certbot.py)
+sets `PRODUCTION_RENEWAL_PAUSED = True`. The timer still runs. TLS
+authorization, standalone production recovery and scheduled jobs verify
+the existing production certificate without invoking Certbot. Expired
+input fails while paused. Staging renewal and explicit first issuance
+or identity replacement are separate operations.
+
+Offline tests verified that every successful authorization arms the timer,
+paused recovery skips Certbot, and valid and expired certificates are
+handled correctly. The due-only renewal and reload tests still exercise
+the unpaused path. `CI_MOCK_SWAP=1 make ci` passed again.
+
 ## Next step
 
-Review the local changes, then follow the [staging and rollout procedure](../../runbooks/trust-kms-cloudflare.md#rehearse-and-authorize)
+Review the changes, then follow the [staging and rollout procedure](../../runbooks/trust-kms-cloudflare.md#rehearse-and-authorize)
 with the operator. Check the existing staging record before interrupting
 the listener. With KMS locked and no boot in progress, stage the service,
-opt in to renewal, run one due-only check and compare saved and served
-status. Keep the existing manual authorization path available.
+authorize TLS and verify the timer and served certificate during the pause.
+[Resume production renewal](../../runbooks/trust-kms-cloudflare.md#resume-production-renewal)
+in a follow-up commit after the rehearsal.
 
 ## Plan
 
@@ -192,8 +208,11 @@ status. Keep the existing manual authorization path available.
       served to a new TLS connection and the KMS state across reload.
 - [x] Update Ansible, operator commands, smoke checks and runbooks.
 - [x] Run local CI and verify Make targets, shell syntax and links.
-- [ ] Rehearse on `ups-aux` with staging credentials before enabling
-      production renewal. Verify the timer and smoke check with the operator.
+- [x] Always arm renewal during TLS authorization. Pause production
+      renewal while testing staging and expose the pause in status.
+- [ ] Rehearse on `ups-aux` with staging credentials. Verify the timer
+      and smoke check with the operator while production renewal is paused.
+- [ ] Lift the pause, reinstall the helpers and run a due-only check.
 - [ ] Verify a naturally due production renewal on `ups-aux`. Compare the
       served fingerprint and expiry before and after reload.
 - [ ] Verify recovery from an expired certificate over SSH independently

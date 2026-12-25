@@ -33,9 +33,9 @@ Expect zero changes and no failures. Check the returned KMS and TLS states.
 - **KMS locked, TLS disabled** — [Authorize TLS and verify the locked service](../docs/installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
   with the workstation YubiKey.
 
-For [automatic renewal](trust-kms-cloudflare.md#automatic-renewal-on-ups-aux),
-follow the staging and rollout procedure before using
-`kms-tls-authorize-renewal` in place of `kms-tls-authorize`. A restart
+With the updated helpers, `kms-tls-authorize` also starts
+[automatic renewal](trust-kms-cloudflare.md#automatic-renewal-on-ups-aux).
+During staging the timer only checks the existing certificate. A restart
 clears both TLS and renewal authorization. Locking the KMS window
 preserves both.
 

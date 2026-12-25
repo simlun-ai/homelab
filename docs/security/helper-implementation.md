@@ -119,7 +119,7 @@ with a fixed public vector. The deployed service supports encrypted Trust boot.
 | ACME account and TLS private key | [Coordinator-local ciphertext](encrypted-record-storage.md#acme-state-replacement) | Workstation delivery and transient Certbot job. Only the TLS key and chain remain in the listener. |
 | Production certificate and chain | [Public PEM file on the coordinator](encrypted-record-storage.md#production-public-certificate) with the updated helpers. | Public information. |
 
-The table describes deployed lifetimes. Opting in to the
+The table describes deployed lifetimes. After rollout the
 [production renewal workspace](coordinator-sessions.md#production-renewal-workspace)
 retains Certbot credentials in protected RAM between jobs until renewal
 stops or TLS authorization ends.

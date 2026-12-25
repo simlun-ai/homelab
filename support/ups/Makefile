@@ -42,8 +42,7 @@ help:
 	  '' \
 	  'Trust KMS and ACME on ups-aux' \
 	  '  kms-stage               Install and verify the locked local service' \
-	  '  kms-tls-authorize       Authorize TLS for manual renewal' \
-	  '  kms-tls-authorize-renewal  Authorize TLS and twice-daily Certbot checks' \
+	  '  kms-tls-authorize       Authorize TLS and twice-daily renewal checks' \
 	  '  kms-renewal-status      Show timer, workspace and job status' \
 	  '  kms-renewal-check       Run the authorized due-only check now' \
 	  '  kms-renewal-smoke       Verify automatic renewal and live TLS' \
@@ -154,11 +153,10 @@ kms-acme-state: ssh-key-check
 	  --wrap "$(HOMELAB_VENV)/bin/homelab-wrap" --unwrap "$(HOMELAB_VENV)/bin/homelab-unwrap"
 
 .PHONY: kms-tls-authorize kms-tls-status kms-tls-check kms-restart
-.PHONY: kms-tls-authorize-renewal
-kms-tls-authorize kms-tls-authorize-renewal: ssh-key-check
+kms-tls-authorize: ssh-key-check
 	@test "$$HOST" = ups-aux || { printf '%s\n' 'Set HOST to ups-aux for Trust TLS.' >&2; exit 2; }
 	@"$(HOMELAB_PYTHON)" -I -B "$(SCOPE)/../../scripts/trust_kms_acme_state_operator.py" \
-	  --environment production --mode recover --activate-tls $(if $(filter kms-tls-authorize-renewal,$@),--enable-renewal) --email "$$ACME_EMAIL" \
+	  --environment production --mode recover --activate-tls --email "$$ACME_EMAIL" \
 	  --wrap "$(HOMELAB_VENV)/bin/homelab-wrap" --unwrap "$(HOMELAB_VENV)/bin/homelab-unwrap"
 
 .PHONY: kms-renewal-status kms-renewal-stop kms-renewal-smoke kms-renewal-check

@@ -64,18 +64,18 @@ Require verified publication of the wrapped identity and public certificate befo
 With KMS locked and TLS disabled, authorize the listener with the YubiKey.
 
 ```zsh
-make -C support/ups -j1 kms-tls-authorize kms-tls-status kms-tls-check HOST=ups-aux
+make -C support/ups -j1 kms-tls-authorize kms-tls-status kms-tls-check kms-renewal-status HOST=ups-aux
 ```
 
 Touch the YubiKey to recover the wrapped identity and Cloudflare token.
-Authorization checks renewal and saves the verified public chain before
+Authorization saves the verified public chain before
 delivering the TLS key and chain. Same-key renewal leaves the wrapped
 record unchanged. If interrupted, [compare the saved and active certificates](../../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate)
 before retrying.
-An active listener refuses another authorization. This command uses
-manual renewal. To opt in to scheduled checks, follow the separate
-[staging and rollout procedure](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
-before authorizing TLS.
+An active listener refuses another authorization. Each authorization
+starts twice-daily checks. Confirm an active timer and a next check.
+During the [staging rehearsal](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux),
+`production_renewal_paused` is true and the existing certificate must be valid.
 
 Confirm active TLS at `10.10.0.5:443`, fingerprint, certificate expiry
 and locked KMS. From the [allowed management network](../network.md#trust-kms-listener-admission),

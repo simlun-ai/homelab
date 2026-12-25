@@ -409,13 +409,29 @@ class DeliveryTests(unittest.TestCase):
         ).encode()
         expected: dict[str, object] = {
             "instance": "instance",
+            "reload_supported": True,
             "tls_state": "disabled",
             "kms_state": "locked",
         }
         with (
             patch.object(operator, "tls_status", return_value=expected),
             patch.object(operator, "require_store", return_value=Path("/example")),
-            patch.object(operator, "exchange", side_effect=[fetched, b"ok\n"]),
+            patch.object(
+                operator,
+                "exchange",
+                side_effect=[
+                    json.dumps(
+                        {
+                            "mounted": False,
+                            "timer": "inactive",
+                            "production_renewal_paused": operator.acme.PRODUCTION_RENEWAL_PAUSED,
+                        }
+                    ).encode(),
+                    fetched,
+                    b"ok\n",
+                    b"ok\n",
+                ],
+            ) as exchange,
             patch.object(operator, "identity", return_value=(b"key", chain)),
             patch.object(operator, "crypt", return_value=b"unchanged") as crypt,
             patch.object(
@@ -435,6 +451,9 @@ class DeliveryTests(unittest.TestCase):
             )
             activate.assert_called_once_with(b"unchanged", expected, fullchain=chain)
             self.assertEqual(crypt.call_count, 1)
+            self.assertEqual(
+                exchange.call_args.args[0], ["/usr/local/sbin/trust-kms-renew", "arm"]
+            )
 
     def test_active_tls_and_nonproduction_requests_rejected_before_token(self) -> None:
         for environment, mode in (

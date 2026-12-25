@@ -2,7 +2,7 @@
 
 Certbot on `ups-aux` manages `kms.k8s-aux.simlun.se` independently of
 Trust, OpenBao and cert-manager. For routine startup, [authorize TLS](main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
-That command already checks production renewal. Install the [coordinator
+That command arms twice-daily checks. Install the [coordinator
 helpers](../docs/installation/01-main-coordinator.md#stage-the-locked-service) once. Run the
 commands below from the homelab root with the SSH key loaded.
 
@@ -13,11 +13,16 @@ to update the coordinator. Preserve the existing wrapped record.
 ## Automatic renewal on ups-aux
 
 The [rollout and live verification][coord-work] are pending. The units
-install inactive. For the existing manual procedure, keep using
-`kms-tls-authorize` and [check the certificate separately](#check-an-existing-certificate).
-The new authorization command also retains the DNS token and recovered
-production snapshot in [protected RAM](../docs/security/coordinator-sessions.md#production-renewal-workspace)
+install inactive. Each `kms-tls-authorize` starts the timer after TLS
+activation and retains the DNS token and recovered production snapshot
+in [protected RAM](../docs/security/coordinator-sessions.md#production-renewal-workspace)
 until renewal stops or this listener instance ends.
+
+**Production renewal is paused during staging.** With the updated helpers,
+TLS authorization, standalone recovery and timer jobs verify the existing
+production certificate without invoking Certbot. They require a valid
+certificate. Staging renewal still runs. Explicit production `init` and
+`recreate` can issue new certificates. Keep those commands out of the rehearsal.
 
 ### Rehearse and authorize
 
@@ -27,7 +32,12 @@ wrapped records and saved public chain. Install the matching helpers,
 then exercise the separate staging account with its existing valid record.
 
 ```zsh
-make -C support/ups -j1 verify-hardening kms-tls-status kms-acme-tools HOST=ups-aux
+make -C support/ups -j1 verify-hardening kms-tls-status kms-acme-tools kms-renewal-status HOST=ups-aux
+```
+
+Confirm `production_renewal_paused` is true before the staging check.
+
+```zsh
 make -C support/ups kms-acme-state HOST=ups-aux \
   ACME_ENVIRONMENT=staging ACME_STATE_MODE=recover
 ```
@@ -52,11 +62,11 @@ the production snapshot and DNS token. The workstation arms renewal
 after successful TLS activation. SSH can disconnect afterwards.
 
 ```zsh
-make -C support/ups -j1 kms-tls-authorize-renewal kms-tls-check kms-renewal-status HOST=ups-aux
+make -C support/ups -j1 kms-tls-authorize kms-tls-check kms-renewal-status HOST=ups-aux
 ```
 
 Require locked RPCs, `mounted` and `credentials` true, timer `active` and
-a next check. Run one ordinary due-only check and verify its result.
+a next check. Run the same job the timer starts and verify its result.
 
 ```zsh
 make -C support/ups -j1 kms-renewal-check kms-renewal-status kms-renewal-smoke cert-ttl HOST=ups-aux
@@ -64,7 +74,22 @@ make -C support/ups -j1 kms-renewal-check kms-renewal-status kms-renewal-smoke c
 
 The smoke check requires a successful completed job and compares the
 saved leaf, listener status and a fresh trusted TLS handshake with HTTP/2.
-Expect `KMS saved + served`. At the first naturally due renewal, compare
+Expect `KMS saved + served`. While paused, success verifies the timer,
+credential recovery and live certificate. It does not test production issuance.
+
+### Resume production renewal
+
+After the [staging rehearsal][coord-work], set `PRODUCTION_RENEWAL_PAUSED`
+to `False` in the [Certbot helper](../scripts/trust_kms_acme_certbot.py)
+in a follow-up commit. Use that checkout on the workstation and reinstall
+the helpers. An active timer will use the new policy on its next run.
+
+```zsh
+make -C support/ups -j1 kms-acme-tools kms-renewal-status HOST=ups-aux
+```
+
+Confirm `production_renewal_paused` is false. Repeat the check and smoke
+test above. At the first naturally due renewal, compare
 `kms-acme-status` and `kms-tls-status` before and after the check. Require
 a new matching fingerprint, later expiry and the same listener instance.
 Never force production issuance for a test.
@@ -90,7 +115,8 @@ Certbot jobs also share a single transient unit name.
   boot window continue. Use this before replacing a production identity.
 - Restart, reboot or certificate expiry ends authorization. Wait for
   locked KMS and disabled TLS before authorizing again. For an expired
-  certificate, [recover over SSH](#check-an-existing-certificate) without
+  certificate, [resume renewal](#resume-production-renewal) if paused, then
+  [recover over SSH](#check-an-existing-certificate) without
   the listener, Trust or OpenBao. Then authorize the listener again.
   The timer cannot recover keys on its own.
 
@@ -110,8 +136,8 @@ make -C support/ups kms-acme-state HOST=ups-aux \
   ACME_ENVIRONMENT=production ACME_STATE_MODE=recover
 ```
 
-Touch the YubiKey for state and token recovery. Certbot renews only when
-due. Expect the same account and TLS keys, matching hostname and chain,
+Touch the YubiKey for state and token recovery. Once the [staging pause](#automatic-renewal-on-ups-aux)
+is lifted, Certbot renews only when due. Expect the same account and TLS keys, matching hostname and chain,
 current validity and system trust. The first successful recovery of a legacy
 record creates its public chain file. Subsequent recoveries load the saved
 chain before the renewal check. The helper reports `verified public certificate
@@ -133,11 +159,11 @@ Compare `saved_fingerprint` and `saved_cert_not_after` with `fingerprint` and
 current record. Null listener fields are expected while TLS is disabled.
 If a separate renewal changed the saved certificate and the timer is
 authorized, run [the renewal check](#scheduling-and-recovery) to reload it.
-In manual mode, schedule a [restart and reauthorization](main-coordinator.md#restart-or-revoke-tls)
+If renewal was stopped, schedule a [restart and reauthorization](main-coordinator.md#restart-or-revoke-tls)
 with no boot in progress.
 
 [Due renewal and expired-certificate recovery][coord-work] still need live verification.
-Recovery allows an expired certificate as input for renewal after validating its
+After the pause, recovery accepts an expired certificate for renewal after validating its
 key, name, configuration and chain. Future-dated input fails. The result
 must pass all current-time checks before publication.
 
@@ -247,7 +273,7 @@ The filename uses the digest of that record. Only the matching file is used.
 If absent, recovery starts from the original certificate in the snapshot
 and may renew again. If a saved chain is invalid or mismatched, stop and
 inspect the pair before retrying. Preserve both files during updates.
-An expired certificate can be renewed without recreating the identity.
+Once renewal resumes, an expired certificate can be renewed without recreating the identity.
 
 Each root-only directory retains previous ciphertext in `archive/` without
 automatic pruning. The workstation verifies replacements before sending

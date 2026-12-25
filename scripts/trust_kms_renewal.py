@@ -194,7 +194,12 @@ def renew(data: dict[str, str]) -> None:
     reconcile(instance, saved)
     request = {key: data[key] for key in ("state", "token", "email")}
     request["fullchain"] = base64.b64encode(saved).decode()
-    print("Checking production certificate with Certbot.", flush=True)
+    print(
+        "Production renewal paused for staging. Verifying the existing certificate only."
+        if acme.PRODUCTION_RENEWAL_PAUSED
+        else "Checking production certificate with Certbot.",
+        flush=True,
+    )
     candidate = subprocess.run(
         ["/usr/local/sbin/trust-kms-acme-state", "production", "scheduled"],
         input=json.dumps(request).encode(),
@@ -208,7 +213,7 @@ def renew(data: dict[str, str]) -> None:
     if candidate == saved:
         if selected(record) != saved:
             raise ValueError("Selected certificate changed")
-        print("Certbot reused the existing certificate.", flush=True)
+        print("Verified existing production certificate.", flush=True)
         return
     message = {
         "expected": record,
@@ -228,6 +233,7 @@ def status() -> dict[str, object]:
 
     last = field(SERVICE, "ExecMainStartTimestamp")
     return {
+        "production_renewal_paused": acme.PRODUCTION_RENEWAL_PAUSED,
         "mounted": ROOT.is_mount(),
         "credentials": (ROOT / CREDENTIALS).is_file(),
         "timer": field(TIMER, "ActiveState"),
@@ -251,6 +257,8 @@ def smoke(data: dict[str, str]) -> None:
     if active(data["instance"]) != target or served() != target:
         raise ValueError()
     print("PASS: authorized renewal timer, last check and served certificate verified.")
+    if acme.PRODUCTION_RENEWAL_PAUSED:
+        print("Production renewal remains paused for staging.")
 
 
 def main() -> int:

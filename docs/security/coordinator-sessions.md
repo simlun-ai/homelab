@@ -22,8 +22,8 @@ The coordinator starts with KMS locked and TLS disabled.
 4. Supply the DNS token and ACME state to the transient Certbot job
    over SSH. Deliver TLS material and, separately, the authorized node key
    over SSH to the daemon through restricted local sockets.
-5. The daemon acknowledges successful activation. For automatic renewal
-   only, the workstation also supplies the [renewal inputs](#production-renewal-workspace)
+5. After the daemon acknowledges TLS activation, the workstation
+   supplies the [renewal inputs](#production-renewal-workspace)
    to a separate root helper over SSH. The workstation discards its secret
    material. SSH can disconnect and the token can be removed.
 
@@ -43,7 +43,7 @@ unlock secrets continue to use memory or streams.
 | --- | --- |
 | Unwrapped random 32-byte KMS keys for explicitly authorized Trust nodes | One-hour boot window. |
 | TLS key and certificate chain | Listener process lifetime, subject to certificate validity. |
-| Cloudflare token and ACME account secrets | One transient job by default. With [automatic renewal](#production-renewal-workspace), until renewal stops or TLS authorization ends. |
+| Cloudflare token and ACME account secrets | Until [automatic renewal](#production-renewal-workspace) stops or TLS authorization ends. One job for staging and standalone recovery. |
 
 Start the one-hour window on successful KMS activation, measured by the
 coordinator's monotonic clock. Requests and retries do not extend it.
@@ -69,9 +69,9 @@ retain HMAC responses or wrapping keys for unattended renewal.
 ## Production renewal workspace
 
 [Automatic renewal](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
-is opt-in on `ups-aux`. [Live deployment][coord-work] is pending.
-Staging, production recovery and manual TLS authorization retain the
-existing one-job credential lifetime.
+starts with every TLS authorization on `ups-aux` once the updated helpers
+are installed. [Live deployment][coord-work] is pending. Staging and
+standalone recovery retain the existing one-job credential lifetime.
 
 The [root helper](../../scripts/trust_kms_renewal.py) accepts the recovered
 production snapshot, Cloudflare token, email, listener instance ID and
@@ -92,7 +92,9 @@ TLS and the timer alone.
 
 Twice daily the timer runs a single check. Each run restores a fresh
 private Certbot tree on a separate `noswap` tmpfs, overlays the selected
-public chain and invokes `certbot renew`. The [deploy hook](../../scripts/trust_kms_deploy_hook.py)
+public chain and verifies it. During the staging pause the job ends here.
+Once production renewal resumes it also invokes `certbot renew`.
+The [deploy hook](../../scripts/trust_kms_deploy_hook.py)
 verifies the lineage, name, key, validity and trust chain inside the job.
 The job checks the account and TLS keys again and returns only the public
 chain. Logs, DNS credential file and work files disappear with that job.

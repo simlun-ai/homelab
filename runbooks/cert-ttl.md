@@ -36,11 +36,11 @@ whole days (`3d`), hours below a day (`14h`) or minutes below an hour
 - **Certbot estimate** marks when the KMS certificate becomes eligible
   under [Certbot 4's default policy](https://github.com/certbot/certbot/blob/v4.0.0/certbot/certbot/_internal/storage.py#L923-L933).
   The estimate uses the last third of the actual lifetime, or the last half
-  for lifetimes under ten days. TLS authorization and [production recovery](trust-kms-cloudflare.md#check-an-existing-certificate)
-  check eligibility. With the [opt-in renewal units](trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
-  installed, run `make -C support/ups kms-renewal-status HOST=ups-aux`
-  to see the timer and next check. The eligibility estimate alone does
-  not establish that checks are running.
+  for lifetimes under ten days. With the [renewal units](trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
+  installed, TLS authorization starts the timer. Run
+  `make -C support/ups kms-renewal-status HOST=ups-aux` to see its next
+  check and whether production renewal is paused. The eligibility estimate
+  still appears during the staging pause.
 - **Platform managed** and **CA** rows cover the Talos and Kubernetes API
   listeners and their authorities. No renewal date is inferred.
 
