@@ -55,9 +55,9 @@ on `ups-aux` and no live ACME requests have run for this checkpoint.
 ## Certificate lifetime report
 
 The read-only [`cert-ttl` report](../../runbooks/cert-ttl.md) covers
-`ups-aux`, Trust and Backup. It shows expiry, remaining days, expected
-renewal and days until renewal. It reads cert-manager status across
-namespaces, compares saved and served certificates for known LAN services
+`ups-aux`, Trust and Backup. It shows the start of validity, expiry and
+expected renewal, with countdowns to both deadlines. It reads cert-manager
+status across namespaces, compares saved and served certificates for known LAN services
 and includes the Talos and Kubernetes APIs and their CAs. Backup imports
 point to the issuing Trust namespace for renewal timing. The coordinator
 uses Certbot's estimated eligibility date from the leaf's actual lifetime.
@@ -71,12 +71,19 @@ already copies the relevant directories. The Docker allowlist now includes
 the Pi and Metal Makefiles for the target checks. Existing smoke tests
 cover deployed services. The report adds no service or scheduled job.
 
+The operator verified the original report on Trust. All 13 rows had valid
+certificates, all nine cert-manager resources had renewal dates, and no
+listener discrepancies were reported. The Talos API showed zero whole
+days remaining. The revised report adds `NotBefore UTC` in column two and
+shows hours and minutes for short countdowns. The revised format has
+only been tested offline.
+
 ## Next step
 
-Review the report, then verify it from the operator workstation on Trust
-and Backup. Update both ends of the [coordinator ACME tooling](../../runbooks/trust-kms-cloudflare.md)
+Review the revised report, then recheck Trust and verify Backup from the
+operator workstation. Update both ends of the [coordinator ACME tooling](../../runbooks/trust-kms-cloudflare.md)
 before checking `ups-aux`. Compare the first production recovery and reuse
-with saved and served status. Live verification remains pending.
+with saved and served status.
 
 ## Plan
 
@@ -91,7 +98,9 @@ with saved and served status. Live verification remains pending.
       Report the saved and served certificate fingerprints and expiry.
 - [x] Implement, document and test the per-coordinator and per-cluster TLS
       lifetime report, including dynamic cert-manager discovery.
-- [ ] Check the report on Trust, Backup and `ups-aux` with the operator.
+- [x] Verify the original report on Trust with the operator.
+- [x] Show the validity start and test short and overdue countdowns.
+- [ ] Check the revised report on Trust, Backup and `ups-aux` with the operator.
 - [ ] Verify first recovery and reuse with matching coordinator and
       workstation helpers on `ups-aux`. Compare saved and served status.
 - [ ] Agree on which process holds renewal credentials and how its lifetime

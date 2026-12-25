@@ -30,7 +30,7 @@ help:
 	  '  Load the key before managing a coordinator or opening the Trust KMS window.' \
 	  '' \
 	  'Coordinator management' \
-	  '  cert-ttl                Report TLS expiry, remaining days and expected renewal' \
+	  '  cert-ttl                Report TLS validity, TTL and expected renewal' \
 	  '  bootstrap / verify      Configure or verify the base setup' \
 	  '  harden / verify-hardening' \
 	  '                          Apply or verify hardening' \

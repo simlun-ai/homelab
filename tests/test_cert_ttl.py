@@ -61,15 +61,41 @@ class LifetimeReport(unittest.TestCase):
         lines = ttl.render(
             [long, ttl.Row("pending", None), short], NOW + timedelta(days=4)
         ).splitlines()
-        self.assertIn("Days to renew", lines[0])
         self.assertEqual(
-            lines[1].split()[:5], ["short", "2026-12-31", "2", "2026-12-28", "-1"]
+            lines[0].split(),
+            "Certificate NotBefore UTC Expires UTC TTL Renewal UTC Renew in Source / status".split(),
         )
         self.assertEqual(
-            lines[2].split()[:5], ["long", "2027-03-25", "86", "2027-02-23", "56"]
+            lines[1].split()[:6],
+            ["short", "2026-12-25", "2026-12-31", "2d", "2026-12-28", "-1d"],
         )
         self.assertEqual(
-            lines[3].split(), ["pending", "Unknown", "-", "-", "-", "Unknown"]
+            lines[2].split()[:6],
+            ["long", "2026-12-25", "2027-03-25", "86d", "2027-02-23", "56d"],
+        )
+        self.assertEqual(
+            lines[3].split(), ["pending", "-", "Unknown", "-", "-", "-", "Unknown"]
+        )
+
+    def test_countdown_units_for_both_sides_of_each_boundary(self) -> None:
+        for seconds, expected in (
+            (86400, "1d"),
+            (86399, "23h"),
+            (3600, "1h"),
+            (3599, "59m"),
+            (60, "1m"),
+            (59, "<1m"),
+        ):
+            with self.subTest(seconds=seconds):
+                delta = timedelta(seconds=seconds)
+                self.assertEqual(ttl.countdown(NOW + delta, NOW), expected)
+                self.assertEqual(ttl.countdown(NOW - delta, NOW), "-" + expected)
+        self.assertEqual(ttl.countdown(NOW, NOW), "now")
+        self.assertEqual(ttl.countdown(None, NOW), "-")
+        row = ttl.Row("short", NOW + timedelta(hours=14), NOW - timedelta(minutes=5))
+        self.assertEqual(
+            ttl.render([row], NOW).splitlines()[1].split()[3:6],
+            ["14h", "2026-12-24", "-5m"],
         )
 
     def test_ups_reads_only_public_status_and_compares_fingerprints(self) -> None:
@@ -85,6 +111,8 @@ class LifetimeReport(unittest.TestCase):
         self.probe.return_value = OTHER
         saved, served = ttl.coordinator_rows()
         self.assertEqual(saved.expiry, served.expiry)
+        self.assertEqual(saved.not_before, NOW)
+        self.assertEqual(served.not_before, OTHER.not_valid_before_utc)
         self.assertTrue(served.problem)
         self.assertIsNone(served.renewal)
         self.assertIn("MISMATCH", served.source)
@@ -105,6 +133,7 @@ class LifetimeReport(unittest.TestCase):
         items = inventory(
             certificate(
                 "new/dynamic",
+                notBefore="2026-12-24T20:00:00-04:00",
                 notAfter=END.isoformat(),
                 renewalTime="2027-01-21T01:00:00+01:00",
             ),
@@ -123,9 +152,11 @@ class LifetimeReport(unittest.TestCase):
             "certificates.cert-manager.io", "--all-namespaces", "-o", "json"
         )
         self.assertEqual(dynamic.renewal, NOW + timedelta(days=27))
+        self.assertEqual(dynamic.not_before, NOW)
         self.assertEqual(dynamic.expiry, END)
         self.assertTrue(pending.problem)
         self.assertEqual(unscheduled.source, "Unscheduled")
+        self.assertIsNone(unscheduled.not_before)
         self.assertIsNone(unscheduled.renewal)
         self.assertTrue(failed.problem)
         self.probe.assert_not_called()
@@ -138,12 +169,28 @@ class LifetimeReport(unittest.TestCase):
         rows = ttl.cluster_rows("trust", get)
         self.assertEqual(len(rows), len(ttl.TRUST_HOSTS))
         self.assertFalse(any(row.problem for row in rows))
+        self.assertTrue(all(row.not_before == NOW for row in rows))
         for query in get.call_args_list[1:]:
             self.assertEqual(query.args[2], "secret")
             self.assertEqual(query.args[-1], r"jsonpath={.data.tls\.crt}")
         self.assertEqual(
             self.probe.call_args_list, [call(host) for host in ttl.TRUST_HOSTS.values()]
         )
+
+    def test_stale_start_uses_saved_validity_without_stale_renewal(self) -> None:
+        item = certificate(
+            "headlamp/headlamp",
+            notBefore=(NOW - timedelta(days=1)).isoformat(),
+            notAfter=END.isoformat(),
+            renewalTime=(END - timedelta(days=30)).isoformat(),
+        )
+        get = Mock(return_value=base64.b64encode(PEM))
+        (row,) = ttl.endpoint_rows(
+            get, ttl.managed_row(item), "headlamp-tls", ("headlamp.example",)
+        )
+        self.assertEqual(row.not_before, NOW)
+        self.assertTrue(row.problem)
+        self.assertIsNone(row.renewal)
 
     def test_backup_copies_and_both_garage_hosts_without_trust_access(self) -> None:
         get = Mock(
@@ -163,6 +210,10 @@ class LifetimeReport(unittest.TestCase):
         rows = {r.name: r for r in ttl.cluster_rows("backup", get)}
         self.assertIn("kube-system/metrics-server", rows)
         self.assertEqual(rows["garage/garage-tls"].expiry, END)
+        self.assertEqual(rows["garage/garage-tls"].not_before, NOW)
+        self.assertEqual(
+            rows["s3.k8s-aux.simlun.se"].not_before, OTHER.not_valid_before_utc
+        )
         self.assertEqual(
             rows["headlamp/headlamp-tls"].source, "See Trust/cert-backup-headlamp"
         )
@@ -206,6 +257,7 @@ class LifetimeReport(unittest.TestCase):
             str(ttl.clients.CLUSTERS / "trust/bin/kubectl"),
         )
         self.assertIn("--cache-dir", capture.call_args.args[0])
+        self.assertTrue(all(row.not_before for row in rows if row.expiry))
         self.assertEqual(
             {row.name for row in rows if row.expiry},
             {"Talos API", "Talos API CA", "Kubernetes API", "Kubernetes API CA"},

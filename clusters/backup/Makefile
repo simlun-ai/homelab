@@ -29,7 +29,7 @@ help:
 	  'install-status: verify the encrypted system volumes with an in-memory Talos client' \
 	  'eso-issuer-enroll: write the public service account signing keys for review' \
 	  'eso-preflight: check OpenBao from a temporary pod and inspect the service account issuer and public keys' \
-	  'cert-ttl: report TLS expiry, remaining days and expected renewal' \
+	  'cert-ttl: report TLS validity, TTL and expected renewal' \
 	  'smoke-test: run both read-only suites in one session' \
 	  'smoke-test-infrastructure: check the node, storage and infrastructure services' \
 	  'smoke-test-workload: check deployed workloads and their integrations' \

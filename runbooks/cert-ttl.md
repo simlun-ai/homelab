@@ -16,13 +16,18 @@ unconfigured. They make no connections.
 
 ## Read the report
 
-The earliest expiry comes first. Dates are UTC. TTL and days to renewal
-count whole 24-hour periods from the time of the report. Zero means less
-than a day remains. Negative values mean the date has passed. A dash means
-there is no known renewal date for this copy.
+The earliest expiry comes first. `NotBefore UTC` gives the date the
+certificate became valid. The issuer may have backdated it slightly.
+All dates use UTC. A dash means the value is unavailable.
 
-- **cert-manager** reads every namespace's `Certificate` objects. Expiry
-  comes from `status.notAfter` and renewal from [`status.renewalTime`](https://cert-manager.io/docs/reference/api-docs/#certificatestatus).
+`TTL` and `Renew in` count down to expiry and expected renewal. Both show
+whole days (`3d`), hours below a day (`14h`) or minutes below an hour
+(`35m`). Less than one minute appears as `<1m` and the exact deadline as
+`now`. A minus sign marks elapsed time, for example `-2h`.
+
+- **cert-manager** reads every namespace's `Certificate` objects. Validity
+  comes from `status.notBefore` and `status.notAfter`, and renewal from
+  [`status.renewalTime`](https://cert-manager.io/docs/reference/api-docs/#certificatestatus).
   An unscheduled certificate has no reported renewal time. Check a pending,
   overdue or unready certificate with `kubectl -n NAMESPACE describe certificate NAME`.
 - **Backup imports** show the expiry of the local TLS Secret. Find the
@@ -44,6 +49,10 @@ The report compares the saved leaf with a new verified TLS connection
 to the coordinator KMS, Trust's OpenBao, Zot, Headlamp and Backup KMS
 adapter, and Backup's Headlamp and both Garage hosts. Matching copies
 share a row. A separate `MISMATCH` row identifies the served copy.
+If the saved leaf's validity dates disagree with cert-manager, the report
+shows the saved dates and flags stale status. It omits the renewal date
+until the dates agree.
+
 Before the first public chain is saved on `ups-aux`, only the served
 certificate may be available. Check [coordinator status](trust-kms-cloudflare.md#check-an-existing-certificate)
 if the saved status or listener is unavailable.

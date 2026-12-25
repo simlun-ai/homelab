@@ -19,7 +19,7 @@ help:
 	  'check-rendered: verify committed YAML is current' \
 	  'validate: validate a disposable control-plane config with the public patches' \
 	  'secrets-init: generate and wrap the Trust Talos identity once' \
-	  'cert-ttl: report TLS expiry, remaining days and expected renewal' \
+	  'cert-ttl: report TLS validity, TTL and expected renewal' \
 	  'smoke-test: run both read-only suites in one session' \
 	  'smoke-test-infrastructure: check the node, storage and infrastructure services' \
 	  'smoke-test-workload: check deployed workloads and their integrations' \

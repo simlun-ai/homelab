@@ -51,6 +51,19 @@ class Row:
     renewal: datetime | None = None
     source: str = "Unknown"
     problem: bool = False
+    not_before: datetime | None = None
+
+    @classmethod
+    def from_certificate(
+        cls, name: str, cert: x509.Certificate, source: str, *, problem: bool = False
+    ) -> "Row":
+        return cls(
+            name,
+            cert.not_valid_after_utc,
+            source=source,
+            problem=problem,
+            not_before=cert.not_valid_before_utc,
+        )
 
 
 def timestamp(value: object) -> datetime | None:
@@ -70,22 +83,34 @@ def certbot_row(name: str, start: datetime, end: datetime) -> Row:
     if lifetime <= timedelta(0):
         raise ValueError()
     lead = lifetime / (2 if lifetime < timedelta(days=10) else 3)
-    return Row(name, end, end - lead, "Certbot estimate")
+    return Row(name, end, end - lead, "Certbot estimate", not_before=start)
+
+
+def countdown(date: datetime | None, now: datetime) -> str:
+    if date is None:
+        return "-"
+    if date == now:
+        return "now"
+    sign = "-" if date < now else ""
+    remaining = abs(date - now)
+    if remaining.days:
+        return f"{sign}{remaining.days}d"
+    if remaining.seconds >= 3600:
+        return f"{sign}{remaining.seconds // 3600}h"
+    if remaining.seconds >= 60:
+        return f"{sign}{remaining.seconds // 60}m"
+    return f"{sign}<1m"
 
 
 def render(rows: list[Row], now: datetime) -> str:
-    def days(date: datetime | None) -> str:
-        if date is None:
-            return "-"
-        return str((date - now).days)
-
     table = [
         (
             "Certificate",
+            "NotBefore UTC",
             "Expires UTC",
-            "TTL (d)",
+            "TTL",
             "Renewal UTC",
-            "Days to renew",
+            "Renew in",
             "Source / status",
         )
     ]
@@ -95,17 +120,18 @@ def render(rows: list[Row], now: datetime) -> str:
         table.append(
             (
                 row.name,
+                row.not_before.date().isoformat() if row.not_before else "-",
                 row.expiry.date().isoformat() if row.expiry else "Unknown",
-                days(row.expiry),
+                countdown(row.expiry, now),
                 row.renewal.date().isoformat() if row.renewal else "-",
-                days(row.renewal),
+                countdown(row.renewal, now),
                 row.source,
             )
         )
     widths = [max(map(len, column)) for column in zip(*table, strict=True)]
     return "\n".join(
         "  ".join(
-            value.rjust(width) if i in (2, 4) else value.ljust(width)
+            value.rjust(width) if i in (3, 5) else value.ljust(width)
             for i, (value, width) in enumerate(zip(line, widths, strict=True))
         ).rstrip()
         for line in table
@@ -152,12 +178,7 @@ def coordinator_rows() -> list[Row]:
             rows[0] = replace(rows[0], name="KMS saved + served")
         elif fingerprint:
             rows.append(
-                Row(
-                    "KMS served",
-                    leaf.not_valid_after_utc,
-                    source="MISMATCH",
-                    problem=True,
-                )
+                Row.from_certificate("KMS served", leaf, "MISMATCH", problem=True)
             )
         else:
             rows.append(
@@ -181,11 +202,15 @@ def endpoint_rows(get: Get, row: Row, secret: str, hosts: tuple[str, ...]) -> li
             "-n", namespace, "secret", secret, "-o", r"jsonpath={.data.tls\.crt}"
         )
         saved = x509.load_pem_x509_certificate(base64.b64decode(data, validate=True))
-        expiry = saved.not_valid_after_utc
-        if row.expiry and row.expiry != expiry:
-            row = Row(row.name, expiry, source="Stale Certificate status", problem=True)
+        start, expiry = saved.not_valid_before_utc, saved.not_valid_after_utc
+        if (row.expiry and row.expiry != expiry) or (
+            row.not_before and row.not_before != start
+        ):
+            row = Row.from_certificate(
+                row.name, saved, "Stale Certificate status", problem=True
+            )
         else:
-            row = replace(row, expiry=expiry)
+            row = replace(row, not_before=start, expiry=expiry)
     except READ_ERRORS:
         row = replace(row, source="Secret unavailable", problem=True)
     rows = [row]
@@ -194,9 +219,7 @@ def endpoint_rows(get: Get, row: Row, secret: str, hosts: tuple[str, ...]) -> li
             leaf = served(host)
             if saved is None or leaf != saved:
                 detail = "MISMATCH" if saved else "Served only"
-                rows.append(
-                    Row(host, leaf.not_valid_after_utc, source=detail, problem=True)
-                )
+                rows.append(Row.from_certificate(host, leaf, detail, problem=True))
         except READ_ERRORS:
             rows.append(Row(host, None, source="TLS unavailable", problem=True))
     return rows
@@ -206,14 +229,21 @@ def managed_row(item: dict[str, object]) -> Row:
     meta = item["metadata"]
     name = f"{authority.field(meta, 'namespace')}/{authority.field(meta, 'name')}"
     status = cast(dict[str, object], item.get("status") or {})
+    start = timestamp(status.get("notBefore"))
     expiry = timestamp(status.get("notAfter"))
     renewal = timestamp(status.get("renewalTime"))
     if not expiry:
-        return Row(name, None, source="Pending", problem=True)
+        return Row(name, None, source="Pending", problem=True, not_before=start)
     conditions = cast(list[dict[str, object]], status.get("conditions", []))
     if any(c.get("type") == "Ready" and c.get("status") != "True" for c in conditions):
-        return Row(name, expiry, renewal, "Not ready", True)
-    return Row(name, expiry, renewal, "cert-manager" if renewal else "Unscheduled")
+        return Row(name, expiry, renewal, "Not ready", problem=True, not_before=start)
+    return Row(
+        name,
+        expiry,
+        renewal,
+        "cert-manager" if renewal else "Unscheduled",
+        not_before=start,
+    )
 
 
 def cluster_rows(cluster: str, get: Get) -> list[Row]:
@@ -249,8 +279,11 @@ def cluster_rows(cluster: str, get: Get) -> list[Row]:
             )
     for host in remaining.values():
         try:
-            expiry = served(host).not_valid_after_utc
-            rows.append(Row(host, expiry, source="Certificate missing", problem=True))
+            rows.append(
+                Row.from_certificate(
+                    host, served(host), "Certificate missing", problem=True
+                )
+            )
         except READ_ERRORS:
             rows.append(Row(host, None, source="TLS unavailable", problem=True))
     if cluster == "backup":
@@ -320,9 +353,9 @@ def cluster_report(cluster: str, ram_root: Path) -> list[Row]:
                 raise ValueError()
             pem = authority.decode(ca)
             issuer = x509.load_pem_x509_certificate(pem)
-            rows.append(Row(f"{label} CA", issuer.not_valid_after_utc, source="CA"))
+            rows.append(Row.from_certificate(f"{label} CA", issuer, "CA"))
             leaf = served(host, port, pem)
-            rows.append(Row(label, leaf.not_valid_after_utc, source="Platform managed"))
+            rows.append(Row.from_certificate(label, leaf, "Platform managed"))
         except READ_ERRORS:
             rows.append(Row(label, None, source="TLS unavailable", problem=True))
     return rows
