@@ -32,12 +32,12 @@ Each command runs both columns. During rollout, replace `smoke-test` with
 
 - [Rehearse ACME on ups-aux](trust-kms-cloudflare.md#rehearse-and-authorize)
   with `kms-acme-state` in staging. This updates the wrapped staging record.
-- With the [renewal helpers installed](../.worklog/doing/automate-trust-coordinator-certificate-renewal.md),
-  run `make -C support/ups kms-renewal-smoke HOST=ups-aux` after a successful
-  job. It verifies the timer, authorization, check mode and served certificate.
-  [`kms-renewal-check`](trust-kms-cloudflare.md#scheduling-and-recovery) starts
-  the job. It verifies the existing certificate while paused and can **renew
-  and reload** once enabled.
+- After a successful production job, run
+  `make -C support/ups kms-renewal-smoke HOST=ups-aux` to verify the timer,
+  current authorization, check mode and served certificate. After a helper
+  update, [run the job manually](trust-kms-cloudflare.md#verify-the-production-check)
+  with `kms-renewal-check`. This can **renew and reload** a due certificate.
+  Expect `last_check_mode` to be `certbot` with renewal enabled.
 - **Maintenance only** — [KMS key reuse with `kms-probe-seal` and `kms-probe-unseal`](main-coordinator.md#check-key-reuse-across-two-windows),
   [TLS restart](main-coordinator.md#restart-or-revoke-tls), [Trust boot](trust.md#console-and-boot-verification),
   [Backup unlock](backup-recovery.md#verify-backup-kms-after-trust-recovery)

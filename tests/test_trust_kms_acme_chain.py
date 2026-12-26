@@ -516,7 +516,6 @@ class PublicChainTests(unittest.TestCase):
             ]
             with (
                 self.subTest(scenario=scenario),
-                patch.object(acme, "PRODUCTION_RENEWAL_PAUSED", False),
                 patch.object(remote.sys, "argv", argv),
                 patch.object(
                     remote.sys,
@@ -597,7 +596,6 @@ class PublicChainTests(unittest.TestCase):
             patch.object(renewal, "active"),
             patch.object(renewal, "reconcile") as reconcile,
             patch.object(renewal, "subprocess", Mock(wraps=subprocess)) as jobs,
-            patch.object(acme, "PRODUCTION_RENEWAL_PAUSED", False),
             patch("builtins.print"),
         ):
             jobs.run.side_effect = issue
@@ -725,7 +723,6 @@ class PublicChainTests(unittest.TestCase):
                 "fstat",
                 return_value=SimpleNamespace(st_uid=0, st_mode=0o40700),
             ),
-            patch.object(acme, "PRODUCTION_RENEWAL_PAUSED", False),
             patch.object(renewal, "listener", side_effect=control),
             patch.object(renewal, "served", side_effect=lambda: live["fingerprint"]),
             patch.object(renewal, "subprocess", Mock(wraps=subprocess, run=job)),

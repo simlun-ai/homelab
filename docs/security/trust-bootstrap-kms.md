@@ -167,7 +167,7 @@ arguments, environment variables, named files, or echoed payloads.
 Workstation expected identifiers/root generations come from independently
 selected local configuration, not solely the manifest offered by the remote
 host. TLS/DNS/ACME secret delivery is a separately validated action with its own
-schema; it cannot implicitly open a KMS window. The TLS-only implementation is described under [coordinator sessions](coordinator-sessions.md#tls-only-listener-authorization); it has its own peer-restricted socket and daemon-instance binding. [Deployment of the renewal workspace][coord-work] remains pending.
+schema; it cannot implicitly open a KMS window. The TLS-only implementation is described under [coordinator sessions](coordinator-sessions.md#tls-only-listener-authorization); it has its own peer-restricted socket and daemon-instance binding. The [renewal workspace](coordinator-sessions.md#production-renewal-workspace) is bound to the same listener instance.
 
 Propose rejecting activation while a session is active. To replace one, explicitly
 lock and authorize again with fresh touch. Repeating an activation after a lost

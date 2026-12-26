@@ -29,18 +29,19 @@ Expect zero changes and no failures. Check the returned KMS and TLS states.
 - **KMS active** — Check `make -C clusters/trust kms-window-status`.
   Investigate unexpected authorization. Let an authorized boot finish,
   then run `make -C clusters/trust -j1 kms-window-lock kms-window-status`.
-- **KMS locked, TLS active** — With the updated helpers, run
+- **KMS locked, TLS active** — Run
   `make -C support/ups -j1 kms-tls-check kms-renewal-status HOST=ups-aux`.
   [Restore missing renewal](trust-kms-cloudflare.md#scheduling-and-recovery)
   if the timer or credentials are absent.
 - **KMS locked, TLS disabled** — [Authorize TLS and verify the locked service](../docs/installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
   with the workstation YubiKey.
 
-With the updated helpers, `kms-tls-authorize` also starts
+`kms-tls-authorize` also starts
 [automatic renewal](trust-kms-cloudflare.md#automatic-renewal-on-ups-aux).
-During staging the timer only checks the existing certificate. A restart
-clears both TLS and renewal authorization. Locking the KMS window
-preserves both.
+Expect `production_renewal_paused` to be false. If true,
+[resume production renewal](trust-kms-cloudflare.md#resume-production-renewal).
+A restart clears both TLS and renewal authorization. Locking the KMS
+window preserves both.
 
 After an active listener passes its check, leave the window locked until
 [Trust needs to boot](trust.md#console-and-boot-verification).

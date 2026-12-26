@@ -57,5 +57,6 @@ containerized safety profile. Neither check connects to a coordinator.
   Cloudflare token and Trust key in separate operations.
 - [Rehearse and authorize automatic renewal](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
   on `ups-aux`. Each `kms-tls-authorize` starts the timer. Use
-  `kms-renewal-status` to check the staging pause and next run, then
-  `kms-renewal-smoke` after a successful check.
+  `kms-renewal-status` to confirm `production_renewal_paused` is false
+  and see the next run. Run `kms-renewal-smoke` after a successful
+  `certbot` check.

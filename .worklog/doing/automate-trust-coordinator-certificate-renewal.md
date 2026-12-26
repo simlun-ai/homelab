@@ -10,10 +10,10 @@ the one-hour KMS boot window.
 ## Deployed behavior on ups-aux
 
 [TLS authorization](../../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
-checks for renewal. The transient Certbot job discards its credentials
-on exit. A separate renewal leaves the listener serving the old certificate
-until restart and reauthorization. The previous production check reused
-the existing certificate.
+arms the twice-daily timer and retains the production snapshot and
+Cloudflare token in protected RAM for this listener. On 2026-12-26 the
+installed helpers still had production renewal paused. The checkout
+enables due-only renewal on the next helper installation.
 
 ## Storage decision
 
@@ -110,7 +110,7 @@ Staging and standalone recovery still use transient jobs. The supervisor
 retains a fixed input snapshot and token between jobs. Certbot decides
 when to renew. The deploy hook validates a public candidate inside the
 isolated job. A root helper saves it and reloads the listener. There is
-no additional long-running renewal daemon. This is not deployed.
+no additional long-running renewal daemon.
 
 ## Offline renewal checkpoint
 
@@ -152,8 +152,8 @@ documentation links and anchors passed.
 
 ## Temporary production renewal pause
 
-During the staging rehearsal the [Certbot helper](../../scripts/trust_kms_acme_certbot.py)
-sets `PRODUCTION_RENEWAL_PAUSED = True`. The timer still runs. TLS
+The staging rehearsal used `PRODUCTION_RENEWAL_PAUSED = True` in the
+[Certbot helper](../../scripts/trust_kms_acme_certbot.py). In that mode the timer still runs. TLS
 authorization, standalone production recovery and scheduled jobs verify
 the existing production certificate without invoking Certbot. Expired
 input fails while paused. Staging renewal and explicit first issuance
@@ -163,15 +163,6 @@ Offline tests verified that every successful authorization arms the timer,
 paused recovery skips Certbot, and valid and expired certificates are
 handled correctly. The due-only renewal and reload tests still exercise
 the unpaused path. `CI_MOCK_SWAP=1 make ci` passed again.
-
-## Next step
-
-Review the changes, then follow the [staging and rollout procedure](../../runbooks/trust-kms-cloudflare.md#rehearse-and-authorize)
-with the operator. Check the existing staging record before interrupting
-the listener. With KMS locked and no boot in progress, stage the service,
-authorize TLS and verify the timer and served certificate during the pause.
-[Resume production renewal](../../runbooks/trust-kms-cloudflare.md#resume-production-renewal)
-in a follow-up commit after the rehearsal.
 
 ## Local review fixes
 
@@ -197,7 +188,42 @@ rehearsal used the real control socket and loopback TLS listener with
 disposable certificates and simulated systemd and Certbot. The listener
 kept its instance through reload, renewal stop and reauthorization.
 Smoke rejected the prior policy and the previous authorization.
-The updated coordinator units and live ACME flow still await rollout.
+
+## Live rehearsal on 2026-12-26
+
+The operator verified hardening, installed the paused helpers and renewal
+units on `ups-aux` and renewed the staging certificate through DNS-01.
+The staging job verified key continuity and independent recovery of the
+new wrapped snapshot before publication.
+
+After the listener update, KMS started locked with TLS disabled, reload
+supported and the timer inactive. Authorization activated TLS on
+`10.10.0.5:443`, preserved the wrapped production identity, mounted the
+renewal workspace and armed the timer. The hostname and trust checks
+passed. Seal and Unseal both reported locked KMS.
+
+The operator started the renewal service manually at 20:35:10 UTC.
+It returned `success` in `verify-only` mode. Smoke passed and the TTL
+report showed `KMS saved + served`. The next timer run was scheduled for
+2026-12-27. Use these values for comparison after renewal.
+
+- Listener instance `c04b5067-3072-4002-b721-48e3f049dad2`
+- SHA-256 fingerprint `f8e0b7b46b5b043a39ba784a12b35b0b0f62b448c707341e22e19c8fbdcb00ce`
+- Expiry 2027-02-08 23:55:15 UTC and estimated renewal eligibility 2027-01-09
+
+The checkout now sets `PRODUCTION_RENEWAL_PAUSED = False`. Scheduled
+renewal tests use this default and still reject forced production issuance.
+The focused tests, loopback TLS rehearsal, `CI_MOCK_SWAP=1 make ci`,
+Make dry runs and local documentation link checks passed.
+
+## Next step
+
+[Reinstall the helpers](../../runbooks/trust-kms-cloudflare.md#resume-production-renewal)
+on the authorized listener. Check that the pause is off and the timer is
+active. [Run the production check](../../runbooks/trust-kms-cloudflare.md#verify-the-production-check)
+and require `certbot` mode and passing smoke. Leave the listener running.
+Verify the timer fires independently and compare the baseline again after
+natural renewal.
 
 ## Plan
 
@@ -238,9 +264,11 @@ The updated coordinator units and live ACME flow still await rollout.
 - [x] Run local CI and verify Make targets, shell syntax and links.
 - [x] Always arm renewal during TLS authorization. Pause production
       renewal while testing staging and expose the pause in status.
-- [ ] Rehearse on `ups-aux` with staging credentials. Verify the timer
+- [x] Rehearse on `ups-aux` with staging credentials. Verify the timer
       and smoke check with the operator while production renewal is paused.
-- [ ] Lift the pause, reinstall the helpers and run a due-only check.
+- [x] Lift the pause in the checkout and test the production default.
+- [ ] Reinstall the helpers and verify a due-only production check and smoke.
+- [ ] Confirm an automatic timer run succeeds in `certbot` mode.
 - [ ] Verify a naturally due production renewal on `ups-aux`. Compare the
       served fingerprint and expiry before and after reload.
 - [ ] Verify recovery from an expired certificate over SSH independently

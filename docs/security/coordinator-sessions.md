@@ -70,8 +70,8 @@ retain HMAC responses or wrapping keys for unattended renewal.
 ## Production renewal workspace
 
 [Automatic renewal](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
-starts with every TLS authorization on `ups-aux` once the updated helpers
-are installed. [Live deployment][coord-work] is pending. Staging and
+starts with every TLS authorization on `ups-aux`. The [installed helpers][coord-work]
+currently verify the certificate with production renewal paused. Staging and
 standalone recovery retain the existing one-job credential lifetime.
 
 The [root helper](../../scripts/trust_kms_renewal.py) accepts the recovered
@@ -99,8 +99,8 @@ TLS and the timer alone.
 
 Twice daily the timer runs a single check. Each run restores a fresh
 private Certbot tree on a separate `noswap` tmpfs, overlays the selected
-public chain and verifies it. During the staging pause the job ends here.
-Once production renewal resumes it also invokes `certbot renew`.
+public chain and verifies it. If production renewal is paused, the job
+ends here. Otherwise it runs `certbot renew` without forcing issuance.
 The [deploy hook](../../scripts/trust_kms_deploy_hook.py)
 verifies the lineage, name, key, validity and trust chain inside the job.
 The job checks the account and TLS keys again and returns only the public

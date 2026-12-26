@@ -76,8 +76,8 @@ Authorization starts twice-daily checks before activating TLS. Confirm
 an active timer and a next check. With KMS locked, the same command can
 [restore missing renewal](../../runbooks/trust-kms-cloudflare.md#scheduling-and-recovery)
 on an active listener.
-During the [staging rehearsal](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux),
-`production_renewal_paused` is true and the existing certificate must be valid.
+Expect `production_renewal_paused` to be false, then
+[verify the production check](../../runbooks/trust-kms-cloudflare.md#verify-the-production-check).
 
 Confirm active TLS at `10.10.0.5:443`, fingerprint, certificate expiry
 and locked KMS. From the [allowed management network](../network.md#trust-kms-listener-admission),

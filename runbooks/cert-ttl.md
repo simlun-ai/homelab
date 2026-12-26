@@ -39,8 +39,9 @@ whole days (`3d`), hours below a day (`14h`) or minutes below an hour
   for lifetimes under ten days. With the [renewal units](trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
   installed, TLS authorization starts the timer. Run
   `make -C support/ups kms-renewal-status HOST=ups-aux` to see its next
-  check and whether production renewal is paused. The eligibility estimate
-  still appears during the staging pause.
+  check and whether production renewal is paused. The estimate still
+  appears if renewal is paused. Expect `last_check_mode` to be `certbot`
+  after a successful check with renewal enabled.
 - **Platform managed** and **CA** rows cover the Talos and Kubernetes API
   listeners and their authorities. No renewal date is inferred.
 

@@ -46,9 +46,10 @@ Expect zero changes, no failures and KMS locked. If KMS is active,
 [resolve the existing window](main-coordinator.md#authorize-and-verify-the-locked-tls-listener) first.
 
 If **TLS is already active**, run
-`make -C support/ups kms-tls-check HOST=ups-aux`. With the updated
-helpers, also check `kms-renewal-status` and
-[restore missing renewal](trust-kms-cloudflare.md#scheduling-and-recovery).
+`make -C support/ups -j1 kms-tls-check kms-renewal-status HOST=ups-aux`.
+Expect an active timer and `production_renewal_paused` false. If needed,
+[restore missing renewal](trust-kms-cloudflare.md#scheduling-and-recovery)
+or [resume paused checks](trust-kms-cloudflare.md#resume-production-renewal).
 
 If **TLS is disabled**, as expected after a restart, authorize and check it.
 
