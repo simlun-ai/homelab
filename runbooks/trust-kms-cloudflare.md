@@ -119,6 +119,21 @@ At the first naturally due renewal, compare `kms-acme-status` and
 the same listener instance.
 Never force production issuance for a test.
 
+### Verify a timer run
+
+Record `last_started` and `next_check` from `kms-renewal-status`. Leave
+the timer running without invoking `kms-renewal-check`. After the
+scheduled job finishes, run these read-only checks.
+
+```zsh
+make -C support/ups -j1 kms-renewal-status kms-renewal-smoke kms-tls-status cert-ttl HOST=ups-aux
+```
+
+Check that `last_started` advanced during the scheduled window and that
+the timer has a new `next_check`. Require `certbot` mode, `success` and
+passing smoke. The manual and scheduled jobs share the same status, so
+a manual run between observations makes the result inconclusive.
+
 ### Scheduling and recovery
 
 The [timer](../support/ups/ansible/files/trust-kms-renew.timer) runs at

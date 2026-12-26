@@ -11,9 +11,10 @@ the one-hour KMS boot window.
 
 [TLS authorization](../../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
 arms the twice-daily timer and retains the production snapshot and
-Cloudflare token in protected RAM for this listener. On 2026-12-26 the
-installed helpers still had production renewal paused. The checkout
-enables due-only renewal on the next helper installation.
+Cloudflare token in protected RAM for this listener. Production renewal
+is enabled. The operator ran the service successfully with Certbot and
+verified the existing certificate. The first unattended run, renewal
+with live reload and expired-certificate recovery still need verification.
 
 ## Storage decision
 
@@ -216,14 +217,33 @@ renewal tests use this default and still reject forced production issuance.
 The focused tests, loopback TLS rehearsal, `CI_MOCK_SWAP=1 make ci`,
 Make dry runs and local documentation link checks passed.
 
+## Production check on 2026-12-26
+
+The operator installed the helpers from `7e4f97e` on `ups-aux`. Only the
+Certbot helper changed. Status showed `production_renewal_paused` false,
+the workspace mounted, credentials present and the timer active.
+[GitHub Actions](https://github.com/simlun-ai/homelab/actions/runs/52005711084)
+passed for this commit.
+
+At 20:44:51 UTC the operator started the production service with
+`kms-renewal-check`. It returned `success` in `certbot` mode. Smoke passed
+and the TTL report showed `KMS saved + served` with 44 days left. The
+listener instance, fingerprint and expiry matched the baseline above.
+TLS stayed active and KMS stayed locked. The service reused the existing
+certificate. The production deploy hook and live reload remain unverified.
+
 ## Next step
 
-[Reinstall the helpers](../../runbooks/trust-kms-cloudflare.md#resume-production-renewal)
-on the authorized listener. Check that the pause is off and the timer is
-active. [Run the production check](../../runbooks/trust-kms-cloudflare.md#verify-the-production-check)
-and require `certbot` mode and passing smoke. Leave the listener running.
-Verify the timer fires independently and compare the baseline again after
-natural renewal.
+[Check the timer run](../../runbooks/trust-kms-cloudflare.md#verify-a-timer-run)
+without starting the service manually. The next check was scheduled for
+2026-12-27 at 00:25:05 UTC. Compare `last_started` with the manual run
+above and confirm a successful `certbot` check and passing smoke.
+
+Keep this worklog active across [PR #102](https://github.com/simlun-ai/homelab/pull/102).
+At natural renewal, compare the saved and served certificates against
+the baseline and confirm the listener instance did not change. The
+estimated eligibility date is 2027-01-09. Verify expired-certificate
+recovery separately.
 
 ## Plan
 
@@ -267,7 +287,7 @@ natural renewal.
 - [x] Rehearse on `ups-aux` with staging credentials. Verify the timer
       and smoke check with the operator while production renewal is paused.
 - [x] Lift the pause in the checkout and test the production default.
-- [ ] Reinstall the helpers and verify a due-only production check and smoke.
+- [x] Reinstall the helpers and verify a due-only production check and smoke.
 - [ ] Confirm an automatic timer run succeeds in `certbot` mode.
 - [ ] Verify a naturally due production renewal on `ups-aux`. Compare the
       served fingerprint and expiry before and after reload.

@@ -70,8 +70,8 @@ retain HMAC responses or wrapping keys for unattended renewal.
 ## Production renewal workspace
 
 [Automatic renewal](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
-starts with every TLS authorization on `ups-aux`. The [installed helpers][coord-work]
-currently verify the certificate with production renewal paused. Staging and
+starts with every TLS authorization on `ups-aux`. Production renewal is
+enabled. Certbot decides when the certificate is due. Staging and
 standalone recovery retain the existing one-job credential lifetime.
 
 The [root helper](../../scripts/trust_kms_renewal.py) accepts the recovered
@@ -117,9 +117,9 @@ can be retried without another issuance.
 Before each attempt the supervisor removes the previous check result.
 On success it records the listener instance, wrapped record digest,
 stop generation and check mode in `/run/trustkmsrenew/last-check.json`.
-The file disappears with the authorization. A publication retry or
-a check under the earlier staging policy cannot pass smoke after
-production renewal resumes.
+The file disappears with the authorization. Smoke requires a successful
+check under the current policy. A publication retry or an earlier
+`verify-only` result cannot satisfy a `certbot` check.
 The smoke probe reads those identifiers and checks the public chain and
 live endpoint. It never opens `credentials.json` or takes the renewal
 or storage lock.
