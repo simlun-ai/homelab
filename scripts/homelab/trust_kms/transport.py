@@ -1,9 +1,10 @@
-"""Bounded Talos KMS RPC adapter for the disposable loopback TLS rehearsal."""
+"""Bounded Talos KMS RPC adapter for the coordinator and loopback rehearsal."""
 
 from collections.abc import Callable, Generator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
+from threading import Lock
 from typing import Protocol
 
 import grpc
@@ -67,9 +68,36 @@ def _handler(
     return handle
 
 
+class ServerIdentity:
+    """Supply verified certificate changes to gRPC without stopping the server."""
+
+    def __init__(self, key: bytes, chain: bytes) -> None:
+        self.key = key
+        self._lock = Lock()
+        self._configuration = self._build(chain)
+
+    def _build(self, chain: bytes) -> grpc.ServerCertificateConfiguration:
+        # Debian's gRPC 1.51.1 asserts pem_root_certs is non-null even with
+        # client authentication disabled. Supply the verified public chain.
+        return grpc.ssl_server_certificate_configuration(
+            [(self.key, chain)], root_certificates=chain
+        )
+
+    def configuration(self) -> grpc.ServerCertificateConfiguration:
+        # gRPC calls this during handshakes. Never wait for the listener's
+        # control lock here, since server shutdown waits for gRPC.
+        with self._lock:
+            return self._configuration
+
+    def replace_chain(self, chain: bytes) -> None:
+        candidate = self._build(chain)
+        with self._lock:
+            self._configuration = candidate
+
+
 @contextmanager
 def listen_tls(
-    authority: _Authority, *, private_key: bytes, certificate: bytes, address: str
+    authority: _Authority, *, identity: ServerIdentity, address: str
 ) -> Generator[str]:
     """Bind only the caller-selected address, using in-memory TLS material."""
     with ThreadPoolExecutor(max_workers=session.MAX_INFLIGHT) as executor:
@@ -104,7 +132,11 @@ def listen_tls(
             )
         )
         try:
-            credentials = grpc.ssl_server_credentials([(private_key, certificate)])
+            credentials = grpc.dynamic_ssl_server_credentials(
+                identity.configuration(),
+                identity.configuration,
+                require_client_authentication=False,
+            )
             port = server.add_secure_port(address, credentials)
             if port == 0:
                 raise ValueError("TLS bind failed")
@@ -123,8 +155,7 @@ def listen_loopback(
 ) -> Generator[str]:
     with listen_tls(
         authority,
-        private_key=private_key,
-        certificate=certificate,
+        identity=ServerIdentity(private_key, certificate),
         address="127.0.0.1:0",
     ) as endpoint:
         yield endpoint

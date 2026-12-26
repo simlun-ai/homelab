@@ -2,9 +2,146 @@
 
 Certbot on `ups-aux` manages `kms.k8s-aux.simlun.se` independently of
 Trust, OpenBao and cert-manager. For routine startup, [authorize TLS](main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
-That command already checks production renewal. Install the [coordinator
+That command arms twice-daily checks. Install the [coordinator
 helpers](../docs/installation/01-main-coordinator.md#stage-the-locked-service) once. Run the
 commands below from the homelab root with the SSH key loaded.
+
+Use matching workstation and coordinator helpers. When updating the
+workstation helpers, run `make -C support/ups kms-acme-tools HOST=ups-aux`
+to update the coordinator. Preserve the existing wrapped record.
+See the [certificate file flow](#certificate-file-flow-on-ups-aux) for
+what stays on the SD card and what disappears on restart.
+
+## Automatic renewal on ups-aux
+
+The [rollout and live verification][coord-work] are pending. The units
+install inactive. Each `kms-tls-authorize` prepares the timer before
+activating TLS and retains the DNS token and recovered production snapshot
+in [protected RAM](../docs/security/coordinator-sessions.md#production-renewal-workspace)
+until renewal stops or this listener instance ends.
+
+**Production renewal is paused during staging.** With the updated helpers,
+TLS authorization, standalone recovery and timer jobs verify the existing
+production certificate without invoking Certbot. They require a valid
+certificate. Staging renewal still runs. Explicit production `init` and
+`recreate` can issue new certificates. Keep those commands out of the rehearsal.
+
+### Rehearse and authorize
+
+Use the management workstation with the YubiKey and trusted SSH agent.
+Confirm KMS is locked and no Trust boot is in progress. Preserve the
+wrapped records and saved public chain. Install the matching helpers,
+then exercise the separate staging account with its existing valid record.
+
+```zsh
+make -C support/ups -j1 verify-hardening kms-tls-status kms-acme-tools kms-renewal-status HOST=ups-aux
+```
+
+Confirm `production_renewal_paused` is true before the staging check.
+
+```zsh
+make -C support/ups kms-acme-state HOST=ups-aux \
+  ACME_ENVIRONMENT=staging ACME_STATE_MODE=recover
+```
+
+Require successful staging renewal with unchanged keys and verified
+wrapped publication before proceeding. If the staging record is missing
+or expired, use the [staging procedure](#wrapped-staging-state-initialize-recover-and-recreate)
+first. This tests DNS-01 and the transient job. Staging never reaches
+the production listener or timer.
+
+Schedule a service interruption with KMS locked. [Stage the listener](../docs/installation/01-main-coordinator.md#stage-the-locked-service)
+and confirm `reload_supported` is true. Changed service code can restart
+the daemon. If TLS is still active, [restart once](main-coordinator.md#restart-or-revoke-tls).
+Expect locked KMS, disabled TLS, no mounted workspace and an inactive timer.
+
+```zsh
+make -C support/ups -j1 kms-stage kms-tls-status kms-renewal-status HOST=ups-aux
+```
+
+Once those checks pass, authorize this listener. Touch the YubiKey for
+the production snapshot and DNS token. A single coordinator job arms
+renewal and activates TLS. SSH can disconnect after acknowledgement.
+
+```zsh
+make -C support/ups -j1 kms-tls-authorize kms-tls-check kms-renewal-status HOST=ups-aux
+```
+
+Require locked RPCs, `mounted` and `credentials` true, timer `active` and
+a next check. Run the same job the timer starts and verify its result.
+
+```zsh
+make -C support/ups -j1 kms-renewal-check kms-renewal-status kms-renewal-smoke cert-ttl HOST=ups-aux
+```
+
+The smoke check requires a successful job under the current authorization
+and renewal policy. It compares the saved leaf, listener status and
+a fresh trusted TLS handshake with HTTP/2.
+It reads public check metadata without opening the credentials or
+blocking a scheduled check. If a job is running, retry smoke after it ends.
+Expect `KMS saved + served`. While paused, success verifies the timer,
+credential recovery and live certificate. It does not test production issuance.
+
+### Resume production renewal
+
+After the [staging rehearsal][coord-work], set `PRODUCTION_RENEWAL_PAUSED`
+to `False` in the [Certbot helper](../scripts/trust_kms_acme_certbot.py)
+in a follow-up commit. Use that checkout on the workstation and reinstall
+the helpers. An active timer will use the new policy on its next run.
+
+```zsh
+make -C support/ups -j1 kms-acme-tools kms-renewal-status HOST=ups-aux
+```
+
+Confirm `production_renewal_paused` is false. Repeat the check and smoke
+test above. Require `last_check_mode` to be `certbot`. A `verify-only`
+result from the pause cannot satisfy this check. At the first naturally
+due renewal, compare `kms-acme-status` and `kms-tls-status` before and
+after the check. Require a new matching fingerprint, later expiry and
+the same listener instance.
+Never force production issuance for a test.
+
+### Scheduling and recovery
+
+The [timer](../support/ups/ansible/files/trust-kms-renew.timer) runs at
+midnight and noon UTC with up to an hour of jitter. Certbot decides
+when to renew. The timer and manual check start the same service.
+A second start cannot run another copy. The scheduled job and standalone
+Certbot jobs also share a single transient unit name.
+
+- `kms-renewal-status` reports the workspace, timer, next check and job
+  state. The systemd `result` can outlive an authorization. Use
+  `last_check_mode` to identify a completed check in this workspace.
+  Expect `verify-only` during the pause and `certbot` afterwards.
+  A null value means no current completion is recorded.
+  A `publication-retry` result means the job finished saving and
+  reloading an earlier renewal. Run another check before smoke.
+- If a check fails, compare saved and served status and check DNS, time
+  and system trust.
+  The next check retries automatically. Use `kms-renewal-check` to retry
+  sooner. After a storage error, restore SD card writes and retry before
+  stopping renewal or restarting. The only copy of a renewed public
+  chain may be in the renewal tmpfs. If publication succeeded but reload
+  failed, the job first retries the saved chain, even when issuance is
+  no longer due.
+- After an interrupted authorization, let the coordinator job finish.
+  Check both TLS and renewal status. If TLS is active and the timer and
+  credentials are present, verify them with the check and smoke test.
+  If renewal is missing, confirm KMS is locked, the timer is inactive
+  and the workspace is unmounted. Repeat `kms-tls-authorize` with the
+  YubiKey. An active listener can resume renewal with the same key.
+- To clear a partial workspace or stop renewal alone, run
+  `make -C support/ups -j1 kms-renewal-stop kms-renewal-status HOST=ups-aux`.
+  Stop waits for enrollment under way and cancels delayed requests from
+  earlier preflight checks. Expect no mount, credentials or active timer.
+  TLS and any authorized boot window continue. Use this before replacing
+  a production identity.
+- Restart, reboot or certificate expiry ends authorization. Wait for
+  locked KMS and disabled TLS before authorizing again. For an expired
+  certificate, [resume renewal](#resume-production-renewal) if paused, then
+  [recover over SSH](#check-an-existing-certificate) without
+  the listener, Trust or OpenBao. Then authorize the listener again.
+  The timer cannot recover keys on its own.
 
 ## Production certificate provisioning and recovery
 
@@ -22,16 +159,34 @@ make -C support/ups kms-acme-state HOST=ups-aux \
   ACME_ENVIRONMENT=production ACME_STATE_MODE=recover
 ```
 
-Touch the YubiKey for state and token recovery. Certbot renews only when
-due. Expect the same account and TLS keys, matching hostname and chain,
-current validity and system trust. Unchanged state skips publication.
-For changed state, touch again to wrap and independently verify the new
-record before publication. If the certificate changed, schedule a
-[restart and reauthorization](main-coordinator.md#restart-or-revoke-tls)
-with no boot in progress. [Automatic renewal and reload][coord-work] remain pending.
+Touch the YubiKey for state and token recovery. Once the [staging pause](#automatic-renewal-on-ups-aux)
+is lifted, Certbot renews only when due. Expect the same account and TLS keys, matching hostname and chain,
+current validity and system trust. The first successful recovery of a legacy
+record creates its public chain file. Subsequent recoveries load the saved
+chain before the renewal check. The helper reports `verified public certificate
+saved` even when it skips writing an unchanged chain. Saving a same-key
+renewal requires no further touch.
+
+For [expiry and estimated renewal](cert-ttl.md), run
+`make -C support/ups cert-ttl HOST=ups-aux`. The updated helper also reports
+`saved_cert_not_before` to calculate the lifetime of the saved leaf.
+
+Compare the saved certificate with the listener without running Certbot.
+
+```zsh
+make -C support/ups -j1 kms-acme-status kms-tls-status HOST=ups-aux
+```
+
+Compare `saved_fingerprint` and `saved_cert_not_after` with `fingerprint` and
+`cert_not_after`. Null saved fields indicate no separate chain for the
+current record. Null listener fields are expected while TLS is disabled.
+If a separate renewal changed the saved certificate and the timer is
+authorized, run [the renewal check](#scheduling-and-recovery) to reload it.
+If renewal was stopped, [authorize again](#scheduling-and-recovery)
+with KMS locked and no boot in progress.
 
 [Due renewal and expired-certificate recovery][coord-work] still need live verification.
-Recovery allows an expired certificate as input for renewal after validating its
+After the pause, recovery accepts an expired certificate for renewal after validating its
 key, name, configuration and chain. Future-dated input fails. The result
 must pass all current-time checks before publication.
 
@@ -126,7 +281,131 @@ make -C support/ups kms-acme-state HOST=ups-aux \
 Verify staging recovery before retiring obsolete copies. Keep ACME
 ciphertext and archives out of Git.
 
-### Storage and failure handling
+## Certificate file flow on ups-aux
+
+**Saved** means the public chain on the SD card. **Served** means the
+certificate a new TLS connection receives from the listener in memory.
+Certbot's `live/` files exist only during a job. The diagram shows the
+updated helpers. [Automatic renewal and reload await rollout][coord-work].
+
+```text
+1. At rest or after reboot                          SD card
+   /var/lib/trust-kms/acme-production/
+   +-- ups-aux-acme-production.json    wrapped Certbot snapshot
+   +-- fullchain-<sha256>.pem          saved leaf + issuers
+   +-- renewed-<pair>.pem              pending public chain, if any
+   +-- archive/                        older wrapped identities, if any
+
+   /var/lib/trust-kms/acme-staging/    separate staging account
+   +-- ups-aux-acme-staging.json       wrapped snapshot only
+   +-- archive/                        previous wrapped snapshots
+
+2. kms-tls-authorize                                SSH + RAM
+   wrapped JSON + saved PEM --> workstation + YubiKey <-- wrapped DNS token
+                                      |
+                                      | snapshot + saved PEM + token via SSH
+                                      v
+                      /run/trust-kms-acme/session/    private job tmpfs
+                      restore keys, overlay saved chain, verify
+                                      |
+                                      v
+                      workstation receives verified public chain
+                          |
+                          +--> save public PEM on SD card if changed
+                          |
+                          +--> coordinator authorization job over SSH
+                               |
+                               +--> /run/trustkmsrenew/credentials.json
+                               |    root-only tmpfs, snapshot + token
+                               +--> start and confirm timer
+                               +--> key + chain via /run/trust-kms/tls.sock
+                                    --> listener memory --> 10.10.0.5:443
+
+3. Twice-daily check                                fresh job tmpfs
+   credentials.json + saved PEM
+             |
+             v
+   /run/trust-kms-acme/session/
+             |
+             +-- paused or unchanged --> discard job files
+             |
+             +-- renewed --> deploy hook verifies new fullchain.pem
+                                    |
+                                    v
+                             deployed.pem in job RAM
+                                    |
+                             verify public chain
+                                    |
+                             renewed-<pair>.pem on SD
+                             (SD write failed? keep under
+                              /run/trustkmsrenew/ until retry)
+                                    |
+                             recheck and rename under lock
+                                    v
+   /var/lib/trust-kms/acme-production/fullchain-<sha256>.pem
+             |
+             +--> public chain only via /run/trust-kms/tls.sock
+                  --> same listener, same key, new certificate
+
+   successful check --> /run/trustkmsrenew/last-check.json
+                        public metadata for the smoke probe
+```
+
+In the saved PEM filename, `<sha256>` is the digest of the wrapped JSON.
+The [pending filename](../docs/security/encrypted-record-storage.md#production-public-certificate)
+depends on both that digest and the previous saved chain. The next check
+or workstation recovery can finish a pending SD write before invoking
+Certbot. Only the scheduled job retries the RAM copy.
+The workstation supplies the TLS key from the unwrapped snapshot during
+authorization. The listener never reads Certbot files. Each scheduled
+check first compares the saved and served certificates. If a reload
+failed after the save, it retries the saved chain before checking renewal.
+[Compare the fingerprints](#check-an-existing-certificate) without opening
+any secret files.
+
+### Inside one Certbot job
+
+The [launcher](../support/ups/ansible/files/trust-kms-acme-state) mounts
+a private `noswap` tmpfs for each job. The host's `/etc/letsencrypt/` is
+inaccessible to the job. Below, `<host>` is `kms.k8s-aux.simlun.se` and
+`N` is the generation number in each archived filename. The server
+certificate (`cert.pem`) and issuers (`chain.pem`) together make up
+`fullchain.pem`. The TLS private key lives in `privkey.pem`.
+
+```text
+/run/trust-kms-acme/session/
++-- config/
+|   +-- accounts/.../private_key.json       ACME account key
+|   +-- renewal/<host>.conf                 renewal settings
+|   +-- live/<host>/                        symlinks into archive/<host>/
+|   |   +-- cert.pem      -> ../../archive/<host>/certN.pem
+|   |   +-- chain.pem     -> ../../archive/<host>/chainN.pem
+|   |   +-- fullchain.pem -> ../../archive/<host>/fullchainN.pem
+|   |   +-- privkey.pem   -> ../../archive/<host>/privkeyN.pem
+|   +-- archive/<host>/                     numbered PEM files in RAM
++-- cloudflare.ini                          DNS token when Certbot runs
++-- work/                                   Certbot working files
++-- logs/                                   Certbot logs
++-- previous.pem                            before scheduled renewal
++-- deployed.pem                            verified deploy hook output
+```
+
+During the [staging pause](#automatic-renewal-on-ups-aux), production
+checks finish before creating `cloudflare.ini`, `previous.pem` or
+`deployed.pem`. The entire job tree disappears on exit, including
+`config/archive/`. The SD card's `archive/` holds encrypted JSON records.
+
+| Event | What remains on `ups-aux` |
+| --- | --- |
+| First production issuance or recreation | The workstation wraps and verifies the new snapshot. The coordinator saves the public chain and wrapped JSON. TLS activation is a separate step. |
+| Staging issuance or renewal | Only wrapped state and any previous wrapped records under `/var/lib/trust-kms/acme-staging/`. Staging never feeds the listener. |
+| Standalone production recovery | The public PEM is saved if needed. The job leaves the running listener and timer alone. |
+| Same-key production renewal | The saved PEM changes at the same path. The wrapped JSON and `credentials.json` keep their original snapshot. The next job overlays the newer PEM. |
+| SSH disconnect or KMS boot window closes | The listener and renewal credentials stay in RAM. |
+| `kms-renewal-stop` | Renewal credentials and in-flight job files disappear. The listener keeps its key and chain. |
+| Listener restart, TLS expiry or reboot | Only the SD-card files survive. TLS and renewal need fresh workstation authorization. |
+
+## Storage and failure handling
 
 The [profiles](../scripts/trust_kms_acme_profile.py) use root `golden-1`.
 Only the coordinator stores these records, under `/var/lib/trust-kms/`.
@@ -136,6 +415,13 @@ Only the coordinator stores these records, under `/var/lib/trust-kms/`.
 | `acme-staging/` | `ups-aux-acme-staging.json` | `support-aux/acme/staging/r1` |
 | `acme-production/` | `ups-aux-acme-production.json` | `support-aux/acme/production/r1` |
 
+Production also stores `fullchain-<sha256>.pem` beside the wrapped record.
+The filename uses the digest of that record. Only the matching file is used.
+If absent, recovery starts from the original certificate in the snapshot
+and may renew again. If a saved chain is invalid or mismatched, stop and
+inspect the pair before retrying. Preserve both files during updates.
+Once renewal resumes, an expired certificate can be renewed without recreating the identity.
+
 Each root-only directory retains previous ciphertext in `archive/` without
 automatic pruning. The workstation verifies replacements before sending
 them over SSH. The Pi rejects stale updates and archives the previous
@@ -143,10 +429,11 @@ record before atomic replacement. Archive failure blocks replacement.
 After lost acknowledgment, inspect the current record and archive before
 retrying. See the [storage policy](../docs/security/encrypted-record-storage.md#acme-state-replacement).
 
-Only the Certbot configuration tree is wrapped. The DNS credential, logs
-and work files stay in the transient [protected RAM workspace](../docs/security/coordinator-sessions.md#workstation-authorization).
-It disappears even on failure. Issuance may have succeeded before a
+Only the Certbot configuration tree is wrapped. The per-job DNS file,
+logs and work files disappear with the transient job even on failure.
+[Automatic renewal](#automatic-renewal-on-ups-aux) retains a separate copy
+of the inputs in protected RAM. Issuance may have succeeded before a
 verification or publication failure. Check the last completed stage and
 recover existing state before considering another issuance.
 
-[coord-work]: ../.worklog/todo/1-planned/automate-trust-coordinator-certificate-renewal.md
+[coord-work]: ../.worklog/doing/automate-trust-coordinator-certificate-renewal.md

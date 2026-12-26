@@ -12,12 +12,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import trust_kms_acme_certbot as acme  # noqa: E402
 import trust_talos_secrets as secrets  # noqa: E402
 from homelab.record_store import require_store  # noqa: E402
 from trust_kms_acme_profile import EMAIL, TOKEN, profile  # noqa: E402
 from trust_kms_acme_record import current_bytes, digest  # noqa: E402
 from trust_kms_acme_state import LIMIT  # noqa: E402
-from trust_kms_tls_payload import payload  # noqa: E402
+from trust_kms_tls_payload import identity  # noqa: E402
 
 COORDINATOR = "administrator@ups-aux.k8s-aux.lundmark.internal"
 IDENTITY = secrets.ROOT / "support/ups/coordinator_ed25519.pub"
@@ -88,30 +89,57 @@ def crypt(tool: str, data: bytes, *, wrap: bool, environment: str = "staging") -
 
 
 def remote(
-    email: str, token: bytes, state: bytes | None, *, environment: str = "staging"
+    email: str,
+    token: bytes,
+    state: bytes | None,
+    *,
+    saved: bytes | None = None,
+    environment: str = "staging",
 ) -> bytes:
     request = json.dumps(
         {
             "email": email,
             "token": base64.b64encode(token).decode(),
             "state": None if state is None else base64.b64encode(state).decode(),
+            "fullchain": None if saved is None else base64.b64encode(saved).decode(),
         }
     ).encode()
-    result = exchange(["/usr/local/sbin/trust-kms-acme-state", environment], request)
+    command = ["/usr/local/sbin/trust-kms-acme-state", environment]
+    if (
+        environment == "production"
+        and state is not None
+        and acme.PRODUCTION_RENEWAL_PAUSED
+    ):
+        # Older coordinators reject the extra argument instead of running renew.
+        command.append("verify-only")
+    result = exchange(command, request)
     if not result:
         raise ValueError("Empty state")
     return result
 
 
 def publish_remote(
-    encoded: bytes, previous: bytes | None, *, environment: str = "staging"
+    encoded: bytes | None,
+    previous: bytes | None,
+    *,
+    environment: str = "staging",
+    saved: bytes | None = None,
+    fullchain: bytes | None = None,
 ) -> None:
-    request = json.dumps(
-        {"expected": digest(previous), "record": base64.b64encode(encoded).decode()}
-    ).encode()
+    message = {"expected": digest(previous)}
+    if encoded is not None:
+        message["record"] = base64.b64encode(encoded).decode()
+    if environment == "production":
+        if fullchain is None:
+            raise ValueError("Missing public certificate")
+        acme.public_leaf(fullchain)
+        message["expected_chain"] = digest(saved)
+        message["fullchain"] = base64.b64encode(fullchain).decode()
+    action = "save-chain" if encoded is None else "put"
+    request = json.dumps(message).encode()
     if (
         exchange(
-            ["/usr/local/sbin/trust-kms-acme-record", "put", environment],
+            ["/usr/local/sbin/trust-kms-acme-record", action, environment],
             request,
             limit=64,
         )
@@ -126,26 +154,6 @@ def tls_status() -> dict[str, object]:
     )
 
 
-def activate_tls(encoded: bytes, expected: dict[str, object]) -> None:
-    instance = expected["instance"]
-    if not isinstance(instance, str):
-        raise ValueError()
-    result = json.loads(
-        exchange(
-            ["/usr/local/sbin/trust-kms-tls", "authorize"],
-            payload(encoded, instance),
-            limit=4096,
-        )
-    )
-    if (
-        result.get("instance") != instance
-        or result.get("tls_state") != "active"
-        or result.get("kms_state") != "locked"
-    ):
-        raise ValueError()
-    print("PASS: production TLS listener authorized; KMS remains locked.", flush=True)
-
-
 def operate(
     mode: str,
     email: str,
@@ -158,25 +166,51 @@ def operate(
 ) -> None:
     selected = profile(environment)
     expected: dict[str, object] = {}
+    generation = ""
     if authorize_tls:
         if environment != "production" or mode != "recover":
             raise ValueError("TLS requires production recovery")
+        ready = json.loads(
+            exchange(["/usr/local/sbin/trust-kms-renew", "status"], b"", limit=4096)
+        )
+        generation = ready.get("generation")
         expected = tls_status()
         if (
-            expected.get("tls_state") != "disabled"
+            expected.get("tls_state") not in ("disabled", "active")
             or expected.get("kms_state") != "locked"
         ):
-            raise ValueError("TLS authorization requires disabled TLS and locked KMS")
+            raise ValueError("TLS authorization requires locked KMS")
+        if (
+            not isinstance(generation, str)
+            or not generation
+            or expected.get("reload_supported") is not True
+            or ready.get("production_renewal_paused")
+            is not acme.PRODUCTION_RENEWAL_PAUSED
+            or ready.get("mounted") is not False
+            or ready.get("timer") != "inactive"
+        ):
+            print(
+                "Check the installed listener and renewal units before authorizing.",
+                file=sys.stderr,
+            )
+            raise ValueError()
     # Only the DNS credential belongs to the private repository.
     store = require_store(secrets.ROOT)
     print(f"Fetching coordinator-local wrapped {environment} state.", flush=True)
-    fetched = json.loads(
+    action = "get-current" if environment == "production" else "get"
+    if environment == "production" and mode == "recover":
+        action = "recover-current"
+    response = json.loads(
         exchange(
-            ["/usr/local/sbin/trust-kms-acme-record", "get", environment],
+            ["/usr/local/sbin/trust-kms-acme-record", action, environment],
             b"",
             limit=3 * LIMIT,
         )
-    )["record"]
+    )
+    fetched = response["record"]
+    saved = None
+    if environment == "production" and response["fullchain"] is not None:
+        saved = base64.b64decode(response["fullchain"], validate=True)
     previous = None if fetched is None else base64.b64decode(fetched, validate=True)
     if mode in ("init", "import") and previous is not None:
         raise ValueError("State exists; use recover or explicit recreate")
@@ -222,16 +256,55 @@ def operate(
             else "Explicit recreation: previous state unavailable; nothing to archive.",
             flush=True,
         )
-    result = remote(email, token, state, environment=environment)
-    if (
-        environment == "production"
-        and state is not None
-        and hmac.compare_digest(result, state)
-    ):
+    # Recreation needs the old chain only for the compare-and-replace check.
+    result = remote(
+        email,
+        token,
+        state,
+        saved=saved if state is not None else None,
+        environment=environment,
+    )
+    if environment == "production" and state is not None:
+        # Only the public chain crosses back from the transient recovery job.
+        # Always deliver the TLS key from the authenticated workstation input.
+        _, original = identity(state)
+        acme.check_successor(original, result)
+        publish_remote(
+            None, previous, environment=environment, saved=saved, fullchain=result
+        )
         if authorize_tls:
-            activate_tls(result, expected)
+            request = json.dumps(
+                {
+                    "instance": expected["instance"],
+                    "generation": generation,
+                    "record": digest(previous),
+                    "state": base64.b64encode(state).decode(),
+                    "token": base64.b64encode(token).decode(),
+                    "email": email,
+                }
+            ).encode()
+            try:
+                if (
+                    exchange(
+                        ["/usr/local/sbin/trust-kms-renew", "authorize"],
+                        request,
+                        limit=64,
+                    )
+                    != b"ok\n"
+                ):
+                    raise ValueError()
+            except (Exception, KeyboardInterrupt):
+                print(
+                    "Authorization unconfirmed. Check kms-tls-status and kms-renewal-status before retrying.",
+                    file=sys.stderr,
+                )
+                raise
+            print(
+                "PASS: TLS active and twice-daily certificate checks armed for this instance.",
+                flush=True,
+            )
         print(
-            "PASS: production certificate verified; no state changes to publish.",
+            "PASS: verified public certificate saved. Wrapped identity unchanged.",
             flush=True,
         )
         return
@@ -241,9 +314,13 @@ def operate(
     recovered = crypt(unwrap, encoded, wrap=False, environment=environment)
     if not hmac.compare_digest(result, recovered):
         raise ValueError("State verification failed")
-    publish_remote(encoded, previous, environment=environment)
-    if authorize_tls:
-        activate_tls(result, expected)
+    publish_remote(
+        encoded,
+        previous,
+        environment=environment,
+        saved=saved,
+        fullchain=identity(result)[1] if environment == "production" else None,
+    )
     print(
         "PASS: verified ciphertext stored on the coordinator; previous ciphertext archived there when present.",
         flush=True,

@@ -47,7 +47,13 @@ def verified(key: bytes, chain: bytes, *, ca_file: Path = CA_FILE) -> x509.Certi
     if not 0 < len(key) <= 8192 or not 0 < len(chain) <= 16384:
         raise envelope.InvalidArgument()
     certificates = x509.load_pem_x509_certificates(chain)
-    if not certificates:
+    if (
+        not certificates
+        or b"".join(
+            cert.public_bytes(serialization.Encoding.PEM) for cert in certificates
+        )
+        != chain
+    ):
         raise envelope.InvalidArgument()
     leaf = certificates[0]
     private = serialization.load_pem_private_key(key, password=None)
@@ -126,6 +132,8 @@ class Listener:
         self.ca_file = ca_file
         self._mutex = threading.RLock()
         self._stack: ExitStack | None = None
+        self._identity: transport.ServerIdentity | None = None
+        self.expired = threading.Event()
         self._not_before: datetime | None = None
         self._expiry: datetime | None = None
         self._fingerprint: str | None = None
@@ -136,6 +144,7 @@ class Listener:
             if self._stack is not None:
                 self._stack.close()
             self._stack = None
+            self._identity = None
             self._not_before = None
             self._expiry = None
             self._fingerprint = None
@@ -148,6 +157,7 @@ class Listener:
                 now >= self._expiry
                 or (self._not_before is not None and now < self._not_before)
             ):
+                self.expired.set()
                 self.close()
 
     def status(self) -> dict[str, object]:
@@ -157,6 +167,7 @@ class Listener:
             return {
                 "protocol": 1,
                 "instance": status.instance,
+                "reload_supported": True,
                 "kms_state": status.state,
                 "tls_state": "active" if self._stack is not None else "disabled",
                 "endpoint": self._endpoint,
@@ -166,10 +177,65 @@ class Listener:
                 else self._expiry.isoformat(),
             }
 
-    def dispatch(self, message: dict[str, object]) -> dict[str, object]:
+    def _record(self, leaf: x509.Certificate) -> None:
+        self._not_before = leaf.not_valid_before_utc
+        self._expiry = leaf.not_valid_after_utc
+        self._fingerprint = leaf.fingerprint(hashes.SHA256()).hex()
+
+    def _reload(self, message: dict[str, object]) -> dict[str, object]:
+        if message.keys() != {
+            "protocol",
+            "action",
+            "expected_instance",
+            "expected_fingerprint",
+            "certificate",
+        }:
+            raise envelope.InvalidArgument()
+        encoded = message["certificate"]
+        if not isinstance(encoded, str):
+            raise envelope.InvalidArgument()
+        chain = base64.b64decode(encoded, validate=True)
         with self._mutex:
-            if type(message.get("protocol")) is not int or message["protocol"] != 1:
+            self.expire()
+            identity = self._identity
+            if (
+                identity is None
+                or envelope.node_uuid(message["expected_instance"])
+                != self.authority.status().instance
+                or message["expected_fingerprint"] != self._fingerprint
+            ):
+                raise session.Locked()
+
+        # Leave the expiry monitor and status requests free during OpenSSL.
+        require_memory_policy()
+        leaf = verified(identity.key, chain, ca_file=self.ca_file)
+        with self._mutex:
+            self.expire()
+            if (
+                identity is not self._identity
+                or message["expected_fingerprint"] != self._fingerprint
+            ):
+                raise session.Locked()
+            if (
+                self._not_before is None
+                or self._expiry is None
+                or leaf.not_valid_before_utc < self._not_before
+                or leaf.not_valid_after_utc < self._expiry
+                or not leaf.not_valid_before_utc
+                <= datetime.now(UTC)
+                < leaf.not_valid_after_utc
+            ):
                 raise envelope.InvalidArgument()
+            identity.replace_chain(chain)
+            self._record(leaf)
+            return self.status()
+
+    def dispatch(self, message: dict[str, object]) -> dict[str, object]:
+        if type(message.get("protocol")) is not int or message["protocol"] != 1:
+            raise envelope.InvalidArgument()
+        if message.get("action") == "reload-tls":
+            return self._reload(message)
+        with self._mutex:
             if message == {"protocol": 1, "action": "status"}:
                 return self.status()
             if (
@@ -186,7 +252,8 @@ class Listener:
                 raise envelope.InvalidArgument()
             self.expire()
             if (
-                self._stack is not None
+                self.expired.is_set()
+                or self._stack is not None
                 or self.authority.status().state != "locked"
                 or envelope.node_uuid(message["expected_instance"])
                 != self.authority.status().instance
@@ -199,13 +266,13 @@ class Listener:
             key = base64.b64decode(raw_key, validate=True)
             chain = base64.b64decode(raw_chain, validate=True)
             leaf = verified(key, chain, ca_file=self.ca_file)
+            identity = transport.ServerIdentity(key, chain)
             stack = ExitStack()
             try:
                 endpoint = stack.enter_context(
                     transport.listen_tls(
                         self.authority,
-                        private_key=key,
-                        certificate=chain,
+                        identity=identity,
                         address=self.address,
                     )
                 )
@@ -214,9 +281,8 @@ class Listener:
                 raise
             self._stack = stack
             self._endpoint = endpoint
-            self._not_before = leaf.not_valid_before_utc
-            self._expiry = leaf.not_valid_after_utc
-            self._fingerprint = leaf.fingerprint(hashes.SHA256()).hex()
+            self._identity = identity
+            self._record(leaf)
             return self.status()
 
 

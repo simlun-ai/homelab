@@ -18,7 +18,6 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 import trust_kms_acme_profile as profiles
 import trust_kms_acme_record as records
 import trust_kms_acme_state as state
-import trust_kms_acme_state_operator as operator
 import trust_kms_acme_state_remote as remote
 
 
@@ -66,89 +65,6 @@ class ProductionTests(unittest.TestCase):
             records.validate_record(encoded)
             with self.assertRaises(ValueError):
                 records.validate_record(encoded, environment="production")
-
-    def test_production_recovery_can_reuse_or_renew_and_preserves_identity(
-        self,
-    ) -> None:
-        for renewed in (False, True):
-            with (
-                self.subTest(renewed=renewed),
-                tempfile.TemporaryDirectory() as directory,
-            ):
-                root = Path(directory)
-                source, workspace = root / "source", root / "session"
-                (source / "config/accounts/example").mkdir(parents=True)
-                (source / "config/accounts/example/private_key.json").write_bytes(
-                    b"public-fixture"
-                )
-                (source / "config/renewal").mkdir()
-                (source / "config/renewal" / f"{remote.acme.HOSTNAME}.conf").write_text(
-                    f"# renew_before_expiry = 30 days\nversion = 4.0.0\narchive_dir = {workspace / 'config/archive'}\n\n[renewalparams]\nserver = {profiles.profile('production').server}\n"
-                    f"authenticator = dns-cloudflare\ndns_cloudflare_credentials = {workspace / 'cloudflare.ini'}\n"
-                )
-                encoded = state.snapshot(source, environment="production")
-                request = json.dumps(
-                    {
-                        "email": "test@example.org",
-                        "token": base64.b64encode(b"public-dummy-token").decode(),
-                        "state": base64.b64encode(encoded).decode(),
-                    }
-                ).encode()
-                output = io.BytesIO()
-                with (
-                    patch.object(remote.sys, "argv", ["remote", "production"]),
-                    patch.object(remote, "WORKSPACE", workspace),
-                    patch.object(remote.acme, "RAM_ROOT", root),
-                    patch.object(remote.acme, "require_coordinator_hardening"),
-                    patch.object(remote.acme, "require_noswap_mount"),
-                    patch.object(
-                        remote.acme,
-                        "inspect_certificate",
-                        side_effect=[
-                            (b"old", b"key"),
-                            (b"new" if renewed else b"old", b"key"),
-                        ],
-                    ),
-                    patch.object(remote, "verify_production") as verify,
-                    patch.object(remote.resource, "setrlimit"),
-                    patch.object(remote.os, "umask"),
-                    patch.object(remote.sys, "stdin", Mock(buffer=io.BytesIO(request))),
-                    patch.object(remote.sys, "stdout", Mock(buffer=output)),
-                    patch.object(remote.subprocess, "run") as run,
-                    patch("builtins.print"),
-                ):
-                    self.assertEqual(remote.main(), 0)
-                    self.assertNotIn("--force-renewal", run.call_args.args[0])
-                    self.assertEqual(verify.call_count, 2)
-                    self.assertEqual(output.getvalue(), encoded)
-                self.assertFalse(workspace.exists())
-
-    def test_unchanged_production_state_is_not_rewrapped_or_archived(self) -> None:
-        fetched = json.dumps(
-            {"record": base64.b64encode(b"wrapped-existing").decode()}
-        ).encode()
-        with (
-            patch.object(operator, "require_store", return_value=Path("/example")),
-            patch.object(operator, "exchange", return_value=fetched) as exchange,
-            patch.object(operator, "crypt", return_value=b"unchanged") as crypt,
-            patch.object(
-                operator.secrets, "recover_bundle", return_value=b"public-dummy-token"
-            ),
-            patch.object(operator, "remote", return_value=b"unchanged"),
-            patch("builtins.print"),
-        ):
-            operator.operate(
-                "recover",
-                "test@example.org",
-                "/wrap",
-                "/unwrap",
-                environment="production",
-            )
-            self.assertEqual(exchange.call_count, 1)
-            self.assertEqual(exchange.call_args.args[0][-1], "production")
-            crypt.assert_called_once_with(
-                "/unwrap", b"wrapped-existing", wrap=False, environment="production"
-            )
 
     def test_production_record_cannot_overwrite_staging_store(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

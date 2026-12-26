@@ -48,6 +48,14 @@ containerized safety profile. Neither check connects to a coordinator.
 - [Install](../../docs/installation/01-main-coordinator.md#stage-the-locked-service) or
   [update the service](../../runbooks/main-coordinator.md#replace-a-card-or-update-the-service)
   separately from base configuration. Staging can restart the service.
+- [Check certificate lifetimes and estimated renewal](../../runbooks/cert-ttl.md)
+  with `make -C support/ups cert-ttl HOST=ups-aux`.
 - [Manage Certbot state](../../runbooks/trust-kms-cloudflare.md).
-  The coordinator retains ACME ciphertext and archives. The workstation
-  supplies the Cloudflare token and Trust key in separate operations.
+  The updated helpers store the public production chain separately from
+  the wrapped identity on the coordinator. Compare `kms-acme-status`
+  (saved) with `kms-tls-status` (active). The workstation supplies the
+  Cloudflare token and Trust key in separate operations.
+- [Rehearse and authorize automatic renewal](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
+  on `ups-aux`. Each `kms-tls-authorize` starts the timer. Use
+  `kms-renewal-status` to check the staging pause and next run, then
+  `kms-renewal-smoke` after a successful check.

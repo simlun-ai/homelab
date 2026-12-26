@@ -73,9 +73,12 @@ golden key or raw HMAC responses.
    Resolve any active boot before proceeding.
 2. With KMS locked and TLS disabled after a restart, run
    `make -C support/ups kms-tls-authorize HOST=ups-aux`.
-   Touch as prompted. Only the TLS key and chain stay in listener memory
-   after the transient Certbot job exits. Authorization was verified on
-   `ups-aux`. [Automatic renewal and reload](../.worklog/todo/1-planned/automate-trust-coordinator-certificate-renewal.md) remain pending.
+   Touch as prompted. Use matching workstation and coordinator helpers.
+   The updated command recovers the saved public certificate alongside
+   the wrapped identity and starts [automatic checks](../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux).
+   Check `kms-renewal-status` after an interruption. If the certificate
+   has expired, [resume renewal](../runbooks/trust-kms-cloudflare.md#resume-production-renewal)
+   if paused and recover over SSH before authorizing TLS.
 3. With TLS active, run `make -C support/ups kms-tls-check HOST=ups-aux`.
    Require trusted TLS and locked Seal and Unseal responses.
 4. Immediately before manually booting Trust, run

@@ -28,6 +28,8 @@
 !support/**/*.yaml
 !support/**/*.yml
 !clusters/backup/Makefile
+!clusters/pi/Makefile
+!clusters/metal/Makefile
 !clusters/*/tofu/.terraform.lock.hcl
 !clusters/*/tofu-workload/.terraform.lock.hcl
 !clusters/backup/talos/backup-cp1.schematic.id
@@ -50,6 +52,11 @@
 !support/ups/ansible/**/*.j2
 !support/ups/ansible/files/010-homelab-administrator
 !support/ups/ansible/files/trust-kms.service
+!support/ups/ansible/files/run-trustkmsrenew.mount
+!support/ups/ansible/files/trust-kms-renew
+!support/ups/ansible/files/trust-kms-renew.service
+!support/ups/ansible/files/trust-kms-renew.timer
+!support/ups/ansible/files/trust-kms-acme-state
 !support/ups/ansible/files/trust-kms-tls
 !support/ups/ansible/roles/coordinator_hardening/files/sshd_config
 !secrets/Makefile

@@ -167,7 +167,7 @@ arguments, environment variables, named files, or echoed payloads.
 Workstation expected identifiers/root generations come from independently
 selected local configuration, not solely the manifest offered by the remote
 host. TLS/DNS/ACME secret delivery is a separately validated action with its own
-schema; it cannot implicitly open a KMS window. The TLS-only implementation is described under [coordinator sessions](coordinator-sessions.md#tls-only-listener-authorization); it has its own peer-restricted socket and daemon-instance binding. [DNS/ACME lifetime integration][coord-work] remains pending.
+schema; it cannot implicitly open a KMS window. The TLS-only implementation is described under [coordinator sessions](coordinator-sessions.md#tls-only-listener-authorization); it has its own peer-restricted socket and daemon-instance binding. [Deployment of the renewal workspace][coord-work] remains pending.
 
 Propose rejecting activation while a session is active. To replace one, explicitly
 lock and authorize again with fresh touch. Repeating an activation after a lost
@@ -177,9 +177,11 @@ cannot revive an old activation. Session protocol is not a defense against a
 compromised authorized administrator or coordinator root account.
 
 A disposable KMS worker holds node keys for one boot window. The parent
-retains the TLS identity separately. Only the transient Certbot job receives
-the Cloudflare token and ACME state on the coordinator. Terminate the
-worker at lock, expiry or restart, cancel in-flight RPCs, and invalidate its
+retains the TLS identity separately. Today only the transient Certbot job
+receives the Cloudflare token and ACME state on the coordinator. After rollout the
+[renewal workspace](coordinator-sessions.md#production-renewal-workspace)
+follows TLS authorization independently of the boot window. Terminate the
+KMS worker at lock, expiry or restart, cancel in-flight RPCs, and invalidate its
 session epoch. Gate admission and response release against the live epoch and
 deadline; a result completing after lock/expiry is discarded. Bytes already
 released before locking cannot be recalled. Start with no active worker or keys.
@@ -219,9 +221,9 @@ separate cert-manager token and challenge ownership. The Certbot job uses
 a verified `noswap` tmpfs and discards plaintext on exit.
 The checkout-based wrapped state lifecycle passed on 2026-11-11. The full coordinator-local lifecycle also passed that day: import, recovery/renewal, explicit recreation and recovery/renewal of the replacement, with reported local archival. Production initialization and certificate-reuse recovery passed on 2026-11-11 with the separate production profile and system-trust checks. Recovery reused the existing certificate without republishing unchanged state. [Production renewal and expiry tests][coord-work] remain pending. ACME/TLS ciphertext is not backed up in Git; SD-card loss uses explicit recreation with the preserved DNS token. Initial and
 expired-certificate recovery must use SSH and independent DNS/ACME access;
-existing KMS TLS cannot be their only prerequisite. A renewed certificate may
-reuse an already protected private key if supported; persisting a new key needs
-fresh YubiKey wrapping. Do not add an unencrypted ACME client key cache.
+existing KMS TLS cannot be their only prerequisite. Same-key renewal can persist the
+[public certificate and chain](encrypted-record-storage.md#production-public-certificate)
+separately. Persisting a new key needs fresh YubiKey wrapping. Do not add an unencrypted ACME client key cache.
 
 The [host firewall](../network.md#trust-kms-listener-admission) allows the
 listener from `trust-cp1` and the management networks. The service uses a
@@ -339,5 +341,5 @@ service, see the [locked staging play](../installation/01-main-coordinator.md#st
 The supervisor handles a transient activation payload. The worker lifetime
 bounds retained key authority and does not establish Python memory zeroization.
 
-[coord-work]: ../../.worklog/todo/1-planned/automate-trust-coordinator-certificate-renewal.md
+[coord-work]: ../../.worklog/doing/automate-trust-coordinator-certificate-renewal.md
 [recovery-work]: ../../.worklog/todo/1-planned/prepare-independent-recovery.md

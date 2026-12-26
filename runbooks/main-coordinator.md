@@ -29,9 +29,18 @@ Expect zero changes and no failures. Check the returned KMS and TLS states.
 - **KMS active** — Check `make -C clusters/trust kms-window-status`.
   Investigate unexpected authorization. Let an authorized boot finish,
   then run `make -C clusters/trust -j1 kms-window-lock kms-window-status`.
-- **KMS locked, TLS active** — Run `make -C support/ups kms-tls-check HOST=ups-aux`.
+- **KMS locked, TLS active** — With the updated helpers, run
+  `make -C support/ups -j1 kms-tls-check kms-renewal-status HOST=ups-aux`.
+  [Restore missing renewal](trust-kms-cloudflare.md#scheduling-and-recovery)
+  if the timer or credentials are absent.
 - **KMS locked, TLS disabled** — [Authorize TLS and verify the locked service](../docs/installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
   with the workstation YubiKey.
+
+With the updated helpers, `kms-tls-authorize` also starts
+[automatic renewal](trust-kms-cloudflare.md#automatic-renewal-on-ups-aux).
+During staging the timer only checks the existing certificate. A restart
+clears both TLS and renewal authorization. Locking the KMS window
+preserves both.
 
 After an active listener passes its check, leave the window locked until
 [Trust needs to boot](trust.md#console-and-boot-verification).
@@ -46,6 +55,7 @@ remains outstanding.
 [Prepare the workstation](../docs/installation/01-main-coordinator.md#prepare-the-workstation). On new hardware or
 a replacement card, complete the [shared base setup](ups-coordinator-base-setup.md#image-a-new-or-replacement-card)
 for `ups-aux` first. Verify the SSH host key, hardening and console access.
+Preserve the [wrapped identity and saved public chain](trust-kms-cloudflare.md#storage-and-failure-handling) together.
 For a service update, schedule downtime with KMS locked. Changed service
 files can restart the daemon and discard its in-memory authorization.
 

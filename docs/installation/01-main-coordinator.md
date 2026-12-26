@@ -57,21 +57,27 @@ make -C support/ups kms-acme-state HOST=ups-aux \
   ACME_ENVIRONMENT=production ACME_STATE_MODE=init
 ```
 
-Require verified ciphertext publication before enabling the listener.
+Require verified publication of the wrapped identity and public certificate before enabling the listener.
 
 ## Authorize and verify the locked TLS listener
 
 With KMS locked and TLS disabled, authorize the listener with the YubiKey.
 
 ```zsh
-make -C support/ups -j1 kms-tls-authorize kms-tls-status kms-tls-check HOST=ups-aux
+make -C support/ups -j1 kms-tls-authorize kms-tls-status kms-tls-check kms-renewal-status HOST=ups-aux
 ```
 
-Authorization recovers the existing production record, checks renewal
-and publishes any changes before delivering the TLS key and chain.
-Follow the touch prompts for ACME state, the Cloudflare token and any
-updated record. If interrupted, inspect `kms-tls-status` before retrying.
-An active listener refuses another authorization.
+Touch the YubiKey to recover the wrapped identity and Cloudflare token.
+Authorization saves the verified public chain before
+delivering the TLS key and chain. Same-key renewal leaves the wrapped
+record unchanged. If interrupted, [compare the saved and active certificates](../../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate)
+before retrying.
+Authorization starts twice-daily checks before activating TLS. Confirm
+an active timer and a next check. With KMS locked, the same command can
+[restore missing renewal](../../runbooks/trust-kms-cloudflare.md#scheduling-and-recovery)
+on an active listener.
+During the [staging rehearsal](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux),
+`production_renewal_paused` is true and the existing certificate must be valid.
 
 Confirm active TLS at `10.10.0.5:443`, fingerprint, certificate expiry
 and locked KMS. From the [allowed management network](../network.md#trust-kms-listener-admission),

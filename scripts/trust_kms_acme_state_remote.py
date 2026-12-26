@@ -10,55 +10,46 @@ import subprocess
 import sys
 from pathlib import Path
 
+from cryptography.hazmat.primitives import serialization
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import trust_kms_acme_certbot as acme  # noqa: E402
 from trust_kms_acme_profile import EMAIL, TOKEN, profile  # noqa: E402
 from trust_kms_acme_state import LIMIT, WORKSPACE, restore, snapshot  # noqa: E402
 
-CA_FILE = Path("/etc/ssl/certs/ca-certificates.crt")
+DEPLOY_HOOK = "/usr/local/lib/trust-kms-acme/trust_kms_deploy_hook.py"
 
 
 def verify_production(
-    workspace: Path, *, allow_expired: bool = False, ca_file: Path = CA_FILE
+    workspace: Path, *, allow_expired: bool = False, ca_file: Path = acme.CA_FILE
 ) -> None:
     lineage = workspace / "config/live" / acme.HOSTNAME
-    if (lineage / "fullchain.pem").read_bytes() != (
-        lineage / "cert.pem"
-    ).read_bytes() + (lineage / "chain.pem").read_bytes():
+    fullchain = (lineage / "fullchain.pem").read_bytes()
+    if (
+        fullchain
+        != (lineage / "cert.pem").read_bytes() + (lineage / "chain.pem").read_bytes()
+    ):
         raise ValueError("Full chain does not match the certificate and chain")
-    try:
-        subprocess.run(
-            [
-                "/usr/bin/openssl",
-                "verify",
-                "-CAfile",
-                str(ca_file),
-                "-no-CApath",
-                "-no-CAstore",
-                "-purpose",
-                "sslserver",
-                "-verify_hostname",
-                acme.HOSTNAME,
-                *(["-no_check_time"] if allow_expired else []),
-                "-untrusted",
-                str(lineage / "chain.pem"),
-                str(lineage / "cert.pem"),
-            ],
-            env={"PATH": "/usr/bin:/bin", "OPENSSL_CONF": "/dev/null"},
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=True,
-            timeout=15,
-        )
-    except (OSError, subprocess.SubprocessError):
-        raise acme.AcmeError(
-            "Production certificate chain verification failed against system trust."
-        ) from None
+    acme.verify_chain(fullchain, allow_expired=allow_expired, ca_file=ca_file)
 
 
-def check_renewal_config(workspace: Path, environment: str) -> None:
+def restore_public_chain(workspace: Path, fullchain: bytes) -> None:
+    """Replace only the active certificate files inside the disposable workspace."""
+    lineage = workspace / "config/live" / acme.HOSTNAME
+    certificate = acme.check_successor(
+        (lineage / "fullchain.pem").read_bytes(), fullchain
+    )
+    leaf = certificate.public_bytes(serialization.Encoding.PEM)
+    # Write through Certbot's existing live links, preserving the lineage layout.
+    (lineage / "cert.pem").write_bytes(leaf)
+    (lineage / "chain.pem").write_bytes(fullchain[len(leaf) :])
+    (lineage / "fullchain.pem").write_bytes(fullchain)
+
+
+def check_renewal_config(
+    workspace: Path, environment: str, *, deployed: bool = False
+) -> None:
     config = configparser.ConfigParser(interpolation=None)
     # Certbot uses ConfigObj: lineage metadata precedes [renewalparams].
     # Give those top-level keys a synthetic section for the stdlib INI parser.
@@ -70,7 +61,9 @@ def check_renewal_config(workspace: Path, environment: str) -> None:
         or parameters["authenticator"] != "dns-cloudflare"
         or parameters["dns_cloudflare_credentials"] != str(workspace / "cloudflare.ini")
         or any(
-            key.endswith("_hook") and value not in ("", "None")
+            key.endswith("_hook")
+            and value not in ("", "None")
+            and not (deployed and key == "renew_hook" and value == DEPLOY_HOOK)
             for key, value in parameters.items()
         )
     ):
@@ -81,9 +74,11 @@ def main() -> int:
     created = False
     stage = "coordinator and RAM preflight"
     try:
-        if len(sys.argv) > 2:
+        scheduled = sys.argv[1:] == ["production", "scheduled"]
+        verify_only = sys.argv[1:] == ["production", "verify-only"]
+        if len(sys.argv) > 2 and not (scheduled or verify_only):
             raise ValueError()
-        environment_name = sys.argv[1] if len(sys.argv) == 2 else "staging"
+        environment_name = sys.argv[1] if len(sys.argv) >= 2 else "staging"
         profile(environment_name)
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         os.umask(0o077)
@@ -95,6 +90,8 @@ def main() -> int:
             os.close(fd)
         stage = "request validation"
         request = json.loads(sys.stdin.buffer.read(2 * LIMIT + 1))
+        if scheduled and request.get("mode") != acme.renewal_mode():
+            raise ValueError("Renewal policy changed during the check")
         email = request["email"]
         if not isinstance(email, str) or len(email) > 254 or not EMAIL.fullmatch(email):
             raise ValueError()
@@ -105,6 +102,13 @@ def main() -> int:
         created = True
         accounts: dict[Path, bytes] = {}
         recovered = request["state"] is not None
+        saved = request.get("fullchain")
+        if verify_only and not recovered:
+            raise ValueError("Missing state for verification")
+        if scheduled and (not recovered or saved is None):
+            raise ValueError("Scheduled checks require existing production state")
+        if saved is not None and (not recovered or environment_name != "production"):
+            raise ValueError("Unexpected public certificate")
         if recovered:
             stage = "restoring wrapped state"
             restore(
@@ -114,19 +118,38 @@ def main() -> int:
             )
             stage = "checking recovered renewal configuration"
             check_renewal_config(WORKSPACE, environment_name)
+            if saved is not None:
+                stage = "restoring saved production certificate"
+                restore_public_chain(WORKSPACE, base64.b64decode(saved, validate=True))
+            paused = environment_name == "production" and (
+                acme.PRODUCTION_RENEWAL_PAUSED or verify_only
+            )
+            if paused:
+                print(
+                    "Production renewal paused for staging. Verifying the existing certificate only.",
+                    file=sys.stderr,
+                    flush=True,
+                )
             stage = "inspecting recovered certificate and key"
             before, key = acme.inspect_certificate(
-                WORKSPACE, allow_expired=environment_name == "production"
+                WORKSPACE, allow_expired=environment_name == "production" and not paused
             )
             if environment_name == "production":
                 stage = "verifying recovered production trust"
-                verify_production(WORKSPACE, allow_expired=True)
+                verify_production(WORKSPACE, allow_expired=not paused)
             accounts = {
                 p.relative_to(WORKSPACE): p.read_bytes()
                 for p in (WORKSPACE / "config/accounts").rglob("private_key.json")
             }
             if len(accounts) != 1:
                 raise ValueError()
+            if paused:
+                # The timer and workstation both reach this boundary. Do not
+                # prepare DNS credentials or invoke Certbot during the hold.
+                fullchain = WORKSPACE / "config/live" / acme.HOSTNAME / "fullchain.pem"
+                sys.stdout.buffer.write(fullchain.read_bytes())
+                sys.stdout.buffer.flush()
+                return 0
         else:
             before, key = b"", b""
         stage = "preparing the RAM credentials file"
@@ -148,10 +171,16 @@ def main() -> int:
             flush=True,
         )
         stage = "Certbot renewal check" if recovered else "Certbot issuance"
+        command = acme.certbot_command(
+            WORKSPACE, email, renew=recovered, environment=environment_name
+        )
+        if scheduled and saved is not None:
+            (WORKSPACE / "previous.pem").write_bytes(
+                base64.b64decode(saved, validate=True)
+            )
+            command.extend(["--deploy-hook", DEPLOY_HOOK])
         subprocess.run(
-            acme.certbot_command(
-                WORKSPACE, email, renew=recovered, environment=environment_name
-            ),
+            command,
             cwd=WORKSPACE,
             env=environment,
             stdin=subprocess.DEVNULL,
@@ -171,7 +200,7 @@ def main() -> int:
             file=sys.stderr,
             flush=True,
         )
-        check_renewal_config(WORKSPACE, environment_name)
+        check_renewal_config(WORKSPACE, environment_name, deployed=scheduled)
         if environment_name == "production":
             stage = "verifying issued production trust"
             print(
@@ -205,7 +234,22 @@ def main() -> int:
                 flush=True,
             )
         stage = "serializing verified state"
-        sys.stdout.buffer.write(snapshot(WORKSPACE, environment=environment_name))
+        if recovered and environment_name == "production":
+            # Never return a new secret snapshot for a same-key production renewal.
+            fullchain = WORKSPACE / "config/live" / acme.HOSTNAME / "fullchain.pem"
+            chain = fullchain.read_bytes()
+            if scheduled:
+                # A nonzero deploy hook exit alone need not fail certbot renew.
+                # Require the hook's exact output for every changed chain.
+                stage = "checking deploy hook result"
+                previous = (WORKSPACE / "previous.pem").read_bytes()
+                candidate = WORKSPACE / "deployed.pem"
+                if chain != previous or candidate.exists():
+                    if candidate.read_bytes() != chain:
+                        raise ValueError()
+            sys.stdout.buffer.write(chain)
+        else:
+            sys.stdout.buffer.write(snapshot(WORKSPACE, environment=environment_name))
         sys.stdout.buffer.flush()
     except acme.AcmeError as exc:
         print(f"ACME state operation failed during {stage}: {exc}", file=sys.stderr)
