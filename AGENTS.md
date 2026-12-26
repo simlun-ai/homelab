@@ -49,6 +49,7 @@ These instructions apply to the entire homelab repository.
 
 ## Keep cluster smoke tests current
 
+- When adding, changing, renaming or removing an operator-run smoke, system or integration test on a live system, update the [live test overview](runbooks/live-tests.md) in the same change. Keep the command, when to run it, required access, side effects, cleanup and runbook link current.
 - Review smoke-test coverage for every affected cluster whenever you add, change, or remove a feature. Add or update practical checks in the same change, and remove checks that cover only retired features.
 - Aim to cover every deployed feature in every cluster wherever a simple, read-only check can verify its current behavior. Use the [Trust smoke suite](clusters/trust/smoke-tests/) and its `smoke-test` Make target as a reference.
 

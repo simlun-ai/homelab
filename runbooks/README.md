@@ -1,5 +1,7 @@
 # Operator runbooks
 
+[Choose which live system tests to run](live-tests.md).
+
 [Start the homelab after a complete shutdown](startup.md).
 
 For a new system, follow the [installation order](../docs/installation/README.md).
