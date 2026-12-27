@@ -146,7 +146,17 @@ The [storage worklog](../.worklog/todo/1-planned/design-piraeus-storage.md) cove
 
 ## UPS coordination
 
-The [UPS shutdown plan](../.worklog/todo/1-planned/design-ups-shutdown.md) covers all three coordinators. The coordinators and UPS assignments are listed in [inventory.md](inventory.md#shared-infrastructure), [Pi](inventory.md#pi), and [Metal](inventory.md#ups-and-shutdown-coordination). They are supporting hosts, separate from Talos nodes; management and power-return policy belong in [layout.md](layout.md#ups-shutdown-coordinators).
+Each coordinator is a supporting host separate from the Talos nodes.
+All three share the [management and power-return policy](layout.md#ups-shutdown-coordinators).
+`ups-aux` [monitors the shared UPS](../runbooks/ups-monitoring.md) over USB
+independently of both clusters. NUT serves readings only on loopback.
+Automatic shutdown is disabled.
+
+| Protected clusters | UPS assignments | Coordination worklog |
+| --- | --- | --- |
+| Trust and Backup | [Shared UPS](inventory.md#shared-infrastructure) | [`ups-aux`](../.worklog/doing/design-ups-shutdown.md) |
+| Pi | [Pi UPS](inventory.md#pi) | [`ups-pi`](../.worklog/todo/3-deferred/coordinate-pi-ups.md) |
+| Metal | [Three UPS units](inventory.md#ups-and-shutdown-coordination) | [`ups-metal`](../.worklog/todo/3-deferred/coordinate-metal-ups.md) |
 
 [pi-work]: ../.worklog/todo/1-planned/prepare-pi-bootstrap.md
 [metal-work]: ../.worklog/todo/3-deferred/prepare-metal-bootstrap.md

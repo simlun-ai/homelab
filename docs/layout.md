@@ -161,7 +161,7 @@ is selected by default.
 | `/charts/<chart>/` | Chart definition, values, templates, dependency locks. |
 | `/tofu/modules/<module>/` | Shared definitions without credentials or ownership of other scopes' state. |
 
-Make supplies scope and resolved tools; helpers must not infer cluster, endpoint, version, or executable from ambient defaults. Use Python for substantial logic and Bash for small tasks. Helpers run on a workstation or suitable runner; Ansible base bootstrap is implemented for UPS hosts; [UPS service configuration and hardware verification][ups-work] remain pending.
+Make supplies scope and resolved tools. Helpers must not infer cluster, endpoint, version, or executable from ambient defaults. Use Python for substantial logic and Bash for small tasks. Helpers run on a workstation or suitable runner. Ansible provides base bootstrap for UPS hosts. See the [coordination worklogs](clusters.md#ups-coordination) for service configuration and hardware verification.
 
 Reference upstream charts by version rather than copying them. Package repository-owned charts as immutable versioned artifacts so clusters can adopt changes separately; [artifact source and release orchestration][conventions-work] remain TBD.
 
@@ -316,17 +316,18 @@ Use `/support/ups/` for Ansible management of all three coordinators.
 The [base runbook](../runbooks/ups-coordinator-base-setup.md) covers
 Raspberry Pi OS Lite (64-bit) on microSD, bootstrap and hardening.
 `ups-aux` serves Trust and Backup and runs the [Trust bootstrap KMS](installation/01-main-coordinator.md).
-[NUT, exporters and shutdown sequencing][ups-work] remain pending.
+NUT monitors the shared UPS locally. The [`ups-aux` plan][ups-work] covers
+the exporter and shutdown sequencing for Trust and Backup.
 
 | Path under `/support/ups/` | Contents |
 | --- | --- |
 | `README.md` | Operational entry points and links to mappings/recovery. |
-| `Makefile` | Workstation tools, base configuration, verification and coordinator KMS operations. |
+| `Makefile` | Workstation tools, base configuration, UPS monitoring, verification and coordinator KMS operations. |
 | `requirements.txt` and `.venv/` | Pinned Ansible dependencies and ignored tools, run with their own interpreter. |
 | `install-system-dependencies.sh`, `check-tools.py` | Ubuntu 22.04+ workstation prerequisites and Python 3.13–3.14 runtime/dependency verification. |
 | `inventory.yaml`, `ansible.cfg` | Three approved hostnames, `administrator` SSH account, and strict SSH settings. See [first boot and trusted SSH access](../runbooks/ups-coordinator-base-setup.md#first-boot-and-trusted-ssh-access) for address and name resolution setup. |
 | `ansible/playbooks/`, `ansible/tasks/`, `ansible/files/` | Single-host bootstrap, sudo policy, verification, Certbot helpers and KMS service. |
-| `ansible/roles/` | Implemented `coordinator_hardening`; [shutdown service roles][ups-work] remain planned. |
+| `ansible/roles/` | Base hardening through `coordinator_hardening` and [local UPS monitoring](../runbooks/ups-monitoring.md) through `coordinator_nut`. |
 | `ansible/templates/` | Non-secret service templates. |
 | `ansible/requirements.yml` | Pinned external roles/collections if selected. |
 
@@ -339,12 +340,12 @@ Keep hardware and power mappings in the [inventory](inventory.md#shared-infrastr
 **Decision:** After UPS-triggered shutdown, systems remain off until the operator powers them on one at a time, even if mains power returns during shutdown.
 
 - Set firmware power restoration to **stay off**; disable Wake-on-LAN and other automatic wake sources where supported. No scheduled or coordinator-driven power-on.
-- Record device support, settings, and verification in the inventory. Check Raspberry Pi boards, coordinators, and UPS outlets separately; [manual isolation for unsupported devices][ups-work] remains TBD.
+- Record device support, settings, and verification in the inventory. Check Raspberry Pi boards, coordinators, and UPS outlets separately. Document how to isolate devices that cannot stay off.
 - Bring Trust services up before dependent clusters. Follow the [startup order and readiness checks](../runbooks/startup.md).
 - Manual disk unlock and OpenBao unseal are acceptable under the independent-recovery design.
 - This policy permits explicitly requested maintenance reboots and unattended provisioning after deliberate power-on.
 
-[Hardware verification][ups-work] is pending.
+Track hardware verification in the [worklog for each coordinator](clusters.md#ups-coordination).
 
 ## Central runbooks
 
@@ -362,5 +363,5 @@ link each untested procedure to its [worklog](../AGENTS.md#keep-task-worklogs).
 - [Helm orchestration, immutable-chart storage and ownership across scripts and OpenTofu][conventions-work].
 - Scope-specific architecture questions remain in [clusters.md](clusters.md); security and backup implementation questions remain in their owning documents.
 
-[ups-work]: ../.worklog/todo/1-planned/design-ups-shutdown.md
+[ups-work]: ../.worklog/doing/design-ups-shutdown.md
 [conventions-work]: ../.worklog/todo/2-nice-to-have/settle-deployment-conventions.md

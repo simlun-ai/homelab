@@ -1,0 +1,117 @@
+- name: Gather coordinator platform information
+  ansible.builtin.setup:
+    gather_subset: [min]
+
+- name: Require the reviewed Debian platform and a single USB HID device definition
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'Debian'
+      - ansible_facts.distribution_major_version == '13'
+      - ansible_facts.architecture == 'aarch64'
+      - ansible_facts.service_mgr == 'systemd'
+      - coordinator_nut_device.name is match('^[a-z][a-z0-9_-]*$')
+      - coordinator_nut_device.vendorid is match('^[0-9a-f]{4}$')
+      - coordinator_nut_device.productid is match('^[0-9a-f]{4}$')
+      - coordinator_nut_device.description is match('^[A-Za-z0-9 ._-]+$')
+
+- name: Require exactly one matching USB device before changing the host
+  ansible.builtin.command: >-
+    /usr/bin/lsusb -d {{ coordinator_nut_device.vendorid }}:{{ coordinator_nut_device.productid }}
+  register: coordinator_nut_usb
+  changed_when: false
+  failed_when: coordinator_nut_usb.rc != 0 or coordinator_nut_usb.stdout_lines | length != 1
+
+- name: Refuse to replace an active shutdown controller
+  ansible.builtin.command: /usr/bin/pgrep -x upsmon
+  register: coordinator_nut_monitor
+  changed_when: false
+  failed_when: coordinator_nut_monitor.rc != 1
+
+# The separate systemd shutdown hook is outside the service dependency graph.
+- name: Inspect any existing shutdown hook permission override
+  ansible.builtin.command: /usr/bin/dpkg-statoverride --list {{ coordinator_nut_hook }}
+  register: coordinator_nut_override
+  changed_when: false
+  failed_when: >-
+    coordinator_nut_override.rc != 1 and
+    (coordinator_nut_override.rc != 0 or
+     coordinator_nut_override.stdout != 'root root 644 ' ~ coordinator_nut_hook)
+
+# Debian's nut.target wants nut-monitor even when the unit is disabled.
+- name: Mask the shutdown controller before installing the client
+  ansible.builtin.file:
+    path: /etc/systemd/system/nut-monitor.service
+    state: link
+    src: /dev/null
+    follow: false
+
+- name: Keep the shutdown hook non-executable across installation and upgrades
+  ansible.builtin.command: /usr/bin/dpkg-statoverride --add root root 0644 {{ coordinator_nut_hook }}
+  when: coordinator_nut_override.rc == 1
+  changed_when: true
+
+- name: Install Debian NUT and the verification tools without starting services
+  ansible.builtin.apt:
+    name: [nut-server, nut-client, iproute2, procps]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    install_recommends: false
+    policy_rc_d: 101
+  register: coordinator_nut_packages
+
+- name: Enforce non-executable permissions on the installed shutdown hook
+  ansible.builtin.file:
+    path: "{{ coordinator_nut_hook }}"
+    state: file
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Refresh permissions for an already connected UPS
+  when: coordinator_nut_packages is changed
+  block:
+    - name: Load packaged USB access rules
+      ansible.builtin.command: /usr/bin/udevadm control --reload-rules
+      changed_when: true
+
+    - name: Reapply USB permissions only to the selected device
+      ansible.builtin.command: >-
+        /usr/bin/udevadm trigger --settle --action=change --subsystem-match=usb
+        --attr-match=idVendor={{ coordinator_nut_device.vendorid }}
+        --attr-match=idProduct={{ coordinator_nut_device.productid }}
+      changed_when: true
+
+- name: Configure local read-only access before registering the device
+  ansible.builtin.copy:
+    content: "{{ item.value }}"
+    dest: "/etc/nut/{{ item.key }}"
+    owner: root
+    group: nut
+    mode: "0640"
+  loop: "{{ coordinator_nut_files | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  diff: false
+  register: coordinator_nut_config
+
+# Debian's enumerator registers nut-driver@<name> from ups.conf on target startup.
+- name: Start NUT and reconcile driver instances on configuration changes
+  ansible.builtin.systemd_service:
+    name: nut.target
+    daemon_reload: true
+    enabled: true
+    state: "{{ 'restarted' if coordinator_nut_config is changed else 'started' }}"
+
+- name: Ensure the USB driver and local server are running
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - "nut-driver@{{ coordinator_nut_device.name }}.service"
+    - nut-server.service
+
+- name: Check the result of the installation
+  ansible.builtin.import_tasks: verify.yaml
+  when: not ansible_check_mode

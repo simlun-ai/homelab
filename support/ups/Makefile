@@ -9,7 +9,7 @@ export HOST
 export ASK_BECOME_PASS
 export ACME_EMAIL ?= acme@simlun.se
 
-.PHONY: help system-dependencies tools check-tools inventory syntax bootstrap verify harden verify-hardening diff apply
+.PHONY: help system-dependencies tools check-tools inventory syntax bootstrap verify harden verify-hardening diff apply nut-install verify-nut
 help:
 	@printf '%s\n' \
 	  'Usage: make -C support/ups TARGET [HOST=ups-aux]' \
@@ -30,6 +30,8 @@ help:
 	  '  Load the key before managing a coordinator or opening the Trust KMS window.' \
 	  '' \
 	  'Coordinator management' \
+	  '  nut-install             Install local UPS monitoring on ups-aux without shutdown' \
+	  '  verify-nut              Check local UPS monitoring and report telemetry on ups-aux' \
 	  '  cert-ttl                Report TLS validity, TTL and expected renewal' \
 	  '  bootstrap / verify      Configure or verify the base setup' \
 	  '  harden / verify-hardening' \
@@ -86,14 +88,19 @@ syntax: check-tools
 	@"$(ANSIBLE_PLAYBOOK)" -i "$(SCOPE)/inventory.yaml" --syntax-check "$(SCOPE)/ansible/playbooks/verify-hardening.yaml"
 	@"$(ANSIBLE_PLAYBOOK)" -i "$(SCOPE)/inventory.yaml" --syntax-check "$(SCOPE)/ansible/playbooks/kms-stage.yaml"
 	@"$(ANSIBLE_PLAYBOOK)" -i "$(SCOPE)/inventory.yaml" --syntax-check "$(SCOPE)/ansible/playbooks/kms-acme-tools.yaml"
+	@"$(ANSIBLE_PLAYBOOK)" -i "$(SCOPE)/inventory.yaml" --syntax-check "$(SCOPE)/ansible/playbooks/nut-install.yaml"
+	@"$(ANSIBLE_PLAYBOOK)" -i "$(SCOPE)/inventory.yaml" --syntax-check "$(SCOPE)/ansible/playbooks/verify-nut.yaml"
 
-bootstrap verify harden verify-hardening diff apply: check-tools ssh-key-check
+bootstrap verify harden verify-hardening diff apply nut-install verify-nut: check-tools ssh-key-check
 	@case "$$HOST" in ups-aux|ups-pi|ups-metal) ;; \
 	  *) printf '%s\n' 'Set HOST to exactly ups-aux, ups-pi, or ups-metal.' >&2; exit 2;; esac; \
 	case "$$ASK_BECOME_PASS" in ''|0) set -- ;; \
 	  1) test "$@" = bootstrap || { printf '%s\n' 'ASK_BECOME_PASS is only for bootstrap.' >&2; exit 2; }; set -- --ask-become-pass ;; \
 	  *) printf '%s\n' 'ASK_BECOME_PASS must be 0 or 1.' >&2; exit 2;; esac; \
 	case "$@" in \
+	  nut-install|verify-nut) \
+	    test "$$HOST" = ups-aux || { echo 'NUT monitoring requires HOST=ups-aux.' >&2; exit 2; }; \
+	    set -- "$(SCOPE)/ansible/playbooks/$@.yaml" ;; \
 	  diff|apply) \
 	    set -- "$$@" --diff "$(SCOPE)/ansible/playbooks/bootstrap.yaml" "$(SCOPE)/ansible/playbooks/harden.yaml"; \
 	    if [ "$@" = diff ]; then set -- --check "$$@"; fi ;; \

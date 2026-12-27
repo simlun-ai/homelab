@@ -25,7 +25,7 @@ All entries must be non-secret. The [independent recovery worklog][recovery-work
 | Trust coordinator KMS | `https://kms.k8s-aux.simlun.se` (`10.10.0.5:443`). See [coordinator startup](#trust-coordinator-startup). [Independent rebuild testing][recovery-work] remains open. |
 | KMS adapter endpoint, TLS trust, early-boot networking, transit key mapping/versions | TBD. Include the Trust workload image and chart references and each deployment's Trust service account and OpenBao role. |
 | Transit verification records | For every `recovery.requiredVersions` entry in `secrets/openbao/transit/talos-*.yaml`, retain `secrets/wrapped/trust-openbao-transit-check-<name>-v<version>-r1.json` independently. Backup needs `talos-backup` v1. Never create these records during recovery. |
-| Manual startup with intact disks and state | [Start the homelab](../runbooks/startup.md). [Full cold-start rehearsal and per-device power-return behavior](../.worklog/todo/1-planned/design-ups-shutdown.md) remain unverified. |
+| Manual startup with intact disks and state | [Start the homelab](../runbooks/startup.md). [Trust and Backup cold-start rehearsal and per-device power-return behavior](../.worklog/doing/design-ups-shutdown.md) remain unverified. |
 
 ## Required access and operating rules
 

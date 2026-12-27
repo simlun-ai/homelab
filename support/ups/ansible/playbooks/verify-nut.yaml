@@ -1,0 +1,12 @@
+- name: Check local UPS monitoring without making changes
+  hosts: ups-aux
+  gather_facts: false
+  become: true
+  pre_tasks:
+    - name: Check target selection before connecting
+      ansible.builtin.import_tasks: ../tasks/single-host.yaml
+  tasks:
+    - name: Verify the installed NUT configuration and telemetry
+      ansible.builtin.import_role:
+        name: coordinator_nut
+        tasks_from: verify

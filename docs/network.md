@@ -121,7 +121,13 @@ On the shared VLAN, reserve `10.10.0.200`–`10.10.0.209` for Trust and `10.10.0
 
 ## Gateway and UPS outages
 
-Trust and Backup share a UPS. The shutdown design calls for `ups-aux` to run `talosctl` against their static node addresses. This path can work during a gateway outage while the switch path remains powered and VLAN 10 stays intact. Inter-VLAN traffic requires the gateway. The [Trust cold-start procedure](security/security.md#trust-bootstrap-kms) still depends on working DNS and public NTP.
+The [shared UPS](inventory.md#shared-infrastructure) powers Trust, Backup,
+`ups-aux` and the Netgear GS308E switch. The UniFi gateway draws power
+separately. The shutdown design calls for `ups-aux` to run `talosctl` against
+the [static node addresses](#confirmed-static-addresses) over VLAN 10.
+This requires a working local switch path throughout shutdown. Inter-VLAN
+traffic requires the gateway. The [Trust cold-start procedure](security/security.md#trust-bootstrap-kms)
+still depends on working DNS and public NTP.
 
 Temporary OpenBao and Garage outages are acceptable. Running clusters can continue using Kubernetes Secrets already synchronized by External Secrets Operator while OpenBao is unavailable. New and refreshed values require OpenBao to be reachable. Garage is intended for periodic backups, with schedules and retention covered by the [backup design](backup-and-restore.md).
 

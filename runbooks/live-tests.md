@@ -20,6 +20,7 @@ Each command runs both columns. During rollout, replace `smoke-test` with
 | What changed | Additional test | What to verify |
 | --- | --- | --- |
 | UPS host | [`make -C support/ups verify-hardening HOST=ups-aux`](ups-coordinator-base-setup.md#check-or-update-an-installed-coordinator) | Load the SSH key. Check SSH, sudo, firewall, updates and memory protections. Use `verify` for base setup alone. |
+| UPS monitoring | [`make -C support/ups verify-nut HOST=ups-aux`](ups-monitoring.md#verify-monitoring) | After NUT installation, updates, USB changes or reboot. Load the SSH key for passwordless sudo. Read-only checks cover shutdown safeguards, loopback access and live UPS status. No cleanup. |
 | Coordinator KMS | [`make -C support/ups kms-tls-check HOST=ups-aux`](main-coordinator.md#authorize-and-verify-the-locked-tls-listener) | With KMS locked, TLS succeeds and Seal and Unseal are denied. |
 | TLS | [`cert-ttl` per target](cert-ttl.md) · [Trust to Backup delivery](certificate-delivery.md) | Saved and served certificates match. Review expiry and renewal dates. |
 | Secrets or grants | [`make -C secrets check`](workload-secrets.md#check-and-seed) | Touch the YubiKey to verify OpenBao metadata and Transit versions, then [check delivery](workload-secrets.md#verify-secret-delivery). |

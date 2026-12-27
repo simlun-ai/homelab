@@ -91,8 +91,8 @@ dependent nodes.
   [Pi](../.worklog/todo/1-planned/prepare-pi-bootstrap.md) and [Metal](../.worklog/todo/3-deferred/prepare-metal-bootstrap.md).
   Their [Piraeus storage](../docs/layout.md#provisioning-and-storage-ownership)
   also needs an [encryption key delivery procedure](../.worklog/todo/1-planned/design-piraeus-storage.md).
-- [Define service credentials](../.worklog/todo/1-planned/design-ups-shutdown.md) for [UPS shutdown](../docs/layout.md#ups-shutdown-coordinators)
-  separately from administrator access.
+- Define [UPS shutdown](../docs/layout.md#ups-shutdown-coordinators) service credentials
+  separately from administrator access for [each coordinator](../docs/clusters.md#ups-coordination).
 - [YubiKey programming access codes][recovery-work] remain [deferred](../docs/future.md).
 
 [recovery-work]: ../.worklog/todo/1-planned/prepare-independent-recovery.md

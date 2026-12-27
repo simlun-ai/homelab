@@ -1,0 +1,9 @@
+- name: Install local UPS monitoring without shutdown
+  hosts: ups-aux
+  gather_facts: false
+  become: true
+  pre_tasks:
+    - name: Check target selection before connecting
+      ansible.builtin.import_tasks: ../tasks/single-host.yaml
+  roles:
+    - coordinator_nut

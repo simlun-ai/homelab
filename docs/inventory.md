@@ -17,7 +17,7 @@ See [clusters.md](clusters.md) for architecture, [network.md](network.md) for VL
 
 Each UPS coordinator uses a Raspberry Pi 3 Model B with 1 GB RAM. `ups-aux` boots Raspberry Pi OS Lite (64-bit) from microSD. The same setup is planned for [`ups-pi`][pi-work] and [`ups-metal`][metal-work]. [Card models and capacities][hardware-work] remain TBD and are excluded from disk totals as unlisted boot media. Each coordinator requires a suitably rated 230 V AC to 5 V DC adapter on a battery-backed outlet of its UPS.
 
-[Per-device power-return support, settings and verification][ups-work] remain TBD, including Pis, coordinators, and UPS outlets.
+The [coordinator worklogs](clusters.md#ups-coordination) track power-return settings and verification for each host, coordinator and UPS outlet.
 
 ## Trust
 
@@ -29,7 +29,7 @@ Each UPS coordinator uses a Raspberry Pi 3 Model B with 1 GB RAM. `ups-aux` boot
 - **OS drives:** MD RAID1 with an Intenso and a Silicon Power SSD (128 GB nominal usable). The [mirror assignments](#mirror-assignments) record the pair selected for the clean reinstall.
 - **Storage:** Encrypted [`trust-data` mirror](../runbooks/trust.md#verify-trust-data-storage-after-a-reboot) using Patriot P220 and Fanxiang S101 (128 GB nominal usable).
 - **Capacity accounting:** Summary totals use 512 GB raw and 256 GB nominal usable across the two mirrors.
-- **Power:** Official USB-C power adapters for the Pi and hub, supplied from 230 V mains.
+- **Power:** Official USB-C power adapters for the Pi and hub, supplied with 230 V AC through the [shared UPS](#shared-infrastructure).
 - **Network** — `trust-cp1` uses 1 Gbit Ethernet on `k8s-aux` (VLAN 10) with DNS name `trust-cp1.k8s-aux.lundmark.internal`. The pinned maintenance ISO and installed OS set `10.10.0.10` during early boot. The original discovery ISO used DHCP. Observed physical interface `enabcm6e4ei0`, alternative name `enxd83add37d639`, permanent MAC `d8:3a:dd:37:d6:39`, driver `bcmgenet`, link up at 1000 Mbit/s/full duplex (2026-11-09). The public LinkConfig targets `enabcm6e4ei0`.
 - **Boot configuration:** Operator completed SD-first EEPROM configuration and reached pftf/EDK2 UEFI setup from the dedicated firmware microSD card on 2026-11-08. UEFI Firmware v1.53 was confirmed on 2026-11-09, with setup reached again after a full power cycle and no settings changes. On the same date the operator manually selected the USB installer in UEFI Boot Manager and reached Talos maintenance mode. The UEFI 3 GB RAM cap was then disabled and the change remained effective after a full cold boot, with memory and Ethernet verified. [Exact EEPROM version, `BOOT_ORDER`, other modified settings and automatic USB selection][hardware-work] remain unverified. See the [live Talos disk inventory](#live-talos-disk-inventory) for the observed boot media. Boot media are excluded from disk totals.
 
@@ -155,13 +155,13 @@ passed on 2026-11-28.
 
 Shared exclusively by the **Trust and Backup clusters**:
 
-- **UPS:** 1 × Eaton 3S700 supplying power to both clusters.
-- **Shutdown coordinator:** `ups-aux`, 1 × Raspberry Pi 3 Model B with 1 GB RAM and static `10.10.0.5` on `k8s-aux` (VLAN 10). **Wired Ethernet MAC address:** `b8:27:eb:58:e9:8f`. It runs [Trust's bootstrap KMS](installation/01-main-coordinator.md). The UPS connects over USB. [Monitoring and automated shutdown of both clusters][ups-work] remain pending.
+- **UPS:** 1 × Eaton 3S850. Its battery-backed loads are `trust-cp1`, `backup-cp1`, both nodes' external storage, `ups-aux` and the Netgear GS308E switch. This UPS does not power the UniFi gateway.
+- **Shutdown coordinator:** `ups-aux`, 1 × Raspberry Pi 3 Model B with 1 GB RAM and static `10.10.0.5` on `k8s-aux` (VLAN 10). **Wired Ethernet MAC address:** `b8:27:eb:58:e9:8f`. It runs [Trust's bootstrap KMS](installation/01-main-coordinator.md) and [monitors the UPS over USB](../runbooks/ups-monitoring.md). [UPS coordination plan for Trust and Backup](../.worklog/doing/design-ups-shutdown.md).
 
 ## Pi
 
 - **Compute:** 5 active Raspberry Pi 4 nodes and 1 cold spare, each with 8 GB RAM.
-- **Shutdown coordinator:** `ups-pi`, 1 × Raspberry Pi 3 Model B with 1 GB RAM, connected to the Eaton UPS via USB to coordinate safe shutdown of the cluster.
+- **Shutdown coordinator:** `ups-pi`, 1 × Raspberry Pi 3 Model B with 1 GB RAM, connected to the Eaton UPS via USB for [planned Pi shutdown coordination](../.worklog/todo/3-deferred/coordinate-pi-ups.md).
 - **USB:** One official Raspberry Pi powered, four-port USB 3 hub per Pi.
 - **Disks:** SATA SSDs through SATA-to-USB 3 adapters; [models and allocation](#ssd-inventory-and-layout) below.
 - **Power:** Official USB-C power adapters for both the Pis and hubs, supplied from 230 V mains.
@@ -297,7 +297,7 @@ Three Eaton UPS units protect Metal:
 | 2 | Eaton 3S850 | worker1 and worker2 |
 | 3 | Eaton 3S700 | worker3 and worker4 |
 
-**Shutdown coordinator:** `ups-metal`, 1 × Raspberry Pi 3 Model B with 1 GB RAM for the whole cluster, powered from UPS 1. [Monitoring connections to the three UPS units][ups-work] remain TBD.
+**Shutdown coordinator:** `ups-metal`, 1 × Raspberry Pi 3 Model B with 1 GB RAM for the whole cluster, powered from UPS 1. The [Metal coordination plan](../.worklog/todo/3-deferred/coordinate-metal-ups.md) covers monitoring connections to all three units.
 
 ## Security keys
 
@@ -332,7 +332,6 @@ on 2026-11-04. Slot 1 was preserved. Repeat the acceptance checks in
 - **Restore disk:** 1 × Seagate 3.5" HDD, 20 TB, connected via USB (20,000 GB usable).
 - **Old NAS storage:** 4 × 4 TB 2.5" USB HDDs in ZFS RAID10 (two mirrored vdevs): 16,000 GB raw, 8,000 GB nominal usable.
 
-[ups-work]: ../.worklog/todo/1-planned/design-ups-shutdown.md
 [pi-work]: ../.worklog/todo/1-planned/prepare-pi-bootstrap.md
 [metal-work]: ../.worklog/todo/3-deferred/prepare-metal-bootstrap.md
 [hardware-work]: ../.worklog/todo/2-nice-to-have/complete-hardware-inventory.md

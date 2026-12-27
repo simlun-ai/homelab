@@ -1,0 +1,17 @@
+coordinator_nut_hook: /usr/lib/systemd/system-shutdown/nutshutdown
+coordinator_nut_files:
+  nut.conf: |
+    MODE=standalone
+  upsd.conf: |
+    LISTEN 127.0.0.1 3493
+  upsd.users: |
+    # Local status queries need no accounts. No write or command access.
+  upsmon.conf: |
+    # No monitored supplies, shutdown command or power-down flag.
+  ups.conf: |
+    [{{ coordinator_nut_device.name }}]
+        driver = usbhid-ups
+        port = auto
+        vendorid = {{ coordinator_nut_device.vendorid }}
+        productid = {{ coordinator_nut_device.productid }}
+        desc = "{{ coordinator_nut_device.description }}"

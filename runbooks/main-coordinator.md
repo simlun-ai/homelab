@@ -7,6 +7,7 @@
 | Situation | Start here |
 | --- | --- |
 | Complete shutdown with intact installations | [Start the homelab](startup.md). |
+| UPS monitoring | [Check local readings and shutdown safeguards](ups-monitoring.md#verify-monitoring). |
 | Running coordinator or service restart | [Check status and authorize TLS if needed](#authorize-and-verify-the-locked-tls-listener). |
 | Trust needs to boot | Check the locked listener, then [open the boot window](trust.md#console-and-boot-verification). |
 | New coordinator, replacement card or service update | [Prepare the replacement or update](#replace-a-card-or-update-the-service). Preserve the existing Trust key. |
@@ -77,6 +78,8 @@ original node key and surviving LUKS metadata.
 [Prepare the workstation](../docs/installation/01-main-coordinator.md#prepare-the-workstation). On new hardware or
 a replacement card, complete the [shared base setup](ups-coordinator-base-setup.md#image-a-new-or-replacement-card)
 for `ups-aux` first. Verify the SSH host key, hardening and console access.
+After a rebuild, [restore USB monitoring](ups-monitoring.md#install-or-update)
+separately from KMS recovery.
 Preserve the [wrapped identity and saved public chain](trust-kms-cloudflare.md#storage-and-failure-handling) together.
 For an [ACME helper update](trust-kms-cloudflare.md#resume-production-renewal)
 alone, leave the listener running. For a service update, schedule downtime
