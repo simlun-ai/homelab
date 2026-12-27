@@ -1,7 +1,7 @@
 # Coordinator sessions
 
 The [main coordinator](../installation/01-main-coordinator.md) supports TLS
-authorization and one-hour Trust KMS windows. [Live renewal and reload verification][coord-work] remains open.
+authorization, automatic certificate renewal and one-hour Trust KMS windows.
 
 ## Workstation authorization
 
@@ -31,9 +31,9 @@ The coordinator starts with KMS locked and TLS disabled.
 Never transmit the golden key or raw HMAC responses to the coordinator.
 Keep secret payloads out of command arguments, persistent files, and logs.
 Follow the [memory-only handling policy](security.md#secret-handling-boundary)
-on both hosts. The operator approved one exception on 2026-11-09 for Certbot
-and its Cloudflare plugin on `ups-aux`. Their named secret files may exist
-inside a dedicated, access-restricted tmpfs mount verified with `noswap`.
+on both hosts. The exception for Certbot and its Cloudflare plugin on
+`ups-aux` permits named secret files only inside a dedicated,
+access-restricted tmpfs mount verified with `noswap`.
 Check coordinator swap and core dump policy before reading credentials.
 Remove the workspace when ACME authorization ends. Workstation and KMS
 unlock secrets continue to use memory or streams.
@@ -56,23 +56,15 @@ Opening a new window requires fresh workstation/YubiKey authorization.
 Coordinator restart or power loss discards all supplied secrets and
 requires authorization again. SSH disconnection does not end a session.
 
-ACME/TLS ciphertext and archives stay on the coordinator. The workstation
-retrieves and unwraps them in memory, then streams the result back over verified
-SSH during authorization. The DNS token retains its private-repository recovery
-copy. Lost coordinator state is explicitly recreated; it never implicitly
-regenerates node KMS keys or Talos authority.
-
-The deployed helpers save the verified production chain separately
-without an additional YubiKey touch. Wrapping a newly generated private
-key or updating a secret record requires fresh token operations. Never
-retain HMAC responses or wrapping keys for unattended renewal.
+The [storage policy](encrypted-record-storage.md#acme-state-replacement)
+covers the wrapped identity, public certificate and archives. A same-key
+renewal only changes the public chain.
 
 ## Production renewal workspace
 
 [Automatic renewal](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
-starts with every TLS authorization on `ups-aux`. Production renewal is
-enabled. Certbot decides when the certificate is due. Staging and
-standalone recovery retain the existing one-job credential lifetime.
+starts with every TLS authorization on `ups-aux`. Certbot decides when
+the certificate is due.
 
 The [root helper](../../scripts/trust_kms_renewal.py) accepts the recovered
 production snapshot, Cloudflare token, email, listener instance ID and
@@ -126,17 +118,12 @@ or storage lock.
 
 ## Operator controls
 
-Provide status, open-boot-window, and lock-KMS operations. Status reports
-readiness and remaining time without secrets. Locking KMS leaves
-DNS/TLS/ACME operation and UPS management available.
-
-The [2026-11-08 walkthrough](trust-bootstrap-kms.md#walkthrough-decisions-2026-11-08)
-approved explicit lock before replacement authorization and discarding results
-that complete after lock/expiry. The window still does not authenticate network
-clients; the trusted-network boundary remains in effect.
-
-The operator verified [node authorization and explicit lock](../../runbooks/main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key)
-and observed a live window expire on 2026-11-16.
+[Node authorization and explicit lock](../../runbooks/main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key)
+use the local KMS control socket. Status reports readiness and remaining
+time without secrets. Explicitly lock before replacing a boot window.
+Discard results completed after lock or expiry. The window does not
+authenticate network clients. The [trusted network boundary](../network.md#trust-kms-listener-admission)
+still applies.
 
 The [two-layer KMS design](helper-implementation.md#trust-kms-two-layers)
 uses YubiKey-wrapped node KMS keys to support fresh Seal payloads and
@@ -145,15 +132,14 @@ indefinite KMS authority.
 
 ## TLS-only listener authorization
 
-The [TLS authorization slice](../../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
-was deployed and verified on `ups-aux` on 2026-11-11. It recovers the
-existing production record, verifies it, and streams only the TLS key/full chain
-to the root SSH helper and the restricted `/run/trust-kms/tls.sock`. A captured
-daemon instance must still match; TLS must be disabled and KMS locked. The
-bounded request schema is separate from `open-boot-window`. It cannot supply
-node keys or open KMS authority. Root and the service UID are the only accepted
-local peers. Public status reports instance, TLS/KMS state, endpoint and public
-certificate fingerprint/expiry, never PEMs.
+During [TLS authorization](../../runbooks/main-coordinator.md#authorize-tls),
+the root helper sends the TLS key and public chain to the listener over
+`/run/trust-kms/tls.sock`. Activation requires a matching daemon instance,
+disabled TLS and locked KMS. An active listener accepts a verified
+same-key reload without opening or extending a boot window. The socket
+accepts only root and the service UID. Its request schema cannot supply
+node keys. Public status includes the instance, TLS and KMS states,
+endpoint, reload support, certificate fingerprint and expiry. It excludes PEMs.
 
 The service retains TLS material in memory until exit or certificate invalidity.
 It disables dumping and checks non-swappable/zram-only coordinator paging
@@ -164,8 +150,5 @@ Restart clears authorization and requires new workstation/YubiKey delivery;
 there is no automatic recovery of plaintext or wrapping authority. A lost
 activation acknowledgment requires status inspection before retrying.
 
-The [production recovery procedure](../../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate)
-still needs live verification when renewal is due and when the certificate
-has expired.
-
-[coord-work]: ../../.worklog/doing/automate-trust-coordinator-certificate-renewal.md
+For an expired certificate, [recover over SSH](../../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate)
+before reauthorizing TLS.

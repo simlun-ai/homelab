@@ -96,8 +96,7 @@ The workstation reads the wrapped Trust node key and Cloudflare token
 from the pinned private checkout. Keep these records available without
 GitHub or OpenBao. The [authorization helpers](coordinator-sessions.md#workstation-authorization)
 use verified SSH. Only the coordinator stores the ACME/TLS records and
-their archives. Ansible installs the service and helpers. [Confirm whether the coordinator needs local copies](../../.worklog/todo/2-nice-to-have/reconcile-architecture-docs.md)
-of the wrapped DNS and node records.
+their archives. Ansible installs the service and helpers.
 
 The password helper instead streams a password to the Pi, which stores its
 normal account hash; SSH deployment installs only the public key.
@@ -107,39 +106,35 @@ Retention, rotation and rollback policy belongs to [rotation and rollback](rotat
 
 ## ACME state replacement
 
-Normal ACME startup recovers wrapped state. Initialization refuses an existing
-record; explicit recreation creates new ACME/TLS identity material. Missing or
-corrupt state is never an implicit recreation request. Verify the newly wrapped
-replacement before archiving and atomically replacing the previous ciphertext.
-An archive failure prevents replacement. If the old state is unavailable,
-explicit recreation reports that no archive can be made. Node KMS keys and Talos
-authority are outside this operation.
+The coordinator keeps the Certbot configuration tree in a wrapped snapshot.
+Each [profile](../../scripts/trust_kms_acme_profile.py) has its own account,
+keys, CA URL, record format and wrapping context under root `golden-1`.
+These records and archives stay out of Git and the public manifest.
 
-The [staging implementation](../../runbooks/trust-kms-cloudflare.md#wrapped-staging-state-initialize-recover-and-recreate)
-keeps current ciphertext and archives solely under the coordinator's root-owned
-`/var/lib/trust-kms/acme-staging/`. The explicit production profile uses
-`/var/lib/trust-kms/acme-production/`, a separate current filename and wrapping
-context. Production initialization and certificate-reuse recovery were verified
-on the coordinator on 2026-11-11; [renewal and live reload verification][coord-work] remains open. Neither environment has a private manifest entry. The
-workstation fetches ciphertext over
-verified SSH, unwraps in memory with the YubiKey, and streams recovered state
-back to protected coordinator RAM. When replacing an identity, the
-workstation wraps and verifies the new snapshot before sending ciphertext. Compare-and-replace publication on
-the Pi rejects stale sessions. There are no ACME records in the public manifest
-or required Git copies. Losing the SD card is handled by explicit recreation
-using the separately preserved Cloudflare token. Old local staging copies may
-be imported; no automatic deletion or history rewrite occurs.
+| Root-only directory under `/var/lib/trust-kms/` | Current file | Wrapping key ID under `homelab/v1/` |
+| --- | --- | --- |
+| `acme-staging/` | `ups-aux-acme-staging.json` | `support-aux/acme/staging/r1` |
+| `acme-production/` | `ups-aux-acme-production.json` | `support-aux/acme/production/r1` |
 
-The [production listener](coordinator-sessions.md#tls-only-listener-authorization)
-and separate public certificate storage are deployed on `ups-aux`.
-Every change to a wrapped record requires fresh workstation and YubiKey
-operations. Never retain a raw HMAC response or wrapping key for unattended
-updates.
+[Workstation authorization](coordinator-sessions.md#workstation-authorization)
+recovers the current snapshot. Initialization requires an empty store.
+Missing or corrupt state never triggers automatic recreation. After SD-card
+loss, [explicitly recreate the ACME identity](../../runbooks/trust-kms-cloudflare.md#replace-a-lost-production-identity)
+with the separately preserved DNS token. This leaves node KMS keys and
+Talos authority unchanged. A [staging import](../../runbooks/trust-kms-cloudflare.md#move-the-existing-staging-record-to-the-pi)
+preserves the original ciphertext and local copy.
+
+Changing a wrapped record requires fresh workstation and YubiKey operations.
+The workstation wraps and verifies the replacement. The coordinator rejects
+stale updates and archives any previous ciphertext in `archive/` before
+atomic replacement. Archives are never pruned automatically. An archive
+failure blocks replacement. Explicit recreation reports when the original
+record is absent. Never retain HMAC responses or wrapping keys for renewal.
 
 ### Production public certificate
 
-The updated helpers keep the wrapped Certbot snapshot as the source of the
-ACME account, TLS private key and trusted renewal configuration. It includes
+The wrapped Certbot snapshot supplies the ACME account, TLS private key
+and trusted renewal configuration. It includes
 the certificate from when the snapshot was made. Only the validated public
 leaf and its issuers may be stored separately in plaintext. Staging continues
 to use wrapped snapshots alone.
@@ -165,6 +160,4 @@ uses the saved chain in its protected workspace before the renewal check.
 It checks key continuity and rejects older issuance dates. Expired input
 is allowed only for recovery. A successful same-key renewal updates the
 public file without rewrapping the snapshot. See the [certificate file flow on ups-aux](../../runbooks/trust-kms-cloudflare.md#certificate-file-flow-on-ups-aux)
-and [operator checks](../../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate).
-
-[coord-work]: ../../.worklog/doing/automate-trust-coordinator-certificate-renewal.md
+and [operator checks](../../runbooks/trust-kms-cloudflare.md#compare-saved-and-served-certificates).

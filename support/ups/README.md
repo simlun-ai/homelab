@@ -2,8 +2,6 @@
 
 Use the [base runbook](../../runbooks/ups-coordinator-base-setup.md)
 for workstation setup, imaging, host verification and recovery.
-`ups-aux` is verified. [`ups-pi`](../../.worklog/todo/1-planned/prepare-pi-bootstrap.md) and [`ups-metal`](../../.worklog/todo/3-deferred/prepare-metal-bootstrap.md) remain planned.
-[NUT and exporters](../../.worklog/todo/1-planned/design-ups-shutdown.md) are pending.
 
 ## Preview and apply configuration
 
@@ -50,13 +48,7 @@ containerized safety profile. Neither check connects to a coordinator.
   separately from base configuration. Staging can restart the service.
 - [Check certificate lifetimes and estimated renewal](../../runbooks/cert-ttl.md)
   with `make -C support/ups cert-ttl HOST=ups-aux`.
-- [Manage Certbot state](../../runbooks/trust-kms-cloudflare.md).
-  The updated helpers store the public production chain separately from
-  the wrapped identity on the coordinator. Compare `kms-acme-status`
-  (saved) with `kms-tls-status` (active). The workstation supplies the
-  Cloudflare token and Trust key in separate operations.
-- [Rehearse and authorize automatic renewal](../../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux)
-  on `ups-aux`. Each `kms-tls-authorize` starts the timer. Use
-  `kms-renewal-status` to confirm `production_renewal_paused` is false
-  and see the next run. Run `kms-renewal-smoke` after a successful
-  `certbot` check.
+- [Manage Certbot state](../../runbooks/trust-kms-cloudflare.md#production-certificate-provisioning-and-recovery)
+  and [compare the saved and served certificates](../../runbooks/trust-kms-cloudflare.md#compare-saved-and-served-certificates).
+- [Check automatic renewal](../../runbooks/trust-kms-cloudflare.md#verify-a-timer-run)
+  or [troubleshoot the timer](../../runbooks/trust-kms-cloudflare.md#scheduling-and-recovery).

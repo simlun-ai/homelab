@@ -30,7 +30,7 @@ Each command runs both columns. During rollout, replace `smoke-test` with
 
 ## Coordinator renewal and recovery
 
-- [Rehearse ACME on ups-aux](trust-kms-cloudflare.md#rehearse-and-authorize)
+- [Rehearse ACME on ups-aux](trust-kms-cloudflare.md#wrapped-staging-state-initialize-recover-and-recreate)
   with `kms-acme-state` in staging. This updates the wrapped staging record.
 - After a successful production job, run
   `make -C support/ups kms-renewal-smoke HOST=ups-aux` to verify the timer,

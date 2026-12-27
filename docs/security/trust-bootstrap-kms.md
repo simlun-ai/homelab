@@ -6,32 +6,6 @@ and reauthorization. See [security policy](security.md#trust-bootstrap-kms)
 and [coordinator sessions](coordinator-sessions.md) for credential handling.
 The [OpenBao Transit adapter](security.md#talos-kms-adapter) serves dependent clusters.
 
-## Walkthrough decisions (2026-11-08)
-
-The operator approved the following behavior and implementation sequence.
-
-1. One wrapped KMS key per node protects independent Talos unlock payloads with
-   fresh randomness and authenticated node/generation binding. Missing keys or
-   damaged/unknown envelopes fail without replacement-key generation. Authorization
-   lasts one hour, independent of SSH disconnection and request traffic. Lock,
-   expiry or restart removes authority; opening a replacement window requires
-   explicit lock and fresh touch. Discard results completing after lock/expiry.
-2. Use `https://kms.k8s-aux.simlun.se`, gRPC over TLS on TCP 443, with internal
-   DNS mapping to `10.10.0.5` and a public certificate issued using Cloudflare
-   DNS-01. Selection does not establish DNS, certificate or listener deployment.
-3. Implement software-only envelope/session tests first, using disposable public
-   keys and controlled clocks in CI; test tampering, wrong-node/generation use,
-   expiry, locking, activation retries and interrupted acknowledgments.
-4. Split the non-destructive Pi live-boot experiment into hardware discovery
-   (stable UUID, Ethernet, network/time and disk identities) and KMS connectivity
-   once a test service exists. Live-environment networking alone does not verify
-   pre-STATE readiness. No disk formatting or installation in this experiment.
-5. Deploy the locked service with Ansible, establish TLS, restrict network access,
-   verify YubiKey-authorized lifecycle/failure behavior, then rehearse coordinator
-   replacement against an existing disposable payload. Agree independent recovery
-   copies/locations before production KMS key generation. Encrypted installation
-   follows successful service, Pi connectivity and recovery checks.
-
 ## Existing decisions and dependencies
 
 | Boundary | Approved requirement |
@@ -39,15 +13,15 @@ The operator approved the following behavior and implementation sequence.
 | Placement | Python gRPC service on `ups-aux` (`10.10.0.5`), independent of Trust/OpenBao. UPS management remains available while KMS is locked. |
 | Authority | Random 32-byte KMS key per Trust node, wrapped as `homelab-wrap-v1`. This is separate from the Talos bootstrap CA bundle. |
 | Authorization | Workstation YubiKey touch; verified SSH to `administrator`; plaintext streamed to a restricted local daemon socket. Never send golden-key material or raw HMAC responses. |
-| Lifetime | One-hour KMS window, starting at successful activation; traffic does not extend it. DNS/TLS/ACME credentials have separate process lifetimes. |
+| Lifetime | One hour from KMS activation, independent of traffic and SSH. [TLS and renewal credentials](coordinator-sessions.md#separate-lifetimes) have separate lifetimes. |
 | Payload protection | Fresh salt and nonce per Seal, HKDF-SHA-256, AES-256-GCM; authenticated `homelab-kms-v1` envelope retained by Talos in LUKS metadata. |
 | Network trust | Server-authenticated TLS with a public certificate. The trusted network is the client-admission boundary; UUIDs are not credentials. |
 | Cold start | Independent networking, DNS and public NTP before TLS and encrypted STATE unlock; Internet/time are accepted dependencies. |
-| Recovery | Preserve existing node KMS keys and generations; never replace a missing key automatically. [Coordinator-loss procedure][recovery-work] remains unverified. |
+| Recovery | Preserve existing node KMS keys and generations; never replace a missing key automatically. See [coordinator replacement requirements](#independent-coordinator-loss-recovery-gate). |
 
 ## Pinned Talos interface
 
-Inspected Talos `v1.14.6`, which depends on `kms-client v0.2.0`:
+The Trust pin uses Talos `v1.14.6` with `kms-client v0.2.0`.
 
 - `sidero.kms.KMSService` has unary `Seal` and `Unseal` RPCs.
 - Both accept `Request { string node_uuid = 1; bytes data = 2; }` and return
@@ -57,8 +31,8 @@ Inspected Talos `v1.14.6`, which depends on `kms-client v0.2.0`:
 - During unlock it sends that stored value to Unseal. Talos Base64-encodes the
   returned raw unlock bytes when constructing the LUKS key. The service must
   return the original 32 bytes, not a Base64 string or a new random value.
-- Each inspected NewKey/GetKey operation has a ten-second context timeout.
-  See the [Pi boot retry results](#proposed-readiness-tls-and-admission-behavior).
+- Each NewKey/GetKey operation has a ten-second context timeout.
+  See [readiness and admission](#readiness-tls-and-admission-behavior).
 - The client configures server TLS trust through Talos's root store and supplies
   no client certificate. Endpoint parsing defaults a bare address to `grpc://`,
   which is insecure. Require an explicit `https://<certificate-name>:<port>`
@@ -72,14 +46,11 @@ Recheck these sources when the Trust Talos pin changes.
 
 ## Node registration and records
 
-Register `trust-cp1` with an independently recorded hardware UUID observed through
-pinned Talos on the actual Pi. Live discovery on 2026-11-09 reported
-`00d03115-0000-0000-1000-000089261f6e`. See the [inventory](../inventory.md#trust).
-Operator enrollment and independent recovery passed on 2026-11-12. The UUID remained
-unchanged across the recorded cold boot after disabling the UEFI RAM cap on
-2026-11-09. [Verify UUID stability](../../.worklog/todo/2-nice-to-have/complete-hardware-inventory.md) across firmware changes, reinstallation
-and disk changes before relying on it for recovery. Do not infer a UUID from the
-hostname, IP, MAC or Raspberry Pi serial.
+The [registered Trust Pi](../inventory.md#trust) uses hardware UUID
+`00d03115-0000-0000-1000-000089261f6e`. Read it with the pinned Talos
+client on the actual board. Recheck it after firmware changes, reinstall
+or disk replacement. Do not infer it from the hostname, IP address,
+MAC address or Raspberry Pi serial.
 
 The wrapped key context is `homelab/v1/trust/kms/trust-cp1/r1` and its record
 is `secrets/wrapped/trust-cp1-kms-r1.json`. See the
@@ -133,13 +104,13 @@ performing decryption. Reject aliases, extra fields, trailing JSON data,
 invalid tags and plaintext of any length other than 32. Never fall back to
 `homelab-wrap-v1`, another node, another generation, or generated plaintext.
 
-Implemented bound: 4 KiB for envelope data, checked before JSON decoding.
-The loopback transport enforces an 8 KiB gRPC message limit. Measure
-transport time on the Pi 3 against Talos's ten-second operation timeout.
+The service checks the 4 KiB envelope limit before JSON decoding.
+The transport has an 8 KiB gRPC message limit. The Pi must complete
+each operation within the Talos timeout.
 Do not log request, response, envelope or decrypted payload bytes.
 Errors expose only static codes.
 
-## Proposed local authorization protocol and process boundary
+## Local authorization protocol and process boundary
 
 Keep status, activation and lock off the network KMS API. Use a fixed coordinator
 SSH command backed by a Unix stream socket owned by the service, with a dedicated
@@ -148,54 +119,44 @@ The [service](../../support/ups/ansible/files/trust-kms.service) runs as
 `trust-kms`. Its [control sockets](../../scripts/trust_kms_service.py)
 accept only root and the service UID. A network caller cannot activate a session.
 
-Proposal: one length-prefixed UTF-8 JSON request per connection, four-byte
-unsigned big-endian length, maximum 16 KiB; reject duplicate/unknown fields and
-incomplete or oversized frames. An SSH invocation uses only a public action in
-arguments; all key material travels on stdin. No shell evaluation or secret
-arguments, environment variables, named files, or echoed payloads.
+The [KMS control socket](../../scripts/homelab/trust_kms/control.py)
+accepts one UTF-8 JSON request per connection with a four-byte unsigned
+big-endian length and a 16 KiB limit. It rejects duplicate or unknown
+fields and incomplete or oversized frames. Each request carries
+`protocol: 1` and an `action`. SSH arguments contain only the public action.
+Stream key material over stdin. Keep it out of shell evaluation,
+arguments, environment variables, named files and output.
 
-- `status`: returns protocol version, daemon instance ID, TLS/time readiness,
-  KMS state, authorized public key IDs, session ID and remaining seconds only.
-- `open-boot-window`: includes protocol version, expected daemon instance ID,
-  fresh request ID, and a bounded list of UUID/key-ID/raw-key entries. Keys are
-  canonical Base64 of exactly 32 bytes. Validate the entire batch against local
-  mappings before atomic activation; no partial admission. Acknowledgment returns
-  public session ID, accepted IDs and lifetime after activation succeeds.
-- `lock-KMS`: invalidates the session and pending operations; acknowledgment
-  means its worker has exited and further KMS release is blocked.
+- `status` returns the protocol version, instance, state, request and
+  session IDs, remaining seconds and authorized node/key pairs.
+- `open-boot-window` requires `expected_instance`, a fresh `request_id`
+  and a bounded list of `grants`. Each grant contains `node_uuid`,
+  `key_id` and the canonical Base64 `key` encoding exactly 32 bytes.
+  Validate the entire batch against local mappings before activation.
+  Acknowledgment returns the public session ID, accepted IDs and lifetime.
+- `lock-KMS` invalidates the session and pending operations. Acknowledgment
+  confirms worker exit and blocks further KMS release.
 
-Workstation expected identifiers/root generations come from independently
-selected local configuration, not solely the manifest offered by the remote
-host. TLS/DNS/ACME secret delivery is a separately validated action with its own
-schema; it cannot implicitly open a KMS window. The TLS-only implementation is described under [coordinator sessions](coordinator-sessions.md#tls-only-listener-authorization); it has its own peer-restricted socket and daemon-instance binding. The [renewal workspace](coordinator-sessions.md#production-renewal-workspace) is bound to the same listener instance.
+The workstation checks identifiers and root generations against independent
+local configuration. [TLS authorization](coordinator-sessions.md#tls-only-listener-authorization)
+uses a separate peer-restricted socket and cannot open a KMS window.
 
-Propose rejecting activation while a session is active. To replace one, explicitly
-lock and authorize again with fresh touch. Repeating an activation after a lost
-acknowledgment must not reset a timer: query status using request/session IDs,
-then explicitly lock if uncertain. Daemon restart changes its instance ID and
-cannot revive an old activation. Session protocol is not a defense against a
-compromised authorized administrator or coordinator root account.
+The service rejects a second activation during a window. To replace one,
+lock and authorize again with a fresh touch. After a lost acknowledgment,
+query status using the request and session IDs. Explicitly lock if uncertain.
+Retries never reset the deadline. Restart changes the daemon instance ID
+and clears authority. This protocol assumes a trusted administrator and
+coordinator root account.
 
-A disposable KMS worker holds node keys for one boot window. The parent
-retains the TLS identity separately. Today only the transient Certbot job
-receives the Cloudflare token and ACME state on the coordinator. After rollout the
+The daemon starts without a worker or node keys. A disposable worker holds
+node keys for one boot window. Lock, expiry or restart kills the worker,
+cancels in-flight RPCs and invalidates the session epoch. The daemon
+discards late results but cannot recall bytes already released. A failed
+worker cannot restart from cached keys. UPS processes and the
 [renewal workspace](coordinator-sessions.md#production-renewal-workspace)
-follows TLS authorization independently of the boot window. Terminate the
-KMS worker at lock, expiry or restart, cancel in-flight RPCs, and invalidate its
-session epoch. Gate admission and response release against the live epoch and
-deadline; a result completing after lock/expiry is discarded. Bytes already
-released before locking cannot be recalled. Start with no active worker or keys.
+operate independently of the boot window.
 
-Use a monotonic elapsed-time source for the hour, including suspend time (Linux
-`CLOCK_BOOTTIME` selected for the software core); wall-clock corrections must
-not extend authorization. The rehearsal supervisor polls for expiry and worker
-exit and checks the deadline again at request and response handoff.
-Never restart a worker with cached keys after failure. No plaintext key or unlock
-cache survives a window. Python object deletion is not secure zeroization;
-process isolation, dump/paging protection and observed cleanup remain validation
-requirements. UPS processes must not share the KMS worker's lifetime.
-
-## Proposed readiness, TLS and admission behavior
+## Readiness, TLS and admission behavior
 
 | Condition | Required behavior |
 | --- | --- |
@@ -209,59 +170,40 @@ requirements. UPS processes must not share the KMS worker's lifetime.
 | Lock, expiry, worker/daemon restart, coordinator power loss | Pending operations invalidated; fresh workstation/YubiKey authorization required. Already unlocked volumes keep running. |
 | Trust reboots after expiry | Unlock cannot succeed until a fresh window is authorized with the same retained node key. |
 
-Use `kms.k8s-aux.simlun.se`, resolving internally to `10.10.0.5`, with a matching
-SAN/full certificate chain; serve gRPC over TLS on TCP 443. Cloudflare DNS-01
-is selected for certificate issuance. Internal KMS DNS resolution was verified
-from the workstation and Pi. Production certificate issuance and certificate-reuse
-recovery are verified. The deployed TLS listener and process-lifetime authorization passed workstation validation on 2026-11-11. See the [required DNS entries](../network.md#required-dns-entries).
-Use Debian-packaged Certbot with the stock Cloudflare plugin and a dedicated
-DNS Edit API token scoped to the `simlun.se` zone. See the
-[Cloudflare setup guide](../../runbooks/trust-kms-cloudflare.md) for the
-separate cert-manager token and challenge ownership. The Certbot job uses
-a verified `noswap` tmpfs and discards plaintext on exit.
-The checkout-based wrapped state lifecycle passed on 2026-11-11. The full coordinator-local lifecycle also passed that day: import, recovery/renewal, explicit recreation and recovery/renewal of the replacement, with reported local archival. Production initialization and certificate-reuse recovery passed on 2026-11-11 with the separate production profile and system-trust checks. Recovery reused the existing certificate without republishing unchanged state. [Production renewal and live reload verification][coord-work] remains pending. ACME/TLS ciphertext is not backed up in Git; SD-card loss uses explicit recreation with the preserved DNS token. Initial and
-expired-certificate recovery must use SSH and independent DNS/ACME access;
-existing KMS TLS cannot be their only prerequisite. Same-key renewal can persist the
-[public certificate and chain](encrypted-record-storage.md#production-public-certificate)
-separately. Persisting a new key needs fresh YubiKey wrapping. Do not add an unencrypted ACME client key cache.
+The [KMS endpoint](../network.md#trust-kms-endpoint-readiness) requires
+a trusted full chain with a matching DNS name. Boot networking must
+supply the static address, DNS and time before `STATE` opens. Initial
+issuance and [certificate recovery](../../runbooks/trust-kms-cloudflare.md#production-certificate-provisioning-and-recovery)
+require verified SSH and independent DNS and ACME access. They work
+without an active KMS TLS listener.
 
-The [host firewall](../network.md#trust-kms-listener-admission) allows the
-listener from `trust-cp1` and the management networks. The service uses a
-dedicated UID and bind capability. Both hosts are on VLAN 10, so router
-rules alone cannot isolate them. UUID and source IP checks do not prevent
-impersonation from inside the trusted network.
-Workstation TLS and locked RPC checks passed.
-
-The [Trust installer](../../clusters/trust/talos/trust-cp1-zfs.schematic.yaml)
-supplies the address, DNS and NTP before `STATE` opens. On 2026-11-15
-Talos recovered from initial DNS failures and unlocked both system volumes
-over TLS. On 2026-11-16 the Pi retried while KMS was locked and unlocked
-both volumes on the same boot after the operator opened the window.
+The [host firewall](../network.md#trust-kms-listener-admission) restricts
+connections to the Trust Pi and management networks. Source IP and UUID
+cannot prevent impersonation inside the trusted network. The daemon
+uses a dedicated UID and bind capability.
 
 ## Independent coordinator-loss recovery gate
 
-Proposal: rebuild a clean coordinator from the parent configuration, offline
-helper packages and independently available private wrapped records; verify the
-replacement SSH host identity independently, restore or reissue KMS TLS using
-DNS-01, and authorize the **same** registered node key/generations with the
-workstation YubiKey (or separately tested software recovery). Surviving LUKS
-metadata must still contain the corresponding sealed payloads. A new node key
-or a fresh Talos bootstrap bundle cannot recover a lost KMS key.
+Coordinator replacement requires [independent recovery material](../backup-and-restore.md#independent-recovery-material),
+including the configuration, compatible offline helpers, credentials
+and original wrapped node key generations. Confirm access to these
+before taking a working coordinator offline. Recovery cannot depend on
+OpenBao, unlocked Trust storage or plaintext workstation files.
 
-For the [independent recovery drill][recovery-work], identify where to get
-[records, configuration, packages and access credentials](../backup-and-restore.md#independent-recovery-material).
-Document UUID changes, LUKS header recovery requirements and the steps for
-replacing the coordinator. This draft does not create a backup medium or claim
-that coordinator-loss recovery works. Verify coordinator replacement
-without OpenBao, unlocked Trust storage, or plaintext workstation-disk files
-before declaring the encrypted installation recoverable.
+The [replacement procedure](../../runbooks/main-coordinator.md#replace-a-card-or-update-the-service)
+requires independent verification of the replacement SSH host identity,
+a trusted TLS certificate and workstation authorization for the **same**
+registered node and key generation. LUKS metadata must still contain the
+corresponding sealed payloads. A new node key or Talos bootstrap bundle
+cannot recover a lost KMS key. Establish [proof of recovery](recovery-procedures.md#required-scenarios)
+before relying on a replacement.
 
 ## Implemented software core and its limits
 
-`/scripts/homelab/trust_kms/` contains the envelope codec and thread-safe session
-state machine. Existing homelab-hsm wrapping remains responsible for stored node
-keys; its library is exercised with a public fake responder in an integration
-test. No shared wrapping format or HSM submodule pin changes.
+The [service code](../../scripts/homelab/trust_kms/) implements the
+envelope codec and thread-safe session state machine. The shared
+homelab-hsm library wraps stored node keys. Integration tests use
+a public fake responder.
 
 Install the workstation packages online and run the helper tests offline.
 
@@ -270,11 +212,13 @@ make python-tools
 make python-test
 ```
 
-The existing `helpers` CI target discovers these tests automatically, alongside
+The `helpers` CI target discovers these tests automatically, alongside
 parent lint and strict type checking. Fixed vectors, malformed input/tampering,
 independent payloads, explicit generation admission, atomic activation, lost
 acknowledgment/status lookup, expiry/lock/restart and late-result races use only
-public disposable keys and controlled clocks. There are no real-hour sleeps.
+public disposable keys and controlled clocks. The transport must handle
+independent STATE and EPHEMERAL payloads with the same node key and
+reject the wrong hostname, an untrusted chain and expired certificates.
 
 Session limits: 16 registered nodes, 8 configured generations per node, 64 grants
 per activation, 8 in-flight operations and 1024 accepted activation request IDs
@@ -286,7 +230,8 @@ keys. Clock failure, non-finite values or regression clears retained authority.
 
 The session core trusts its local caller. Peer authentication and YubiKey
 touch happen outside the core. It checks deadlines using Linux
-`CLOCK_BOOTTIME` by default. The [daemon](../../scripts/homelab/trust_kms/daemon.py)
+`CLOCK_BOOTTIME` by default, so suspend time counts and wall-clock
+corrections cannot extend the window. The [daemon](../../scripts/homelab/trust_kms/daemon.py)
 polls for expiry even without traffic and terminates the key worker on lock
 or expiry. The [gRPC serializer](../../scripts/homelab/trust_kms/transport.py)
 checks the session epoch and deadline again before releasing a response.
@@ -294,20 +239,6 @@ checks the session epoch and deadline again before releasing a response.
 Clearing dictionaries drops the model's retained key references. Caller-owned
 keys and in-flight crypto copies may still exist until their owners release
 them. Python does not promise physical erasure.
-
-## Acceptance criteria before encrypted installation
-
-| Test layer | Required evidence and status |
-| --- | --- |
-| Protocol/crypto unit tests | Software tests pass for the fixed public vector; exact 32-byte round trip; fresh salt/nonce; unknown/duplicate/oversized fields, wrong UUID/generation, malformed encodings and every authenticated-field/ciphertext mutation rejected. |
-| Session tests with controlled clocks | In-process tests pass for atomic batches, stale daemon ID and repeated activation rejected; dropped acknowledgment resolved without extension; wall-clock changes and suspend do not extend the modeled hour. The loopback rehearsal checks an explicit Unix peer UID allowlist. |
-| Concurrency/failure tests | In-process race tests pass for discarding late results. The daemon rehearsal exercises worker termination, expiry, worker death and release gating. |
-| Native client integration | Generated Python stubs match pinned proto; real gRPC/TLS interoperability, wrong hostname/chain/expiry rejected, no client-auth assumption; repeated Seal/Unseal for independent STATE/EPHEMERAL payloads under one node key. |
-| Coordinator deployment | Production TLS authorization, explicit lock and one-hour expiry passed. [Natural production renewal with live reload][coord-work] remains to be verified. |
-| Pi live boot | Recorded stable UUID; actual pre-STATE Ethernet/DNS/NTP; TLS chain trusted by stock Talos; cold-boot unlock, timeout/retry behavior and expired-window rejection. |
-| Independent recovery | Rebuilt coordinator unseals an existing disposable payload using preserved generations without original coordinator/OpenBao; document real recovery locations and prerequisites. |
-
-The [independent recovery drill][recovery-work] covers coordinator replacement.
 
 ## Disposable loopback transport
 
@@ -319,27 +250,15 @@ expired requests, a successful round trip, request bounds, static error codes,
 and certificate trust. The handler checks the session epoch before returning
 the encoded response to gRPC.
 
-The same target now also rehearses a supervised key worker. The supervisor
+The same target also rehearses a supervised key worker. The supervisor
 passes the grant over a private process pipe and retains public window metadata.
 The worker disables process dumps before receiving keys and requests a Linux
 parent-death signal. Lock invalidates the epoch, kills the worker and waits for
 it to exit before acknowledging. An idle expiry check or worker exit also clears
 the window. A response from an old epoch is rejected at gRPC serialization.
 
-The Linux Unix socket requires an owner-controlled directory and a fresh socket
-path. It uses mode `0660` and checks the peer UID against an explicit allowlist.
-Each connection accepts one four-byte big-endian length followed by at most
-16 KiB of UTF-8 JSON. Requests carry `protocol: 1` and an `action`.
-`open-boot-window` also takes `expected_instance`, `request_id` and `grants`.
-Each grant contains `node_uuid`, `key_id` and the canonical Base64 `key`.
-The supervisor stores the successful request ID before sending its acknowledgment.
-Retrying it cannot open another window.
-
-The test uses a disposable certificate, public fixture keys and a controlled
-clock. All three tests passed on `simlun-x1` on 2026-11-09. For the live
-service, see the [locked staging play](../installation/01-main-coordinator.md#stage-the-locked-service).
-The supervisor handles a transient activation payload. The worker lifetime
-bounds retained key authority and does not establish Python memory zeroization.
-
-[coord-work]: ../../.worklog/doing/automate-trust-coordinator-certificate-renewal.md
-[recovery-work]: ../../.worklog/todo/1-planned/prepare-independent-recovery.md
+The test uses the [local control protocol](#local-authorization-protocol-and-process-boundary)
+with a disposable certificate, public fixture keys and a controlled clock.
+The supervisor stores a successful request ID before acknowledging it.
+A retry cannot open another window. See the [installation guide](../installation/01-main-coordinator.md#stage-the-locked-service)
+for the live service.

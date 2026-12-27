@@ -16,7 +16,10 @@ without a running Trust cluster.
   scoped administration credential and its lifecycle before revisiting
   the retained bootstrap root token.
 - Rebuild a coordinator from independent inputs, verify SSH identity, and
-  authorize the existing Trust node key. Carry forward verified OpenBao
+  authorize the existing Trust node key. Confirm the recovery copies and
+  locations, UUID handling and LUKS header requirements. Unseal an existing
+  disposable payload without the original coordinator, OpenBao, unlocked
+  Trust storage or plaintext secrets on workstation disk. Carry forward verified OpenBao
   restore steps and record the coverage that still needs a drill.
   Identify the inputs needed for the separate
   [Trust hardware loss drill](../2-nice-to-have/recover-trust-hardware-loss.md).

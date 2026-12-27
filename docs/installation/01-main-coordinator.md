@@ -61,29 +61,9 @@ Require verified publication of the wrapped identity and public certificate befo
 
 ## Authorize and verify the locked TLS listener
 
-With KMS locked and TLS disabled, authorize the listener with the YubiKey.
-
-```zsh
-make -C support/ups -j1 kms-tls-authorize kms-tls-status kms-tls-check kms-renewal-status HOST=ups-aux
-```
-
-Touch the YubiKey to recover the wrapped identity and Cloudflare token.
-Authorization saves the verified public chain before
-delivering the TLS key and chain. Same-key renewal leaves the wrapped
-record unchanged. If interrupted, [compare the saved and active certificates](../../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate)
-before retrying.
-Authorization starts twice-daily checks before activating TLS. Confirm
-an active timer and a next check. With KMS locked, the same command can
-[restore missing renewal](../../runbooks/trust-kms-cloudflare.md#scheduling-and-recovery)
-on an active listener.
-Expect `production_renewal_paused` to be false, then
+With KMS locked and TLS disabled, [authorize TLS and check the listener and timer](../../runbooks/main-coordinator.md#authorize-tls)
+using the workstation YubiKey. Once those checks pass,
 [verify the production check](../../runbooks/trust-kms-cloudflare.md#verify-the-production-check).
-
-Confirm active TLS at `10.10.0.5:443`, fingerprint, certificate expiry
-and locked KMS. From the [allowed management network](../network.md#trust-kms-listener-admission),
-expect a pass for hostname and system trust with Seal and Unseal both
-reporting `FAILED_PRECONDITION`. On failure check DNS, time, firewall,
-certificate validity and window status.
 
 <a name="enroll-and-authorize-the-trust-pi-kms-key"></a><a name="first-enrollment-only"></a>
 

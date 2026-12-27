@@ -34,30 +34,15 @@ if it is missing from your agent.
 make -C support/ups ssh-key-load
 ```
 
-Wait up to three minutes for authenticated SSH, then check hardening and
-the listener.
+Wait up to three minutes for authenticated SSH.
 
 ```zsh
-(cd support/ups && .venv/bin/ansible ups-aux -i inventory.yaml -m ansible.builtin.wait_for_connection -a 'timeout=180 sleep=3') &&
-  make -C support/ups -j1 verify-hardening kms-tls-status HOST=ups-aux
+(cd support/ups && .venv/bin/ansible ups-aux -i inventory.yaml -m ansible.builtin.wait_for_connection -a 'timeout=180 sleep=3')
 ```
 
-Expect zero changes, no failures and KMS locked. If KMS is active,
-[resolve the existing window](main-coordinator.md#authorize-and-verify-the-locked-tls-listener) first.
-
-If **TLS is already active**, run
-`make -C support/ups -j1 kms-tls-check kms-renewal-status HOST=ups-aux`.
-Expect an active timer and `production_renewal_paused` false. If needed,
-[restore missing renewal](trust-kms-cloudflare.md#scheduling-and-recovery)
-or [resume paused checks](trust-kms-cloudflare.md#resume-production-renewal).
-
-If **TLS is disabled**, as expected after a restart, authorize and check it.
-
-```zsh
-make -C support/ups -j1 kms-tls-authorize kms-tls-status kms-tls-check HOST=ups-aux
-```
-
-Require trusted TLS and locked responses from both Seal and Unseal.
+[Check hardening, authorize TLS if needed and verify the timer](main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
+Continue only with trusted TLS, locked Seal and Unseal responses and
+the renewal timer active.
 
 ## 2. Unlock and start Trust
 

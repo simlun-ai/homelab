@@ -16,6 +16,33 @@ is enabled. Manual and unattended Certbot checks both passed and reused
 the existing certificate. Natural renewal with live reload is the last
 live check.
 
+## Earlier coordinator verification
+
+- 2026-11-06 — Bootstrap, hardening, password delivery and local console
+  login passed on `ups-aux`. SSH access used the shared coordinator key.
+- 2026-11-08 — The operator selected per-node keys, explicit lock before
+  replacement authorization, independent TLS and DNS-01, and separate
+  software, Pi discovery, live boot and coordinator recovery exercises.
+- 2026-11-09 — Loopback RPC, worker and control socket rehearsals passed
+  on `simlun-x1`. The Trust Pi reported the same hardware UUID before and
+  after the cold boot following removal of the UEFI RAM cap. The operator
+  approved named Certbot files on protected `noswap` tmpfs. Ansible
+  reached `ups-aux` by its UniFi hostname. The workstation and Pi
+  resolved the KMS name to `10.10.0.5`.
+- 2026-11-11 — The staging lifecycle passed with checkout-based storage,
+  then with coordinator-local import, renewal, recreation and archival.
+  Production issuance and recovery reused the same identity. The operator
+  verified DNS, trusted TLS, locked RPCs, restart and reauthorization.
+  The Pi reached TCP 443 from its static address during maintenance
+  testing and returned to DHCP after rollback.
+- 2026-11-12 — Trust node enrollment and independent key recovery passed.
+- 2026-11-15 — Talos recovered from initial DNS failures and unlocked both
+  system volumes over TLS.
+- 2026-11-16 — The Pi retried while KMS was locked and unlocked both volumes
+  on the same boot after authorization. The operator verified explicit
+  lock and observed a one-hour boot window expire.
+- 2026-12-20 — All coordinator hardening checks passed with zero changes.
+
 ## Storage decision
 
 The operator chose to separate the renewable public certificate and chain
@@ -243,6 +270,14 @@ The TTL report showed `KMS saved + served` with 43 days left. The listener
 instance, fingerprint and expiry matched the baseline. TLS stayed active
 and KMS stayed locked.
 
+## Documentation review on 2026-12-27
+
+The [coordinator runbook](../../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
+owns TLS authorization and the [Certbot runbook](../../runbooks/trust-kms-cloudflare.md)
+owns staging, renewal and certificate recovery. The [independent recovery worklog](../todo/1-planned/prepare-independent-recovery.md)
+covers the separate coordinator replacement drill. Local CI, link checks
+and Make dry runs passed. Both certificate file diagrams were preserved.
+
 ## Next step
 
 Keep this worklog active across [PR #102](https://github.com/simlun-ai/homelab/pull/102).
@@ -294,6 +329,8 @@ a new matching fingerprint, later expiry and the same listener instance.
 - [x] Lift the pause in the checkout and test the production default.
 - [x] Reinstall the helpers and verify a due-only production check and smoke.
 - [x] Confirm an automatic timer run succeeds in `certbot` mode.
+- [x] Consolidate the coordinator procedures, remove repeated status notes
+      and check the documentation against the deployed credential lifetimes.
 - [ ] Verify a naturally due production renewal on `ups-aux`. Compare the
       served fingerprint and expiry before and after reload.
 - [ ] Record results, remaining follow-ups and the operator handoff. Close

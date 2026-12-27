@@ -115,14 +115,9 @@ with a fixed public vector. The deployed service supports encrypted Trust boot.
 | Talos disk unlock secret | KMS-encrypted payload in disk LUKS metadata | Talos memory during setup/unlock; coordinator memory only while processing the request. |
 | Derived KMS payload key | None | Coordinator memory only while processing Seal or Unseal. |
 | LUKS volume encryption key | Protected by LUKS keyslots on the node | Node memory while the volume is unlocked; never sent to the coordinator. |
-| Cloudflare token | Wrapped record in the private repository | Workstation delivery and transient Certbot job. |
-| ACME account and TLS private key | [Coordinator-local ciphertext](encrypted-record-storage.md#acme-state-replacement) | Workstation delivery and transient Certbot job. Only the TLS key and chain remain in the listener. |
-| Production certificate and chain | [Public PEM file on the coordinator](encrypted-record-storage.md#production-public-certificate) with the updated helpers. | Public information. |
-
-The table describes deployed lifetimes. After rollout the
-[production renewal workspace](coordinator-sessions.md#production-renewal-workspace)
-retains Certbot credentials in protected RAM between jobs until renewal
-stops or TLS authorization ends.
+| Cloudflare token | Wrapped record in the private repository | Workstation delivery and [Certbot authorization](coordinator-sessions.md#separate-lifetimes). |
+| ACME account and TLS private key | [Coordinator-local ciphertext](encrypted-record-storage.md#acme-state-replacement) | Same as the DNS token. Only the TLS key and public chain also reach the listener. |
+| Production certificate and chain | [Public PEM file on the coordinator](encrypted-record-storage.md#production-public-certificate) | Public information. |
 
 ### Lifecycle
 

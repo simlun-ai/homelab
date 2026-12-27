@@ -67,7 +67,7 @@ Use the [YubiKey or offline golden-key path](security/security.md#core-secret-fo
 | OpenBao transit key versions and Talos sealed payloads | Restore KMS unlock for Backup, Pi, and Metal; retain every key version needed by surviving disks. |
 | [Wrapped Transit test ciphertexts](../secrets/yubikey.md#transit-recovery-checks) | Keep one per required Talos key version in the private records repository, independent of the snapshot being checked. |
 | Trust-hosted KMS adapter deployment configuration | Re-establish each endpoint, TLS, and authorization through its Trust service account before dependent nodes unlock. |
-| Trust coordinator KMS configuration, wrapped credentials, and sealed disk payloads | Rebuild Trust's independent unlock service without its original coordinator or OpenBao; [recovery copies, locations and procedure][recovery-work] remain open. |
+| Trust coordinator KMS configuration, wrapped credentials, and sealed disk payloads | Rebuild Trust's independent unlock service without its original coordinator or OpenBao. Preserve the registered node key generations and LUKS metadata. |
 | Talos bootstrap/administration material | Rebuild Trust before its control plane or OpenBao is usable. |
 | Helpers, protocol metadata, compatible tools | Obtainable without the failed homelab. |
 
@@ -78,7 +78,7 @@ stores its wrapped ACME/TLS state, archives and any
 After SD-card loss,
 [recreate that state](security/encrypted-record-storage.md#acme-state-replacement)
 using the preserved Cloudflare credential. See [YubiKey recovery dependencies](../secrets/yubikey.md)
-and the [secret handling policy](security/security.md). Other [recovery artifact locations][recovery-work] remain TBD.
+and the [secret handling policy](security/security.md).
 
 ## OpenBao disaster recovery rehearsal
 
@@ -97,7 +97,12 @@ This tested key recovery separately from the daily import and from
 
 ## Trust restore outline
 
-Recover/verify the [coordinator bootstrap KMS](security/security.md#trust-bootstrap-kms) before Trust system-volume unlock. Router/network, DNS, and public NTP must work independently; Internet is an accepted cold-start dependency. Test [coordinator-loss recovery][recovery-work] without OpenBao or plaintext secrets on workstation disk. If the certificate expires, [recover it over SSH](../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate) under the same constraints. The [draft KMS recovery gate](security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate) proposes rebuilding from preserved wrapped node-key generations and lists the still-unresolved recovery copies, locations, UUID-change and LUKS-header requirements; it does not establish a working restore procedure.
+Trust requires the [coordinator bootstrap KMS](security/security.md#trust-bootstrap-kms)
+before system-volume unlock. Routing, DNS and public NTP must work
+independently. Internet access is an accepted cold-start dependency.
+For a lost coordinator, check the [replacement requirements](security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate).
+If the certificate expires, [recover it over SSH](../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate)
+without OpenBao or plaintext secrets on workstation disk.
 
 For an intact coordinator, [check the locked listener](../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
 Before reinstalling Trust, start with [independent OpenBao recovery](../runbooks/trust-openbao-restore.md#prepare-independent-recovery).
@@ -133,12 +138,10 @@ after an OS reinstall requires an intact mirror. Both the [reinstall rehearsal][
 
 Trust's OpenBao Raft snapshots use Cloudflare R2 as described above. [Manual pools, cluster state and supporting hosts][coverage-work] still need explicit coverage. The inventory's restore disk does not establish a backup policy.
 
-## Planned work
+## Recovery requirements
 
-Required drill scenarios and completion evidence belong in [recovery procedures](security/recovery-procedures.md). Recovery is verified only after successful testing on the required target.
-
-Test [independent coordinator recovery][recovery-work] and [rebuilding Trust after total hardware loss](../.worklog/todo/2-nice-to-have/recover-trust-hardware-loss.md).
-Complete, test and distribute the recovery guide. See [YubiKey setup](security/security.md#yubikey-configuration-runbook)
+See the [required scenarios and evidence](security/recovery-procedures.md)
+for a successful restore, [YubiKey setup](security/security.md#yubikey-configuration-runbook)
 and the [runbook index](layout.md#central-runbooks).
 
 ## Upstream references
