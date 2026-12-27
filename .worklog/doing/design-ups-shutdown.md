@@ -3,7 +3,7 @@
 ## Goal
 
 Shut down Backup before Trust on loss of mains power to their
-[shared Eaton 3S700](../../docs/inventory.md#shared-infrastructure).
+[shared Eaton 3S850](../../docs/inventory.md#shared-infrastructure).
 Keep shutdown local to VLAN 10 and recovery manual. The
 [coordinator base](../../runbooks/ups-coordinator-base-setup.md) and
 [Trust bootstrap KMS](../../docs/security/security.md#trust-bootstrap-kms)

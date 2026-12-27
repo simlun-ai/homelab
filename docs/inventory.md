@@ -155,7 +155,7 @@ passed on 2026-11-28.
 
 Shared exclusively by the **Trust and Backup clusters**:
 
-- **UPS:** 1 × Eaton 3S700 supplying power to both clusters.
+- **UPS:** 1 × Eaton 3S850 supplying power to both clusters.
 - **Shutdown coordinator:** `ups-aux`, 1 × Raspberry Pi 3 Model B with 1 GB RAM and static `10.10.0.5` on `k8s-aux` (VLAN 10). **Wired Ethernet MAC address:** `b8:27:eb:58:e9:8f`. It runs [Trust's bootstrap KMS](installation/01-main-coordinator.md). The UPS connects over USB. [UPS coordination plan for Trust and Backup](../.worklog/doing/design-ups-shutdown.md).
 
 ## Pi
