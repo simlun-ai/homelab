@@ -218,7 +218,8 @@ authorized, run [the renewal check](#scheduling-and-recovery) to reload it.
 If renewal was stopped, [authorize again](#scheduling-and-recovery)
 with KMS locked and no boot in progress.
 
-[Due renewal and expired-certificate recovery][coord-work] still need live verification.
+[Natural renewal with live reload][coord-work] remains to be verified.
+Expired-certificate recovery has been tested offline only.
 With renewal enabled, recovery accepts an expired certificate after validating its
 key, name, configuration and chain. Future-dated input fails. The result
 must pass all current-time checks before publication.

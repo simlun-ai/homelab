@@ -219,7 +219,7 @@ DNS Edit API token scoped to the `simlun.se` zone. See the
 [Cloudflare setup guide](../../runbooks/trust-kms-cloudflare.md) for the
 separate cert-manager token and challenge ownership. The Certbot job uses
 a verified `noswap` tmpfs and discards plaintext on exit.
-The checkout-based wrapped state lifecycle passed on 2026-11-11. The full coordinator-local lifecycle also passed that day: import, recovery/renewal, explicit recreation and recovery/renewal of the replacement, with reported local archival. Production initialization and certificate-reuse recovery passed on 2026-11-11 with the separate production profile and system-trust checks. Recovery reused the existing certificate without republishing unchanged state. [Production renewal and expiry tests][coord-work] remain pending. ACME/TLS ciphertext is not backed up in Git; SD-card loss uses explicit recreation with the preserved DNS token. Initial and
+The checkout-based wrapped state lifecycle passed on 2026-11-11. The full coordinator-local lifecycle also passed that day: import, recovery/renewal, explicit recreation and recovery/renewal of the replacement, with reported local archival. Production initialization and certificate-reuse recovery passed on 2026-11-11 with the separate production profile and system-trust checks. Recovery reused the existing certificate without republishing unchanged state. [Production renewal and live reload verification][coord-work] remains pending. ACME/TLS ciphertext is not backed up in Git; SD-card loss uses explicit recreation with the preserved DNS token. Initial and
 expired-certificate recovery must use SSH and independent DNS/ACME access;
 existing KMS TLS cannot be their only prerequisite. Same-key renewal can persist the
 [public certificate and chain](encrypted-record-storage.md#production-public-certificate)
@@ -252,7 +252,7 @@ For the [independent recovery drill][recovery-work], identify where to get
 [records, configuration, packages and access credentials](../backup-and-restore.md#independent-recovery-material).
 Document UUID changes, LUKS header recovery requirements and the steps for
 replacing the coordinator. This draft does not create a backup medium or claim
-that coordinator-loss recovery works. Verify loss of coordinator and expired TLS
+that coordinator-loss recovery works. Verify coordinator replacement
 without OpenBao, unlocked Trust storage, or plaintext workstation-disk files
 before declaring the encrypted installation recoverable.
 
@@ -303,7 +303,7 @@ them. Python does not promise physical erasure.
 | Session tests with controlled clocks | In-process tests pass for atomic batches, stale daemon ID and repeated activation rejected; dropped acknowledgment resolved without extension; wall-clock changes and suspend do not extend the modeled hour. The loopback rehearsal checks an explicit Unix peer UID allowlist. |
 | Concurrency/failure tests | In-process race tests pass for discarding late results. The daemon rehearsal exercises worker termination, expiry, worker death and release gating. |
 | Native client integration | Generated Python stubs match pinned proto; real gRPC/TLS interoperability, wrong hostname/chain/expiry rejected, no client-auth assumption; repeated Seal/Unseal for independent STATE/EPHEMERAL payloads under one node key. |
-| Coordinator deployment | Production TLS authorization, explicit lock and one-hour expiry passed. [Due production renewal and expired-certificate recovery][coord-work] still need live verification. |
+| Coordinator deployment | Production TLS authorization, explicit lock and one-hour expiry passed. [Natural production renewal with live reload][coord-work] remains to be verified. |
 | Pi live boot | Recorded stable UUID; actual pre-STATE Ethernet/DNS/NTP; TLS chain trusted by stock Talos; cold-boot unlock, timeout/retry behavior and expired-window rejection. |
 | Independent recovery | Rebuilt coordinator unseals an existing disposable payload using preserved generations without original coordinator/OpenBao; document real recovery locations and prerequisites. |
 

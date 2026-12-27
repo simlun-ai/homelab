@@ -13,8 +13,8 @@ the one-hour KMS boot window.
 arms the twice-daily timer and retains the production snapshot and
 Cloudflare token in protected RAM for this listener. Production renewal
 is enabled. Manual and unattended Certbot checks both passed and reused
-the existing certificate. Natural renewal with live reload and recovery
-from an expired certificate still need live verification.
+the existing certificate. Natural renewal with live reload is the last
+live check.
 
 ## Storage decision
 
@@ -249,7 +249,6 @@ Keep this worklog active across [PR #102](https://github.com/simlun-ai/homelab/p
 The TTL report estimates renewal eligibility on 2027-01-09. After natural renewal,
 compare `kms-acme-status` and `kms-tls-status` against the baseline. Require
 a new matching fingerprint, later expiry and the same listener instance.
-Verify expired-certificate recovery separately.
 
 ## Plan
 
@@ -297,8 +296,6 @@ Verify expired-certificate recovery separately.
 - [x] Confirm an automatic timer run succeeds in `certbot` mode.
 - [ ] Verify a naturally due production renewal on `ups-aux`. Compare the
       served fingerprint and expiry before and after reload.
-- [ ] Verify recovery from an expired certificate over SSH independently
-      of the listener, Trust and OpenBao.
 - [ ] Record results, remaining follow-ups and the operator handoff. Close
       the worklog when verification is complete.
 
@@ -306,6 +303,12 @@ Verify expired-certificate recovery separately.
 
 The operator dropped the separate authorization failure review, lifecycle
 drills, network and time review, and memory soak test from the plan.
+
+On 2026-12-27 the operator dropped the live expired-certificate recovery
+exercise. The [offline tests](../../tests/test_trust_kms_acme_chain.py)
+cover expired input. Keep the [SSH recovery procedure](../../runbooks/trust-kms-cloudflare.md#check-an-existing-certificate)
+for an actual expiry. Recovery from an expired certificate has not been
+verified on the live coordinator.
 
 ## Sources
 
