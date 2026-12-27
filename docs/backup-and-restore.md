@@ -1,10 +1,8 @@
 # Backup and Restore
 
-Trust backs up OpenBao to R2 daily. The [scheduled Job receipts](../.worklog/done/0023-verify-openbao-scheduled-backups.md#scheduled-receipts)
-confirm that retention and repository checks passed and that each isolated
-restore imported the matching snapshot and left OpenBao sealed.
-Trust also passed a [production restore](../runbooks/trust-recovery.md#clean-reinstall-and-openbao-recovery)
-from a scheduled backup on 2026-12-08.
+Trust backs up OpenBao to Cloudflare R2 daily and restores the latest
+completed snapshot into an isolated instance. For a production rebuild,
+follow the [Trust recovery runbook](../runbooks/trust-recovery.md#clean-reinstall-and-openbao-recovery).
 
 ## Recovery goals
 
@@ -16,7 +14,7 @@ Recovery follows the [secret-handling boundary](security/security.md#secret-hand
 
 **Decision:** Trust's OpenBao uses integrated Raft storage. A scheduled job inside Trust exports application-consistent online Raft snapshots through the snapshot API while OpenBao runs, then backs them up with restic directly to **Cloudflare R2**. The [backup and restore runbook](../runbooks/trust-openbao-backup-operations.md) covers scheduled backups in the production namespace and a morning restore into a separate OpenBao Helm release on Trust.
 
-| Item | Requirement / open decision |
+| Item | Configuration and requirements |
 | --- | --- |
 | Destination | Private R2 bucket with a dedicated restic repository. The account, endpoint, bucket, and repository path are wrapped together in `secrets/wrapped/trust-openbao-r2-repository-r1.json` at the pinned private submodule revision. |
 | Encryption | Restic encrypts the repository. Keep its password independently recoverable. |
@@ -56,7 +54,13 @@ so deletions cannot propagate to every recovery point.
 
 ## Independent recovery material
 
-Use the [YubiKey or offline golden-key path](security/security.md#core-secret-foundation). For wrapped secrets, also recover the encrypted payload, root-key generation, and exact identifier/public protocol parameters. Track revisions and explicitly select recovery records under the [rotation policy](security/rotation-and-rollback.md); [strong rollback enforcement][recovery-work] is deferred. Preserve any independently trusted freshness metadata if introduced later. The [v1 record and rotation rules](security/security.md#updates-rotation-and-recovery) apply.
+Use the [YubiKey or offline golden-key path](security/security.md#core-secret-foundation).
+For wrapped secrets, recover the encrypted payload, root-key generation,
+exact identifier and public protocol parameters. An older authentic
+record can still decrypt. Track revisions, preserve any independently
+trusted freshness metadata and explicitly select the required records
+under the [rollback policy](security/rotation-and-rollback.md#rollback).
+The [v1 record and rotation rules](security/security.md#updates-rotation-and-recovery) apply.
 
 | Material | Needed for / independence requirement |
 | --- | --- |
@@ -88,12 +92,13 @@ than 24 hours old into a second OpenBao release and leaves it sealed.
 Keep the release installed. Each restore replaces its disposable Raft
 claim. Production has a separate claim and remains online.
 
-On 2026-12-18 the operator matched a fresh rehearsal import to an
-independently verified production snapshot. After unsealing with the
-original share, the restored `talos-backup` v1 key decrypted the saved
-test ciphertext. The operator [resealed the instance and resumed the schedule](../runbooks/trust-openbao-backup-operations.md#reseal-and-resume-the-restore-schedule).
-This tested key recovery separately from the daily import and from
-[booting Backup through its KMS adapter](../runbooks/backup-recovery.md#verify-backup-kms-after-trust-recovery).
+The scheduled restore verifies the snapshot digest and confirms that
+the instance is initialized and sealed. To test Transit key recovery,
+[inspect the isolated instance](../runbooks/trust-openbao-backup-operations.md#inspect-a-restored-instance-or-test-an-upgrade)
+and decrypt the [saved test ciphertexts](../secrets/yubikey.md#transit-recovery-checks)
+with the restored keys. [Reseal the instance before resuming the schedule](../runbooks/trust-openbao-backup-operations.md#reseal-and-resume-the-restore-schedule).
+[Booting Backup through its KMS adapter](../runbooks/backup-recovery.md#verify-backup-kms-after-trust-recovery)
+is a separate check.
 
 ## Trust restore outline
 
@@ -120,23 +125,29 @@ must not depend on an encrypted Backup, Pi, or Metal node.
 
 ## Wrapped-record backups
 
-[Backup planning][coverage-work] must establish where to keep independent copies of wrapped records and how to restore them. The [Emergency Recovery Guide](emergency-recovery-guide.md) remains a draft until its [commands and metadata are tested][recovery-work].
+Recovery requires independent copies of the wrapped records and the
+matching key generations. A YubiKey alone cannot reconstruct a lost
+encrypted payload. The [Emergency Recovery Guide](emergency-recovery-guide.md)
+is a draft. Verify its commands and recovery metadata before relying on it.
 
 ## Other backup coverage
 
-Garage runs on Backup. An [internal S3 check](../runbooks/backup.md#verify-the-garage-server)
-verified that an object survived pod replacement on the original encrypted
-volumes. The operator workstation [verified signed uploads and downloads
-over HTTPS](../runbooks/backup.md#verify-garage-https) with disposable
-data. Before relying on Garage, verify each backup client's network path
-and restore representative data, including multipart objects. Check for
-the [multipart checksum issue](../runbooks/backup.md#verify-garage-https)
-when using a single GET. [Coverage, schedules and retention][coverage-work] remain open.
-[Rebinding the original Garage volumes](../runbooks/backup-recovery.md#recover-garage-bindings)
-after an OS reinstall requires an intact mirror. Both the [reinstall rehearsal][recovery-work] and
-[recovery after losing the mirror][coverage-work] remain untested.
+Garage runs on Backup. The [server check](../runbooks/backup.md#verify-the-garage-server)
+tests persistence across pod replacement on the original encrypted volumes.
+The [signed HTTPS transfer test](../runbooks/backup.md#verify-garage-https)
+checks single-part and multipart downloads, including checksums on a
+single GET. Before relying on Garage, verify each backup client's network
+path and restore representative data with that client's software.
 
-Trust's OpenBao Raft snapshots use Cloudflare R2 as described above. [Manual pools, cluster state and supporting hosts][coverage-work] still need explicit coverage. The inventory's restore disk does not establish a backup policy.
+[Rebinding the original Garage volumes](../runbooks/backup-recovery.md#recover-garage-bindings)
+after an OS reinstall requires an intact `backup-data` mirror. If both
+disks fail, recovery requires an independent copy or data that clients
+can recreate. Treat both recovery paths as unproven when assessing
+which data can safely live only on Garage.
+
+The OpenBao backup covers Raft snapshots only. Manual pools, cluster
+state and supporting hosts require separate backup and retention policies.
+The restore disk listed in the inventory does not establish coverage.
 
 ## Recovery requirements
 
@@ -151,6 +162,3 @@ and the [runbook index](layout.md#central-runbooks).
 - [OpenBao security model](https://openbao.org/docs/internals/security/).
 - [OpenBao Raft storage configuration](https://openbao.org/docs/configuration/storage/raft/).
 - [Docker tmpfs mounts](https://docs.docker.com/engine/storage/tmpfs/) (including host swap caveats).
-
-[recovery-work]: ../.worklog/todo/1-planned/prepare-independent-recovery.md
-[coverage-work]: ../.worklog/todo/1-planned/plan-other-backup-coverage.md
