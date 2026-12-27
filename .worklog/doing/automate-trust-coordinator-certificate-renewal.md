@@ -12,9 +12,9 @@ the one-hour KMS boot window.
 [TLS authorization](../../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
 arms the twice-daily timer and retains the production snapshot and
 Cloudflare token in protected RAM for this listener. Production renewal
-is enabled. The operator ran the service successfully with Certbot and
-verified the existing certificate. The first unattended run, renewal
-with live reload and expired-certificate recovery still need verification.
+is enabled. Manual and unattended Certbot checks both passed and reused
+the existing certificate. Natural renewal with live reload and recovery
+from an expired certificate still need live verification.
 
 ## Storage decision
 
@@ -232,18 +232,24 @@ listener instance, fingerprint and expiry matched the baseline above.
 TLS stayed active and KMS stayed locked. The service reused the existing
 certificate. The production deploy hook and live reload remain unverified.
 
+## First unattended check on 2026-12-27
+
+The timer scheduled the check for 00:25:05 UTC. The [read-only checks](../../runbooks/trust-kms-cloudflare.md#verify-a-timer-run)
+showed that `last_started` advanced from the previous manual run to
+00:25:25 UTC. The service returned `success` in `certbot` mode and smoke
+passed. The timer stayed active with its next check set for 12:57:49 UTC.
+
+The TTL report showed `KMS saved + served` with 43 days left. The listener
+instance, fingerprint and expiry matched the baseline. TLS stayed active
+and KMS stayed locked.
+
 ## Next step
 
-[Check the timer run](../../runbooks/trust-kms-cloudflare.md#verify-a-timer-run)
-without starting the service manually. The next check was scheduled for
-2026-12-27 at 00:25:05 UTC. Compare `last_started` with the manual run
-above and confirm a successful `certbot` check and passing smoke.
-
 Keep this worklog active across [PR #102](https://github.com/simlun-ai/homelab/pull/102).
-At natural renewal, compare the saved and served certificates against
-the baseline and confirm the listener instance did not change. The
-estimated eligibility date is 2027-01-09. Verify expired-certificate
-recovery separately.
+The TTL report estimates renewal eligibility on 2027-01-09. After natural renewal,
+compare `kms-acme-status` and `kms-tls-status` against the baseline. Require
+a new matching fingerprint, later expiry and the same listener instance.
+Verify expired-certificate recovery separately.
 
 ## Plan
 
@@ -288,7 +294,7 @@ recovery separately.
       and smoke check with the operator while production renewal is paused.
 - [x] Lift the pause in the checkout and test the production default.
 - [x] Reinstall the helpers and verify a due-only production check and smoke.
-- [ ] Confirm an automatic timer run succeeds in `certbot` mode.
+- [x] Confirm an automatic timer run succeeds in `certbot` mode.
 - [ ] Verify a naturally due production renewal on `ups-aux`. Compare the
       served fingerprint and expiry before and after reload.
 - [ ] Verify recovery from an expired certificate over SSH independently
