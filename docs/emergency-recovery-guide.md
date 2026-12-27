@@ -47,7 +47,7 @@ Use one working YubiKey, the required wrapped records, and a recovery workstatio
 
 ## Recovery repository and local records
 
-Use the checked-out repositories and their Git history to find `secrets/wrapped/` and the public identifier-to-file manifest at `secrets/manifest.json`, this guide, and helper source without GitHub or OpenBao. Shared wrap/unwrap source and dependency pins live at `tools/homelab-hsm/homelab_secrets/`; homelab-hsm also owns generation and token programming/verification, while application-specific delivery remains in the parent. The restic repository lives in R2 and [will be copied to a separate drive](../.worklog/todo/1-planned/verify-openbao-scheduled-backups.md) kept offline between copy runs. Keep the repository password independently recoverable. Required binaries and dependencies still need an [acquisition procedure][recovery-work].
+Use the checked-out repositories and their Git history to find `secrets/wrapped/` and the public identifier-to-file manifest at `secrets/manifest.json`, this guide, and helper source without GitHub or OpenBao. Shared wrap/unwrap source and dependency pins live at `tools/homelab-hsm/homelab_secrets/`; homelab-hsm also owns generation and token programming/verification, while application-specific delivery remains in the parent. The restic repository lives in R2. A [copy on a separate offline drive](../.worklog/todo/1-planned/copy-openbao-r2-offline.md) is planned. Keep the repository password independently recoverable. Required binaries and dependencies still need an [acquisition procedure][recovery-work].
 
 ### Trust coordinator startup
 

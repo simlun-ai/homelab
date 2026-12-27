@@ -1,10 +1,10 @@
 # Backup and Restore
 
-Trust runs scheduled OpenBao backups and isolated restores. The
-[production restore](../runbooks/trust-recovery.md#clean-reinstall-and-openbao-recovery)
-from a scheduled backup passed on 2026-12-08. After the tools volume limit
-increased, a one-off backup and isolated restore passed on 2026-12-11.
-[Verify the scheduled pair][backups-work] after that change.
+Trust backs up OpenBao to R2 daily. The [scheduled Job receipts](../.worklog/done/0023-verify-openbao-scheduled-backups.md#scheduled-receipts)
+confirm that retention and repository checks passed and that each isolated
+restore imported the matching snapshot and left OpenBao sealed.
+Trust also passed a [production restore](../runbooks/trust-recovery.md#clean-reinstall-and-openbao-recovery)
+from a scheduled backup on 2026-12-08.
 
 ## Recovery goals
 
@@ -48,11 +48,11 @@ up to 34 completed snapshots per backup set. That counts up to 8 daily,
 
 ### Offline copy of R2
 
-Use a bucket-scoped credential to copy all R2 data, including the complete
-encrypted restic repository and its metadata. Keep the drive offline between
-copies and retain a previous usable copy so deletions cannot propagate to
-every recovery point. [Tooling, schedule and restore verification][backups-work]
-remain open.
+The [planned offline copy](../.worklog/todo/1-planned/copy-openbao-r2-offline.md)
+covers the entire dedicated R2 bucket, including the encrypted restic
+repository and its metadata. Use a bucket-scoped read-only credential.
+Keep the drive offline between copies and retain a previous usable copy
+so deletions cannot propagate to every recovery point.
 
 ## Independent recovery material
 
@@ -154,4 +154,3 @@ and the [runbook index](layout.md#central-runbooks).
 
 [recovery-work]: ../.worklog/todo/1-planned/prepare-independent-recovery.md
 [coverage-work]: ../.worklog/todo/1-planned/plan-other-backup-coverage.md
-[backups-work]: ../.worklog/todo/1-planned/verify-openbao-scheduled-backups.md
