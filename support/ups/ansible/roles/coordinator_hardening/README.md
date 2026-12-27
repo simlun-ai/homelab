@@ -14,8 +14,8 @@ owns the intended behaviour. Hardening is verified on `ups-aux`.
 
 This role manages the entire SSH server configuration and nftables ruleset.
 Only `ups-aux` has a [KMS rule](../../../../../docs/network.md#trust-kms-listener-admission)
-for TCP 443 in the [inventory](../../../inventory.yaml). The [`ups-aux` shutdown plan](../../../../../.worklog/doing/design-ups-shutdown.md)
-covers firewall access for NUT and the exporter. OS packages follow the configured distribution repositories.
+for TCP 443 in the [inventory](../../../inventory.yaml). [NUT monitoring](../../../../../runbooks/ups-monitoring.md)
+uses loopback only and needs no firewall rule. OS packages follow the configured distribution repositories.
 
 On current Raspberry Pi OS, RAM-only zram is selected through `rpi-swap`.
 On older images using dphys-swapfile, swap startup is disabled instead.

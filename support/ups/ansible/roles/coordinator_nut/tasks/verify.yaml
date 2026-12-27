@@ -1,0 +1,30 @@
+- name: Check the deployed monitoring configuration without reading it back to the workstation
+  ansible.builtin.stat:
+    path: "/etc/nut/{{ item.key }}"
+    checksum_algorithm: sha256
+  loop: "{{ coordinator_nut_files | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: coordinator_nut_file
+  failed_when: >-
+    not coordinator_nut_file.stat.exists or
+    not coordinator_nut_file.stat.isreg or
+    coordinator_nut_file.stat.pw_name != 'root' or coordinator_nut_file.stat.gr_name != 'nut' or
+    coordinator_nut_file.stat.mode != '0640' or
+    coordinator_nut_file.stat.checksum != item.value | hash('sha256')
+
+- name: Check shutdown safeguards, local listener and fresh UPS status
+  ansible.builtin.script: >-
+    verify_nut.py {{ coordinator_nut_device.name | quote }}
+    {{ coordinator_nut_hook | quote }}
+  args:
+    executable: /usr/bin/python3
+  register: coordinator_nut_report
+  changed_when: false
+  retries: 5
+  delay: 3
+  until: coordinator_nut_report is succeeded
+
+- name: Report the available measurements
+  ansible.builtin.debug:
+    msg: "{{ coordinator_nut_report.stdout_lines }}"

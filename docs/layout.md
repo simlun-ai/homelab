@@ -321,12 +321,12 @@ The [`ups-aux` plan][ups-work] covers NUT, the exporter and shutdown sequencing 
 | Path under `/support/ups/` | Contents |
 | --- | --- |
 | `README.md` | Operational entry points and links to mappings/recovery. |
-| `Makefile` | Workstation tools, base configuration, verification and coordinator KMS operations. |
+| `Makefile` | Workstation tools, base configuration, UPS monitoring, verification and coordinator KMS operations. |
 | `requirements.txt` and `.venv/` | Pinned Ansible dependencies and ignored tools, run with their own interpreter. |
 | `install-system-dependencies.sh`, `check-tools.py` | Ubuntu 22.04+ workstation prerequisites and Python 3.13–3.14 runtime/dependency verification. |
 | `inventory.yaml`, `ansible.cfg` | Three approved hostnames, `administrator` SSH account, and strict SSH settings. See [first boot and trusted SSH access](../runbooks/ups-coordinator-base-setup.md#first-boot-and-trusted-ssh-access) for address and name resolution setup. |
 | `ansible/playbooks/`, `ansible/tasks/`, `ansible/files/` | Single-host bootstrap, sudo policy, verification, Certbot helpers and KMS service. |
-| `ansible/roles/` | Base hardening through `coordinator_hardening`. |
+| `ansible/roles/` | Base hardening through `coordinator_hardening` and [local UPS monitoring](../runbooks/ups-monitoring.md) through `coordinator_nut`. |
 | `ansible/templates/` | Non-secret service templates. |
 | `ansible/requirements.yml` | Pinned external roles/collections if selected. |
 

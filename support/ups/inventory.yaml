@@ -11,6 +11,11 @@ all:
         ansible_python_interpreter: /usr/bin/python3
       hosts:
         ups-aux:
+          coordinator_nut_device:
+            name: aux
+            vendorid: "0463"
+            productid: "ffff"
+            description: Trust and Backup - Eaton 3S850
           coordinator_hardening_firewall_services:
             - sources: "{{ coordinator_hardening_management_networks + ['10.10.0.10/32'] }}"
               protocol: tcp

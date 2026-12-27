@@ -61,6 +61,7 @@ The [pinned installer](installation/03-backup.md#prepare-the-boot-assets) includ
 | Raspberry Pi OS Lite | 64-bit on coordinator microSD cards. See [base setup](../runbooks/ups-coordinator-base-setup.md). |
 | Ansible | ansible-core and dependencies pinned in [requirements.txt](../support/ups/requirements.txt). Used for coordinator provisioning. |
 | nftables, unattended-upgrades | Raspberry Pi OS repository versions. [Shared hardening](security/coordinator-hardening.md) on `ups-aux`. |
+| [Network UPS Tools](https://packages.debian.org/trixie/nut-server) | Debian APT versions of `nut-server` and `nut-client` for [local USB monitoring](../runbooks/ups-monitoring.md) on `ups-aux`. |
 | [Trust bootstrap KMS](security/security.md#trust-bootstrap-kms) (repository-owned Python gRPC service) | Deployed on the Trust/Backup coordinator. Debian APT supplies runtime grpcio/protobuf, cryptography and OpenSSL. |
 | Certbot, Cloudflare DNS plugin, OpenSSL, ca-certificates | Raspberry Pi OS/Debian APT versions, installed by the [ACME tools play](../support/ups/ansible/playbooks/kms-acme-tools.yaml). On `ups-aux`, [automatic renewal](../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux) checks the Trust bootstrap KMS certificate twice daily. The listener supports same-key certificate reload. |
 

@@ -148,6 +148,8 @@ The [storage worklog](../.worklog/todo/1-planned/design-piraeus-storage.md) cove
 
 Each coordinator is a supporting host separate from the Talos nodes.
 All three share the [management and power-return policy](layout.md#ups-shutdown-coordinators).
+The [monitoring role for `ups-aux`](../runbooks/ups-monitoring.md) reads the
+shared UPS locally, independently of both clusters. Automatic shutdown is disabled in this role.
 
 | Protected clusters | UPS assignments | Coordination worklog |
 | --- | --- | --- |

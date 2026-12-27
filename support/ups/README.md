@@ -25,6 +25,12 @@ in memory. [Reboot manually when required](../../runbooks/ups-coordinator-base-s
 [Console password delivery](../../runbooks/coordinator-passwords.md)
 uses the shared workstation Python environment and runs outside Ansible.
 
+## Local UPS monitoring
+
+Use [the monitoring runbook](../../runbooks/ups-monitoring.md) for
+`nut-install` and read-only `verify-nut`. Both require `HOST=ups-aux`.
+Base `diff` and `apply` do not manage NUT.
+
 ## Static checks
 
 The [pinned Ansible tools](requirements.txt) run from the scope's

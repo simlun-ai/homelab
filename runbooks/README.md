@@ -15,7 +15,7 @@ Trust and Backup.
 | --- | --- | --- |
 | YubiKeys | [Use a key](../secrets/yubikey.md) | [Offline setup failures](yubikey-setup.md) |
 | UPS coordinators | [Check hardening](ups-coordinator-base-setup.md) · [SSH agent](coordinator-ssh-key.md) · [Console password](coordinator-passwords.md) | [Replace a card](ups-coordinator-base-setup.md#image-a-new-or-replacement-card) |
-| Main coordinator | [Check KMS and authorize TLS](main-coordinator.md) | [Certificate and DNS](trust-kms-cloudflare.md) · [Service recovery](main-coordinator.md#replace-a-card-or-update-the-service) |
+| Main coordinator | [Check KMS and authorize TLS](main-coordinator.md) · [Monitor the UPS](ups-monitoring.md) | [Certificate and DNS](trust-kms-cloudflare.md) · [Service recovery](main-coordinator.md#replace-a-card-or-update-the-service) |
 | Trust | [Admin shell, boot and smoke tests](trust.md) | [Pi, disks and keys](trust-recovery.md) · [Production OpenBao restore](trust-openbao-restore.md) |
 | Backup | [Admin shell, smoke tests and applications](backup.md) | [KMS, OS reinstall and Garage bindings](backup-recovery.md) |
 
