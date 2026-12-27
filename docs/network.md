@@ -42,15 +42,15 @@ The last octet has the same meaning on all three VLANs.
 | `trust-cp1.k8s-aux.lundmark.internal` (Trust Talos node) | `10.10.0.10` |
 | Backup Talos node | `10.10.0.15` |
 
-Node and coordinator addresses are still open for [Pi and `ups-pi`][pi-work] and [Metal and `ups-metal`][metal-work].
+Pi and Metal have no assigned static node or coordinator addresses in this plan. Use [DHCP reservations](../runbooks/ups-coordinator-base-setup.md#first-boot-and-trusted-ssh-access) for initial coordinator setup.
 
 ## Required DNS entries
 
 | Type | DNS name | Value | Purpose | Status |
 | --- | --- | --- | --- | --- |
 | A | `trust-api.k8s-aux.lundmark.internal` | `10.10.0.10` | Trust Kubernetes API | Configured; resolution verified 2026-11-08 |
-| A | `ups-aux.k8s-aux.lundmark.internal` | `10.10.0.5` | Coordinator SSH and Ansible | UniFi device **Local DNS Record** enabled. Ansible connected using the name on 2026-11-09. |
-| A | `kms.k8s-aux.simlun.se` | `10.10.0.5` | Trust coordinator KMS TLS endpoint | UniFi resolver `10.10.0.1` returned `10.10.0.5` from `simlun-x1`; the Pi also resolved the name during its static network rehearsal (2026-11-09) |
+| A | `ups-aux.k8s-aux.lundmark.internal` | `10.10.0.5` | Coordinator SSH and Ansible | UniFi device **Local DNS Record** enabled. |
+| A | `kms.k8s-aux.simlun.se` | `10.10.0.5` | Trust coordinator KMS TLS endpoint | Internal UniFi record used before `STATE` unlock. |
 | A | `kms-backup.k8s-aux.simlun.se` | `10.10.0.202` | Backup KMS adapter on Trust | [Encrypted boot verified](installation/03-backup.md#first-encrypted-boot) on 2026-11-28. |
 | A | `bao.k8s-aux.simlun.se` | `10.10.0.200` | Trust OpenBao HTTPS endpoint using Let's Encrypt DNS-01 | Configured in UniFi. Resolver `10.10.0.1` and workstation `simlun-x1` returned `10.10.0.200`, and HTTPS returned HTTP 200 on 2026-11-21. |
 | A | `headlamp-trust.k8s-aux.simlun.se` | `10.10.0.203` | Trust Headlamp HTTPS endpoint using Let's Encrypt DNS-01 | Local UniFi record resolved to `10.10.0.203` and HTTPS returned HTTP 200 from `simlun-x1` on 2026-11-28. |
@@ -63,7 +63,6 @@ Node and coordinator addresses are still open for [Pi and `ups-pi`][pi-work] and
 
 For the `ups-aux` SSH hostname, open the `ups-aux` device in UniFi Network,
 enable **Local DNS Record**, and set it to `ups-aux.k8s-aux.lundmark.internal`.
-The operator verified this method on 2026-11-09.
 
 For a DNS policy, use **Settings → Policy Table → Create New Policy → DNS**.
 This path was verified on the Cloud Gateway Ultra on 2026-11-08. Select
@@ -122,7 +121,7 @@ On the shared VLAN, reserve `10.10.0.200`–`10.10.0.209` for Trust and `10.10.0
 
 ## Gateway and UPS outages
 
-Trust and Backup share a UPS. The [shutdown plan](../.worklog/todo/1-planned/design-ups-shutdown.md) calls for `ups-aux` to run `talosctl` against their static node addresses. This path can work during a gateway outage while the switch path remains powered and VLAN 10 stays intact. Inter-VLAN traffic requires the gateway. The [Trust cold-start procedure](security/security.md#trust-bootstrap-kms) still depends on working DNS and public NTP.
+Trust and Backup share a UPS. The shutdown design calls for `ups-aux` to run `talosctl` against their static node addresses. This path can work during a gateway outage while the switch path remains powered and VLAN 10 stays intact. Inter-VLAN traffic requires the gateway. The [Trust cold-start procedure](security/security.md#trust-bootstrap-kms) still depends on working DNS and public NTP.
 
 Temporary OpenBao and Garage outages are acceptable. Running clusters can continue using Kubernetes Secrets already synchronized by External Secrets Operator while OpenBao is unavailable. New and refreshed values require OpenBao to be reachable. Garage is intended for periodic backups, with schedules and retention covered by the [backup design](backup-and-restore.md).
 
@@ -134,8 +133,7 @@ TLS at `https://kms.k8s-aux.simlun.se` (`10.10.0.5:443`). It uses
 certificate without exposing the listener to the Internet. The
 [Trust installer](../clusters/trust/talos/trust-cp1-zfs.schematic.yaml)
 supplies the static address, DNS and NTP before Talos opens `STATE`.
-The Pi verified this path on an encrypted cold boot. Gateway rules alone
-cannot isolate VLAN 10 peers. See [KMS admission](security/trust-bootstrap-kms.md#proposed-readiness-tls-and-admission-behavior).
+Gateway rules alone cannot isolate VLAN 10 peers. See [KMS admission](security/trust-bootstrap-kms.md#readiness-tls-and-admission-behavior).
 
 Trust Kubernetes hosts [Backup's KMS adapter](../runbooks/talos-kms-adapter.md)
 at `kms-backup.k8s-aux.simlun.se` (`10.10.0.202:443`). Its
@@ -148,14 +146,13 @@ addresses for those adapters remain pending.
 
 ### Trust KMS listener admission
 
-The implemented TLS authorization slice binds only `10.10.0.5:443`, after explicit
+The authorized listener binds only `10.10.0.5:443`, after explicit
 production identity recovery. `ups-aux`'s host firewall allows TCP 443 from
 `trust-cp1` (`10.10.0.10/32`) and the existing management networks (currently
 `192.168.254.0/24`). Loopback remains allowed. The temporary Pi maintenance DHCP
-address is excluded. Other coordinators do not receive this rule. The operator verified the deployed
-listener from the workstation on 2026-11-11. The Pi also reached TCP 443 from `10.10.0.10` in maintenance try mode and
-returned to DHCP after rollback. Source-IP admission is containment within
-the approved trusted-network model, not node authentication. See the
+address is excluded. Other coordinators do not receive this rule.
+Source-IP admission limits access within the trusted network. It cannot
+authenticate individual nodes. See the
 [listener validation steps](../runbooks/main-coordinator.md#authorize-and-verify-the-locked-tls-listener).
 
 [pi-work]: ../.worklog/todo/1-planned/prepare-pi-bootstrap.md

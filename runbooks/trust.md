@@ -28,6 +28,8 @@ credentials. Your shell's normal history settings apply.
 See [interactive admin sessions](../docs/security/security.md#interactive-admin-sessions)
 for Bash and Zsh selection, expiry and separate authorization.
 
+Run `make -C clusters/trust cert-ttl` to [check certificate lifetimes and renewal dates](cert-ttl.md).
+
 ## Smoke test the running installation
 
 From the operator workstation on the Trust LAN, use the [scoped tools and

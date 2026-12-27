@@ -1,5 +1,7 @@
 # Operator runbooks
 
+[Choose which live system tests to run](live-tests.md).
+
 [Start the homelab after a complete shutdown](startup.md).
 
 For a new system, follow the [installation order](../docs/installation/README.md).
@@ -22,6 +24,7 @@ Trust and Backup.
 - [Review OpenTofu plans, publish state or recover a failed apply](opentofu.md).
 - [Sign in to Headlamp and check metrics](headlamp.md).
 - [Review grants, check secrets or rotate credentials](workload-secrets.md).
+- [Check TLS certificate lifetimes and renewal dates](cert-ttl.md).
 - [Trace certificate delivery from Trust to Backup](certificate-delivery.md).
 - [Operate the Talos KMS adapter on Trust and verify Backup unlock](talos-kms-adapter.md).
 - [Upgrade Talos](talos-upgrade.md) or reconcile the installed configuration

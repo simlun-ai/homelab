@@ -1,8 +1,7 @@
 # UPS coordinator base setup
 
-`ups-aux` passed bootstrap, hardening and local console login on 2026-11-06.
-The operator repeated all seven hardening checks with zero changes on
-2026-12-20. Installation on [`ups-pi`][pi-work] and [`ups-metal`][metal-work] remains unverified.
+The deployed coordinator is `ups-aux`. The inventory also defines
+`ups-pi` and `ups-metal` for installations on their respective VLANs.
 
 Run from the homelab root on the management workstation unless marked
 **Pi console**. Select one [coordinator](../support/ups/inventory.yaml)
@@ -81,8 +80,8 @@ the same release for all three.
 **Pi console** — Insert the card, connect wired Ethernet to the assigned
 VLAN and power on from the UPS-backed adapter. Match the wired MAC from
 `ip link show` to the UniFi DHCP lease and [inventory](../docs/inventory.md#shared-infrastructure).
-For [`ups-pi`][pi-work] and [`ups-metal`][metal-work], reserve the lease and configure name
-resolution for the short hostname. Their final addresses remain TBD.
+For `ups-pi` and `ups-metal`, reserve the lease and configure name
+resolution for the short hostname.
 
 **Only on `ups-aux`** — Note the wired `IP4.DNS` entries from
 `nmcli device show`. In `sudo nmtui`, edit the active wired connection.
@@ -172,8 +171,7 @@ and firmware updates separately.
   and verify console login while keeping SSH available. Record the host,
   repository revision, Imager, OS, Python and Ansible versions and results.
 - Only `ups-aux` continues to [KMS installation](../docs/installation/01-main-coordinator.md) or [reauthorization](main-coordinator.md).
-  The [UPS worklog](../.worklog/todo/1-planned/design-ups-shutdown.md) covers NUT, exporters and
-  [shutdown tests](../docs/layout.md#power-loss-shutdown-and-manual-startup).
+  Base setup does not configure NUT, exporters or automatic shutdown.
 
 ## Recovery
 
@@ -185,6 +183,3 @@ and firmware updates separately.
   environment with the pinned Python if the interpreter or dependencies changed.
 - **Lost access** — Repair locally or reimage the identified card.
   Preserve the wrapped credentials. Base setup alone cannot restore KMS.
-
-[pi-work]: ../.worklog/todo/1-planned/prepare-pi-bootstrap.md
-[metal-work]: ../.worklog/todo/3-deferred/prepare-metal-bootstrap.md

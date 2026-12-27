@@ -54,6 +54,10 @@ def serve_locked(
         try:
             while not stop.wait(0.25):
                 listener.expire()
+                if listener.expired.is_set():
+                    # End the instance and its bound renewal workspace.
+                    # Restart=on-failure brings up a fresh locked daemon.
+                    raise ValueError("TLS authorization expired")
         finally:
             listener.close()
 

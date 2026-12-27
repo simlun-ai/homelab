@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+if [ "$#" -eq 1 ] && [ "$1" = authorize ]; then
+    # Finish a complete request locally even if the SSH client disconnects.
+    exec /usr/bin/systemd-run --unit=trust-kms-tls-authorize --quiet --pipe --wait --collect \
+        --property=LimitCORE=0 --property=RuntimeMaxSec=3min \
+        /usr/bin/python3 -I -B /usr/local/lib/trust-kms-acme/trust_kms_renewal.py authorize
+fi
+exec /usr/bin/python3 -I -B /usr/local/lib/trust-kms-acme/trust_kms_renewal.py "$@"

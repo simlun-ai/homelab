@@ -1,8 +1,8 @@
 # Coordinator administrator passwords
 
 All three Pis have separate wrapped `administrator` passwords in the private
-repository. Reuse the selected record across reinstalls. Local console
-login passed on `ups-aux` on 2026-11-06. SSH uses the [shared key](coordinator-ssh-key.md).
+repository. Reuse the selected record across reinstalls. SSH uses the
+[shared key](coordinator-ssh-key.md).
 
 ## Prepare
 

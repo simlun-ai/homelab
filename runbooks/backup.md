@@ -35,6 +35,8 @@ the temporary credentials. Normal shell history settings apply.
 See [interactive admin sessions](../docs/security/security.md#interactive-admin-sessions)
 for expiry and operations requiring a separate touch.
 
+Run `make -C clusters/backup cert-ttl` to [check certificate lifetimes and renewal dates](cert-ttl.md).
+
 ## Smoke test the running installation
 
 The suite reuses an active Backup session or prompts for a YubiKey touch.

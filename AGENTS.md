@@ -18,7 +18,7 @@ These instructions apply to the entire homelab repository.
 - Once implementation and testing are complete, stage only the intended changes locally, summarize the test results and suggest a commit message that concisely describes the change. The message should help the operator understand the scope of the staged diff at a glance. Pause for review with `git diff --cached` and wait for separate, explicit approval of the staged changes before committing or pushing.
 - If feedback calls for changes, repeat both approval steps for the revision. After an approved commit and push, report the commit and PR.
 - Distinguish **planned**, **configured**, and **deployed** infrastructure. Do not present a proposed configuration as already running.
-- Do not invent hardware details, network settings, installed versions, capacities, or deployment status. Use `TBD` or explicitly note unknowns when appropriate.
+- Do not invent hardware details, network settings, installed versions, capacities, or deployment status. Mark unknown values explicitly when they affect safe operation or the accuracy of an inventory. Track the work to establish them in the owning worklog.
 
 ## Keep task worklogs
 
@@ -49,26 +49,33 @@ These instructions apply to the entire homelab repository.
 
 ## Keep cluster smoke tests current
 
+- When adding, changing, renaming or removing an operator-run smoke, system or integration test on a live system, update the [live test overview](runbooks/live-tests.md) in the same change. Keep the command, when to run it, required access, side effects, cleanup and runbook link current.
 - Review smoke-test coverage for every affected cluster whenever you add, change, or remove a feature. Add or update practical checks in the same change, and remove checks that cover only retired features.
 - Aim to cover every deployed feature in every cluster wherever a simple, read-only check can verify its current behavior. Use the [Trust smoke suite](clusters/trust/smoke-tests/) and its `smoke-test` Make target as a reference.
+
+## Keep TLS certificate coverage current
+
+- When adding, changing or retiring a TLS certificate or endpoint, review [`cert-ttl` coverage](runbooks/cert-ttl.md) for every affected cluster and UPS coordinator. Include platform-managed and imported certificates. Update the relevant live endpoint checks, tests and documentation in the same change.
+- Rely on automatic discovery of cert-manager `Certificate` resources across all namespaces. Configure live endpoint checks separately to compare stored and served certificates.
 
 ## Keep documentation synchronized
 
 **Cross-document consistency is a requirement of every change, not an optional cleanup.**
 
 - Check all related documentation when changing any documented fact or structure. Update affected files together, even if the user mentions only one file.
-- Wherever active documentation mentions unfinished work, an open decision or an unverified procedure, link it directly to the owning file under `.worklog/todo/<priority>/`. One nearby link can cover a group of related items. Reuse an existing task or queue a missing one. When work starts, follow the file into `doing/`. When it finishes, replace pending wording with the verified outcome and link any remaining work to its own task.
+- Track unfinished work, open decisions and outstanding verification as tasks or checklist items in the owning worklog. Reuse an existing log. Queue new work under `.worklog/todo/<priority>/` and keep active work in `.worklog/doing/`. Link from the worklog to the relevant documentation. Keep task status and reminders such as “remains pending” or “still needs verification” out of `docs/` and `runbooks/`.
 - Keep cluster names, section ordering, node roles, storage layouts, disk quantities, hardware specifications, software components, and architecture consistent wherever they appear.
 - In particular, `docs/inventory.md` and `docs/clusters.md` must use the same cluster hierarchy and ordering: **Trust**, **Backup**, **Pi**, **Metal**. These should be second-level headings (`##`) in both documents. Preserve matching names if clusters are added or renamed.
 - When a component is added, removed, renamed, or its version changed, check both `docs/components.md` and the relevant cluster documentation. A catalog entry alone does not establish that the component is deployed.
-- For a Talos release change, reconcile the cluster's `talos/release.json` reinstall record, `versions.yaml` tool and maintenance ISO pin, `toolchain.toml` client hashes, and committed ISO checksum where present. Check the component catalog and operational docs for the Talos version, bundled components, and version-specific upstream references. Keep deliberate pin differences documented and preserve dated verification records.
+- For a Talos release change, reconcile the cluster's `talos/release.json` reinstall record, `versions.yaml` tool and maintenance ISO pin, `toolchain.toml` client hashes, and committed ISO checksum where present. Check the component catalog and operational docs for the Talos version, bundled components, and version-specific upstream references. Keep deliberate pin differences documented and preserve dated verification records in the owning worklog.
 - When hardware, disks, pools, or assignments change, update `docs/inventory.md` and any affected architectural descriptions in `docs/clusters.md`.
 - Resolve contradictions rather than leaving documents with competing descriptions. If the correct value cannot be established, identify the discrepancy instead of guessing.
 
 ### Keep documentation maintainable
 
-- **Describe current state.** Explain how the deployed system works in architecture documents under `docs/`. Keep deployment history, migration results and dated verification records in `.worklog/` or `.archive/`.
-- **Document repeatable procedures.** Keep installation guides and runbooks focused on supported procedures for the current configuration. Remove obsolete one-time migration steps.
+- **Describe current state.** Use `docs/` for current architecture, deployed configuration and established design decisions. Preserve operational limitations, prerequisites and safety warnings. Distinguish design from deployment and avoid implying that an untested procedure succeeded.
+- **Keep history in the worklog.** Record implementation history, migration results and dated verification evidence in the active worklog. Preserve them in `.worklog/done/` on completion. Use `.archive/` for retired documents.
+- **Document repeatable procedures.** Keep installation guides and runbooks focused on supported procedures for the current configuration. Maintain each procedure in one place and link to it from other guides. Keep essential instructions in the standalone emergency guide. Remove obsolete one-time migration steps.
 - **Minimize version duplication.** Keep software versions in `docs/components.md` and authoritative configuration pins. Mention versions elsewhere only when they affect a procedure or compatibility requirement.
 - **Avoid volatile test counts.** When stating that for example 17/17 tests should pass, prefer to simply write that all tests should pass.
 
@@ -79,15 +86,15 @@ These instructions apply to the entire homelab repository.
 - `docs/clusters.md`: Kubernetes cluster topology, dependencies, platform services, storage integration, backup and secrets architecture.
 - `docs/network.md`: VLANs, IP allocations, Kubernetes networking, and gateway outage behavior.
 - `docs/components.md`: Software/component catalog and versions, separated into **Infrastructure** and **Workloads**.
-- `docs/layout.md`: Draft repository structure, configuration ownership, tooling scopes, automation boundaries, and links to detailed policies.
+- `docs/layout.md` describes repository structure, configuration ownership, tooling scopes, automation boundaries, and links to detailed policies.
 - `docs/installation/README.md` lists the installation order. Keep only the index and numbered first-install guides here. Each guide takes the operator from prerequisites through verification. Link shared procedures such as `runbooks/ups-coordinator-base-setup.md` at the point of use.
-- `runbooks/README.md` indexes operation, maintenance, troubleshooting and recovery. Keep design in `docs/`, historical results in the dated archive and pending work in `.worklog/`. Distinguish documented procedures from verified installations.
+- `runbooks/README.md` indexes repeatable procedures for operation, maintenance, troubleshooting and recovery.
 - `docs/security/security.md`: Authoritative core-secret/YubiKey foundation, golden-key custody, workstation secret handling, encryption intent, and security implementation decisions.
 - `docs/security/yubikey.md` defines the security model, identifier and challenge format and record maintenance rules.
 - `secrets/README.md` explains the public inventory. Keep wrapped record mappings in `secrets/manifest.json` and OpenBao declarations in `secrets/openbao/`. Use `make -C secrets list` to view the inventory. Do not duplicate it in Markdown.
 - `secrets/yubikey.md` explains direct and OpenBao-mediated access, recovery dependencies and unresolved bootstrap decisions. Distinguish plans from configured and verified uses.
-- Other `docs/security/*.md` topic files: Approved topic decisions and remaining TBD work, indexed in `docs/security/security.md`. `encrypted-record-storage.md` owns ciphertext storage and coordinator deployment. Preserve established policy and catalogue ownership while developing them.
-- `docs/backup-and-restore.md`: Authoritative backup architecture, independent recovery dependencies, and restore planning.
+- Other `docs/security/*.md` topic files: Current controls and approved design decisions, indexed in `docs/security/security.md`. `encrypted-record-storage.md` owns ciphertext storage and coordinator deployment. Preserve established policy and catalogue ownership while developing them.
+- `docs/backup-and-restore.md` describes backup architecture, independent recovery dependencies and restore requirements.
 - `docs/emergency-recovery-guide.md`: Single-file non-secret recovery guide; keep it usable independently of other local documents once completed.
 - `.archive/YYYY-MM-DD/`: Move useful historical documents here under the date of the move, preserving their repository-relative paths. Adjust relative links during the move and preserve the original text, commands and results. Exclude archived files from subsequent refactors and documentation updates. Keep all required procedures, helpers, manifests and inputs in the active tree. Installation, operation, testing and recovery must work without the archive.
 
@@ -146,7 +153,8 @@ Use a consistent vocabulary and capitalization for cluster names and components.
 - `secrets/wrapped` is the private `simlun-ai/homelab-secrets` Git submodule; never commit ciphertext directly to the parent repository.
 - Pin public code submodules only to commits on their upstream `main` branch after the corresponding PR is merged; never pin an unmerged feature-branch commit.
 - `tools/homelab-hsm` is the separate `simlun-ai/homelab-hsm` code submodule. Its `homelab_secrets/` Python project owns shared record cryptography, token programming/verification, dependency pins, and the `homelab-hsm`, `homelab-wrap` and `homelab-unwrap` CLIs. Parent helpers import it; keep application-specific delivery in the parent. Standalone step 00 uses the separately imported HSM checkout. Preserve record-format compatibility when refactoring.
-- Coordinator ACME/TLS state and archives live solely on the coordinator as wrapped ciphertext; no private Git copy is required. Lost state is explicitly recreated using the separately preserved Cloudflare token. Keep node KMS keys and Talos authority under their existing durable-record rules.
+- Persist Certbot configuration, ACME account and TLS private keys and their archives solely on the coordinator as wrapped ciphertext. For ACME, only the [validated production certificate and chain](docs/security/encrypted-record-storage.md#production-public-certificate) may persist separately in plaintext. Keep both files out of Git. Lost state is explicitly recreated using the separately preserved Cloudflare token. Keep node KMS keys and Talos authority under their existing durable-record rules.
+- Follow the [Certbot workspace policy](docs/security/coordinator-sessions.md#production-renewal-workspace) on `ups-aux`. Only the production TLS authorization may extend the lifetime of decrypted Certbot files and the Cloudflare token beyond one job. Use a dedicated root-only `noswap` tmpfs, clear it when that authorization ends and keep it independent of the one-hour KMS boot window.
 - Keep the public manifest at `secrets/manifest.json`, with paths relative to `secrets/`; do not add checksums. Public SSH keys remain in the parent repository.
 - Require an initialized private submodule before generating or recovering credentials. Code installation, token setup, and tests must work without the private records checkout.
 

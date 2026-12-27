@@ -6,14 +6,17 @@ import base64
 import json
 import os
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from unittest.mock import Mock, patch
+from uuid import uuid4
 
 import grpc
 from cryptography import x509
@@ -24,6 +27,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 import trust_kms_acme_state_operator as operator  # noqa: E402
+import trust_kms_renewal as renewal  # noqa: E402
 import trust_kms_tls_payload as extraction  # noqa: E402
 from homelab.trust_kms import control, daemon, session, tls, transport  # noqa: E402
 from rehearsal_swap import mock_swap_if_active  # noqa: E402
@@ -111,6 +115,20 @@ class IdentityTests(unittest.TestCase):
 
 
 class ListenerTests(unittest.TestCase):
+    def test_dynamic_configuration_supplies_roots_for_debian_grpc(self) -> None:
+        # gRPC 1.51.1 aborts the process if either configuration omits them.
+        key, chain = identity()
+        with patch.object(
+            grpc,
+            "ssl_server_certificate_configuration",
+            wraps=grpc.ssl_server_certificate_configuration,
+        ) as build:
+            server = transport.ServerIdentity(key, chain)
+            server.replace_chain(chain)
+        self.assertEqual(build.call_count, 2)
+        for invocation in build.call_args_list:
+            self.assertTrue(invocation.kwargs.get("root_certificates"))
+
     def test_real_locked_rpc_expiry_and_fresh_instance_rejects_old_authorization(
         self,
     ) -> None:
@@ -165,6 +183,170 @@ class ListenerTests(unittest.TestCase):
             finally:
                 listener.close()
 
+    def test_reload_on_new_connections_preserves_open_window_and_deadline(self) -> None:
+        key = ec.generate_private_key(ec.SECP256R1())
+        signer = ec.generate_private_key(ec.SECP256R1())
+        current = datetime.now(UTC)
+        issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Rehearsal CA")])
+        ca_pem = (
+            x509.CertificateBuilder()
+            .subject_name(issuer)
+            .issuer_name(issuer)
+            .public_key(signer.public_key())
+            .serial_number(1)
+            .not_valid_before(current - timedelta(days=1))
+            .not_valid_after(current + timedelta(days=90))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+            .add_extension(
+                x509.KeyUsage(
+                    False, False, False, False, False, True, True, False, False
+                ),
+                critical=True,
+            )
+            .add_extension(
+                x509.SubjectKeyIdentifier.from_public_key(signer.public_key()),
+                critical=False,
+            )
+            .sign(signer, hashes.SHA256())
+            .public_bytes(serialization.Encoding.PEM)
+        )
+
+        def issue(days: int) -> x509.Certificate:
+            return (
+                x509.CertificateBuilder()
+                .subject_name(
+                    x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, tls.HOSTNAME)])
+                )
+                .issuer_name(issuer)
+                .public_key(key.public_key())
+                .serial_number(days)
+                .not_valid_before(current - timedelta(seconds=5))
+                .not_valid_after(current + timedelta(days=days))
+                .add_extension(
+                    x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                        signer.public_key()
+                    ),
+                    critical=False,
+                )
+                .add_extension(
+                    x509.SubjectAlternativeName([x509.DNSName(tls.HOSTNAME)]),
+                    critical=False,
+                )
+                .sign(signer, hashes.SHA256())
+            )
+
+        original, renewed = issue(2), issue(30)
+        cert = original.public_bytes(serialization.Encoding.PEM)
+        ca = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ca.pem"
+        ca.write_bytes(ca_pem)
+        now = 0.0
+        node = str(uuid4())
+        key_id = "homelab/v1/trust/kms/disposable/r1"
+        authority = daemon.Authority(
+            {node: session.Policy(frozenset({key_id}), key_id)}, clock=lambda: now
+        )
+        self.enterContext(authority.run())
+        listener = tls.Listener(authority, address="127.0.0.1:0", ca_file=ca)
+        self.addCleanup(listener.close)
+        self.enterContext(patch.object(tls, "require_memory_policy"))
+        instance = authority.status().instance
+        status = listener.dispatch(
+            {
+                "protocol": 1,
+                "action": "authorize-tls",
+                "expected_instance": instance,
+                "private_key": base64.b64encode(
+                    key.private_bytes(
+                        serialization.Encoding.PEM,
+                        serialization.PrivateFormat.PKCS8,
+                        serialization.NoEncryption(),
+                    )
+                ).decode(),
+                "certificate": base64.b64encode(cert + ca_pem).decode(),
+            }
+        )
+        endpoint = str(status["endpoint"])
+
+        def served() -> bytes:
+            ctx = ssl.create_default_context(cafile=str(ca))
+            ctx.set_alpn_protocols(["h2"])
+            with (
+                socket.create_connection(
+                    ("127.0.0.1", int(endpoint.split(":")[1])), timeout=5
+                ) as conn,
+                ctx.wrap_socket(conn, server_hostname=tls.HOSTNAME) as peer,
+            ):
+                return peer.getpeercert(binary_form=True) or b""
+
+        self.assertEqual(served(), original.public_bytes(serialization.Encoding.DER))
+        authority.activate(
+            instance, str(uuid4()), [session.Grant(node, key_id, b"k" * 32)]
+        )
+        now += 60
+        before = authority.status()
+        request: dict[str, object] = {
+            "protocol": 1,
+            "action": "reload-tls",
+            "expected_instance": instance,
+            "expected_fingerprint": status["fingerprint"],
+            "certificate": base64.b64encode(
+                renewed.public_bytes(serialization.Encoding.PEM) + ca_pem
+            ).decode(),
+        }
+        _, other = identity()
+        for bad in (
+            {"private_key": "unexpected"},
+            {"expected_instance": str(uuid4())},
+            {"certificate": base64.b64encode(other + other).decode()},
+            {"certificate": "!"},
+        ):
+            with self.assertRaises((ValueError, session.Locked)):
+                listener.dispatch({**request, **bad})
+        self.assertEqual(served(), original.public_bytes(serialization.Encoding.DER))
+        path = ca.parent / "tls.sock"
+        with (
+            control.listen(
+                authority,
+                path,
+                allowed_uids={os.geteuid()},
+                handler=listener.dispatch,
+                frame_limit=tls.FRAME_LIMIT,
+            ),
+            patch.object(tls, "SOCKET", path),
+            patch.object(tls, "ADDRESS", endpoint),
+            patch.object(renewal.acme, "CA_FILE", ca),
+            patch.object(
+                renewal.acme,
+                "verify_chain",
+                side_effect=partial(renewal.acme.verify_chain, ca_file=ca),
+            ),
+        ):
+            chain = renewed.public_bytes(serialization.Encoding.PEM) + ca_pem
+            renewal.reconcile(instance, chain)
+            renewal.reconcile(instance, chain)
+            result = renewal.listener("status")
+        self.assertEqual(result["endpoint"], endpoint)
+        self.assertEqual(
+            result["fingerprint"], renewed.fingerprint(hashes.SHA256()).hex()
+        )
+        for _ in range(2):
+            self.assertEqual(served(), renewed.public_bytes(serialization.Encoding.DER))
+        with self.assertRaises(session.Locked):
+            listener.dispatch(request)
+        with self.assertRaises(ValueError):
+            listener.dispatch(
+                {
+                    **request,
+                    "expected_fingerprint": result["fingerprint"],
+                    "certificate": base64.b64encode(cert + ca_pem).decode(),
+                }
+            )
+        self.assertEqual(before, authority.status())
+        self.assertEqual(before.state, "active")
+        now += before.remaining
+        self.assertEqual(authority.status().state, "locked")
+        self.assertEqual(served(), renewed.public_bytes(serialization.Encoding.DER))
+
     def test_invalid_identity_does_not_bind(self) -> None:
         authority = daemon.Authority({})
         listener = tls.Listener(authority)
@@ -216,23 +398,47 @@ class ListenerTests(unittest.TestCase):
 
 
 class DeliveryTests(unittest.TestCase):
-    def test_production_reuse_still_delivers_tls_without_rewrapping(self) -> None:
-        fetched = json.dumps({"record": base64.b64encode(b"wrapped").decode()}).encode()
+    def test_repair_unarmed_tls_without_rewrapping_or_separate_activation(self) -> None:
+        _, cert = identity()
+        chain = cert + cert
+        fetched = json.dumps(
+            {
+                "record": base64.b64encode(b"wrapped").decode(),
+                "fullchain": base64.b64encode(chain).decode(),
+            }
+        ).encode()
         expected: dict[str, object] = {
             "instance": "instance",
-            "tls_state": "disabled",
+            "reload_supported": True,
+            "tls_state": "active",
             "kms_state": "locked",
         }
         with (
             patch.object(operator, "tls_status", return_value=expected),
             patch.object(operator, "require_store", return_value=Path("/example")),
-            patch.object(operator, "exchange", return_value=fetched),
+            patch.object(
+                operator,
+                "exchange",
+                side_effect=[
+                    json.dumps(
+                        {
+                            "mounted": False,
+                            "generation": "before-stop",
+                            "timer": "inactive",
+                            "production_renewal_paused": operator.acme.PRODUCTION_RENEWAL_PAUSED,
+                        }
+                    ).encode(),
+                    fetched,
+                    b"ok\n",
+                    b"ok\n",
+                ],
+            ) as exchange,
+            patch.object(operator, "identity", return_value=(b"key", chain)),
             patch.object(operator, "crypt", return_value=b"unchanged") as crypt,
             patch.object(
                 operator.secrets, "recover_bundle", return_value=b"public-dummy-token"
             ),
-            patch.object(operator, "remote", return_value=b"unchanged"),
-            patch.object(operator, "activate_tls") as activate,
+            patch.object(operator, "remote", return_value=chain),
             patch("builtins.print"),
         ):
             operator.operate(
@@ -243,10 +449,17 @@ class DeliveryTests(unittest.TestCase):
                 environment="production",
                 authorize_tls=True,
             )
-            activate.assert_called_once_with(b"unchanged", expected)
             self.assertEqual(crypt.call_count, 1)
+            self.assertEqual(exchange.call_count, 4)
+            self.assertEqual(
+                exchange.call_args.args[0],
+                ["/usr/local/sbin/trust-kms-renew", "authorize"],
+            )
+            delivery = json.loads(exchange.call_args.args[1])
+            self.assertEqual(delivery["instance"], expected["instance"])
+            self.assertEqual(base64.b64decode(delivery["state"]), b"unchanged")
 
-    def test_active_tls_and_nonproduction_requests_rejected_before_token(self) -> None:
+    def test_armed_tls_and_nonproduction_requests_rejected_before_token(self) -> None:
         for environment, mode in (
             ("staging", "recover"),
             ("production", "init"),
@@ -256,8 +469,24 @@ class DeliveryTests(unittest.TestCase):
                 self.subTest(environment=environment, mode=mode),
                 patch.object(
                     operator,
+                    "exchange",
+                    return_value=json.dumps(
+                        {
+                            "generation": "before-stop",
+                            "mounted": True,
+                            "timer": "active",
+                            "production_renewal_paused": operator.acme.PRODUCTION_RENEWAL_PAUSED,
+                        }
+                    ).encode(),
+                ),
+                patch.object(
+                    operator,
                     "tls_status",
-                    return_value={"tls_state": "active", "kms_state": "locked"},
+                    return_value={
+                        "tls_state": "active",
+                        "kms_state": "locked",
+                        "reload_supported": True,
+                    },
                 ),
                 patch.object(operator, "require_store") as store,
                 self.assertRaises(ValueError),

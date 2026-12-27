@@ -2,7 +2,7 @@
 
 All three coordinators use the same Ed25519 key for `administrator`.
 It is separate from the GitHub identity. The public key and wrapped
-private key are committed. Access is verified on `ups-aux`.
+private key are committed.
 
 ## Load before management operations
 

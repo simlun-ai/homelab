@@ -58,11 +58,11 @@ The [pinned installer](installation/03-backup.md#prepare-the-boot-assets) includ
 | kubectl, talosctl, Helm, OpenBao CLI (`bao`) | [Trust client pins](../clusters/trust/versions.yaml) and [scoped acquisition](../clusters/trust/README.md#scoped-tools-and-validation) implemented for Linux. [Backup client pins](../clusters/backup/versions.yaml) cover `talosctl` and `kubectl`. |
 | OpenTofu CLI (`tofu`) | [Trust](../clusters/trust/versions.yaml) and [Backup](../clusters/backup/versions.yaml) both pin v1.13.9. |
 | [pftf/RPi4 EDK2 UEFI firmware](https://github.com/pftf/RPi4) | v1.53 verified on the [Trust Pi 4](installation/02-trust.md#prepare-boot-media). |
-| Raspberry Pi OS Lite | 64-bit; [exact image release][architecture-work] TBD. Selected for all UPS coordinators on microSD; [base setup](../runbooks/ups-coordinator-base-setup.md). |
-| Ansible | ansible-core and dependencies pinned in [requirements.txt](../support/ups/requirements.txt). Base bootstrap verified on `ups-aux`. |
-| nftables, unattended-upgrades | Raspberry Pi OS repository versions. [Shared hardening](security/coordinator-hardening.md) verified on `ups-aux`. |
-| [Trust bootstrap KMS](security/security.md#trust-bootstrap-kms) (repository-owned Python gRPC service) | Deployed on the Trust/Backup coordinator. Production TLS authorization, locked RPCs, restart and reauthorization verified from the workstation. Debian APT supplies runtime grpcio/protobuf, cryptography and OpenSSL. |
-| Certbot, Cloudflare DNS plugin, OpenSSL, ca-certificates | Raspberry Pi OS/Debian APT versions, installed by the [ACME tools play](../support/ups/ansible/playbooks/kms-acme-tools.yaml). Staging lifecycle and production initialization/certificate-reuse recovery verified; TLS listener integration verified; [production renewal and expiry tests](../.worklog/todo/1-planned/automate-trust-coordinator-certificate-renewal.md) pending. |
+| Raspberry Pi OS Lite | 64-bit on coordinator microSD cards. See [base setup](../runbooks/ups-coordinator-base-setup.md). |
+| Ansible | ansible-core and dependencies pinned in [requirements.txt](../support/ups/requirements.txt). Used for coordinator provisioning. |
+| nftables, unattended-upgrades | Raspberry Pi OS repository versions. [Shared hardening](security/coordinator-hardening.md) on `ups-aux`. |
+| [Trust bootstrap KMS](security/security.md#trust-bootstrap-kms) (repository-owned Python gRPC service) | Deployed on the Trust/Backup coordinator. Debian APT supplies runtime grpcio/protobuf, cryptography and OpenSSL. |
+| Certbot, Cloudflare DNS plugin, OpenSSL, ca-certificates | Raspberry Pi OS/Debian APT versions, installed by the [ACME tools play](../support/ups/ansible/playbooks/kms-acme-tools.yaml). On `ups-aux`, [automatic renewal](../runbooks/trust-kms-cloudflare.md#automatic-renewal-on-ups-aux) checks the Trust bootstrap KMS certificate twice daily. The listener supports same-key certificate reload. |
 
 [pi-work]: ../.worklog/todo/1-planned/prepare-pi-bootstrap.md
 [metal-work]: ../.worklog/todo/3-deferred/prepare-metal-bootstrap.md

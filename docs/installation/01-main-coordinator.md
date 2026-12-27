@@ -57,27 +57,13 @@ make -C support/ups kms-acme-state HOST=ups-aux \
   ACME_ENVIRONMENT=production ACME_STATE_MODE=init
 ```
 
-Require verified ciphertext publication before enabling the listener.
+Require verified publication of the wrapped identity and public certificate before enabling the listener.
 
 ## Authorize and verify the locked TLS listener
 
-With KMS locked and TLS disabled, authorize the listener with the YubiKey.
-
-```zsh
-make -C support/ups -j1 kms-tls-authorize kms-tls-status kms-tls-check HOST=ups-aux
-```
-
-Authorization recovers the existing production record, checks renewal
-and publishes any changes before delivering the TLS key and chain.
-Follow the touch prompts for ACME state, the Cloudflare token and any
-updated record. If interrupted, inspect `kms-tls-status` before retrying.
-An active listener refuses another authorization.
-
-Confirm active TLS at `10.10.0.5:443`, fingerprint, certificate expiry
-and locked KMS. From the [allowed management network](../network.md#trust-kms-listener-admission),
-expect a pass for hostname and system trust with Seal and Unseal both
-reporting `FAILED_PRECONDITION`. On failure check DNS, time, firewall,
-certificate validity and window status.
+With KMS locked and TLS disabled, [authorize TLS and check the listener and timer](../../runbooks/main-coordinator.md#authorize-tls)
+using the workstation YubiKey. Once those checks pass,
+[verify the production check](../../runbooks/trust-kms-cloudflare.md#verify-the-production-check).
 
 <a name="enroll-and-authorize-the-trust-pi-kms-key"></a><a name="first-enrollment-only"></a>
 

@@ -2,8 +2,6 @@
 
 Use the [base runbook](../../runbooks/ups-coordinator-base-setup.md)
 for workstation setup, imaging, host verification and recovery.
-`ups-aux` is verified. [`ups-pi`](../../.worklog/todo/1-planned/prepare-pi-bootstrap.md) and [`ups-metal`](../../.worklog/todo/3-deferred/prepare-metal-bootstrap.md) remain planned.
-[NUT and exporters](../../.worklog/todo/1-planned/design-ups-shutdown.md) are pending.
 
 ## Preview and apply configuration
 
@@ -48,6 +46,9 @@ containerized safety profile. Neither check connects to a coordinator.
 - [Install](../../docs/installation/01-main-coordinator.md#stage-the-locked-service) or
   [update the service](../../runbooks/main-coordinator.md#replace-a-card-or-update-the-service)
   separately from base configuration. Staging can restart the service.
-- [Manage Certbot state](../../runbooks/trust-kms-cloudflare.md).
-  The coordinator retains ACME ciphertext and archives. The workstation
-  supplies the Cloudflare token and Trust key in separate operations.
+- [Check certificate lifetimes and estimated renewal](../../runbooks/cert-ttl.md)
+  with `make -C support/ups cert-ttl HOST=ups-aux`.
+- [Manage Certbot state](../../runbooks/trust-kms-cloudflare.md#production-certificate-provisioning-and-recovery)
+  and [compare the saved and served certificates](../../runbooks/trust-kms-cloudflare.md#compare-saved-and-served-certificates).
+- [Check automatic renewal](../../runbooks/trust-kms-cloudflare.md#verify-a-timer-run)
+  or [troubleshoot the timer](../../runbooks/trust-kms-cloudflare.md#scheduling-and-recovery).

@@ -328,21 +328,20 @@ and expiry does not guarantee that established connections close.
 
 ## Trust bootstrap KMS
 
-**Decision:** Run a dedicated Python gRPC Talos KMS service on the [Trust/Backup UPS coordinator](../inventory.md#shared-infrastructure), serving Trust only. It must work without OpenBao or a Kubernetes cluster and operate independently of the workstation after [SSH authorization](coordinator-sessions.md). [UPS shutdown management](../../.worklog/todo/1-planned/design-ups-shutdown.md) must work while KMS is locked.
+**Decision:** Run a dedicated Python gRPC Talos KMS service on the [Trust/Backup UPS coordinator](../inventory.md#shared-infrastructure), serving Trust only. It must work without OpenBao or a Kubernetes cluster and operate independently of the workstation after [SSH authorization](coordinator-sessions.md). UPS shutdown management must work while KMS is locked.
 
-- Wrap a random 32-byte KMS key per Trust node using the [v1 wrapping format](#challenges-derivation-and-wrapped-credentials). The [two-layer KMS design](helper-implementation.md#trust-kms-two-layers) uses that key to protect Talos unlock material in a separate `homelab-kms-v1` envelope retained in LUKS metadata. The [service contract](trust-bootstrap-kms.md#walkthrough-decisions-2026-11-08) records approved payload/session behavior and the test/deployment sequence; the envelope and in-process session core are implemented with public software tests. The coordinator's TLS listener, [node registration and authorization](../../runbooks/main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key) and encrypted Trust boot are verified.
+- Wrap a random 32-byte KMS key per Trust node using the [v1 wrapping format](#challenges-derivation-and-wrapped-credentials). The [two-layer KMS design](helper-implementation.md#trust-kms-two-layers) uses that key to protect Talos unlock material in a separate `homelab-kms-v1` envelope retained in LUKS metadata. See the [service contract](trust-bootstrap-kms.md) and [node registration procedure](../../runbooks/main-coordinator.md#enroll-and-authorize-the-trust-pi-kms-key).
 - Authorize a one-hour KMS boot window from the workstation over SSH using the repository-owned shared SSH key loaded into the workstation agent and the `administrator` account. The YubiKey stays in the laptop; delivery, expiry, and operator controls belong in [coordinator sessions](coordinator-sessions.md).
-- Serve gRPC over TLS at the selected `https://kms.k8s-aux.simlun.se`, resolving internally to `10.10.0.5`. Internal DNS and production TLS are deployed; workstation TLS and locked RPC checks passed on 2026-11-11. Use a publicly trusted certificate, renewed through Cloudflare DNS-01 on the coordinator independently of Trust's cert-manager/OpenBao. No private CA or custom Talos build is planned for KMS trust.
-- Persist DNS API secrets separately from combined ACME account/TLS state, only as authenticated encrypted payloads under distinct YubiKey-derived contexts. ACME staging and production also have separate contexts, formats and storage paths. The workstation unwraps them after touch and supplies plaintext over SSH under the [session policy](coordinator-sessions.md). The Certbot job on `ups-aux` has an approved exception for named files on verified non-swappable RAM. Coordinator-local persistent storage holds ACME/TLS ciphertext and archives, without a required private-repository copy. If that state is lost, explicitly recreate it using the separately retained Cloudflare token. The workstation retrieves, unwraps, and returns state through SSH; new ciphertext is verified there before publication back to the Pi. Production initialization and certificate-reuse recovery passed on 2026-11-11; [production renewal and expiry tests][coord-work] remain open. TLS-only process-lifetime authorization/listener code is implemented with memory-only key handling and instance-bound local delivery; workstation validation passed on 2026-11-11, including restart and reauthorization.
+- Serve gRPC over TLS at `https://kms.k8s-aux.simlun.se` on TCP 443. The coordinator uses a publicly trusted certificate and [Cloudflare DNS-01](../../runbooks/trust-kms-cloudflare.md#cloudflare-configuration) independently of Trust's cert-manager and OpenBao.
+- Use distinct YubiKey wrapping contexts for the DNS token and each environment's [Certbot snapshot](encrypted-record-storage.md#acme-state-replacement). Only the validated [public chain](encrypted-record-storage.md#production-public-certificate) may persist separately in plaintext. The [renewal workspace policy](coordinator-sessions.md#production-renewal-workspace) limits named secret files to protected RAM and ties retention between jobs to TLS authorization.
 - The coordinator and Trust both depend on public NTP. Working Internet/time service is an accepted cold-start dependency; no RTC is required. Configure Trust's networking, DNS, and NTP before encrypted `STATE` loads, using boot-level settings. The [Trust installer](../../clusters/trust/talos/trust-cp1-zfs.schematic.yaml) supplies these settings. Verify time before TLS-dependent operations.
 - **Trusted-network boundary:** TLS authenticates the coordinator to Trust. The stock Talos KMS client does not present client credentials; request UUIDs are identifiers, not authentication. The trusted network is accepted as the client admission boundary. The [host firewall](../network.md#trust-kms-listener-admission) restricts access to the Trust Pi and management networks. Fail closed on locked state, expiry, or unwrap errors.
 
 Startup is **coordinator/time readiness → YubiKey-authorized KMS session → Trust system-volume unlock → ZFS unlock from the protected local key file → workstation/YubiKey OpenBao unseal → transit/KMS readiness → dependent clusters**. Starting hosts remains operator-controlled.
 
-The [draft contract](trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate)
-describes how to rebuild and test the coordinator using [independent recovery material](../backup-and-restore.md#independent-recovery-material).
-[Recovery after coordinator loss][recovery-work] still needs verification. The operator
-can verify an R2 snapshot while Trust is offline. The [isolated OpenBao
+The [coordinator replacement requirements](trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate)
+depend on [independent recovery material](../backup-and-restore.md#independent-recovery-material).
+The operator can verify an R2 snapshot while Trust is offline. The [isolated OpenBao
 rehearsal](../backup-and-restore.md#openbao-disaster-recovery-rehearsal)
 runs on an already unlocked Trust cluster. A cold start still requires
 the coordinator's KMS before Trust can run OpenBao.
@@ -416,11 +415,11 @@ Approved topic decisions and remaining implementation work:
 - [Golden-key custody](golden-key-custody.md) — initial generation custody, replication and independent replica retrieval verified.
 - [OpenBao unseal](openbao-unseal.md) — workstation initialization and YubiKey-backed unseal verified, including after the [production Raft restore](../../runbooks/trust-recovery.md#clean-reinstall-and-openbao-recovery). A [separate recovery administration credential][recovery-work] remains open.
 - [Record maintenance](yubikey.md#record-and-maintenance-requirements) and [bootstrap dependencies](../../secrets/yubikey.md#bootstrap-coverage-still-to-resolve).
-- [Coordinator sessions](coordinator-sessions.md) — Trust node authorization and expiry verified. [Scheduled certificate renewal and reload][coord-work] remain open.
-- [Trust bootstrap KMS contract](trust-bootstrap-kms.md) — encrypted boot verified. [Independent coordinator replacement][recovery-work] still needs a recovery drill.
+- [Coordinator sessions](coordinator-sessions.md) — TLS authorization, renewal and Trust boot window lifetimes.
+- [Trust bootstrap KMS contract](trust-bootstrap-kms.md) covers the Talos interface, service behavior and replacement requirements.
 - [Helper implementation](helper-implementation.md) covers the verified token setup, wrapping helpers and coordinator integrations.
 - [Rotation and rollback](rotation-and-rollback.md) — decision approved. [Procedures, verification and deferred rollback protection][recovery-work] are tracked together.
-- [Recovery procedures](recovery-procedures.md) — recovery requirements approved. [Commands and drills][recovery-work] are pending.
+- [Recovery procedures](recovery-procedures.md) — independent recovery requirements and evidence.
 
 ## Upstream references
 
@@ -442,7 +441,9 @@ Approved topic decisions and remaining implementation work:
 
 ## Coordinator host hardening
 
-All three UPS coordinators use the [shared hardening policy](coordinator-hardening.md): restricted SSH/nftables access, automatic security updates without automatic reboots, and memory/service protections. The operator verified hardening on `ups-aux`. The [Pi][pi-work] and [Metal][metal-work] coordinators are planned. KMS-specific service and network restrictions remain part of its setup.
+The [shared hardening policy](coordinator-hardening.md) covers the three
+UPS coordinator roles. The [Trust listener admission rule](../network.md#trust-kms-listener-admission)
+applies only to `ups-aux`.
 
 ## Coordinator local account passwords
 
@@ -452,8 +453,8 @@ with the existing YubiKey foundation and owned by this repository. See the
 [runbook](../../runbooks/coordinator-passwords.md) for creation and delivery.
 SSH remains key-only with the repository-owned shared key and passwordless sudo.
 Only explicit recovery reveal displays plaintext. All three wrapped
-passwords are committed privately. Delivery and console login passed on
-`ups-aux`. The [Pi][pi-work] and [Metal][metal-work] coordinators still need verification.
+passwords are committed privately. Verify console access before closing
+the management session.
 
 ## Coordinator SSH identity
 
@@ -464,9 +465,8 @@ local workstation OpenSSH agent for a one-hour lifetime before management
 operations; never write a plaintext private-key file or forward the agent.
 Agent memory remains within the workstation secret-handling boundary.
 The [SSH key runbook](../../runbooks/coordinator-ssh-key.md) covers setup,
-migration, loading and removal. The operator verified SSH access on `ups-aux`.
+migration, loading and removal.
 
-[coord-work]: ../../.worklog/todo/1-planned/automate-trust-coordinator-certificate-renewal.md
 [recovery-work]: ../../.worklog/todo/1-planned/prepare-independent-recovery.md
 [pi-work]: ../../.worklog/todo/1-planned/prepare-pi-bootstrap.md
 [metal-work]: ../../.worklog/todo/3-deferred/prepare-metal-bootstrap.md

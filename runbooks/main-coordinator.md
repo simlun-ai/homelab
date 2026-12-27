@@ -24,33 +24,70 @@ with `make -C support/ups ssh-key-load`.
 make -C support/ups -j1 verify-hardening kms-tls-status HOST=ups-aux
 ```
 
-Expect zero changes and no failures. Check the returned KMS and TLS states.
+Expect zero changes and no failures. Choose the next step from the reported state.
 
 - **KMS active** — Check `make -C clusters/trust kms-window-status`.
   Investigate unexpected authorization. Let an authorized boot finish,
   then run `make -C clusters/trust -j1 kms-window-lock kms-window-status`.
-- **KMS locked, TLS active** — Run `make -C support/ups kms-tls-check HOST=ups-aux`.
-- **KMS locked, TLS disabled** — [Authorize TLS and verify the locked service](../docs/installation/01-main-coordinator.md#authorize-and-verify-the-locked-tls-listener)
-  with the workstation YubiKey.
+  Check the listener again with KMS locked.
+- **KMS locked, TLS active** — Run
+  `make -C support/ups -j1 kms-tls-check kms-renewal-status HOST=ups-aux`
+  and [check the results](#check-the-listener-and-timer).
+- **KMS locked, TLS disabled** — [Authorize TLS](#authorize-tls).
 
-After an active listener passes its check, leave the window locked until
-[Trust needs to boot](trust.md#console-and-boot-verification).
+### Authorize TLS
+
+Use the workstation YubiKey with KMS locked and no boot in progress.
+For an expired certificate, [recover over SSH](trust-kms-cloudflare.md#check-an-existing-certificate)
+first. If TLS is already active, use this command only to
+[restore missing renewal](trust-kms-cloudflare.md#scheduling-and-recovery)
+with the timer inactive and the workspace unmounted.
+
+```zsh
+make -C support/ups -j1 kms-tls-authorize kms-tls-status kms-tls-check kms-renewal-status HOST=ups-aux
+```
+
+Touch the YubiKey for the wrapped production identity and Cloudflare token.
+The coordinator arms the timer before activating TLS. After an interruption,
+[inspect the authorization](trust-kms-cloudflare.md#scheduling-and-recovery)
+before retrying.
+
+### Check the listener and timer
+
+- Require locked KMS, active TLS at `10.10.0.5:443`, a fingerprint and a
+  valid expiry. From the [management network](../docs/network.md#trust-kms-listener-admission),
+  verify hostname and system trust. Seal and Unseal must both report
+  `FAILED_PRECONDITION`. On failure check DNS, time, firewall, certificate
+  validity and the KMS window.
+- Expect `mounted` and `credentials` true, timer `active`, a next check and
+  `production_renewal_paused` false. If needed, [restore missing renewal](trust-kms-cloudflare.md#scheduling-and-recovery)
+  or [resume production renewal](trust-kms-cloudflare.md#resume-production-renewal).
+
+Leave KMS locked until [Trust needs to boot](trust.md#console-and-boot-verification).
+Locking the boot window preserves TLS and the renewal timer. Restarting
+the service clears both authorizations.
 
 ## Replace a card or update the service
 
 Preserve independent access to the wrapped SSH key, Cloudflare token,
 Trust node key and Talos identity. Confirm the [recovery inputs](../docs/security/trust-bootstrap-kms.md#independent-coordinator-loss-recovery-gate)
-before taking a working coordinator offline. A [full coordinator-loss drill](../.worklog/todo/1-planned/prepare-independent-recovery.md)
-remains outstanding.
+before taking a working coordinator offline. A replacement needs the
+original node key and surviving LUKS metadata.
 
 [Prepare the workstation](../docs/installation/01-main-coordinator.md#prepare-the-workstation). On new hardware or
 a replacement card, complete the [shared base setup](ups-coordinator-base-setup.md#image-a-new-or-replacement-card)
 for `ups-aux` first. Verify the SSH host key, hardening and console access.
-For a service update, schedule downtime with KMS locked. Changed service
-files can restart the daemon and discard its in-memory authorization.
+Preserve the [wrapped identity and saved public chain](trust-kms-cloudflare.md#storage-and-failure-handling) together.
+For an [ACME helper update](trust-kms-cloudflare.md#resume-production-renewal)
+alone, leave the listener running. For a service update, schedule downtime
+with KMS locked and no boot in progress. Changed service files can
+restart the daemon and discard its in-memory authorization.
 
 [Stage the service](../docs/installation/01-main-coordinator.md#stage-the-locked-service)
-and inspect its status. An unchanged service may retain active TLS.
+and inspect its status. Require `reload_supported` true. An unchanged
+service may retain active TLS. After a restart expect a new instance,
+disabled TLS and locked KMS. Check `make -C support/ups kms-renewal-status HOST=ups-aux`
+for an inactive timer and no mounted workspace before reauthorization.
 With an existing production record, [check the listener](#authorize-and-verify-the-locked-tls-listener).
 After loss of local state, [recover the ACME identity](trust-kms-cloudflare.md#replace-a-lost-production-identity)
 before authorizing TLS.
