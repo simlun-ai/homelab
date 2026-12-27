@@ -316,7 +316,8 @@ Use `/support/ups/` for Ansible management of all three coordinators.
 The [base runbook](../runbooks/ups-coordinator-base-setup.md) covers
 Raspberry Pi OS Lite (64-bit) on microSD, bootstrap and hardening.
 `ups-aux` serves Trust and Backup and runs the [Trust bootstrap KMS](installation/01-main-coordinator.md).
-The [`ups-aux` plan][ups-work] covers NUT, the exporter and shutdown sequencing for Trust and Backup.
+NUT monitors the shared UPS locally. The [`ups-aux` plan][ups-work] covers
+the exporter and shutdown sequencing for Trust and Backup.
 
 | Path under `/support/ups/` | Contents |
 | --- | --- |

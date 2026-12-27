@@ -24,6 +24,9 @@ through reboot and verification. Confirm the trusted SSH host key, a clean
 hardening check and console login. Keep the workstation SSH agent available.
 Check DNS and time independently of Trust.
 
+[Install and verify local UPS monitoring](../../runbooks/ups-monitoring.md#install-or-update)
+separately from KMS setup. Monitoring does not enable automatic shutdown.
+
 ## Stage the locked service
 
 With the coordinator SSH key loaded, install the Certbot helpers and
