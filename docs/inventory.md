@@ -29,7 +29,7 @@ The [coordinator worklogs](clusters.md#ups-coordination) track power-return sett
 - **OS drives:** MD RAID1 with an Intenso and a Silicon Power SSD (128 GB nominal usable). The [mirror assignments](#mirror-assignments) record the pair selected for the clean reinstall.
 - **Storage:** Encrypted [`trust-data` mirror](../runbooks/trust.md#verify-trust-data-storage-after-a-reboot) using Patriot P220 and Fanxiang S101 (128 GB nominal usable).
 - **Capacity accounting:** Summary totals use 512 GB raw and 256 GB nominal usable across the two mirrors.
-- **Power:** Official USB-C power adapters for the Pi and hub, supplied from 230 V mains.
+- **Power:** Official USB-C power adapters for the Pi and hub, supplied with 230 V AC through the [shared UPS](#shared-infrastructure).
 - **Network** — `trust-cp1` uses 1 Gbit Ethernet on `k8s-aux` (VLAN 10) with DNS name `trust-cp1.k8s-aux.lundmark.internal`. The pinned maintenance ISO and installed OS set `10.10.0.10` during early boot. The original discovery ISO used DHCP. Observed physical interface `enabcm6e4ei0`, alternative name `enxd83add37d639`, permanent MAC `d8:3a:dd:37:d6:39`, driver `bcmgenet`, link up at 1000 Mbit/s/full duplex (2026-11-09). The public LinkConfig targets `enabcm6e4ei0`.
 - **Boot configuration:** Operator completed SD-first EEPROM configuration and reached pftf/EDK2 UEFI setup from the dedicated firmware microSD card on 2026-11-08. UEFI Firmware v1.53 was confirmed on 2026-11-09, with setup reached again after a full power cycle and no settings changes. On the same date the operator manually selected the USB installer in UEFI Boot Manager and reached Talos maintenance mode. The UEFI 3 GB RAM cap was then disabled and the change remained effective after a full cold boot, with memory and Ethernet verified. [Exact EEPROM version, `BOOT_ORDER`, other modified settings and automatic USB selection][hardware-work] remain unverified. See the [live Talos disk inventory](#live-talos-disk-inventory) for the observed boot media. Boot media are excluded from disk totals.
 
@@ -155,7 +155,7 @@ passed on 2026-11-28.
 
 Shared exclusively by the **Trust and Backup clusters**:
 
-- **UPS:** 1 × Eaton 3S850 supplying power to both clusters.
+- **UPS:** 1 × Eaton 3S850. Its battery-backed loads are `trust-cp1`, `backup-cp1`, both nodes' external storage, `ups-aux` and the Netgear GS308E switch. This UPS does not power the UniFi gateway.
 - **Shutdown coordinator:** `ups-aux`, 1 × Raspberry Pi 3 Model B with 1 GB RAM and static `10.10.0.5` on `k8s-aux` (VLAN 10). **Wired Ethernet MAC address:** `b8:27:eb:58:e9:8f`. It runs [Trust's bootstrap KMS](installation/01-main-coordinator.md). The UPS connects over USB. [UPS coordination plan for Trust and Backup](../.worklog/doing/design-ups-shutdown.md).
 
 ## Pi

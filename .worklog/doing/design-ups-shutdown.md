@@ -9,17 +9,28 @@ Keep shutdown local to VLAN 10 and recovery manual. The
 [Trust bootstrap KMS](../../docs/security/security.md#trust-bootstrap-kms)
 are in place. UPS monitoring and automatic shutdown are not deployed.
 
+## Confirmed setup
+
+- The operator confirmed the [battery-backed loads](../../docs/inventory.md#shared-infrastructure),
+  including the Netgear GS308E switch. The gateway is on separate power.
+- On `ups-aux`, Debian 13.7 reported USB ID `0463:ffff` as `MGE UPS Systems UPS`
+  with the `usbhid` driver and one HID device, `/dev/hidraw0`. The inspection
+  found no installed NUT packages or systemd units.
+
 ## Next step
 
-Confirm the USB connection, battery-backed outlets and powered switch path
-with the operator. Identify the UPS signals available to NUT and the time
-needed to halt both nodes and the coordinator before choosing triggers.
+From `ups-aux`, check the routes and TCP connectivity to the Talos API at
+both [static node addresses](../../docs/network.md#confirmed-static-addresses).
+Leave the gateway online. This read-only check establishes a baseline.
+Access during a gateway outage still needs a separate test.
 
 ## Plan
 
-- [ ] Map the power and monitoring paths. Define shutdown thresholds, time
-      limits and handling for lost telemetry, unreachable nodes and mains
-      returning before or after shutdown starts.
+- [x] Confirm the battery-backed equipment and USB detection on `ups-aux`.
+- [ ] Check local connectivity to both nodes. Identify the signals available
+      to NUT and measure how long both nodes and the coordinator need to halt.
+- [ ] Define shutdown thresholds, time limits and handling for lost telemetry,
+      unreachable nodes and mains returning before or after shutdown starts.
 - [ ] Design [scoped service credentials](../../secrets/yubikey.md#bootstrap-coverage-still-to-resolve)
       separate from administrator access. Verify local `talosctl` access to
       both static node addresses with the [gateway unavailable](../../docs/network.md#gateway-and-ups-outages)
